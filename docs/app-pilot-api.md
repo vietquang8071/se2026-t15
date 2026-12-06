@@ -14,12 +14,13 @@ Next.js. Các request xác thực và theo chủ sở hữu trả
 `Cache-Control: private, no-store`. Web lấy trạng thái phiên từ API sau reload.
 `GET /health` của API vẫn nằm ngoài tiền tố này.
 
-Mọi lỗi App dùng [envelope lỗi Meeting API](api-contract.md#4-lỗi-cho-hai-endpoint-meeting)
+Lỗi App dùng [envelope lỗi Meeting API](api-contract.md#4-lỗi-cho-hai-endpoint-meeting)
 với `statusCode`, `code`, `message` và `errors`. Web phân nhánh bằng status,
 code và field. Request JSON sử dụng `Content-Type: application/json`. Request
 có JSON lỗi cú pháp trả `400 INVALID_JSON`. Body sai cấu trúc hoặc có field
 ngoài hợp đồng trả `400 VALIDATION_ERROR`. Sai media type trả
-`415 UNSUPPORTED_MEDIA_TYPE`. Lỗi nội bộ trả `500 INTERNAL_ERROR`.
+`415 UNSUPPORTED_MEDIA_TYPE`. Lỗi nội bộ trả `500 INTERNAL_ERROR`. Playback có ngoại lệ `416` với body
+rỗng và `Content-Range` theo mục 5.
 
 API xác minh `Origin` của mọi request ghi trên browser-facing API, kể cả
 register và login. Header phải bằng chính xác origin cấu hình trong
@@ -80,9 +81,8 @@ Mỗi cửa sổ cố định 15 phút cho phép tối đa 30 lượt theo IP v�
 email chuẩn hóa. Cả hai bộ đếm dùng chung giữa register và login, tính request
 đã qua kiểm tra Origin và validation trước khi kiểm tra mã pilot hoặc password.
 PostgreSQL cập nhật bộ đếm nguyên tử và dùng khóa hash thay cho IP/email gốc.
-Mặc định dùng địa chỉ kết nối trực tiếp. Chỉ dùng IP chuyển tiếp từ proxy đã
-cấu hình tin cậy và xóa header do client gửi tại ingress. Giữ password, mã pilot và token ngoài log,
-response JSON và storage phía Web.
+App tính bucket IP từ địa chỉ client đã xác minh theo cấu hình proxy ở mục 4.
+Giữ password, mã pilot và token ngoài log, response JSON và storage phía Web.
 
 ## 3. Danh sách và quyền sở hữu cuộc họp
 
@@ -130,6 +130,7 @@ Mỗi item dùng đúng metadata Create/Detail. Danh sách rỗng trả
 | `WEB_ORIGIN` | NestJS App API | Local `http://localhost:3000`. Staging bắt buộc origin HTTPS công khai của Web |
 | `PILOT_REGISTRATION_CODE` | Secret của NestJS App API | Cấp rõ cho từng môi trường. Đầu mối App phân phối mã staging cho người tham gia pilot |
 | `SESSION_TTL_SECONDS` | NestJS App API | Số nguyên dương, mặc định `604800` |
+| `TRUSTED_PROXY_CIDRS` | NestJS App API | Danh sách IP/CIDR của proxy tin cậy, phân cách bằng dấu phẩy. Bắt buộc khi chạy staging/production qua rewrite cùng origin |
 | `DATABASE_URL` | NestJS App API và Prisma migrations | Theo [README](../README.md), credential riêng theo môi trường |
 
 App API từ chối khởi động nếu thiếu mã pilot hợp lệ. Staging yêu cầu cấu hình
@@ -138,6 +139,20 @@ database, chạy migrations, và xác minh cookie Secure cùng kiểm tra Origin
 trên origin staging. Đầu mối Audio/LLM bàn giao địa chỉ nội bộ và credential
 riêng cho backend qua secret store theo contract của từng service. Không dùng
 biến `NEXT_PUBLIC_*` cho các cấu hình trong bảng.
+
+Tại ingress đầu tiên, bỏ `Forwarded` và `X-Forwarded-For` do client gửi và
+khởi tạo `X-Forwarded-For` từ địa chỉ kết nối. Các proxy nội bộ giữ chuỗi đã
+làm sạch và thêm địa chỉ peer của mình. App API chỉ duyệt chuỗi từ phải sang
+trái khi socket peer thuộc `TRUSTED_PROXY_CIDRS` và dừng tại địa chỉ đầu tiên
+ngoài danh sách tin cậy. Cấu hình chỉ chứa IP hoặc mạng dành riêng cho proxy,
+không dùng wildcard hoặc số hop cố định. Development gọi API trực tiếp khi
+bỏ cấu hình này và tính bucket từ socket peer. Khi test qua Next.js local,
+cấu hình IP loopback của proxy muốn tin cậy.
+
+Nghiệm thu qua đúng đường staging. Hai client có IP khác nhau đi qua cùng một
+proxy phải nhận bucket IP riêng. Client gửi chuỗi IP tự chọn phải vẫn nhận
+bucket theo kết nối thật và header chuyển tiếp từ kết nối trực tiếp không
+tin cậy phải bị bỏ qua.
 
 ## 5. Xử lý nội dung và tìm kiếm dự kiến
 
@@ -148,20 +163,51 @@ dịch vụ nội bộ nào. Tiền tố `M` trong bảng là `/api/meetings/{id
 | Task | App route | Request và response dự kiến |
 | --- | --- | --- |
 | APP-05 | POST `M/audio` | Multipart `file` và `retention_days` (30 hoặc 60). Một file mỗi meeting. Trả `201` với `audio_id`, `retention_days`, `expires_at` |
-| APP-06 | POST `M/processing` | Body rỗng. Trả `202` với trạng thái job và ID ổn định. Lặp khi job đang chạy nhận cùng job |
+| APP-06 | POST `M/processing` | Body rỗng. Trả `202` với cùng cấu trúc job như GET. Lặp khi job đã tồn tại trả lại job đó |
 | APP-06 | GET `M/processing` | Trả `200` với `job_id`, `status`, `stage`, `progress` và `error` |
-| APP-06 | POST `M/processing/retry` | Body rỗng. Trả `202` với trạng thái job khi retry được phép |
+| APP-06 | POST `M/processing/retry` | Body rỗng. Trả `202` với cùng cấu trúc job như GET khi retry được phép |
 | APP-07 | GET `M/transcript?revision_id=...` | Trả `200` với `revision_id`, `language`, `timeline`, `speakers`, `segments`. Bỏ revision để lấy bản hiện hành |
 | APP-08 | GET `M/minutes` | Trả `200` với `transcript_revision_id`, `request_id` và `modules` theo LLM v1 |
-| APP-09 | GET `M/media` | Stream media nguồn. Chuyển tiếp single `Range` và các header media tương ứng cho `200`, `206`, `416` |
+| APP-09 | GET `M/media` | Stream media nguồn. Chuyển tiếp single `Range`, status `200` hoặc `206` và các header media. Khi Audio trả `416`, giữ `Content-Range: bytes */{size}` và body rỗng |
 | APP-14 | GET `M/export?format=md` | Trả `200` với Markdown UTF-8 tiếng Việt, `Content-Type: text/markdown; charset=utf-8` và `Content-Disposition: attachment`. Web copy từ Summary đã lưu |
 
-Job dùng `queued`, `running`, `completed`, `failed` cho `status`;
-`stage` là bước hiện tại và `progress` là phần trăm 0–100. Lỗi job có
-`code`, `message`, `retryable`; job chưa lỗi có `error: null`.
-App lưu trạng thái đủ để đọc sau reload, khôi phục sau restart và chặn job
-đồng thời cho cùng lượt xử lý. Transcript có thể đọc ngay khi sẵn sàng dù
-extraction thất bại.
+Start, poll và retry dùng chung object job.
+
+```json
+{
+  "job_id": "cmh00000000000000000000002",
+  "status": "failed",
+  "stage": "extraction",
+  "progress": 60,
+  "error": {
+    "code": "SERVICE_UNAVAILABLE",
+    "message": "Dịch vụ trích xuất tạm thời không khả dụng.",
+    "retryable": true
+  }
+}
+```
+
+| Field | Quy tắc |
+| --- | --- |
+| `job_id` | ID opaque của lượt xử lý App, ổn định qua polling, restart và retry |
+| `status` | `queued`, `running`, `completed` hoặc `failed` |
+| `stage` | `transcription` cho tới khi App lưu revision transcript hợp lệ. Sau đó là `extraction` cho tới khi lưu biên bản. Job lỗi giữ stage xảy ra lỗi |
+| `progress` | Số nguyên 0–100 biểu thị tiến độ toàn job. 100 chỉ khi hoàn thành |
+| `error` | `null` trong trạng thái queued/running/completed. Khi failed có code ổn định, message an toàn và retryable boolean |
+
+Job khởi tạo ở `queued/transcription`, vào `running/transcription` khi bắt
+đầu lượt xử lý Audio, và chỉ sang extraction khi revision transcript đã
+được lưu. App giữ `completed/extraction` khi biên bản hợp lệ đã được lưu cho
+đúng revision. Nếu extraction lỗi, transcript đã lưu vẫn đọc được theo hạn
+lưu. App lưu trạng thái đủ để polling sau reload và khôi phục đúng stage
+sau restart.
+
+Retry chỉ áp dụng với job failed có lỗi tạm thời, còn ngân sách retry và
+audio còn hạn. App đưa job về queued tại stage bị lỗi, xóa error và giữ
+`job_id`. Retry transcription tiếp tục theo giới hạn retry của Audio. Retry
+extraction dùng revision transcript đã lưu và request ID của cùng logical
+extraction. Start không kích hoạt retry. App ghi chuyển trạng thái nguyên tử
+để request retry đồng thời không tạo thêm lượt chạy.
 
 Ngoài lỗi chung ở mục 1 và lỗi session/ownership, App dùng `404 AUDIO_NOT_FOUND`
 khi phiên chưa có file, `404 JOB_NOT_FOUND` khi chưa tạo lượt xử lý,
