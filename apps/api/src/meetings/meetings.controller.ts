@@ -1,0 +1,49 @@
+import {
+  Body,
+  Controller,
+  Get,
+  Param,
+  Post,
+  Req,
+  Res,
+  UseGuards,
+} from "@nestjs/common";
+import type { Request, Response } from "express";
+import type { AuthUser } from "../auth/auth.service.js";
+import { CurrentUser, SessionGuard } from "../auth/session.guard.js";
+import { requireJson } from "../http/app-http.js";
+import { parseMeeting, parseMeetingPage } from "./meeting-input.js";
+import { MeetingsService } from "./meetings.service.js";
+
+@Controller("api/meetings")
+@UseGuards(SessionGuard)
+export class MeetingsController {
+  constructor(private readonly meetings: MeetingsService) {}
+
+  @Post()
+  async create(
+    @CurrentUser() user: AuthUser,
+    @Req() request: Request,
+    @Body() body: unknown,
+    @Res({ passthrough: true }) response: Response,
+  ) {
+    requireJson(request);
+    const meeting = await this.meetings.create(user.id, parseMeeting(body));
+    response.location(`/api/meetings/${meeting.id}`);
+    return meeting;
+  }
+
+  @Get()
+  list(@CurrentUser() user: AuthUser, @Req() request: Request) {
+    const queryStart = request.originalUrl.indexOf("?");
+    const query = new URLSearchParams(
+      queryStart === -1 ? "" : request.originalUrl.slice(queryStart),
+    );
+    return this.meetings.list(user.id, parseMeetingPage(query));
+  }
+
+  @Get(":id")
+  detail(@CurrentUser() user: AuthUser, @Param("id") id: string) {
+    return this.meetings.detail(user.id, id);
+  }
+}

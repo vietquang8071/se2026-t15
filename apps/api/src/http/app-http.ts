@@ -71,7 +71,7 @@ export function configureAppHttp(
     },
   );
 
-  app.useBodyParser("json", { strict: false, limit: "32kb", inflate: false });
+  app.useBodyParser("json", { strict: false, limit: "128kb", inflate: false });
   app.use(
     (
       error: unknown,
