@@ -2,13 +2,17 @@
 
 from __future__ import annotations
 
-from app.schemas.candidates import ActionItemCandidate, MeetingSummaryCandidate
+from app.schemas.candidates import (
+    ActionItemCandidate, ActionItemCandidateV2, MeetingSummaryCandidate,
+)
 from app.services.projection import ProjectedExtraction
 from app.services.validation_models import (
     ClaimIdentity,
     SourceSegmentReference,
     SourceValidatedExtraction,
     SourceValidationFailure,
+    temporal_context_content,
+    validate_action_candidate_v2,
 )
 
 
@@ -87,23 +91,43 @@ class SourceValidator:
                 }
             )
 
-        action_candidates: tuple[ActionItemCandidate, ...] | None = None
+        action_candidates: tuple[ActionItemCandidate | ActionItemCandidateV2, ...] | None = None
         action_claim_indexes: list[int] = []
         if projected.action_items is not None:
-            retained_actions: list[ActionItemCandidate] = []
+            retained_actions: list[ActionItemCandidate | ActionItemCandidateV2] = []
             original_actions = projected.action_items
             for index, action in enumerate(original_actions):
                 try:
+                    if isinstance(action, ActionItemCandidateV2):
+                        validate_action_candidate_v2(action)
                     action_sources = validated_ids(
                         action.source_segment_ids, label=f"Action Item {index}"
                     )
-                except SourceValidationFailure:
+                    if isinstance(action, ActionItemCandidateV2):
+                        temporal_sources = validated_ids(
+                            action.temporal_source_segment_ids, label="Temporal expression"
+                        )
+                        context = action.temporal_context_candidate
+                        context_sources = (
+                            validated_ids(context.source_segment_ids, label="Temporal context")
+                            if context is not None else ()
+                        )
+                except (SourceValidationFailure, ValueError):
                     # Invalid actions cannot be published; keep other independently
                     # valid candidates when at least one remains.
                     continue
                 retained = action.model_copy(
                     update={"source_segment_ids": list(action_sources)}
                 )
+                if isinstance(action, ActionItemCandidateV2):
+                    context = action.temporal_context_candidate
+                    retained = retained.model_copy(update={
+                        "temporal_source_segment_ids": list(temporal_sources),
+                        "temporal_context_candidate": (
+                            context.model_copy(update={"source_segment_ids": list(context_sources)})
+                            if context is not None else None
+                        ),
+                    })
                 retained_actions.append(retained)
                 action_claim_indexes.append(index)
                 claims.append(claim(f"actions[{index}].task", action.task, action_sources))
@@ -119,9 +143,18 @@ class SourceValidator:
                             claim(
                                 f"actions[{index}].{field_name}",
                                 str(value),
-                                action_sources,
+                                temporal_sources
+                                if isinstance(action, ActionItemCandidateV2) and field_name == "raw_due_expression"
+                                else action_sources,
                             )
                         )
+                    if (isinstance(action, ActionItemCandidateV2)
+                        and field_name == "raw_due_expression"
+                        and action.temporal_context_candidate is not None):
+                        claims.append(claim(
+                            f"actions[{index}].temporal_context",
+                            temporal_context_content(action.temporal_context_candidate), context_sources,
+                        ))
 
             if original_actions and not retained_actions:
                 raise SourceValidationFailure(
