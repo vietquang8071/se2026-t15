@@ -18,7 +18,7 @@ See the [audio service setup](apps/audio/README.md),
 ## Workspace
 
 - `apps/web`: Next.js App Router frontend.
-- `apps/api`: NestJS API with a starter `GET /health` endpoint.
+- `apps/api`: NestJS API with pilot sessions, owned meeting metadata, and `GET /health`.
 - `apps/audio`: Independent NestJS audio API and worker with its own Prisma schema.
 - `apps/llm-service`: FastAPI extraction contract and runtime; provider integration is pending.
 - `packages/database`: Prisma schema, PostgreSQL adapter, and shared client factory.
@@ -46,7 +46,8 @@ pnpm dev
 
 The web app runs at `http://localhost:3000`; the API runs at `http://localhost:3001` and exposes `GET /health`. The apps load configuration from the root `.env` file; use `API_PORT` to change the API port. Docker Compose starts PostgreSQL only so both apps can use local hot reload.
 
-The API supports pilot registration, login, session lookup, and logout. Use the
+The API supports pilot registration, login, session lookup, logout, and
+authenticated meeting creation, listing, and detail. Use the
 synthetic `PILOT_REGISTRATION_CODE` from `.env.example` for local testing.
 Set `NODE_ENV=staging` or `NODE_ENV=production` in deployed environments. Use a
 separate secret, a canonical HTTPS `WEB_ORIGIN`, and trusted proxy IP addresses
@@ -74,8 +75,8 @@ To reset the local database, run `docker compose down -v` and then apply migrati
 ## Run App API HTTP integration tests
 
 Use a disposable PostgreSQL database whose name ends in `_test`. The suite
-writes and clears synthetic auth fixtures in that database. With the default
-local Compose credentials, create and migrate it, then build and run the suite.
+writes and clears synthetic auth and meeting fixtures. With the default local
+Compose credentials, create and migrate the database, then build and run the suite.
 
 ```sh
 docker compose up -d

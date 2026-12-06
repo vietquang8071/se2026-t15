@@ -35,14 +35,16 @@ datasets, logs và operational metadata.
   timeout và error envelope. Pipeline có source validation theo transcript
   revision và semantic evidence verification cho phạm vi extraction đã triển khai.
   Kiểm tra [source LLM](apps/llm-service/app/) và [tests](apps/llm-service/tests/).
+- **App API.** Phiên lưu token dạng hash, giới hạn đăng ký và đăng nhập, kiểm tra
+  Origin khi ghi và áp dụng ownership cho tạo, đọc chi tiết và danh sách meeting.
+  Cookie phiên và các lỗi tuân theo [hợp đồng Pilot](docs/app-pilot-api.md).
 - **CI.** Workflow hiện hành giới hạn `contents: read`, pin actions và tắt lưu
   checkout credentials. Kiểm tra các job, quyền và trigger trong [CI](.github/workflows/ci.yml).
 
 ### Yêu cầu còn thiếu hoặc cần xác minh khi triển khai
 
-API App hiện có health endpoint. Form xác thực Web là demo. User sessions,
-resource-level authorization của App và enforcement xuyên service cho search,
-export, playback và retention còn phải triển khai theo contract và kế hoạch.
+Form xác thực Web là demo. Enforcement xuyên service cho search, export,
+playback và retention còn phải triển khai theo contract và kế hoạch.
 Các kiểm soát ở biên triển khai như TLS, CSP, network isolation và bảo vệ
 rate/concurrency trên toàn hệ thống cần được xác minh cho môi trường sử dụng.
 Bearer token hoặc Audio API key xác thực service caller trong phạm vi tương ứng.

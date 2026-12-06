@@ -3,7 +3,8 @@
 APP-01 định nghĩa giao tiếp Browser → App API cho APP-02 đến APP-14 trong
 [backlog pilot](pilot-3-week-backlog.md). Tại revision cơ sở `d73256f`,
 [App API](../apps/api/src/app.controller.ts) chỉ phục vụ `GET /health`.
-Các endpoint dưới đây là hợp đồng để triển khai và làm fixture.
+APP-02 triển khai xác thực ở mục 2 và APP-03 triển khai các route meeting ở mục 3.
+Các giao tiếp xử lý cuộc họp ở mục 5 trở đi được triển khai theo backlog.
 
 ## 1. Giao tiếp chung
 
@@ -16,8 +17,9 @@ Next.js. Các request xác thực và theo chủ sở hữu trả
 
 Lỗi App dùng [envelope lỗi Meeting API](api-contract.md#4-lỗi-cho-hai-endpoint-meeting)
 với `statusCode`, `code`, `message` và `errors`. Web phân nhánh bằng status,
-code và field. Request JSON sử dụng `Content-Type: application/json`. Request
-có JSON lỗi cú pháp trả `400 INVALID_JSON`. Body sai cấu trúc hoặc có field
+code và field. Request JSON sử dụng `Content-Type: application/json` với body
+tối đa 128 KiB. Vượt giới hạn trả `413 PAYLOAD_TOO_LARGE`. JSON lỗi cú pháp
+trả `400 INVALID_JSON`. Body sai cấu trúc hoặc có field
 ngoài hợp đồng trả `400 VALIDATION_ERROR`. Sai media type trả
 `415 UNSUPPORTED_MEDIA_TYPE`. Lỗi nội bộ trả `500 INTERNAL_ERROR`. Playback có ngoại lệ `416` với body
 rỗng và `Content-Range` theo mục 5.
@@ -84,8 +86,7 @@ tiếp vào bộ đếm email trước khi App kiểm tra mã pilot hoặc passw
 PostgreSQL cập nhật nguyên tử và lưu khóa hash của IP/email. App tính bucket
 IP từ địa chỉ client đã xác minh theo cấu hình proxy ở mục 4.
 Mỗi tiến trình App nhận tối đa 8 thao tác scrypt đồng thời. Khi đủ 8 thao tác,
-App trả `429 RATE_LIMITED` với `Retry-After: 1`. Request JSON tối đa 32 KiB,
-vượt giới hạn trả `413 PAYLOAD_TOO_LARGE`.
+App trả `429 RATE_LIMITED` với `Retry-After: 1`.
 Giữ password, mã pilot và token ngoài log, response JSON và storage phía Web.
 
 ## 3. Danh sách và quyền sở hữu cuộc họp

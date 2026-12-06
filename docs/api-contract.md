@@ -2,7 +2,7 @@
 
 - **Phiên bản:** 1.0 — 25/10/2026
 - **Task liên quan:** P00-04, P02-01, P02-02 trong [Implementation Roadmap](implementation-roadmap.md).
-- **Trạng thái:** contract cho bước triển khai tiếp theo; hai endpoint meeting bên dưới **chưa được implement**. Lần thay đổi này chỉ thêm tài liệu.
+- **Trạng thái:** API App triển khai Create và Detail trong APP-03.
 
 ## 1. Phạm vi và quy ước
 
@@ -146,18 +146,16 @@ Ví dụ GET không tìm thấy:
 }
 ```
 
-Envelope này là yêu cầu khi triển khai module meeting, chưa phải hành vi của NestJS hiện tại. Không cần sửa response health hoặc các route khác để hoàn thành contract.
-
 ## 5. Ánh xạ Prisma và dữ liệu
 
-Nguồn hiện tại: [Prisma schema](../packages/database/prisma/schema.prisma). Model `Meeting` đã có ID, title, anchorDate, createdAt và updatedAt; chưa có participants. Bảng dưới là hướng triển khai P02-01, chưa thay đổi schema trong task tài liệu này.
+Nguồn hiện tại: [Prisma schema](../packages/database/prisma/schema.prisma). Model `Meeting` lưu metadata và `ownerId` trỏ tới tài khoản tạo meeting. Migration giữ các dòng cũ với `ownerId` null.
 
 | API JSON | Prisma | Xử lý |
 |---|---|---|
 | `id` | `id` | Giữ `@default(cuid())`; server sinh ID |
 | `title` | `title` | Lưu giá trị đã trim |
 | `anchor_date` | `anchorDate` (`DateTime @db.Date`) | Parse ngày đã validate và serialize về `YYYY-MM-DD`, không trả cả datetime |
-| `participants` | `participants` (dự kiến `String[] @default([])`) | Thêm migration; bản ghi cũ nhận `[]`; mỗi tên vẫn là chuỗi hiển thị |
+| `participants` | `participants` (`String[] @default([])`) | Bản ghi cũ nhận `[]`; mỗi tên là chuỗi hiển thị |
 | `created_at` | `createdAt` | Serialize UTC; client không được ghi |
 | `updated_at` | `updatedAt` | Serialize UTC; client không được ghi |
 
@@ -167,7 +165,7 @@ Khi thêm participants, cần migration có thể áp dụng cho database đã c
 
 ## 6. Acceptance cho bước triển khai
 
-Các case dưới đây là **kiểm tra cần chạy khi làm P02-01/P02-02**, chưa phải kết quả runtime của đợt tài liệu này.
+Dùng các case dưới đây để nghiệm thu API và tích hợp Web của P02-01/P02-02.
 
 | Case | Kết quả mong đợi |
 |---|---|
