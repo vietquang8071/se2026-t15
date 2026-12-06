@@ -56,6 +56,22 @@ jobs:
     name: ci-api
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: meeting_minutes
+          POSTGRES_PASSWORD: meeting_minutes
+          POSTGRES_DB: meeting_minutes_app_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U meeting_minutes -d meeting_minutes_app_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      DATABASE_URL: postgresql://meeting_minutes:meeting_minutes@127.0.0.1:5432/meeting_minutes_app_test?schema=public
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -77,8 +93,8 @@ jobs:
       - name: Validate shared Prisma schema
         run: pnpm --filter @meeting-minutes/database exec prisma validate --config prisma.config.ts
 
-      - name: Generate shared Prisma Client
-        run: pnpm db:generate
+      - name: Apply App migrations to test database
+        run: pnpm --filter @meeting-minutes/database exec prisma migrate deploy --config prisma.config.ts
 
       - name: Lint database package
         run: pnpm --filter @meeting-minutes/database lint
@@ -94,6 +110,9 @@ jobs:
 
       - name: Build API
         run: pnpm --filter @meeting-minutes/api build
+
+      - name: Test App API HTTP integration
+        run: API_TEST_DATABASE_URL="$DATABASE_URL" pnpm --filter @meeting-minutes/api test:http
 
   ci-audio:
     name: ci-audio

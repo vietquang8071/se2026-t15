@@ -46,6 +46,13 @@ pnpm dev
 
 The web app runs at `http://localhost:3000`; the API runs at `http://localhost:3001` and exposes `GET /health`. The apps load configuration from the root `.env` file; use `API_PORT` to change the API port. Docker Compose starts PostgreSQL only so both apps can use local hot reload.
 
+The API supports pilot registration, login, session lookup, and logout. Use the
+synthetic `PILOT_REGISTRATION_CODE` from `.env.example` for local testing.
+Set `NODE_ENV=staging` or `NODE_ENV=production` in deployed environments. Use a
+separate secret, a canonical HTTPS `WEB_ORIGIN`, and trusted proxy IP addresses
+or CIDRs. The ingress must sanitize forwarding
+headers. See the [App pilot API contract](docs/app-pilot-api.md#4-cấu-hình-local-và-staging).
+
 The frontend currently demonstrates audio selection and sample minutes. Its `/sign-in` and `/sign-up` pages are demo forms without account or session creation. See [the frontend README](apps/web/README.md) for the current behavior.
 
 ## Common commands
@@ -63,6 +70,22 @@ docker compose down # Stop PostgreSQL; keep its data volume
 ```
 
 To reset the local database, run `docker compose down -v` and then apply migrations again. This removes the PostgreSQL data volume.
+
+## Run App API HTTP integration tests
+
+Use a disposable PostgreSQL database whose name ends in `_test`. The suite
+writes and clears synthetic auth fixtures in that database. With the default
+local Compose credentials, create and migrate it, then build and run the suite.
+
+```sh
+docker compose up -d
+docker compose exec -T postgres createdb -U meeting_minutes meeting_minutes_app_test
+export API_TEST_DATABASE_URL='postgresql://meeting_minutes:meeting_minutes@localhost:5432/meeting_minutes_app_test?schema=public'
+DATABASE_URL="$API_TEST_DATABASE_URL" pnpm --filter @meeting-minutes/database exec prisma migrate deploy --config prisma.config.ts
+pnpm --filter @meeting-minutes/database build
+pnpm --filter @meeting-minutes/api build
+pnpm --filter @meeting-minutes/api test:http
+```
 
 ## Run the independent audio service
 

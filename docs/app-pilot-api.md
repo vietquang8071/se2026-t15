@@ -75,13 +75,17 @@ xóa cookie với cùng thuộc tính phạm vi và `Max-Age=0`.
 | 401 | `AUTH_REQUIRED` | GET session hoặc route cần xác thực nhận cookie thiếu, sai, hết hạn hoặc đã thu hồi |
 | 403 | `INVALID_PILOT_CODE` | Mã pilot không khớp |
 | 409 | `EMAIL_ALREADY_EXISTS` | Register với mã pilot hợp lệ và email đã tồn tại |
-| 429 | `RATE_LIMITED` | Hết lượt register/login, có `Retry-After` theo giây |
+| 429 | `RATE_LIMITED` | Hết lượt register/login hoặc App đã đủ số thao tác scrypt đồng thời, có `Retry-After` theo giây |
 
 Mỗi cửa sổ cố định 15 phút cho phép tối đa 30 lượt theo IP và 10 lượt theo
-email chuẩn hóa. Cả hai bộ đếm dùng chung giữa register và login, tính request
-đã qua kiểm tra Origin và validation trước khi kiểm tra mã pilot hoặc password.
-PostgreSQL cập nhật bộ đếm nguyên tử và dùng khóa hash thay cho IP/email gốc.
-App tính bucket IP từ địa chỉ client đã xác minh theo cấu hình proxy ở mục 4.
+email chuẩn hóa. Register và login dùng chung hai bộ đếm. Request qua kiểm tra
+Origin và validation được tính vào bộ đếm IP. Request còn lượt IP được tính
+tiếp vào bộ đếm email trước khi App kiểm tra mã pilot hoặc password.
+PostgreSQL cập nhật nguyên tử và lưu khóa hash của IP/email. App tính bucket
+IP từ địa chỉ client đã xác minh theo cấu hình proxy ở mục 4.
+Mỗi tiến trình App nhận tối đa 8 thao tác scrypt đồng thời. Khi đủ 8 thao tác,
+App trả `429 RATE_LIMITED` với `Retry-After: 1`. Request JSON tối đa 32 KiB,
+vượt giới hạn trả `413 PAYLOAD_TOO_LARGE`.
 Giữ password, mã pilot và token ngoài log, response JSON và storage phía Web.
 
 ## 3. Danh sách và quyền sở hữu cuộc họp
