@@ -108,7 +108,9 @@ export class AuthThrottleService {
         )
       `;
     } catch {
-      this.logger.warn("Unable to clean up expired authentication throttle buckets");
+      this.logger.warn(
+        "Unable to clean up expired authentication throttle buckets",
+      );
     }
   }
 }
