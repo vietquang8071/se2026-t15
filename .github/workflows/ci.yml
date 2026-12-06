@@ -114,6 +114,12 @@ jobs:
       - name: Test App API HTTP integration
         run: API_TEST_DATABASE_URL="$DATABASE_URL" pnpm --filter @meeting-minutes/api test:http
 
+      - name: Install Chromium for App browser tests
+        run: pnpm --filter @meeting-minutes/web exec playwright install --with-deps chromium
+
+      - name: Test pilot workspace through browser and PostgreSQL
+        run: APP_E2E_DATABASE_URL="$DATABASE_URL" pnpm --filter @meeting-minutes/web test:e2e
+
   ci-audio:
     name: ci-audio
     runs-on: ubuntu-24.04
