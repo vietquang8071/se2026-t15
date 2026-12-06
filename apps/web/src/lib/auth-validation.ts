@@ -15,7 +15,10 @@ const localPart =
 const domainLabel = /^[\p{L}\p{N}](?:[\p{L}\p{N}\p{M}-]*[\p{L}\p{N}\p{M}])?$/u;
 const utf8 = new TextEncoder();
 
-export function validateAuthForm(mode: AuthMode, values: AuthValues): AuthErrors {
+export function validateAuthForm(
+  mode: AuthMode,
+  values: AuthValues,
+): AuthErrors {
   const errors: AuthErrors = {};
   const email = values.email.trim().toLowerCase();
   const [local, domain, extra] = email.split("@");
@@ -33,7 +36,10 @@ export function validateAuthForm(mode: AuthMode, values: AuthValues): AuthErrors
 
   if (!values.password) {
     errors.password = "Nhập mật khẩu để tiếp tục.";
-  } else if (utf8.encode(values.password).length > 256 || /\p{Cs}/u.test(values.password)) {
+  } else if (
+    utf8.encode(values.password).length > 256 ||
+    /\p{Cs}/u.test(values.password)
+  ) {
     errors.password = "Mật khẩu phải hợp lệ và dài tối đa 256 byte UTF-8.";
   } else if (mode === "sign-up" && [...values.password].length < 8) {
     errors.password = "Mật khẩu cần ít nhất 8 ký tự.";
@@ -47,7 +53,11 @@ export function validateAuthForm(mode: AuthMode, values: AuthValues): AuthErrors
     if (values.confirmPassword !== values.password) {
       errors.confirmPassword = "Mật khẩu xác nhận chưa khớp.";
     }
-    if (!values.pilotCode || utf8.encode(values.pilotCode).length > 128 || /\p{Cs}/u.test(values.pilotCode)) {
+    if (
+      !values.pilotCode ||
+      utf8.encode(values.pilotCode).length > 128 ||
+      /\p{Cs}/u.test(values.pilotCode)
+    ) {
       errors.pilotCode = "Mã pilot phải từ 1 đến 128 byte UTF-8.";
     }
   }

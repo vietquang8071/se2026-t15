@@ -18,7 +18,13 @@ async function Detail({ params }: Pick<PageProps<"/meetings/[id]">, "params">) {
 
 export default function MeetingPage({ params }: PageProps<"/meetings/[id]">) {
   return (
-    <Suspense fallback={<main className="pilot-main"><p role="status">Đang mở trang cuộc họp…</p></main>}>
+    <Suspense
+      fallback={
+        <main className="pilot-main">
+          <p role="status">Đang mở trang cuộc họp…</p>
+        </main>
+      }
+    >
       <Detail params={params} />
     </Suspense>
   );

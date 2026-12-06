@@ -1,12 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import Icon from "./icon";
 import { Brand, Button, TextField, ThemeToggle } from "./ui";
 import { requestApp } from "@/lib/app-api";
 import { authErrors } from "@/lib/auth-errors";
+import { announceSessionChange } from "@/lib/session-events";
 import { validateAuthForm } from "@/lib/auth-validation";
 import type { AuthMode, AuthErrors } from "@/lib/auth-validation";
 
@@ -22,13 +23,32 @@ export default function AuthForm({ mode }: { mode: AuthMode }) {
   const [pending, setPending] = useState(false);
   const request = useRef<AbortController | null>(null);
 
-  useEffect(() => () => request.current?.abort(), []);
+  useLayoutEffect(() => {
+    function resetPending() {
+      request.current?.abort();
+      request.current = null;
+      setPending(false);
+      setPassword("");
+      setConfirmPassword("");
+      setPilotCode("");
+    }
+
+    window.addEventListener("pagehide", resetPending);
+    return () => {
+      window.removeEventListener("pagehide", resetPending);
+      resetPending();
+    };
+  }, []);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (request.current) return;
     const nextErrors = validateAuthForm(mode, {
-      name, email, password, confirmPassword, pilotCode,
+      name,
+      email,
+      password,
+      confirmPassword,
+      pilotCode,
     });
     setErrors(nextErrors);
     setMessage("");
@@ -41,13 +61,16 @@ export default function AuthForm({ mode }: { mode: AuthMode }) {
     try {
       await requestApp(isSignUp ? "/api/auth/register" : "/api/auth/login", {
         method: "POST",
-        body: isSignUp ? { ...credentials, name: name.trim(), pilot_code: pilotCode } : credentials,
+        body: isSignUp
+          ? { ...credentials, name: name.trim(), pilot_code: pilotCode }
+          : credentials,
         signal: controller.signal,
       });
       if (controller.signal.aborted) return;
       setPassword("");
       setConfirmPassword("");
       setPilotCode("");
+      announceSessionChange();
       window.location.replace("/");
     } catch (error) {
       if (controller.signal.aborted) return;
@@ -104,7 +127,12 @@ export default function AuthForm({ mode }: { mode: AuthMode }) {
               ? "Sử dụng mã pilot được cấp để tạo tài khoản."
               : "Đăng nhập để mở không gian làm việc của bạn."}
           </p>
-          <form className="auth-form" onSubmit={submit} noValidate aria-busy={pending}>
+          <form
+            className="auth-form"
+            onSubmit={submit}
+            noValidate
+            aria-busy={pending}
+          >
             {isSignUp && (
               <TextField
                 id="auth-name"
@@ -148,9 +176,7 @@ export default function AuthForm({ mode }: { mode: AuthMode }) {
               required
               disabled={pending}
               error={errors.password}
-              hint={
-                isSignUp ? "Dùng ít nhất 8 ký tự." : undefined
-              }
+              hint={isSignUp ? "Dùng ít nhất 8 ký tự." : undefined}
               onChange={(event) => {
                 setPassword(event.target.value);
                 setErrors((current) => ({
@@ -191,13 +217,24 @@ export default function AuthForm({ mode }: { mode: AuthMode }) {
                 error={errors.pilotCode}
                 onChange={(event) => {
                   setPilotCode(event.target.value);
-                  setErrors((current) => ({ ...current, pilotCode: undefined }));
+                  setErrors((current) => ({
+                    ...current,
+                    pilotCode: undefined,
+                  }));
                 }}
               />
             )}
-            {message && <p className="field-error" role="alert">{message}</p>}
+            {message && (
+              <p className="field-error" role="alert">
+                {message}
+              </p>
+            )}
             <Button className="auth-submit" type="submit" disabled={pending}>
-              {pending ? "Đang xác thực…" : isSignUp ? "Tạo tài khoản" : "Đăng nhập"}
+              {pending
+                ? "Đang xác thực…"
+                : isSignUp
+                  ? "Tạo tài khoản"
+                  : "Đăng nhập"}
               <Icon name="chevron-right" size={16} />
             </Button>
           </form>
@@ -211,9 +248,7 @@ export default function AuthForm({ mode }: { mode: AuthMode }) {
             <Icon name="arrow-left" size={15} /> Xem bản demo
           </Link>
         </div>
-        <p className="auth-footnote">
-          Meeting Minutes Assistant
-        </p>
+        <p className="auth-footnote">Meeting Minutes Assistant</p>
       </main>
     </div>
   );

@@ -36,7 +36,11 @@ export class AppApiError extends Error {
 
 export async function requestApp<T>(
   path: `/api/${string}`,
-  { method = "GET", body, signal }: {
+  {
+    method = "GET",
+    body,
+    signal,
+  }: {
     method?: "GET" | "POST";
     body?: object;
     signal?: AbortSignal;

@@ -54,13 +54,16 @@ test("sign-in requires both email and password", () => {
 
 test("sign-up validates code points and UTF-8 bytes independently", () => {
   const password = "🔑".repeat(64);
-  assert.deepEqual(validateAuthForm("sign-up", {
-    ...validValues,
-    name: "ế".repeat(100),
-    password,
-    confirmPassword: password,
-    pilotCode: "🔑".repeat(32),
-  }), {});
+  assert.deepEqual(
+    validateAuthForm("sign-up", {
+      ...validValues,
+      name: "ế".repeat(100),
+      password,
+      confirmPassword: password,
+      pilotCode: "🔑".repeat(32),
+    }),
+    {},
+  );
   const invalid = validateAuthForm("sign-up", {
     ...validValues,
     name: "ế".repeat(101),
@@ -68,18 +71,32 @@ test("sign-up validates code points and UTF-8 bytes independently", () => {
     confirmPassword: "🔑".repeat(65),
     pilotCode: "🔑".repeat(33),
   });
-  assert.deepEqual(Object.keys(invalid).sort(), ["name", "password", "pilotCode"]);
+  assert.deepEqual(Object.keys(invalid).sort(), [
+    "name",
+    "password",
+    "pilotCode",
+  ]);
   const short = validateAuthForm("sign-up", {
-    ...validValues, password: "🔑".repeat(7), confirmPassword: "🔑".repeat(7),
+    ...validValues,
+    password: "🔑".repeat(7),
+    confirmPassword: "🔑".repeat(7),
   });
   assert.ok(short.password);
 });
 
 test("auth email follows the normalized API address rules", () => {
-  assert.equal(validateAuthForm("sign-in", {
-    ...validValues, email: "  ĐẶNG@ví-dụ.vn  ",
-  }).email, undefined);
-  for (const email of ["user@-domain.test", "a..b@domain.test", "a".repeat(255) + "@domain.test"]) {
+  assert.equal(
+    validateAuthForm("sign-in", {
+      ...validValues,
+      email: "  ĐẶNG@ví-dụ.vn  ",
+    }).email,
+    undefined,
+  );
+  for (const email of [
+    "user@-domain.test",
+    "a..b@domain.test",
+    "a".repeat(255) + "@domain.test",
+  ]) {
     assert.ok(validateAuthForm("sign-in", { ...validValues, email }).email);
   }
 });

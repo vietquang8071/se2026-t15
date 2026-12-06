@@ -4,9 +4,16 @@ export type MeetingErrors = Partial<Record<keyof MeetingInput, string>>;
 
 const invalidText = /[\0\p{Cs}]/u;
 
-export function parseMeetingForm(rawTitle: string, anchorDate: string, rawParticipants: string) {
+export function parseMeetingForm(
+  rawTitle: string,
+  anchorDate: string,
+  rawParticipants: string,
+) {
   const title = rawTitle.trim();
-  const participants = rawParticipants.split("\n").map((name) => name.trim()).filter(Boolean);
+  const participants = rawParticipants
+    .split("\n")
+    .map((name) => name.trim())
+    .filter(Boolean);
   const errors: MeetingErrors = {};
   if (!title || [...title].length > 200 || invalidText.test(title)) {
     errors.title = "Tiêu đề phải từ 1 đến 200 ký tự hợp lệ.";
@@ -25,7 +32,11 @@ export function parseMeetingForm(rawTitle: string, anchorDate: string, rawPartic
 
   if (participants.length > 50) {
     errors.participants = "Danh sách có tối đa 50 người tham gia.";
-  } else if (participants.some((name) => [...name].length > 100 || invalidText.test(name))) {
+  } else if (
+    participants.some(
+      (name) => [...name].length > 100 || invalidText.test(name),
+    )
+  ) {
     errors.participants = "Mỗi tên có tối đa 100 ký tự hợp lệ.";
   }
 

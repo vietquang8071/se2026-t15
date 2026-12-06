@@ -26,16 +26,22 @@ export default function MeetingDetail({ id }: { id: string }) {
           setState({ type: "missing" });
           return;
         }
-        const meeting = await requestApp<Meeting>(`/api/meetings/${encodeURIComponent(id)}`, {
-          signal: controller.signal,
-        });
+        const meeting = await requestApp<Meeting>(
+          `/api/meetings/${encodeURIComponent(id)}`,
+          {
+            signal: controller.signal,
+          },
+        );
         if (!controller.signal.aborted) setState({ type: "ready", meeting });
       } catch (error) {
         if (controller.signal.aborted || redirectIfSignedOut(error)) return;
         if (error instanceof AppApiError && error.status === 404) {
           setState({ type: "missing" });
         } else {
-          setState({ type: "error", message: connectionMessage(error, "Không thể tải cuộc họp.") });
+          setState({
+            type: "error",
+            message: connectionMessage(error, "Không thể tải cuộc họp."),
+          });
         }
       }
     }
@@ -45,9 +51,13 @@ export default function MeetingDetail({ id }: { id: string }) {
 
   return (
     <>
-      <Link className="pilot-back" href="/">← Lịch sử cuộc họp</Link>
+      <Link className="pilot-back" href="/">
+        ← Lịch sử cuộc họp
+      </Link>
       {state.type === "loading" && <p role="status">Đang tải cuộc họp…</p>}
-      {state.type === "missing" && <h1 className="page-title">Không tìm thấy cuộc họp</h1>}
+      {state.type === "missing" && (
+        <h1 className="page-title">Không tìm thấy cuộc họp</h1>
+      )}
       {state.type === "error" && (
         <div className="pilot-card">
           <p role="alert">{state.message}</p>
@@ -68,14 +78,22 @@ export default function MeetingDetail({ id }: { id: string }) {
           <h1 className="page-title">{state.meeting.title}</h1>
           <dl>
             <dt>Ngày họp</dt>
-            <dd><time dateTime={state.meeting.anchor_date}>{state.meeting.anchor_date}</time></dd>
+            <dd>
+              <time dateTime={state.meeting.anchor_date}>
+                {state.meeting.anchor_date}
+              </time>
+            </dd>
             <dt>Người tham gia</dt>
             <dd>
               {state.meeting.participants.length ? (
                 <ul>
-                  {state.meeting.participants.map((name, index) => <li key={index}>{name}</li>)}
+                  {state.meeting.participants.map((name, index) => (
+                    <li key={index}>{name}</li>
+                  ))}
                 </ul>
-              ) : "Chưa có người tham gia."}
+              ) : (
+                "Chưa có người tham gia."
+              )}
             </dd>
           </dl>
         </article>

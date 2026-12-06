@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { AppApiError, connectionMessage, requestApp } from "@/lib/app-api";
 import type { Meeting } from "@/lib/app-api";
@@ -10,7 +10,11 @@ import type { MeetingErrors } from "@/lib/meeting-validation";
 import { redirectIfSignedOut } from "./account-workspace";
 import { Button, TextField } from "./ui";
 
-export default function CreateMeeting({ onCreated }: { onCreated: () => void }) {
+export default function CreateMeeting({
+  onCreated,
+}: {
+  onCreated: () => void;
+}) {
   const [title, setTitle] = useState("");
   const [date, setDate] = useState("");
   const [participants, setParticipants] = useState("");
@@ -20,7 +24,19 @@ export default function CreateMeeting({ onCreated }: { onCreated: () => void }) 
   const [created, setCreated] = useState<Meeting>();
   const request = useRef<AbortController | null>(null);
 
-  useEffect(() => () => request.current?.abort(), []);
+  useLayoutEffect(() => {
+    function resetPending() {
+      request.current?.abort();
+      request.current = null;
+      setPending(false);
+    }
+
+    window.addEventListener("pagehide", resetPending);
+    return () => {
+      window.removeEventListener("pagehide", resetPending);
+      resetPending();
+    };
+  }, []);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -36,7 +52,9 @@ export default function CreateMeeting({ onCreated }: { onCreated: () => void }) 
     setPending(true);
     try {
       const meeting = await requestApp<Meeting>("/api/meetings", {
-        method: "POST", body: parsed.input, signal: controller.signal,
+        method: "POST",
+        body: parsed.input,
+        signal: controller.signal,
       });
       if (controller.signal.aborted) return;
       setTitle("");
@@ -50,7 +68,9 @@ export default function CreateMeeting({ onCreated }: { onCreated: () => void }) 
         setErrors(meetingFieldErrors(error.fields));
         setMessage("Kiểm tra thông tin cuộc họp.");
       } else {
-        setMessage(`${connectionMessage(error, "Không thể xác nhận cuộc họp đã được tạo.")} Kiểm tra lịch sử trước khi gửi lại.`);
+        setMessage(
+          `${connectionMessage(error, "Không thể xác nhận cuộc họp đã được tạo.")} Kiểm tra lịch sử trước khi gửi lại.`,
+        );
         // A failed response can arrive after the database write succeeded.
         onCreated();
       }
@@ -65,7 +85,12 @@ export default function CreateMeeting({ onCreated }: { onCreated: () => void }) 
   return (
     <section className="pilot-card" aria-labelledby="create-meeting-heading">
       <h2 id="create-meeting-heading">Tạo cuộc họp</h2>
-      <form className="pilot-form" onSubmit={submit} noValidate aria-busy={pending}>
+      <form
+        className="pilot-form"
+        onSubmit={submit}
+        noValidate
+        aria-busy={pending}
+      >
         <TextField
           id="meeting-title"
           label="Tiêu đề"
@@ -94,7 +119,9 @@ export default function CreateMeeting({ onCreated }: { onCreated: () => void }) 
           }}
         />
         <div className="field">
-          <label htmlFor="meeting-participants" className="field-label">Người tham gia</label>
+          <label htmlFor="meeting-participants" className="field-label">
+            Người tham gia
+          </label>
           <textarea
             id="meeting-participants"
             className="text-input pilot-textarea"
@@ -102,25 +129,40 @@ export default function CreateMeeting({ onCreated }: { onCreated: () => void }) 
             value={participants}
             disabled={pending}
             aria-invalid={Boolean(errors.participants)}
-            aria-describedby={errors.participants ? "participants-hint participants-error" : "participants-hint"}
+            aria-describedby={
+              errors.participants
+                ? "participants-hint participants-error"
+                : "participants-hint"
+            }
             onChange={(event) => {
               setParticipants(event.target.value);
               setErrors((current) => ({ ...current, participants: undefined }));
             }}
           />
-          <p className="field-hint" id="participants-hint">Mỗi người một dòng. Có thể để trống.</p>
+          <p className="field-hint" id="participants-hint">
+            Mỗi người một dòng. Có thể để trống.
+          </p>
           {errors.participants && (
-            <p className="field-error" id="participants-error" role="alert">{errors.participants}</p>
+            <p className="field-error" id="participants-error" role="alert">
+              {errors.participants}
+            </p>
           )}
         </div>
         <Button type="submit" disabled={pending}>
           {pending ? "Đang tạo…" : "Tạo cuộc họp"}
         </Button>
       </form>
-      {message && <p className="field-error pilot-feedback" role="alert">{message}</p>}
+      {message && (
+        <p className="field-error pilot-feedback" role="alert">
+          {message}
+        </p>
+      )}
       {created && (
         <p className="pilot-feedback" role="status">
-          Đã tạo cuộc họp. <Link href={`/meetings/${encodeURIComponent(created.id)}`}>Mở chi tiết</Link>
+          Đã tạo cuộc họp.{" "}
+          <Link href={`/meetings/${encodeURIComponent(created.id)}`}>
+            Mở chi tiết
+          </Link>
         </p>
       )}
     </section>

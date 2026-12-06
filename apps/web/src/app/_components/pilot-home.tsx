@@ -12,7 +12,9 @@ export default function PilotHome() {
     <AccountWorkspace>
       <h1 className="page-title">Cuộc họp của bạn</h1>
       <div className="pilot-grid">
-        <CreateMeeting onCreated={() => setHistoryVersion((version) => version + 1)} />
+        <CreateMeeting
+          onCreated={() => setHistoryVersion((version) => version + 1)}
+        />
         <MeetingHistory key={historyVersion} />
       </div>
     </AccountWorkspace>

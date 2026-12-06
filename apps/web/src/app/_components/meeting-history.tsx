@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { connectionMessage, requestApp } from "@/lib/app-api";
 import type { Meeting, MeetingPage } from "@/lib/app-api";
 import { redirectIfSignedOut } from "./account-workspace";
@@ -14,41 +14,50 @@ export default function MeetingHistory() {
   const [message, setMessage] = useState("");
   const request = useRef<AbortController | null>(null);
 
-  async function load(after: string | null) {
+  const load = useCallback((after: string | null) => {
     if (request.current) return;
     const controller = new AbortController();
     request.current = controller;
-    try {
-      const data = await requestApp<MeetingPage>(
-        after ? `/api/meetings?cursor=${encodeURIComponent(after)}` : "/api/meetings",
-        { signal: controller.signal },
-      );
-      if (controller.signal.aborted) return;
-      setItems((current) => after ? [...current, ...data.items] : data.items);
-      setCursor(data.next_cursor);
-    } catch (error) {
-      if (controller.signal.aborted) return;
-      if (redirectIfSignedOut(error)) {
-        setItems([]);
-        setCursor(null);
-        return;
-      }
-      setMessage(connectionMessage(error, "Không thể tải lịch sử cuộc họp."));
-    } finally {
-      if (!controller.signal.aborted) {
+    void requestApp<MeetingPage>(
+      after
+        ? `/api/meetings?cursor=${encodeURIComponent(after)}`
+        : "/api/meetings",
+      { signal: controller.signal },
+    )
+      .then(
+        (data) => {
+          if (controller.signal.aborted) return;
+          setItems((current) =>
+            after ? [...current, ...data.items] : data.items,
+          );
+          setCursor(data.next_cursor);
+        },
+        (error: unknown) => {
+          if (controller.signal.aborted) return;
+          if (redirectIfSignedOut(error)) {
+            setItems([]);
+            setCursor(null);
+            return;
+          }
+          setMessage(
+            connectionMessage(error, "Không thể tải lịch sử cuộc họp."),
+          );
+        },
+      )
+      .finally(() => {
+        if (controller.signal.aborted) return;
         request.current = null;
         setPending(false);
-      }
-    }
-  }
+      });
+  }, []);
 
   useEffect(() => {
-    void load(null);
+    load(null);
     return () => {
       request.current?.abort();
       request.current = null;
     };
-  }, []);
+  }, [load]);
 
   return (
     <section className="pilot-card" aria-labelledby="meeting-history-heading">
@@ -67,13 +76,20 @@ export default function MeetingHistory() {
       )}
       {pending && <p role="status">Đang tải lịch sử cuộc họp…</p>}
       {message && <p role="alert">{message}</p>}
-      {!pending && !message && items.length === 0 && <p>Bạn chưa có cuộc họp nào.</p>}
+      {!pending && !message && items.length === 0 && (
+        <p>Bạn chưa có cuộc họp nào.</p>
+      )}
       {(message || cursor) && (
-        <Button type="button" variant="secondary" disabled={pending} onClick={() => {
-          setPending(true);
-          setMessage("");
-          void load(cursor);
-        }}>
+        <Button
+          type="button"
+          variant="secondary"
+          disabled={pending}
+          onClick={() => {
+            setPending(true);
+            setMessage("");
+            load(cursor);
+          }}
+        >
           {message ? "Thử lại" : "Xem thêm cuộc họp"}
         </Button>
       )}
