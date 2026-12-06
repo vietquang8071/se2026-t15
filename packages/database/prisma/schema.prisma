@@ -8,11 +8,16 @@ datasource db {
 }
 
 model Meeting {
-  id         String   @id @default(cuid())
-  title      String
-  anchorDate DateTime @db.Date
-  createdAt  DateTime @default(now())
-  updatedAt  DateTime @updatedAt
+  id           String   @id @default(cuid())
+  title        String
+  anchorDate   DateTime @db.Date
+  participants String[] @default([])
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+  ownerId      String?
+  owner        User?    @relation(fields: [ownerId], references: [id], onDelete: SetNull)
+
+  @@index([ownerId, anchorDate, id])
 }
 
 model User {
@@ -21,6 +26,7 @@ model User {
   email        String    @unique
   passwordHash String
   sessions     Session[]
+  meetings     Meeting[]
 }
 
 model Session {
