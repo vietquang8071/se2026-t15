@@ -38,7 +38,7 @@ Task ID và yêu cầu kỹ thuật lấy từ [LLM Architecture §10](llm/llm-s
 
 ### Tuần 1 — LLM-04 và bàn giao tích hợp
 
-- [ ] **LLM-04.1 — Temporal Rules & Test Design.** Cần tích hợp và phê duyệt `docs/llm/spec/temporal-resolution-v1.md` và `docs/llm/spec/temporal-test-matrix-v1.md` hiện có trên nhánh `docs/llm-04-temporal-rules-and-test-design`; chưa đánh dấu hoàn thành trên `develop`. Nghiệm thu khi policy và test matrix được duyệt, giữ `anchor_date` và evidence làm căn cứ.
+- [ ] **LLM-04.1 — Temporal Rules & Test Design.** Hoàn thiện và tích hợp đặc tả 18 rules, structured verified context, semantic verification và test matrix. Nghiệm thu khi tài liệu được review và tích hợp vào develop, giữ anchor_date, evidence và Contract v1.
 - [ ] **LLM-04.2 — Implement TemporalResolver.** Cần LLM-04.1. Nghiệm thu khi quy tắc deterministic hỗ trợ `exact_date`, `date_range`, `unresolved`, bảo toàn raw expression/source evidence và không tự suy diễn ngày thiếu căn cứ.
 - [ ] **LLM-04.3 — Pipeline Integration.** Cần LLM-04.2. Nghiệm thu khi resolver dùng chung trong pipeline và temporal safeguards, không dùng system clock.
 - [ ] **LLM-04.4 — Automated Tests.** Cần LLM-04.3. Nghiệm thu khi có tests cho biên tuần/tháng/năm, năm nhuận, timezone, evidence và lỗi `case-008` từ LLM-03.7.2.

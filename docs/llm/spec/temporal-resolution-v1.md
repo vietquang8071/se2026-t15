@@ -25,7 +25,7 @@ LLM-05 sẽ mở rộng Follow-up và Timeline; các module đó phải dùng c�
 ### Trạng thái bằng chứng trong tài liệu
 
 - **Contract v1:** đã được ghi trong docs/llm/llm-service-contract.md; chỗ nào contract ghi “proposed” hoặc “cần nhóm chốt” vẫn là chính sách cần phê duyệt, không tự trở thành yêu cầu đã duyệt.
-- **Đề xuất LLM-04.1:** quyết định cụ thể mới để LLM-04.2 không phải tự chọn. Cần nhóm chấp thuận trước khi coi là policy sản phẩm.
+- **Policy LLM-04.1:** R01–R18 và ngữ nghĩa context đã được phê duyệt cho thiết kế này.
 - **Runtime hiện tại:** chỉ các hành vi được nêu rõ ở mục này và được source/test thực thi mới được xem là đã triển khai.
 
 ## 5.2 Input Contract
@@ -38,7 +38,7 @@ Resolver là API nội bộ, không thêm public request fields. Đề xuất đ
 | **anchor_date** | datetime.date; chuyển từ meeting.anchor_date: IsoDate đã validate | Bắt buộc; là ngày dân sự địa phương của cuộc họp. Không dùng date.today(), server clock, container clock hoặc provider date. |
 | **timezone** | IANA str/ZoneInfo; từ meeting.timezone | Bắt buộc, đã validate ở request bằng ZoneInfo. Không chấp nhận offset mơ hồ như UTC+7. |
 | **source_segment_ids** | Sequence[str]; từ temporal claim sau source validation | Tối thiểu một ID, không trùng, thuộc đúng request/transcript revision. Lấy IDs của claim thời gian, không tự gán IDs từ toàn bộ artifact. |
-| **verified_context** | tùy chọn, internal-only, chỉ dữ liệu temporal đã được source- và evidence-verified | Chỉ dùng khi thiếu thành phần ngày (ví dụ “ngày 12”) và có claim cùng task/event chỉ rõ duy nhất tháng/năm. Context phải có IDs riêng để trace; nếu context tạo nên kết quả, đưa các IDs hỗ trợ đó vào temporal source_segment_ids nếu chúng thuộc artifact. Không thêm field này vào public Contract v1. |
+| **verified_context** | tùy chọn, internal-only, chỉ dữ liệu temporal đã được source- và evidence-verified | Chỉ dùng khi thiếu thành phần ngày (ví dụ “ngày 12”) và có claim cùng task/event chỉ rõ duy nhất tháng/năm. Context phải có IDs riêng để trace; nếu context tạo nên kết quả, các ID của context phải thuộc evidence artifact và được đưa vào temporal source_segment_ids. Thiếu liên kết hoặc ID hợp lệ thì fail closed. Không thêm field này vào public Contract v1. |
 
 Caller phải gọi resolver **sau** source validation và semantic verification. Chỉ SUPPORTED temporal claim được chuyển sang bước tính ngày. Với UNSUPPORTED, caller xóa/loại claim temporal theo safeguard; với UNCERTAIN, giữ nguyên expression để review và không chấp nhận một exact date dù raw text có substring parse được. Resolver có thể nhận verified_context nhưng không tự đánh giá verdict hoặc tìm claim trong toàn transcript.
 
@@ -67,7 +67,7 @@ Temporal needs_review không phải overall artifact needs_review. Ví dụ dead
 
 ## 5.4 Temporal Resolution Rules v1
 
-Trong từng rule, **Contract** nghĩa là hành vi đã được mô tả trong Contract v1; **Đề xuất** là policy mới/chưa được xác nhận; **Runtime thiếu** có nghĩa code hiện tại chưa thực thi rule. Contract §6.2 và architecture §5.3 vẫn ghi một số policy là đề xuất hoặc cần chốt.
+R01–R18 là policy đã được phê duyệt cho thiết kế v1. Runtime hiện chỉ resolve canonical ISO khi evidence được hỗ trợ.
 
 ### R01 — Ngày ISO độc lập
 
@@ -82,17 +82,17 @@ Trong từng rule, **Contract** nghĩa là hành vi đã được mô tả trong
 ### R02 — ISO date có từ dẫn ngữ cảnh
 
 - **Loại/ví dụ:** “vào 2026-12-15”, “hạn 2026-12-15”, “by 2026-12-15”, “due on 2026-12-15”.
-- **Matching:** **Đề xuất** nhận đúng một ISO token trong raw expression có wrapper trung tính/dẫn deadline; wrapper được bảo toàn. Không dùng regex quét transcript rồi lấy bất kỳ ngày nào. Nếu có nhiều ngày, phủ định, câu hỏi/proposal hoặc quan hệ giữa token và target không rõ, dùng R11/R13/R14.
+- **Matching:** nhận đúng một ISO token trong raw expression có wrapper trung tính/dẫn deadline; wrapper được bảo toàn. Không dùng regex quét transcript rồi lấy bất kỳ ngày nào. Nếu có nhiều ngày, phủ định, câu hỏi/proposal hoặc quan hệ giữa token và target không rõ, dùng R11/R13/R14.
 - **Context cần:** một token date, temporal claim được verifier xác nhận là deadline/date của đúng task/event; segment IDs chứng minh ngữ nghĩa.
 - **Tính lịch:** parse token tuyệt đối theo R01.
 - **Output/review:** token hợp lệ và được hỗ trợ → exact_date, needs_review=false; unsupported → không resolve, xử lý theo R13/evidence safeguard.
 - **Biên:** giữ nguyên raw_expression="vào 2026-12-15"; không chấp nhận ngày trong câu được trích dẫn hoặc câu về một task khác.
-- **Nguồn/trạng thái:** mở rộng đề xuất cho R01; case-008 là regression bắt buộc; runtime thiếu vì hiện gọi date.fromisoformat(raw_due) trên cả chuỗi.
+- **Nguồn/trạng thái:** mở rộng đã duyệt cho R01; case-008 là regression bắt buộc; runtime thiếu vì hiện gọi date.fromisoformat(raw_due) trên cả chuỗi.
 
 ### R03 — Ngày tự nhiên tiếng Việt đầy đủ
 
 - **Loại/ví dụ:** “ngày 15 tháng 12 năm 2026”, “15 tháng 12 năm 2026”.
-- **Matching:** **Đề xuất triển khai** grammar ngày đủ thành phần, có tên/đơn vị ngày-tháng-năm rõ ràng; không đoán thứ tự từ số slash, không lấy các số riêng lẻ.
+- **Matching:** dùng grammar ngày đủ thành phần, có tên/đơn vị ngày-tháng-năm rõ ràng; không đoán thứ tự từ số slash, không lấy các số riêng lẻ.
 - **Context cần:** ngày/tháng/năm tường minh và claim SUPPORTED.
 - **Tính lịch:** tạo date(year, month, day); ValueError đi R10.
 - **Output/review:** ngày hợp lệ → exact_date; ngày không hợp lệ → unresolved + temporal_unresolved.
@@ -111,13 +111,13 @@ Trong từng rule, **Contract** nghĩa là hành vi đã được mô tả trong
 
 ### R05 — Ngày trong tuần
 
-- **Loại/ví dụ:** “thứ Sáu này”, “this Friday”, “next Tuesday”, “thứ Sáu tuần sau”.
-- **Matching:** **Đề xuất** chỉ hỗ trợ tên weekday có deictic rõ. “weekday này”/“this weekday” = lần xuất hiện đầu tiên cùng hoặc sau anchor; nếu anchor chính là weekday đó thì cùng ngày. “weekday tuần sau”/“next weekday” = weekday đó trong ISO week kế tiếp. Weekday không có mốc như “thứ Sáu”, và “thứ Sáu tới” chưa được quy định rõ, trả unresolved cho tới khi policy được chốt.
-- **Context cần:** anchor date và temporal claim SUPPORTED; expression phải xác định đúng một weekday.
-- **Tính lịch:** date.weekday() (Monday=0) và số ngày chênh lệch trên date, không dùng timezone duration.
-- **Output/review:** một ngày → exact_date, không cần temporal review.
-- **Biên:** anchor trùng weekday trả chính anchor; target có thể rollover tháng/năm. “Thứ Sáu hoặc thứ Hai” không phải một weekday duy nhất, dùng R11.
-- **Nguồn/trạng thái:** Contract v1 §6.2 xác nhận “Thứ Sáu này” và ví dụ 2026-10-05 → 2026-10-09; cách hiểu next <weekday> là đề xuất; runtime hiện chưa resolve weekday.
+Tên weekday tiếng Việt gồm `thứ hai`, `thứ ba`, `thứ tư`, `thứ năm`, `thứ sáu`, `thứ bảy`, `chủ nhật`. Tiếng Anh dùng tên đầy đủ Monday–Sunday. Matching toàn expression sau chuẩn hóa tại §5.2.
+
+- `<weekday> này` / `this <weekday>` chọn ngày gần nhất từ anchor, bao gồm anchor.
+- `<weekday> tới` / `upcoming <weekday>` và weekday không có modifier chọn ngày gần nhất sau anchor, không bao gồm anchor.
+- `<weekday> tuần sau` / `next <weekday>` chọn ngày tương ứng trong ISO week kế tiếp.
+- Anchor 2026-10-09 là Friday. Các biểu thức “thứ Sáu này”, “thứ Sáu tới”, “thứ Sáu”, “thứ Sáu tuần sau” lần lượt trả 2026-10-09, 2026-10-16, 2026-10-16, 2026-10-16.
+- Chỉ áp dụng cho temporal claim về tương lai được xác minh. Phát biểu về sự kiện quá khứ không tự biến thành ngày tương lai. Kết quả được hỗ trợ là exact_date và temporal needs_review=false.
 
 ### R06 — Tuần hiện tại
 
@@ -137,17 +137,19 @@ Trong từng rule, **Contract** nghĩa là hành vi đã được mô tả trong
 - **Tính lịch:** ISO week ngay sau tuần chứa anchor, Monday–Sunday inclusive.
 - **Output/review:** date_range, temporal review true, reason date_range_needs_confirmation; không ép thành Monday deadline.
 - **Biên:** qua tháng/năm theo ISO week; ví dụ anchor 2026-10-05 → 2026-10-12 đến 2026-10-18.
-- **Nguồn/trạng thái:** Contract v1 §6.2 mô tả kết quả; architecture/contract ghi cần nhóm xác nhận ISO Monday–Sunday. LLM-04.1 đề xuất giữ quy tắc ISO để có kết quả deterministic; chờ xác nhận. Runtime hiện unresolved với “tuần sau”.
+- **Nguồn/trạng thái:** Contract v1 §6.2 mô tả kết quả; ISO Monday–Sunday đã được phê duyệt. Runtime hiện unresolved với “tuần sau”.
 
-### R08 — Cuối tháng và cuối tháng sau
+### R08 — Năm ngày cuối tháng
 
-- **Loại/ví dụ:** “cuối tháng”, “end of this month”, “cuối tháng sau”, “end of next month”.
-- **Matching:** “cuối tháng” phải liên hệ được với tháng anchor; “tháng sau” phải nói rõ tương đối với tháng họp. “cuối tuần” không thuộc rule.
-- **Context cần:** anchor date và claim được hỗ trợ.
-- **Tính lịch:** ngày cuối tháng bằng calendar.monthrange(year, month)[1]; đổi tháng/năm bằng arithmetic tháng, không dùng số ngày cố định.
-- **Output/review:** policy này diễn giải “cuối” thành một ngày cuối tháng và trả exact_date, temporal review false. Đây là độ chính xác được proposal đặt ra, không suy ra rằng mọi câu đời thực đều rõ.
-- **Biên:** tháng 2 nhuận/không nhuận; tháng 12 sang tháng 1; nếu transcript chỉ xác định “cuối tuần/tháng gần cuối” hoặc mốc khoảng thì R11/unresolved.
-- **Nguồn/trạng thái:** Contract v1 có ví dụ cuối tháng → 2026-10-31 nhưng tự đánh dấu policy đề xuất; “cuối tháng sau” là đề xuất trong architecture. Cần nhóm phê duyệt trước khi coi là rule sản phẩm. Runtime chưa hỗ trợ.
+Nhận đúng “cuối tháng”, “end of this month”, “cuối tháng sau” hoặc “end of next month” khi mốc là tháng họp. Dùng `calendar.monthrange` để tìm ngày cuối, sau đó trừ bốn ngày. Trả date_range inclusive, needs_review=true và reason `date_range_needs_confirmation`. “khoảng cuối tháng” và “tầm cuối tháng” unresolved.
+
+| Anchor | Expression | Range |
+| --- | --- | --- |
+| 2026-10-05 | cuối tháng | 2026-10-27 → 2026-10-31 |
+| 2026-10-05 | cuối tháng sau | 2026-11-26 → 2026-11-30 |
+| 2024-02-10 | cuối tháng | 2024-02-25 → 2024-02-29 |
+| 2025-02-10 | cuối tháng | 2025-02-24 → 2025-02-28 |
+| 2026-12-10 | cuối tháng sau | 2027-01-27 → 2027-01-31 |
 
 ### R09 — Thiếu thành phần ngày
 
@@ -177,7 +179,7 @@ Trong từng rule, **Contract** nghĩa là hành vi đã được mô tả trong
 - **Tính lịch:** không tính một ngày đại diện.
 - **Output/review:** unresolved, temporal review true + temporal_unresolved; nếu còn publish artifact có mâu thuẫn đã xác nhận thì thêm conflicting_statements.
 - **Biên:** “cuối tuần” chưa có định nghĩa ngày/khoảng; unresolved cho đến khi nhóm duyệt policy. Hai dates khác task không phải mâu thuẫn nếu target được tách đúng.
-- **Nguồn/trạng thái:** Contract v1 §6.2 yêu cầu unresolved khi mơ hồ/mâu thuẫn; ngưỡng cụ thể để xem “cuối tuần” là policy đề xuất chưa được phê duyệt.
+- **Nguồn/trạng thái:** Contract v1 §6.2 yêu cầu unresolved khi mơ hồ/mâu thuẫn; “cuối tuần” chưa có policy xác định.
 
 ### R12 — Điều kiện và dependency trigger
 
@@ -187,7 +189,7 @@ Trong từng rule, **Contract** nghĩa là hành vi đã được mô tả trong
 - **Tính lịch:** date được nói rõ chỉ có thể tính sau khi semantic gate xác nhận expression liên quan đúng target; điều kiện vẫn được giữ riêng trong artifact/context.
 - **Output/review:** pure dependency trigger trong Follow-up được giữ làm target_trigger_or_date, không tạo date resolution nếu không có date phrase. Nếu trigger bị đưa vào field deadline như deadline date, unresolved + temporal_unresolved. Conditional commitment UNCERTAIN không được exact-resolve.
 - **Biên:** date chỉ là điều kiện (“nếu x trước ngày …”) không mặc nhiên là hạn hoàn thành task; không sinh Action Item từ ngày đó.
-- **Nguồn/trạng thái:** phân biệt Action Item/Follow-up ở Product Description; quy tắc gate này là đề xuất mới. Runtime không có resolver cho dependency.
+- **Nguồn/trạng thái:** phân biệt Action Item/Follow-up ở Product Description; quy tắc gate đã được phê duyệt. Runtime không có resolver cho dependency.
 
 ### R13 — Phủ định và ngày bị bác bỏ
 
@@ -197,7 +199,7 @@ Trong từng rule, **Contract** nghĩa là hành vi đã được mô tả trong
 - **Tính lịch:** không tính ngày phủ định thành deadline.
 - **Output/review:** nếu không có deadline được khẳng định, parent resolution null; nếu candidate gán ngày bị verifier UNSUPPORTED, xóa raw deadline/date và gắn evidence_unverified. Nếu scope phủ định chưa rõ và claim hữu ích còn lại, unresolved/review.
 - **Biên:** “không muộn hơn ngày X” là deadline được khẳng định (có thể exact); “không phải X mà Y” là correction theo R14.
-- **Nguồn/trạng thái:** evidence safety Contract v1 §7 và safeguard hiện tại loại unsupported temporal claim; phân loại phủ định chi tiết là đề xuất.
+- **Nguồn/trạng thái:** evidence safety Contract v1 §7 và safeguard hiện tại loại unsupported temporal claim; phân loại phủ định chi tiết đã được phê duyệt.
 
 ### R14 — Correction và superseded deadline
 
@@ -207,7 +209,7 @@ Trong từng rule, **Contract** nghĩa là hành vi đã được mô tả trong
 - **Tính lịch:** resolve final supported expression bằng rule phù hợp; date cũ không còn là due date active.
 - **Output/review:** correction rõ + verified → resolve ngày cuối; unresolved conflict → R11, review true. Không thay candidate unsupported bằng ngày khác chỉ vì parser tìm thấy substring.
 - **Biên:** hai artifact/task khác nhau có thể giữ hai deadline; correction không xác định target thì unresolved.
-- **Nguồn/trạng thái:** test safeguard hiện có kiểm tra supported/uncertain/unsupported correction ở dạng candidate ISO; precedence semantics là policy đề xuất. Resolver tự nó không thực hiện verification.
+- **Nguồn/trạng thái:** test safeguard hiện có kiểm tra supported/uncertain/unsupported correction ở dạng candidate ISO; precedence semantics đã được phê duyệt. Resolver tự nó không thực hiện verification.
 
 ### R15 — Không có temporal expression
 
@@ -225,9 +227,37 @@ Trong từng rule, **Contract** nghĩa là hành vi đã được mô tả trong
 - **Matching:** timezone dùng IANA key đã validate. Date-only expression không có giờ/phút.
 - **Context cần:** anchor là ngày dân sự địa phương đã được caller cung cấp; không chuyển từ server timezone.
 - **Tính lịch:** Python standard library datetime.date, date.weekday(), date.fromisocalendar(), calendar.monthrange() và date arithmetic. Không fixed month length, không thêm 24 giờ để thay calendar math.
-- **Output/review:** trạng thái lấy từ R01–R15; timezone sai/anchor thiếu là lỗi request ở boundary, không phải unresolved expression.
+- **Output/review:** trạng thái lấy từ R01–R18; timezone sai/anchor thiếu là lỗi request ở boundary, không phải unresolved expression.
 - **Biên:** tuần ISO băng qua năm; tháng 12 sang tháng 1; leap day; không tạo giờ local hoặc DST policy khi output chỉ là date.
 - **Nguồn/trạng thái:** Contract v1 §6.1 và architecture §5.2; request đã validate IsoDate và ZoneInfo; resolver calendar arithmetic còn thiếu.
+
+### R17 — Offset ngày tương đối
+
+Matching toàn expression sau chuẩn hóa. Nhận `hôm nay|today` = 0, `ngày mai|tomorrow` = +1, `ngày kia|the day after tomorrow` = +2, `hôm qua|yesterday` = -1, `hôm kia|the day before yesterday` = -2. Nhận `sau N ngày|in N days`, `N ngày trước|N days ago`, `trong vòng N ngày|within N days`, trong đó N là số nguyên thập phân không âm từ 0 đến 365000. Mốc phải được xác minh là ngày họp. Các mốc khác hoặc không rõ unresolved. Offset đơn trả exact_date. “trong vòng” trả date_range inclusive từ anchor đến anchor + N, needs_review=true và date_range_needs_confirmation. Giá trị ngoài giới hạn, số âm, phân số hoặc calendar overflow unresolved, giữ raw và evidence. Không suy luận ngày dependency.
+
+### R18 — Khoảng ngày tường minh
+
+Matching toàn expression theo grammar hữu hạn: `từ YYYY-MM-DD đến YYYY-MM-DD`; `từ ngày D đến ngày D tháng M năm YYYY`; `from Month D to Month D, YYYY`, dùng tên tháng đầy đủ tiếng Anh theo bảng cố định R04. Thành phần chia sẻ được áp dụng cho cả hai endpoint. Thêm grammar thiếu thành phần duy nhất là `từ ngày D đến ngày D`, trong đó tháng và năm của cả hai endpoint chỉ được bổ sung từ cùng verified_context theo R09. Validate từng endpoint, không đảo start/end và không chuyển lựa chọn rời rạc thành khoảng. Start > end, endpoint invalid hoặc context thiếu trả unresolved. Range hợp lệ inclusive, needs_review=true và date_range_needs_confirmation.
+
+## Quyết định triển khai bổ sung
+
+### Grammar và precedence
+
+Chuẩn hóa bản sao NFC, casefold, trim và gộp whitespace, giữ raw nguyên vẹn. R02 chỉ nhận toàn chuỗi `vào|hạn|by|due on` theo sau một ISO canonical. R03 nhận `[ngày] D tháng M năm YYYY`, D và M là 1–2 chữ số, YYYY là 4 chữ số. R04 nhận `Month D, YYYY` hoặc `D Month YYYY`, Month là tên đầy đủ January–December từ bảng cố định. R09 nhận `ngày D`, `D tháng M`, `tháng M năm YYYY` và `Month YYYY`. Thành phần thiếu chỉ được hoàn tất từ verified context. D và M là một hoặc hai chữ số ASCII, YYYY bốn chữ số ASCII. Không nhận tên tháng viết tắt hoặc dấu câu ngoài grammar. Không fuzzy parse, không lệ thuộc locale.
+
+Trước matching, evidence gate quyết định có thể xử lý claim. Xử lý negation, condition, correction và conflict theo verdict R11–R14 trước. Matcher thử explicit range R18, offset R17, R01–R09 theo thứ tự, mỗi grammar full-match và tối đa một rule. R10 xử lý ngày lịch invalid, R11 xử lý ambiguity, R15 xử lý missing, R16 ràng buộc mọi phép tính. Grammar không khớp trả unresolved. Trường hợp full-match nhiều grammar phải fail closed thành unresolved.
+
+### Verified context và semantic verification
+
+Đề xuất internal typed `VerifiedTemporalContext` gồm `context_claim_id: str`, `temporal_claim_id: str`, `target_id: str`, `request_id: str`, `transcript_revision_id: str`, `day: int | None`, `month: int | None`, `year: int | None`, `source_segment_ids: tuple[str, ...]`, `verification_status: supported`. Ngày trong 1–31, tháng trong 1–12, năm trong 1–9999, mỗi component là int nghiêm ngặt và không nhận bool. Sau khi ghép, calendar date phải tồn tại. Context không được ghi đè thành phần tường minh của raw expression. ID không rỗng, unique, thuộc revision của request, được SourceValidator kiểm tra. context_claim_id xác định claim context được source-validated và có verdict riêng SUPPORTED. temporal_claim_id liên kết expression gốc, target_id khớp target của hai claim và request_id/revision_id khớp request. Context phải đầy đủ duy nhất, cùng task/event và được EvidenceVerifier xác minh. Context do candidate đề xuất chưa phải verified context. Không dùng context từ artifact khác hay tự lấy thành phần thiếu từ anchor. Candidate context sai target, thiếu, không được xác minh hoặc mâu thuẫn không đủ điều kiện dùng và expression trả unresolved. Nếu một object đã mang nhãn verified nhưng metadata bắt buộc thiếu, sai revision hoặc sai liên kết thì fail closed, không coi nó là context hợp lệ. Nếu dùng context, union source IDs của expression và context phải thuộc evidence artifact, unique và theo thứ tự transcript. Không fallback toàn bộ source IDs của artifact.
+
+Mở rộng verifier hiện có trong cùng verification pass. Internal reason nullable thuộc enum `conditional_only`, `dependency_only`, `negated`, `superseded`, `conflicting_deadlines`, `insufficient_context`. Supported chỉ đi cùng null. Unsupported chỉ đi cùng null, conditional_only, dependency_only, negated hoặc superseded. Uncertain chỉ đi cùng null, conditional_only, dependency_only, conflicting_deadlines hoặc insufficient_context. Mỗi claim có một status và một reason chính. Khi có nhiều vấn đề, chọn status sau khi xét toàn bộ evidence, rồi chọn reason phù hợp với status theo thứ tự conflicting_deadlines, negated, superseded, conditional_only, dependency_only, insufficient_context. Các vấn đề khác vẫn được bảo toàn trong claims/verdicts riêng khi cần. Tổ hợp không hợp lệ hoặc thiếu verdict/claim metadata fail closed theo lỗi verification hiện hành. Không xuất internal reason qua public API.
+
+Supported cho resolver xử lý. Uncertain giữ raw, unresolved và thêm temporal_unresolved, claim_uncertain. Conflict thêm conflicting_statements. Unsupported loại temporal claim theo safeguard, giữ task độc lập có evidence hợp lệ và thêm evidence_unverified. Trigger Follow-up không có ngày giữ temporal resolution null. Source metadata sai áp dụng validation failure hiện tại ở scope artifact hoặc response theo source validator, không tự thay đổi chính sách giữ artifact độc lập.
+
+Candidate → SourceValidator kiểm tra target/claim/IDs → EvidenceVerifier xác minh expression, context, modality → TemporalReviewProcessor evidence gate → TemporalResolver → ResponseBuilder consistency check và Contract v1. Resolver nhận typed input ở §5.2 cùng verified_context, trả TemporalResolution v1, không đọc transcript, database, provider hay clock. Factory inject cùng processor/resolver và immutable policy vào extraction pipeline và ResponseBuilder, giữ phép recompute hiện tại. Invalid anchor/timezone bị request boundary từ chối, overflow unresolved. Resolver không tự sinh context hay ngày thay thế.
+
+Review reason ordering giữ `owner_unconfirmed`, `date_range_needs_confirmation`, `temporal_unresolved`, `evidence_unverified`, `conflicting_statements`, `speaker_unmapped`, `claim_uncertain`.
 
 ## 5.5 Calendar Boundaries
 
@@ -235,7 +265,7 @@ Trong từng rule, **Contract** nghĩa là hành vi đã được mô tả trong
 - **Weekday sang tháng/năm mới:** tính trên date và weekday index; ví dụ 2026-12-31 + expression “thứ Sáu này” → 2027-01-01. Không có phép tính giờ.
 - **ISO week qua năm:** ISO week có thể bắt đầu tháng 12 hoặc kết thúc tháng 1. R06/R07 luôn tính Monday–Sunday; dùng date.isocalendar()/date.fromisocalendar() hoặc phép date tương đương, không so sánh year number đơn lẻ.
 - **Năm nhuận/29 tháng 2:** date(2024, 2, 29) hợp lệ; date(2026, 2, 29) không hợp lệ. Ngày cuối tháng lấy calendar.monthrange.
-- **Cuối tháng:** lấy ngày cuối theo calendar của đúng tháng. December-to-January tăng year và month theo lịch; không giả định mọi tháng 30/31 ngày.
+- **Cuối tháng:** lấy năm ngày cuối theo calendar của đúng tháng. December-to-January tăng year và month theo lịch; không giả định mọi tháng 30/31 ngày.
 - **Invalid dates:** giữ expression, trả unresolved theo R10; không auto-correct 30/02, 31/04 hoặc 2026-02-29.
 - **Date-only và timezone:** meeting.anchor_date đã là civil date tại meeting.timezone; v1 không biến date thành midnight datetime, không dịch ngày theo UTC/DST. Timezone vẫn cần hợp lệ theo request Contract v1, nhưng không dùng system timezone.
 
@@ -274,13 +304,13 @@ Temporal resolution gắn thêm reason vào review state của artifact cha; kh�
 
 Overall needs_review bằng bool(review_reasons). Exact temporal result không xóa owner_unconfirmed, speaker_unmapped, evidence_unverified hoặc claim_uncertain từ các claim khác. TemporalResolution.needs_review chỉ mô tả độ chắc chắn của lịch, không phải toàn bộ Action Item.
 
-**Thứ tự hiện có trong runtime (temporal_safeguards.py):** owner_unconfirmed, date_range_needs_confirmation, temporal_unresolved, evidence_unverified, conflicting_statements, speaker_unmapped, claim_uncertain. LLM-04.3 phải giữ thứ tự deterministic này khi ghép reason. Contract §5.8 có ví dụ date_range_needs_confirmation trước owner_unconfirmed, trái với thứ tự runtime; tài liệu này chọn thứ tự runtime làm compatibility baseline và ghi nhận cần đồng bộ ví dụ trong một task tài liệu riêng.
+**Thứ tự hiện có trong runtime (temporal_safeguards.py):** owner_unconfirmed, date_range_needs_confirmation, temporal_unresolved, evidence_unverified, conflicting_statements, speaker_unmapped, claim_uncertain. LLM-04.3 phải giữ thứ tự deterministic này khi ghép reason. Contract và integration phải giữ thứ tự runtime này.
 
 ## 5.8 Architectural Integration Notes
 
 ### LLM-04.2 — Resolver
 
-Architecture hiện dự kiến app/services/temporal_resolver.py. Phần triển khai nên là pure deterministic calendar logic, nhận input nội bộ ở §5.2, trả model Contract v1 và không gọi provider/system clock. Unit tests cho R01–R16 thuộc LLM-04.4. Không thay TemporalResolution public schema chỉ để đưa thêm parsing metadata.
+Architecture hiện dự kiến app/services/temporal_resolver.py. Phần triển khai nên là pure deterministic calendar logic, nhận input nội bộ ở §5.2, trả model Contract v1 và không gọi provider/system clock. Unit tests cho R01–R18 thuộc LLM-04.4. Không thay TemporalResolution public schema chỉ để đưa thêm parsing metadata.
 
 ### LLM-04.3 — Pipeline
 
@@ -298,7 +328,7 @@ LLM-04.1 không thay TemporalReviewProcessor, ValidatedExtraction, VerifiedExtra
 
 Input thật ở apps/llm-service/evaluation/datasets/llm-03.7-evaluation/cases/case-008/ có anchor_date=2026-11-23, timezone Asia/Ho_Chi_Minh; SEG-0002 ghi “Tôi sẽ gửi checklist bảo mật vào 2026-12-15.” và SEG-0003 nhắc “ghi rõ hạn 2026-12-15.” Gold yêu cầu Action Item “Gửi checklist bảo mật”, raw_due_expression 2026-12-15, due_date 2026-12-15 và status exact_date, với deadline evidence ở hai segment đó. Report LLM-03.7.2 ghi prediction là raw_due_expression “vào 2026-12-15”, due_date null, unresolved; report xác nhận khác biệt chính là raw expression có thêm từ “vào” so với gold. Theo yêu cầu bảo toàn raw candidate, regression phải giữ “vào 2026-12-15” nếu đó là giá trị resolver nhận; LLM-04.5 cần đánh giá chênh lệch raw phrase riêng, không sửa gold tại đây.
 
-Safeguard hiện gọi date.fromisoformat(raw_due) trên toàn chuỗi và chỉ chấp nhận round-trip khi parsed_date.isoformat() == raw_due. Chuỗi “vào 2026-12-15” không phải ISO token nguyên chuỗi nên thất bại dù có ngày hợp lệ bên trong. R02 đề xuất nhận wrapper trung tính có một ISO token, giữ nguyên raw candidate, rồi parse riêng token sau khi deadline claim được semantic verifier SUPPORTED.
+Safeguard hiện gọi date.fromisoformat(raw_due) trên toàn chuỗi và chỉ chấp nhận round-trip khi parsed_date.isoformat() == raw_due. Chuỗi “vào 2026-12-15” không phải ISO token nguyên chuỗi nên thất bại dù có ngày hợp lệ bên trong. R02 đã duyệt nhận wrapper trung tính có một ISO token, giữ nguyên raw candidate, rồi parse riêng token sau khi deadline claim được semantic verifier SUPPORTED.
 
 Để tránh false positive, resolver không quét cả transcript tìm ngày bất kỳ, không lấy token từ unrelated task, ngày bị phủ định, câu hỏi/proposal, conditional hoặc claim unsupported/uncertain. Source IDs phải thuộc request; verifier phải hỗ trợ đúng claim và target. Gold/source IDs không thay thế semantic entailment. Không sửa input/gold/report hiện có.
 

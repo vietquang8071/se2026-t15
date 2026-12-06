@@ -24,13 +24,13 @@ Tại commit hiện tại, repository chưa có implementation trong `apps/llm-s
 
 Tài liệu liên quan:
 
-- [Product Description](../../../docs/product-description.md)
-- [Feature Overview](../../../docs/feature-overview.md)
-- [Implementation Roadmap](../../../docs/implementation-roadmap.md)
-- [README](../../../README.md)
-- [AGENTS.md](../../../AGENTS.md)
-- [Prisma schema hiện tại](../../../packages/database/prisma/schema.prisma)
-- [API controller hiện tại](../../../apps/api/src/app.controller.ts)
+- [Product Description](../product-description.md)
+- [Feature Overview](../feature-overview.md)
+- [Implementation Roadmap](../implementation-roadmap.md)
+- [README](../../README.md)
+- [AGENTS.md](../../AGENTS.md)
+- [Prisma schema hiện tại](../../packages/database/prisma/schema.prisma)
+- [API controller hiện tại](../../apps/api/src/app.controller.ts)
 - [Kiến trúc LLM Service](./llm-service-architecture.md)
 
 ## 2. HTTP API
@@ -344,7 +344,7 @@ Nếu module được yêu cầu nhưng không sinh được kết quả có th�
 
 ## 5. Quy tắc sáu business modules
 
-Các module giữ định nghĩa trong [Product Description](../../../docs/product-description.md). Field được giữ từ schema gốc được đánh dấu **gốc**; field mới để hỗ trợ contract, nguồn hoặc trạng thái kiểm tra được đánh dấu **proposed extension**. Field nullable không có nghĩa model được phép đoán giá trị.
+Các module giữ định nghĩa trong [Product Description](../product-description.md). Field được giữ từ schema gốc được đánh dấu **gốc**; field mới để hỗ trợ contract, nguồn hoặc trạng thái kiểm tra được đánh dấu **proposed extension**. Field nullable không có nghĩa model được phép đoán giá trị.
 
 ### 5.1 Meeting Summary
 
@@ -542,7 +542,7 @@ Ví dụ:
     "source_timestamp": "00:19:10.000",
     "source_segment_ids": ["seg-006"],
     "needs_review": true,
-    "review_reasons": ["date_range_needs_confirmation", "owner_unconfirmed"]
+    "review_reasons": ["owner_unconfirmed", "date_range_needs_confirmation"]
   }
 ]
 ~~~
@@ -634,14 +634,20 @@ Invariant:
 
 ### 6.2 Quy tắc resolve v1
 
+Policy mục tiêu đã duyệt nằm trong [đặc tả LLM-04.1](spec/temporal-resolution-v1.md). Runtime hiện chỉ xử lý canonical ISO trong safeguard, TemporalResolver đầy đủ chưa được triển khai.
+
 | Biểu thức | Quy tắc |
 |---|---|
 | Ngày ISO hoặc ngày cụ thể có đủ ngày/tháng/năm | Parse nguyên văn; kiểm tra ngày lịch hợp lệ; trả `exact_date`. |
 | “Thứ Sáu này” | Ngày thứ Sáu đầu tiên từ anchor date trở đi trong lịch địa phương; nếu anchor đã là thứ Sáu thì là cùng ngày. Với anchor `2026-10-05`, kết quả `2026-10-09`. |
 | “Tuần sau” | Khoảng từ thứ Hai đến Chủ nhật của ISO week kế tiếp, inclusive. Với anchor `2026-10-05`, khoảng `2026-10-12` đến `2026-10-18`; không gán thành thứ Hai. |
 | “Tuần này” | Khoảng thứ Hai–Chủ nhật chứa anchor date. |
-| “Cuối tháng” | Ngày cuối cùng của tháng chứa anchor date; “cuối tháng sau” là ngày cuối tháng kế tiếp. Với anchor `2026-10-05`, ngày là `2026-10-31`. Đây là policy đề xuất dựa trên ví dụ trong tài liệu gốc. |
-| “Ngày 12” không có tháng/năm | Resolve chỉ khi ngữ cảnh transcript xác định duy nhất tháng/năm; nếu không, `unresolved`. Không dùng ngày hệ thống để chọn năm. |
+| “Cuối tháng” | Năm ngày cuối tháng inclusive. Anchor `2026-10-05` cho range `2026-10-27` đến `2026-10-31`; tháng sau dùng tháng kế tiếp. |
+| “Ngày 12” không có tháng/năm | Chỉ bổ sung từ structured context cùng target đã được source validator và evidence verifier xác minh. Context thiếu hoặc mâu thuẫn trả `unresolved`. Không lấy từ anchor. |
+| “Thứ Sáu tới” hoặc “Thứ Sáu” | Thứ Sáu gần nhất sau anchor, không bao gồm anchor. “Thứ Sáu tuần sau” là thứ Sáu trong ISO week kế tiếp. Áp dụng với claim tương lai được xác minh. |
+| ISO có wrapper | Whitelist full-match như “vào 2026-12-15”, giữ raw và xác minh claim đúng target. |
+| Relative day offset | Tính từ anchor khi mốc họp được xác định. “Trong vòng 3 ngày” là range inclusive từ anchor đến anchor + 3 ngày. |
+| Explicit date range | Hai endpoint rõ ràng, hợp lệ và có thứ tự tạo range inclusive. Chỉ dùng verified context để bổ sung thành phần thiếu. |
 | Mốc thời gian mâu thuẫn hoặc không đủ thông tin | Giữ raw phrase, trả `unresolved`, tất cả date field null và `needs_review: true`. |
 | Ngày không tồn tại, ví dụ 30/02 | Không tự sửa; trả `unresolved` hoặc lỗi output nếu model đã tạo date không hợp lệ. |
 
@@ -841,7 +847,7 @@ Request đầy đủ ở mục 3.1 là fixture cho cả sáu module. Timestamps 
         "source_timestamp": "00:19:10.000",
         "source_segment_ids": ["seg-006"],
         "needs_review": true,
-        "review_reasons": ["date_range_needs_confirmation", "owner_unconfirmed"]
+        "review_reasons": ["owner_unconfirmed", "date_range_needs_confirmation"]
       }
     ],
     "timeline_events": [
@@ -886,21 +892,21 @@ Request đầy đủ ở mục 3.1 là fixture cho cả sáu module. Timestamps 
       {
         "id": "EVT-003",
         "event": "Gửi báo cáo chất lượng",
-        "resolved_date": "2026-10-31",
+        "resolved_date": null,
         "event_type": "deadline",
         "raw_statement": "Cuối tháng gửi báo cáo chất lượng.",
         "temporal_resolution": {
-          "status": "exact_date",
-          "resolved_date": "2026-10-31",
-          "start_date": null,
-          "end_date": null,
-          "needs_review": false,
+          "status": "date_range",
+          "resolved_date": null,
+          "start_date": "2026-10-27",
+          "end_date": "2026-10-31",
+          "needs_review": true,
           "source_segment_ids": ["seg-004"]
         },
         "source_timestamp": "00:18:20.000",
         "source_segment_ids": ["seg-004"],
-        "needs_review": false,
-        "review_reasons": []
+        "needs_review": true,
+        "review_reasons": ["date_range_needs_confirmation"]
       }
     ]
   },
@@ -1204,7 +1210,7 @@ Contract tests không cần provider thật; dùng fixtures và fake provider đ
 - Overlap hợp lệ giữa hai segment được nhận; `speaker_id: null` được nhận và không bị tự gán.
 - Participant-speaker mapping trùng một speaker sang hai người bị từ chối.
 - Byte limit trả `413 PAYLOAD_TOO_LARGE`; transcript vượt token budget sau windowing trả `413 TRANSCRIPT_TOO_LONG`.
-- `anchor_date=2026-10-05`: “thứ Sáu này” → `2026-10-09`; “tuần sau” → `2026-10-12` đến `2026-10-18`; “cuối tháng” → `2026-10-31`.
+- `anchor_date=2026-10-05`: “thứ Sáu này” → `2026-10-09`; “tuần sau” → `2026-10-12` đến `2026-10-18`; “cuối tháng” → `2026-10-27` đến `2026-10-31`.
 - Ngày tháng/năm, năm nhuận, timezone địa phương và biểu thức mơ hồ được test; không test nào phụ thuộc ngày hệ thống.
 - Exact temporal state có đúng một `resolved_date`; range có đủ hai đầu và không có `resolved_date`; unresolved không có ngày.
 - `source_segment_ids` không tồn tại/khác revision, source timestamp không khớp segment start hoặc evidence verifier bác claim phải bị loại, đánh review hoặc trả structured failure theo quy tắc.
@@ -1220,8 +1226,8 @@ Acceptance cho contract v1: ba service có thể xây fixture tương thích; m�
 | Vấn đề | Quan sát từ repository/tài liệu | Cách xử lý đề xuất trong contract | Cần nhóm chốt |
 |---|---|---|---|
 | Meeting date examples | Product Description/Feature Overview có ví dụ `2026-10-05` → “Thứ 6” là `2026-10-08` hoặc `2026-10-09`; ngày 08/10/2026 thực tế là thứ Năm. Roadmap sửa thành `2026-10-09`. | Dùng quy tắc và ví dụ của Roadmap: `2026-10-09`; P00-06 nên đồng bộ tài liệu nguồn sau khi được giao riêng. | Có. |
-| “Tuần sau” | Feature Overview từng gợi ý ngày đầu tuần; Roadmap yêu cầu giữ khoảng tuần, không tự gán thứ Hai. | Contract trả range 12–18/10/2026 và `needs_review: true`. | Có; cần xác nhận week definition ISO Monday–Sunday. |
-| “Cuối tháng” | Schema gốc minh họa ngày cuối tháng; từ ngữ có thể chỉ một khoảng cuối tháng. | Policy v1 đề xuất ngày cuối tháng theo anchor month; giữ raw expression và review khi ngữ cảnh không nói rõ. | Có; P08-01. |
+| “Tuần sau” | Feature Overview từng gợi ý ngày đầu tuần. | ISO week thứ Hai–Chủ nhật và giữ range. | Đã chốt. |
+| “Cuối tháng” | Tài liệu gốc minh họa ngày cuối tháng. | Năm ngày cuối tháng inclusive, cần review. | Đã chốt. |
 | Meeting anchor trong Timeline | Product Description có event tổng hợp “Meeting (Anchor)” kèm timestamp `00:00:00`, nhưng Timeline được định nghĩa là milestone dự án được nói và source grounding yêu cầu evidence. | Không tạo event tổng hợp trong `timeline_events`; meeting date đã có ở Summary/metadata. Muốn hiển thị anchor thì Web render từ meeting metadata. | Có; nếu chọn event tổng hợp cần quy định nguồn metadata thay vì source segment. |
 | Owner của Action Item | Product schema nói phải có owner; Roadmap cho phép field chưa rõ/null và item cần review. | Chỉ trả candidate có task/deliverable rõ; owner null thì `needs_review`, không coi là đã phân công. | Có; P03-04/P07-02. |
 | Error conventions | API Nest hiện chỉ có health route, chưa có `docs/api-contract.md` hoặc custom error envelope. | Dùng envelope có `statusCode`, `code`, `message`, `errors`; đây là đề xuất, cần đồng bộ với Nest trong contract riêng. | Có; P00-04. |
