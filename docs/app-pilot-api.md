@@ -140,14 +140,20 @@ trên origin staging. Đầu mối Audio/LLM bàn giao địa chỉ nội bộ v
 riêng cho backend qua secret store theo contract của từng service. Không dùng
 biến `NEXT_PUBLIC_*` cho các cấu hình trong bảng.
 
-Tại ingress đầu tiên, bỏ `Forwarded` và `X-Forwarded-For` do client gửi và
-khởi tạo `X-Forwarded-For` từ địa chỉ kết nối. Các proxy nội bộ giữ chuỗi đã
-làm sạch và thêm địa chỉ peer của mình. App API chỉ duyệt chuỗi từ phải sang
-trái khi socket peer thuộc `TRUSTED_PROXY_CIDRS` và dừng tại địa chỉ đầu tiên
+Mọi cấu hình proxy tin cậy, kể cả local, yêu cầu ingress đầu tiên bỏ
+`Forwarded` và `X-Forwarded-For` do client gửi và khởi tạo
+`X-Forwarded-For` từ địa chỉ kết nối. Các proxy nội bộ giữ chuỗi đã làm sạch
+và thêm địa chỉ peer của mình. App API chỉ duyệt chuỗi từ phải sang trái
+khi socket peer thuộc `TRUSTED_PROXY_CIDRS` và dừng tại địa chỉ đầu tiên
 ngoài danh sách tin cậy. Cấu hình chỉ chứa IP hoặc mạng dành riêng cho proxy,
-không dùng wildcard hoặc số hop cố định. Development gọi API trực tiếp khi
-bỏ cấu hình này và tính bucket từ socket peer. Khi test qua Next.js local,
-cấu hình IP loopback của proxy muốn tin cậy.
+không dùng wildcard hoặc số hop cố định. Tại staging/production, mạng chỉ
+cho client truy cập Next.js và App API qua ingress đã làm sạch header.
+
+Để `TRUSTED_PROXY_CIDRS` trống khi dùng Next.js rewrite local mặc định.
+Rewrite có thể chuyển tiếp `X-Forwarded-For` do client cung cấp, kể cả khi
+kết nối Next.js → API dùng loopback. App tính bucket từ địa chỉ socket
+peer trong cấu hình này và các request qua Next.js dùng chung bucket IP
+trong development.
 
 Nghiệm thu qua đúng đường staging. Hai client có IP khác nhau đi qua cùng một
 proxy phải nhận bucket IP riêng. Client gửi chuỗi IP tự chọn phải vẫn nhận
@@ -157,9 +163,12 @@ tin cậy phải bị bỏ qua.
 ### Giới hạn upload qua rewrite
 
 Đặt `experimental.proxyClientMaxBodySize` của Next.js và giới hạn multipart
-tại ingress đủ cho tổng request tối đa 101.000.000 byte. App chặn multipart
-vượt mức đó bằng `413 AUDIO_TOO_LARGE`. Audio vẫn kiểm tra giới hạn file
-100.000.000 byte theo contract. Nếu hạ tầng không hỗ trợ proxy với giới hạn
+tại ingress đủ cho tổng request tối đa 101.000.000 byte. App trả
+`413 AUDIO_TOO_LARGE` theo envelope chung khi request đến App và vượt mức đó.
+Nếu proxy hoặc ingress chặn request trước App, tầng chặn trả HTTP `413`
+và chỉ có envelope App khi tầng đó được cấu hình ánh xạ lỗi tương ứng.
+Web xử lý `413` theo HTTP status kể cả khi body thiếu envelope. Audio vẫn
+kiểm tra giới hạn file 100.000.000 byte theo contract. Nếu hạ tầng không hỗ trợ proxy với giới hạn
 này, ingress có thể định tuyến URL upload cùng origin trực tiếp tới App API
 và stream toàn bộ request với giới hạn tương đương. Kiểm tra trước khi bật
 APP-05 bằng upload hợp lệ lớn hơn 10 MiB, so sánh số byte file nhận ở Audio
