@@ -56,10 +56,11 @@ Bearer token hoặc Audio API key xác thực service caller trong phạm vi tư
 - Áp dụng cùng kiểm tra quyền cho search, export, playback, retry và internal
   endpoints. Chỉ dùng service credentials ở server. UI ẩn và client validation
   chỉ hỗ trợ trải nghiệm.
-- Khi triển khai session theo thiết kế App được duyệt, áp dụng expiration,
-  logout và vô hiệu hóa session phù hợp. Nếu dùng cookie, cấu hình
-  `HttpOnly`, `Secure`, `SameSite` và phạm vi cookie theo luồng đăng nhập
-  và deployment. Bảo vệ request thay đổi trạng thái khỏi CSRF.
+- Theo [thiết kế Pilot](docs/pilot-3-week-backlog.md), lưu mật khẩu dạng hash,
+  giới hạn thử đăng ký/đăng nhập và lưu session có hạn trong PostgreSQL.
+  Vô hiệu hóa session khi logout. Dùng cookie `HttpOnly` và `Secure` trên
+  staging, cấu hình `SameSite` và phạm vi cookie theo luồng đăng nhập.
+  Bảo vệ request thay đổi trạng thái khỏi CSRF.
 
 ## 3. Web security
 
@@ -173,7 +174,7 @@ và regression về privacy, retention hoặc data integrity. Đọc tests để
 định chúng chứng minh kiểm soát liên quan ở cả đường thành công và đường lỗi.
 
 Mỗi finding ghi file/dòng, điều kiện khiến lỗi xảy ra, tác động, priority theo
-[Code Review](AGENTS.md#code-review), evidence từ code/test và hướng sửa.
+[Code Review](AGENTS.md#code-review-rules), evidence từ code/test và hướng sửa.
 Kiểm tra ngữ cảnh và đường dữ liệu trước khi kết luận. Ghi rõ giới hạn xác minh
 và vấn đề có sẵn ngoài phạm vi PR. Dùng bằng chứng đã che dữ liệu nhạy cảm
 trong review comments. Chỉ kiểm thử hệ thống bên ngoài hoặc kiểm thử có khả

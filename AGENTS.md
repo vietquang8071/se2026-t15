@@ -115,9 +115,11 @@ Với PR chỉ sửa tài liệu, kiểm tra link tương đối, headings, bả
 nếu có. Đối chiếu với code và contracts, kiểm tra phép tính ngày khi liên quan
 và ghi rõ runtime checks nào chưa chạy. Mọi check bắt buộc trên GitHub vẫn áp dụng.
 
-## Code Review
+## Code Review Rules
 
-Đọc PR diff, callers, code và tests liên quan. Xác định intended behavior từ yêu
+Đọc PR diff, callers, code và tests liên quan. Áp dụng mục Security review trong
+[SECURITY.md](SECURITY.md#12-security-review) khi thay đổi ảnh hưởng bảo mật.
+Xác định intended behavior từ yêu
 cầu và contracts. Kiểm tra correctness, security, privacy, regression và data
 integrity trước. Tìm breaking changes, edge cases, đường lỗi, khoảng trống test,
 tích hợp xuyên service và mâu thuẫn tài liệu. Bỏ qua sở thích định dạng nhỏ.
