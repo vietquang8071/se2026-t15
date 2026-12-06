@@ -52,14 +52,13 @@ Ba response có user trả trực tiếp cùng cấu trúc dưới đây.
 | --- | --- |
 | `name` | Trim hai đầu, còn 1–100 Unicode code point |
 | `email` | Trim và lowercase trước khi kiểm tra, tra cứu và lưu, tối đa 254 ký tự, dạng địa chỉ email có domain, không khoảng trắng |
-| `password` | Register tối thiểu 8 Unicode code point, register và login tối đa 256 byte UTF-8, login chấp nhận chuỗi không rỗng trong giới hạn byte, giữ nguyên ký tự và khoảng trắng |
-| `pilot_code` | So sánh chính xác với mã do API cấu hình, 1–128 byte UTF-8 |
+| `password` | Register và login nhận 8–128 Unicode code point, giữ nguyên ký tự và khoảng trắng |
+| `pilot_code` | So sánh chính xác với mã do API cấu hình, 1–128 Unicode code point |
 
 Email chuẩn hóa có unique constraint trong PostgreSQL. Register hợp lệ tạo
 user và phiên trong một giao dịch. Password được hash bằng Node scrypt bất
 đồng bộ với salt ngẫu nhiên riêng cho mỗi password. API chỉ trả cookie sau khi
-lưu phiên thành công. Register và login cấp token opaque ngẫu nhiên với ít
-nhất 256 bit entropy. PostgreSQL lưu SHA-256 của token, user ID, thời điểm hết
+lưu phiên thành công. Register và login cấp token opaque ngẫu nhiên với 32 byte ngẫu nhiên, mã hóa hex. PostgreSQL lưu SHA-256 của token, user ID, thời điểm hết
 hạn và trạng thái thu hồi. API kiểm tra phiên mỗi lần truy cập dữ liệu riêng.
 Hạn phiên tính từ lúc cấp, mặc định 7 ngày (604800 giây), và không gia hạn khi
 đọc. Logout trả `204` cả khi cookie thiếu, không hợp lệ hoặc đã bị thu hồi.
@@ -77,12 +76,12 @@ xóa cookie với cùng thuộc tính phạm vi và `Max-Age=0`.
 | 409 | `EMAIL_ALREADY_EXISTS` | Register với mã pilot hợp lệ và email đã tồn tại |
 | 429 | `RATE_LIMITED` | Hết lượt register/login, có `Retry-After` theo giây |
 
-Mặc định register tối đa 5 lượt và login tối đa 10 lượt từ cùng địa chỉ IP
-cho mỗi cửa sổ 15 phút, tính mọi request đã qua kiểm tra Origin và validation
-trước khi kiểm tra mã pilot hoặc password. Hai route có bộ đếm riêng trong
-PostgreSQL, cập nhật nguyên tử và giữ được qua restart/replica. Khi triển khai
-qua proxy, chỉ dùng địa chỉ chuyển tiếp từ proxy đã cấu hình tin cậy, có xóa
-header do client gửi tại ingress. Giữ password, mã pilot và token ngoài log,
+Mỗi cửa sổ cố định 15 phút cho phép tối đa 30 lượt theo IP và 10 lượt theo
+email chuẩn hóa. Cả hai bộ đếm dùng chung giữa register và login, tính request
+đã qua kiểm tra Origin và validation trước khi kiểm tra mã pilot hoặc password.
+PostgreSQL cập nhật bộ đếm nguyên tử và dùng khóa hash thay cho IP/email gốc.
+Mặc định dùng địa chỉ kết nối trực tiếp. Chỉ dùng IP chuyển tiếp từ proxy đã
+cấu hình tin cậy và xóa header do client gửi tại ingress. Giữ password, mã pilot và token ngoài log,
 response JSON và storage phía Web.
 
 ## 3. Danh sách và quyền sở hữu cuộc họp
@@ -133,9 +132,82 @@ Mỗi item dùng đúng metadata Create/Detail. Danh sách rỗng trả
 | `SESSION_TTL_SECONDS` | NestJS App API | Số nguyên dương, mặc định `604800` |
 | `DATABASE_URL` | NestJS App API và Prisma migrations | Theo [README](../README.md), credential riêng theo môi trường |
 
-Staging từ chối khởi động App API khi thiếu cấu hình bắt buộc, mã pilot trống
-hoặc Web origin sai định dạng. Đầu mối triển khai App cấp cấu hình proxy và
+App API từ chối khởi động nếu thiếu mã pilot hợp lệ. Staging yêu cầu cấu hình
+đầy đủ và Web origin HTTPS hợp lệ. Đầu mối triển khai App cấp cấu hình proxy và
 database, chạy migrations, và xác minh cookie Secure cùng kiểm tra Origin
 trên origin staging. Đầu mối Audio/LLM bàn giao địa chỉ nội bộ và credential
 riêng cho backend qua secret store theo contract của từng service. Không dùng
 biến `NEXT_PUBLIC_*` cho các cấu hình trong bảng.
+
+## 5. Xử lý nội dung và tìm kiếm dự kiến
+
+Các route trong mục này dùng cho fixture của APP-05 đến APP-14. Tất cả dùng
+session và kiểm tra chủ sở hữu như GET detail trước khi tra hoặc gọi bất kỳ
+dịch vụ nội bộ nào. Tiền tố `M` trong bảng là `/api/meetings/{id}`.
+
+| Task | App route | Request và response dự kiến |
+| --- | --- | --- |
+| APP-05 | POST `M/audio` | Multipart `file` và `retention_days` (30 hoặc 60). Một file mỗi meeting. Trả `201` với `audio_id`, `retention_days`, `expires_at` |
+| APP-06 | POST `M/processing` | Body rỗng. Trả `202` với trạng thái job và ID ổn định. Lặp khi job đang chạy nhận cùng job |
+| APP-06 | GET `M/processing` | Trả `200` với `job_id`, `status`, `stage`, `progress` và `error` |
+| APP-06 | POST `M/processing/retry` | Body rỗng. Trả `202` với trạng thái job khi retry được phép |
+| APP-07 | GET `M/transcript?revision_id=...` | Trả `200` với `revision_id`, `language`, `timeline`, `speakers`, `segments`. Bỏ revision để lấy bản hiện hành |
+| APP-08 | GET `M/minutes` | Trả `200` với `transcript_revision_id`, `request_id` và `modules` theo LLM v1 |
+| APP-09 | GET `M/media` | Stream media nguồn. Chuyển tiếp single `Range` và các header media tương ứng cho `200`, `206`, `416` |
+| APP-14 | GET `M/export?format=md` | Trả `200` với Markdown UTF-8 tiếng Việt, `Content-Type: text/markdown; charset=utf-8` và `Content-Disposition: attachment`. Web copy từ Summary đã lưu |
+
+Job dùng `queued`, `running`, `completed`, `failed` cho `status`;
+`stage` là bước hiện tại và `progress` là phần trăm 0–100. Lỗi job có
+`code`, `message`, `retryable`; job chưa lỗi có `error: null`.
+App lưu trạng thái đủ để đọc sau reload, khôi phục sau restart và chặn job
+đồng thời cho cùng lượt xử lý. Transcript có thể đọc ngay khi sẵn sàng dù
+extraction thất bại.
+
+Ngoài lỗi chung ở mục 1 và lỗi session/ownership, App dùng `404 AUDIO_NOT_FOUND`
+khi phiên chưa có file, `404 JOB_NOT_FOUND` khi chưa tạo lượt xử lý,
+`409 AUDIO_ALREADY_ATTACHED` khi phiên đã có file,
+`409 RETRY_NOT_ALLOWED` khi lỗi hoặc trạng thái hiện tại không cho retry,
+và `409 TRANSCRIPT_NOT_READY` hoặc `409 MINUTES_NOT_READY` cho kết quả
+chưa sẵn sàng. Revision không thuộc phiên trả `404 TRANSCRIPT_NOT_FOUND`.
+Chuyển lỗi upload an toàn theo status/code của Audio như `400 FILE_REQUIRED`,
+`413 AUDIO_TOO_LARGE`, `415 UNSUPPORTED_AUDIO_FORMAT` và
+`422 AUDIO_TOO_LONG`. Lỗi upstream tạm thời dùng `503 SERVICE_UNAVAILABLE`
+và tôn trọng `Retry-After` nếu có. App trả `410 AUDIO_EXPIRED` khi truy cập
+media, transcript hoặc xử lý tại/sau `expires_at`. Metadata và biên bản đã
+lưu vẫn mở được, và search loại dữ liệu khớp từ transcript hết hạn.
+
+APP-11 mở rộng `GET /api/meetings?q=&from=&to=&cursor=&limit=`. `q` sau
+trim có tối đa 200 Unicode code point. Bỏ `q` hoặc để rỗng để xem lịch sử.
+`from` và `to` là ngày lịch `YYYY-MM-DD` hợp lệ, xét cả ngày biên.
+`from` sau `to` trả `400 VALIDATION_ERROR`. Tìm có dấu và không dấu trong
+title, transcript còn hạn, Summary và Action Items. Giữ thứ tự, giới hạn và
+envelope phân trang của mục 3. Khi có từ khóa, mỗi meeting khớp trả một item
+gồm metadata và field `match` có `source` (`title`, `transcript`,
+`summary`, `action_items`), `snippet`, `transcript_revision_id`,
+`segment_id` và `item_id`. Các ID không áp dụng trả `null`. Đổi từ khóa
+hoặc bộ lọc bắt đầu lại từ trang đầu.
+
+Web mở `/meetings/{id}?revision_id={revision_id}&segment_id={segment_id}`
+từ đoạn khớp hoặc evidence. Với Action Item có thể thêm `item_id` để chọn
+item. Encode từng giá trị URL. App kiểm tra revision và segment trong cùng
+meeting, Web chọn segment trong revision tương ứng và seek theo `start` của
+timeline nguồn. Nếu đoạn nguồn hết hạn hoặc thiếu, Web hiển thị trạng thái
+không thể mở nguồn và giữ nội dung được phép đọc. Render snippet, transcript
+và nội dung LLM dưới dạng dữ liệu văn bản.
+
+### Ranh giới và bàn giao nội bộ
+
+App giữ liên kết meeting → audio/job, transcript revision và kết quả extraction.
+Audio quản lý file, worker, trạng thái transcription và timeline nguồn.
+App proxy tới Audio với `X-API-Key`, dùng các route và validation trong
+[Audio API](audio-service-api.md). Giữ ID segment, speaker chưa xác định
+và số giây theo file nguồn, bao gồm offset MP4 đã được Audio tính.
+
+App gửi dữ liệu cần thiết cho `POST /v1/extractions` theo
+[LLM Contract v1](llm/llm-service-contract.md). Pilot yêu cầu Summary và
+Action Items, timezone mặc định `Asia/Ho_Chi_Minh`, đầu ra tiếng Việt. App
+kiểm tra revision/evidence, dedupe theo meeting, revision, module set và
+extraction config, giữ `request_id` qua retry của cùng logical job. Kiểm tra
+mapping với fixture AUD-01 và LLM, rồi xác nhận trên staging các mã lỗi
+retryable, chuyển Range/seek, timeout và cơ chế cấp token LLM của revision
+triển khai. Endpoint nội bộ và service credentials chỉ có ở backend.
