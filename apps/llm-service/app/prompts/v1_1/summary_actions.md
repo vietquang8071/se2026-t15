@@ -2,7 +2,7 @@
 
 **Prompt version:** `extract-v1.1`
 
-**Candidate schema:** `candidate-v2` (`SummaryActionsCandidate`)
+**Candidate schema:** `candidate-v2` (`SummaryActionsCandidateV2`)
 
 ## 1. Task
 
@@ -89,7 +89,7 @@ Do not create multiple items for repeated mentions of the same commitment. Do no
 
 If `action_items` was **not** requested, set `action_items` to `null`.
 
-## 6. Output Schema — `SummaryActionsCandidate` (`candidate-v2`)
+## 6. Output Schema — `SummaryActionsCandidateV2` (`candidate-v2`)
 
 Return a single JSON object containing **exactly two required root keys**:
 

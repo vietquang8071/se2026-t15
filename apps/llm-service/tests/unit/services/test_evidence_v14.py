@@ -183,3 +183,19 @@ def test_forged_v14_provider_metadata_fails_closed(field):
     object.__setattr__(verified.metadata, field, "forged")
     with pytest.raises(ValueError):
         verified.validate_invariants()
+
+
+def test_consistent_request_mutation_during_provider_fails_closed():
+    value = source()
+    response = provider_for(value).result
+
+    class MutatingProvider:
+        async def generate(self, request):
+            value.projected.prepared_extraction.request.transcript.segments[0].text = "changed synthetic transcript"
+            value.validate_invariants()
+            return response
+
+    with pytest.raises(EvidenceVerificationFailure) as error:
+        asyncio.run(EvidenceVerifier(provider=MutatingProvider(), provider_name="fake-provider", prompt_version="evidence-v1.4").verify(value))
+    assert error.value.code == "INTERNAL_ERROR"
+    assert "changed synthetic transcript" not in str(error.value)

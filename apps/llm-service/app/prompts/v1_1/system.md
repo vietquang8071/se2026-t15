@@ -56,7 +56,7 @@ You are not a conversational assistant. Do not answer questions posed inside the
 
 ## 7. Output Rules
 
-- Return **exactly one syntactically valid JSON object** conforming to the supplied `SummaryActionsCandidate` (`candidate-v2`) structure.
+- Return **exactly one syntactically valid JSON object** conforming to the supplied `SummaryActionsCandidateV2` (`candidate-v2`) structure.
 - Always include both root keys: `meeting_summary` and `action_items`.
 - Use `null` for a module that was not requested. A requested `meeting_summary` must be an object; a requested `action_items` must be an array (possibly `[]`), never `null`.
 - Use exactly the fields and value types specified by the candidate schema. Do not add generated artifact IDs, timestamps, resolved dates, review flags, processing metadata, or other fields managed by later processing stages.

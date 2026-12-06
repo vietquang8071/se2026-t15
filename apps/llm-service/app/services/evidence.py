@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from copy import deepcopy
 from datetime import datetime, timezone
 
 from pydantic import ValidationError
@@ -59,11 +60,14 @@ class EvidenceVerifier:
             raise EvidenceVerificationFailure("INTERNAL_ERROR", "Evidence verification state is invalid.") from None
         if prepared.provider != self._provider_name:
             raise ProviderConfigurationError
+        snapshot = deepcopy(extraction)
         try:
             bundle = self._registry.get_evidence(self._prompt_version)
             rendered = self._renderer.render_evidence(extraction, bundle)
             if bundle.prompt_version != self._prompt_version or rendered.prompt_version != self._prompt_version:
                 raise PromptRendererError("Evidence prompt metadata is inconsistent.")
+            if extraction != snapshot:
+                raise PromptRendererError("Evidence verification state changed.")
         except (PromptRegistryError, PromptRendererError):
             raise EvidenceVerificationFailure(
                 "INTERNAL_ERROR", "Evidence verification could not be prepared."
@@ -75,12 +79,14 @@ class EvidenceVerifier:
         if completed_at < started_at:
             completed_at = started_at
 
-        if result.model_id != prepared.model_id:
-            raise ProviderConfigurationError
         try:
             extraction.validate_invariants()
+            if extraction != snapshot:
+                raise ValueError("Evidence verification state changed.")
         except (ValueError, ValidationError):
             raise EvidenceVerificationFailure("INTERNAL_ERROR", "Evidence verification state is invalid.") from None
+        if result.model_id != prepared.model_id:
+            raise ProviderConfigurationError
         try:
             output_model = EvidenceVerificationOutputV14 if rendered.prompt_version == "evidence-v1.4" else EvidenceVerificationOutput
             parsed = output_model.model_validate_json(result.content)
