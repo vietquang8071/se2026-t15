@@ -1,0 +1,77 @@
+export type User = {
+  id: string;
+  name: string;
+  email: string;
+};
+
+export type MeetingInput = {
+  title: string;
+  anchor_date: string;
+  participants: string[];
+};
+
+export type Meeting = MeetingInput & {
+  id: string;
+  created_at: string;
+  updated_at: string;
+};
+
+export type MeetingPage = {
+  items: Meeting[];
+  next_cursor: string | null;
+};
+
+export class AppApiError extends Error {
+  readonly status: number;
+  readonly code: string;
+  readonly fields: readonly string[];
+
+  constructor(status: number, code: string, fields: readonly string[] = []) {
+    super(code);
+    this.status = status;
+    this.code = code;
+    this.fields = fields;
+  }
+}
+
+export async function requestApp<T>(
+  path: `/api/${string}`,
+  { method = "GET", body, signal }: {
+    method?: "GET" | "POST";
+    body?: object;
+    signal?: AbortSignal;
+  } = {},
+): Promise<T> {
+  const timeout = AbortSignal.timeout(15_000);
+  const response = await fetch(path, {
+    method,
+    credentials: "same-origin",
+    cache: "no-store",
+    redirect: "error",
+    signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
+    headers: body ? { "Content-Type": "application/json" } : undefined,
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  if (!response.ok) {
+    const envelope = await response.json().catch(() => null);
+    const fields: string[] = [];
+    if (Array.isArray(envelope?.errors)) {
+      for (const error of envelope.errors) {
+        if (typeof error?.field === "string") fields.push(error.field);
+      }
+    }
+    throw new AppApiError(
+      response.status,
+      typeof envelope?.code === "string" ? envelope.code : "",
+      fields,
+    );
+  }
+  return response.status === 204 ? (undefined as T) : response.json();
+}
+
+export function connectionMessage(error: unknown, fallback: string) {
+  if (error instanceof AppApiError) {
+    return error.status >= 500 ? "Dịch vụ tạm thời không khả dụng." : fallback;
+  }
+  return "Không nhận được phản hồi từ máy chủ. Kiểm tra kết nối và thử lại.";
+}
