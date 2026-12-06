@@ -1,5 +1,5 @@
-import MeetingWorkspace from "./_components/meeting-workspace";
+import PilotHome from "./_components/pilot-home";
 
 export default function Home() {
-  return <MeetingWorkspace />;
+  return <PilotHome />;
 }

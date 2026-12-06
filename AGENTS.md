@@ -8,8 +8,8 @@ biên bản có cấu trúc, truy ngược được về nguồn. Kiểm tra mã
 
 | Thành phần | Mã và stack | Trách nhiệm và trạng thái |
 | --- | --- | --- |
-| Web | [apps/web](apps/web/), Next.js App Router, React, TypeScript | Tương tác với người dùng và hiển thị tài liệu cuộc họp. Repo có UI mẫu, form xác thực demo và chọn file cục bộ. |
-| API (App backend) | [apps/api](apps/api/), NestJS, TypeScript | Đích tích hợp cho xác thực, phân quyền, quản lý meeting và orchestration. Runtime hiện có health endpoint. |
+| Web | [apps/web](apps/web/), Next.js App Router, React, TypeScript | Đăng ký pilot, đăng nhập và quản lý phiên qua API. Hiển thị lịch sử, tạo và đọc metadata cuộc họp. Bản minh họa chọn file và biên bản mẫu ở `/demo`. |
+| API (App backend) | [apps/api](apps/api/), NestJS, TypeScript | Phục vụ health, xác thực pilot và tạo, liệt kê, đọc meeting theo chủ sở hữu. Là đích tích hợp cho orchestration. |
 | Audio Service | [apps/audio](apps/audio/), NestJS, Prisma/PostgreSQL riêng, FFmpeg/FFprobe | API nội bộ, worker, storage, kiểm tra và chuẩn hóa file, transcription/diarization qua provider, transcript và media/export. Chạy độc lập với App. |
 | LLM Service | [apps/llm-service](apps/llm-service/), Python, FastAPI, Pydantic | API extraction độc lập, kiểm tra schema và evidence, áp dụng policy thời gian theo phần đã triển khai. Đối chiếu module được phục vụ và giới hạn temporal với source, tests và contract. |
 | Database | [packages/database](packages/database/), Prisma, PostgreSQL | Schema, client, migrations và tính toàn vẹn dữ liệu App. Audio quản lý schema và dữ liệu riêng. |

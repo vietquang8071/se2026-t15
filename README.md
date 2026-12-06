@@ -44,7 +44,7 @@ pnpm db:migrate
 pnpm dev
 ```
 
-The web app runs at `http://localhost:3000`; the API runs at `http://localhost:3001` and exposes `GET /health`. The apps load configuration from the root `.env` file; use `API_PORT` to change the API port. Docker Compose starts PostgreSQL only so both apps can use local hot reload.
+The web app runs at `http://localhost:3000`; the API runs at `http://localhost:3001` and exposes `GET /health`. The apps load configuration from the root `.env` file; set `API_PORT` and the Web server’s `API_ORIGIN` together to change the API port. Docker Compose starts PostgreSQL only so both apps can use local hot reload.
 
 The API supports pilot registration, login, session lookup, logout, and
 authenticated meeting creation, listing, and detail. Use the
@@ -54,7 +54,11 @@ separate secret, a canonical HTTPS `WEB_ORIGIN`, and trusted proxy IP addresses
 or CIDRs. The ingress must sanitize forwarding
 headers. See the [App pilot API contract](docs/app-pilot-api.md#4-cấu-hình-local-và-staging).
 
-The frontend currently demonstrates audio selection and sample minutes. Its `/sign-in` and `/sign-up` pages are demo forms without account or session creation. See [the frontend README](apps/web/README.md) for the current behavior.
+Open `/sign-up` to register with the pilot code or `/sign-in` to start a session.
+The workspace lists meetings for the signed-in account and links to saved
+metadata at `/meetings/{id}`. The sample audio and minutes screens are at
+`/demo`. See the [frontend README](apps/web/README.md) for build configuration
+and browser tests.
 
 ## Common commands
 

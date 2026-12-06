@@ -4,7 +4,8 @@ APP-01 định nghĩa giao tiếp Browser → App API cho APP-02 đến APP-14 t
 [backlog pilot](pilot-3-week-backlog.md). Tại revision cơ sở `d73256f`,
 [App API](../apps/api/src/app.controller.ts) chỉ phục vụ `GET /health`.
 APP-02 triển khai xác thực ở mục 2 và APP-03 triển khai các route meeting ở mục 3.
-Các giao tiếp xử lý cuộc họp ở mục 5 trở đi được triển khai theo backlog.
+APP-04 nối các route ở mục 2 và 3 với Web. Các giao tiếp xử lý cuộc họp ở mục 5
+trở đi được triển khai theo backlog.
 
 ## 1. Giao tiếp chung
 
@@ -137,6 +138,10 @@ Mỗi item dùng đúng metadata Create/Detail. Danh sách rỗng trả
 | `SESSION_TTL_SECONDS` | NestJS App API | Số nguyên dương, mặc định `604800` |
 | `TRUSTED_PROXY_CIDRS` | NestJS App API | Danh sách IP/CIDR của proxy tin cậy, phân cách bằng dấu phẩy. Bắt buộc khi chạy staging/production qua rewrite cùng origin |
 | `DATABASE_URL` | NestJS App API và Prisma migrations | Theo [README](../README.md), credential riêng theo môi trường |
+
+Next.js dùng `API_ORIGIN` ở thời điểm build để sinh đích rewrite cho bản
+production. Khi đổi origin, build lại Web với giá trị mới. Xem
+[hướng dẫn Web](../apps/web/README.md) để cấu hình.
 
 App API từ chối khởi động nếu thiếu mã pilot hợp lệ. Staging yêu cầu cấu hình
 đầy đủ và Web origin HTTPS hợp lệ. Đầu mối triển khai App cấp cấu hình proxy và

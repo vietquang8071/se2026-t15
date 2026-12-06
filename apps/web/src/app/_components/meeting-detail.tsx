@@ -1,0 +1,103 @@
+"use client";
+
+import Link from "next/link";
+import { useEffect, useState } from "react";
+import { AppApiError, connectionMessage, requestApp } from "@/lib/app-api";
+import type { Meeting } from "@/lib/app-api";
+import { redirectIfSignedOut } from "./account-workspace";
+import { Button } from "./ui";
+
+type DetailState =
+  | { type: "loading" }
+  | { type: "ready"; meeting: Meeting }
+  | { type: "missing" }
+  | { type: "error"; message: string };
+
+export default function MeetingDetail({ id }: { id: string }) {
+  const [state, setState] = useState<DetailState>({ type: "loading" });
+  const [attempt, setAttempt] = useState(0);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    async function load() {
+      try {
+        // Dot-only URL segments are normalized by the browser before sending.
+        if (id === "." || id === "..") {
+          setState({ type: "missing" });
+          return;
+        }
+        const meeting = await requestApp<Meeting>(
+          `/api/meetings/${encodeURIComponent(id)}`,
+          {
+            signal: controller.signal,
+          },
+        );
+        if (!controller.signal.aborted) setState({ type: "ready", meeting });
+      } catch (error) {
+        if (controller.signal.aborted || redirectIfSignedOut(error)) return;
+        if (error instanceof AppApiError && error.status === 404) {
+          setState({ type: "missing" });
+        } else {
+          setState({
+            type: "error",
+            message: connectionMessage(error, "Không thể tải cuộc họp."),
+          });
+        }
+      }
+    }
+    void load();
+    return () => controller.abort();
+  }, [id, attempt]);
+
+  return (
+    <>
+      <Link className="pilot-back" href="/">
+        ← Lịch sử cuộc họp
+      </Link>
+      {state.type === "loading" && <p role="status">Đang tải cuộc họp…</p>}
+      {state.type === "missing" && (
+        <h1 className="page-title">Không tìm thấy cuộc họp</h1>
+      )}
+      {state.type === "error" && (
+        <div className="pilot-card">
+          <p role="alert">{state.message}</p>
+          <Button
+            type="button"
+            variant="secondary"
+            onClick={() => {
+              setState({ type: "loading" });
+              setAttempt(attempt + 1);
+            }}
+          >
+            Thử lại
+          </Button>
+        </div>
+      )}
+      {state.type === "ready" && (
+        <article className="pilot-card pilot-detail">
+          <h1 className="page-title">{state.meeting.title}</h1>
+          <dl>
+            <dt>Ngày họp</dt>
+            <dd>
+              <time dateTime={state.meeting.anchor_date}>
+                {state.meeting.anchor_date}
+              </time>
+            </dd>
+            <dt>Người tham gia</dt>
+            <dd>
+              {state.meeting.participants.length ? (
+                <ul>
+                  {state.meeting.participants.map((name, index) => (
+                    <li key={index}>{name}</li>
+                  ))}
+                </ul>
+              ) : (
+                "Chưa có người tham gia."
+              )}
+            </dd>
+          </dl>
+        </article>
+      )}
+    </>
+  );
+}
