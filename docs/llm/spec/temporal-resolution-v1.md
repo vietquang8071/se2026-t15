@@ -1,6 +1,6 @@
 # Đặc tả Temporal Resolution v1
 
-> **Trạng thái:** thiết kế LLM-04.1; chỉ tài liệu, chưa triển khai resolver.
+> **Trạng thái:** resolver độc lập đang triển khai trên feature branch; chưa tích hợp extraction pipeline.
 > **Phạm vi contract:** Contract v1, contract_version 1.0.
 > **Tài liệu liên quan:** [LLM Service contract](../llm-service-contract.md), [LLM Service architecture](../llm-service-architecture.md).
 
@@ -243,7 +243,7 @@ Matching toàn expression theo grammar hữu hạn: `từ YYYY-MM-DD đến YYYY
 
 ### Grammar và precedence
 
-Chuẩn hóa bản sao NFC, casefold, trim và gộp whitespace, giữ raw nguyên vẹn. R02 chỉ nhận toàn chuỗi `vào|hạn|by|due on` theo sau một ISO canonical. R03 nhận `[ngày] D tháng M năm YYYY`, D và M là 1–2 chữ số, YYYY là 4 chữ số. R04 nhận `Month D, YYYY` hoặc `D Month YYYY`, Month là tên đầy đủ January–December từ bảng cố định. R09 nhận `ngày D`, `D tháng M`, `tháng M năm YYYY` và `Month YYYY`. Thành phần thiếu chỉ được hoàn tất từ verified context. D và M là một hoặc hai chữ số ASCII, YYYY bốn chữ số ASCII. Không nhận tên tháng viết tắt hoặc dấu câu ngoài grammar. Không fuzzy parse, không lệ thuộc locale.
+Chuẩn hóa bản sao NFC, casefold, trim và gộp whitespace, giữ raw nguyên vẹn. R02 chỉ nhận toàn chuỗi `vào|hạn|by|due on|không muộn hơn|chậm nhất|no later than` theo sau một ISO canonical. R03 nhận `[ngày] D tháng M năm YYYY`, D và M là 1–2 chữ số, YYYY là 4 chữ số. R04 nhận `Month D, YYYY` hoặc `D Month YYYY`, Month là tên đầy đủ January–December từ bảng cố định. R09 nhận `ngày D`, `D tháng M`, `tháng M năm YYYY` và `Month YYYY`. Thành phần thiếu chỉ được hoàn tất từ verified context. D và M là một hoặc hai chữ số ASCII, YYYY bốn chữ số ASCII. Không nhận tên tháng viết tắt hoặc dấu câu ngoài grammar. Không fuzzy parse, không lệ thuộc locale.
 
 Trước matching, evidence gate quyết định có thể xử lý claim. Xử lý negation, condition, correction và conflict theo verdict R11–R14 trước. Matcher thử explicit range R18, offset R17, R01–R09 theo thứ tự, mỗi grammar full-match và tối đa một rule. R10 xử lý ngày lịch invalid, R11 xử lý ambiguity, R15 xử lý missing, R16 ràng buộc mọi phép tính. Grammar không khớp trả unresolved. Trường hợp full-match nhiều grammar phải fail closed thành unresolved.
 
@@ -333,3 +333,19 @@ Safeguard hiện gọi date.fromisoformat(raw_due) trên toàn chuỗi và chỉ
 Để tránh false positive, resolver không quét cả transcript tìm ngày bất kỳ, không lấy token từ unrelated task, ngày bị phủ định, câu hỏi/proposal, conditional hoặc claim unsupported/uncertain. Source IDs phải thuộc request; verifier phải hỗ trợ đúng claim và target. Gold/source IDs không thay thế semantic entailment. Không sửa input/gold/report hiện có.
 
 **Regression LLM-04.4:** dùng case-008 làm extraction integration fixture; assert raw expression vẫn giữ “vào 2026-12-15”, exact due_date=2026-12-15, exact_date, temporal review false và deadline source IDs chỉ ra SEG-0002/SEG-0003 (hoặc tập con thật sự đủ chứng minh). Thêm unit parameter cho “vào 2026-12-15” và “by 2026-12-15”; counterpart unsupported/uncertain và expression có hai ngày phải không trả exact. Không chạy/ghi lại benchmark trong LLM-04.1.
+
+## Checkpoint LLM-04.2: resolver độc lập
+
+`TemporalResolver.resolve(TemporalInput)` là calendar logic nội bộ; extraction
+pipeline chưa gọi resolver. `TemporalInput` mang raw expression, civil anchor,
+timezone và temporal source IDs. Khi có `VerifiedTemporalContext`, caller phải
+cung cấp `request_id`, `transcript_revision_id`, `target_id`, `temporal_claim_id`,
+`context_claim_id` khớp context và `evidence_order` là hợp unique của expression
+và context IDs theo thứ tự transcript. Caller chịu trách nhiệm xác minh semantic
+support, nguồn và thứ tự; resolver không đọc transcript. Context không đủ hoặc
+mâu thuẫn không được dùng để hoàn thiện ngày.
+
+D1 reference/orientation gate, D2 claim-specific verification, D3 active
+confirmed deadline và D4 prompt/schema versioning thuộc LLM-04.3. D5 bổ sung
+`không muộn hơn`, `chậm nhất`, `no later than` vào ISO wrapper whitelist;
+full-match và semantic gate vẫn cần thiết. Public Contract v1 không đổi.

@@ -1,6 +1,6 @@
 # Temporal Test Matrix v1
 
-> **Trạng thái:** thiết kế test LLM-04.1; chưa tạo hoặc sửa test code.
+> **Trạng thái:** thiết kế LLM-04.1; resolver tests LLM-04.2 có mapping trong báo cáo implementation.
 > **Specification:** [Temporal Resolution v1](temporal-resolution-v1.md).
 > **Timezone mặc định trong matrix:** Asia/Ho_Chi_Minh; vẫn ghi rõ ở từng case. Ngày output là civil date, không có time-of-day.
 
@@ -164,3 +164,10 @@ Các đường dẫn dưới đây là test thật đã đọc; coverage trên c
 Matrix có **100 test cases** gồm 43 case ban đầu và 57 case bổ sung. R01–R18 đều có case. E12 là regression case-008. P02 kiểm tra wrapper ISO độc lập. Coverage theo từng assertion được ghi trong cột cuối, không tính Partial hoặc Missing thành Covered.
 
 Coverage theo assertion trong 100 rows gồm **6 Covered, 16 Partial và 78 Missing**. Các nhóm X01–X57 chỉ định 31 resolver unit, 12 verification, 10 integration và 4 safeguard unit theo cột level. Các mức có thể phối hợp trong 43 case ban đầu.
+
+## Checkpoint resolver LLM-04.2
+
+`apps/llm-service/tests/unit/services/test_temporal_resolver.py` kiểm tra
+absolute dates, bảy weekdays hai ngôn ngữ, week/month rollover, relative
+offset, range, context identity và evidence ordering. `test_case_008_resolver_regression`
+kiểm tra Case-008 ở mức resolver, không phải extraction integration. Mapping từng Test ID và trạng thái hiện tại nằm trong [báo cáo LLM-04.2](../../llm-04/llm-04.2-temporal-resolver-report.md); các cases semantic, integration và evaluation vẫn thuộc các milestone sau.
