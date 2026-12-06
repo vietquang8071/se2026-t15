@@ -293,7 +293,7 @@ flowchart LR
 không tự tạo PR. Chỉ khi Sơn yêu cầu mới mở PR vào `main`, giữ nhánh sau merge; không tạo nhánh feature/docs
 mới. Workflow bên dưới là quy trình chung của nhóm, không áp dụng cho nhánh Sơn.
 
-Workflow thông thường theo `CONTRIBUTING.md`: tạo branch từ `develop`, PR về `develop`, reviewer khác approve và Squash and Merge; release dùng PR `develop → main`. Không push trực tiếp lên `main`/`develop`.
+Workflow thông thường theo `CONTRIBUTING.md`: tạo branch từ `develop`, PR về `develop`, áp dụng Code Review Rules và Squash and Merge. Release dùng PR `develop → main` theo đồng thuận của nhóm. Không push trực tiếp lên `main`/`develop`.
 
 Ví dụ task P02-04, nếu chưa có Issue:
 
@@ -324,7 +324,7 @@ Acceptance: [cách kiểm tra và kết quả mong đợi]
 Commit/PR: [link khi có]
 ```
 
-**Trước khi merge:** kiểm tra đúng scope, test liên quan, docs/schema đồng bộ, không có secrets/audio riêng tư; reviewer khác approve và xử lý comment quan trọng. Không cần tạo Issue cho từng commit nếu một Issue bao trùm một đầu ra logic.
+**Trước khi merge:** kiểm tra đúng scope, test liên quan, docs/schema đồng bộ, không có secrets/audio riêng tư. Theo [Code Review Rules](../CONTRIBUTING.md#6-code-review-rules), tác giả phải self-review, xử lý comment quan trọng, giải quyết merge conflicts và bảo đảm required CI checks đã pass nếu có cấu hình CI. Nếu chưa có CI, tác giả phải chạy tests liên quan và ghi kết quả trong PR. Approval từ thành viên khác là tùy chọn. Tác giả không được tự approve. AI có thể hỗ trợ review, còn trách nhiệm self-review thuộc về tác giả. AI không tự approve. Không cần tạo Issue cho từng commit nếu một Issue bao trùm một đầu ra logic.
 
 Squash merge có thể gộp nhiều commit thành một commit trên `develop`; lưu link PR và commit của task để theo dõi tiến độ, không đánh giá tiến độ chỉ bằng số commit trên nhánh đích.
 
