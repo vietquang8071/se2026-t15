@@ -300,16 +300,29 @@ test("cached detail stays hidden on Back until a fresh session check finishes", 
   await page.context().clearCookies({ name: "mm_session" });
   const release = Promise.withResolvers<void>();
   const session = Promise.withResolvers<void>();
+  // A restored detail component can also revalidate and redirect on 401.
+  await page.route("**/api/meetings/*", async (route) => {
+    await release.promise;
+    await route.continue();
+  });
   await page.route("**/api/auth/session", async (route) => {
     session.resolve();
     await release.promise;
     await route.continue();
   });
 
-  await page.goBack();
-  await session.promise;
-  await expect(title).toBeHidden();
-  await expect(page.getByText("Đang kiểm tra phiên đăng nhập…")).toBeVisible();
-  release.resolve();
+  try {
+    await page.goBack();
+    await session.promise;
+    await expect(page).toHaveURL(/\/meetings\/[^/]+$/);
+    await expect(title).toBeHidden();
+    await expect(
+      page
+        .getByRole("status")
+        .filter({ hasText: "Đang kiểm tra phiên đăng nhập…" }),
+    ).toBeVisible();
+  } finally {
+    release.resolve();
+  }
   await expect(page).toHaveURL("/sign-in");
 });
