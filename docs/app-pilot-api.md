@@ -154,6 +154,17 @@ proxy phải nhận bucket IP riêng. Client gửi chuỗi IP tự chọn phải
 bucket theo kết nối thật và header chuyển tiếp từ kết nối trực tiếp không
 tin cậy phải bị bỏ qua.
 
+### Giới hạn upload qua rewrite
+
+Đặt `experimental.proxyClientMaxBodySize` của Next.js và giới hạn multipart
+tại ingress đủ cho tổng request tối đa 101.000.000 byte. App chặn multipart
+vượt mức đó bằng `413 AUDIO_TOO_LARGE`. Audio vẫn kiểm tra giới hạn file
+100.000.000 byte theo contract. Nếu hạ tầng không hỗ trợ proxy với giới hạn
+này, ingress có thể định tuyến URL upload cùng origin trực tiếp tới App API
+và stream toàn bộ request với giới hạn tương đương. Kiểm tra trước khi bật
+APP-05 bằng upload hợp lệ lớn hơn 10 MiB, so sánh số byte file nhận ở Audio
+với file gửi và xác minh request quá giới hạn nhận 413.
+
 ## 5. Xử lý nội dung và tìm kiếm dự kiến
 
 Các route trong mục này dùng cho fixture của APP-05 đến APP-14. Tất cả dùng
