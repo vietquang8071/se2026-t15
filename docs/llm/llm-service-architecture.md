@@ -73,10 +73,10 @@ flowchart TD
     B -->|valid| C["2. Transcript Context Building<br/>meeting, participants, segment map"]
     B -->|invalid| E["Structured Error"]
     C --> D["3. LLM Extraction<br/>prompt + provider adapter"]
-    D -->|candidate JSON| F["4. Temporal Resolution<br/>deterministic Python rules"]
+    D -->|candidate JSON| G["4. Source + Evidence Verification<br/>IDs + semantic support"]
     D -->|provider error| E
-    F --> G["5. Evidence Verification<br/>IDs + semantic support"]
-    G -->|unverified item| H["Drop or mark needs_review"]
+    G --> F["5. Evidence gate + Temporal Resolution<br/>deterministic Python rules"]
+    F --> H["Drop or mark needs_review"]
     H --> I["6. Output Validation<br/>Pydantic + invariants"]
     G -->|module unusable| E
     I -->|valid| J["7. Response Construction<br/>IDs + source_timestamp + metadata"]
@@ -104,7 +104,7 @@ sequenceDiagram
     LLM->>LLM: Validate, build context, budget tokens
     LLM->>Provider: Structured extraction
     Provider-->>LLM: Candidate modules + evidence IDs
-    LLM->>LLM: Resolve dates, verify evidence, validate output
+    LLM->>LLM: Validate sources, verify evidence, resolve dates, validate output
     alt Output hợp lệ
         LLM-->>Web: 200 completed + six module slots
         Web->>DB: Lưu artifacts gắn meeting/revision
@@ -135,8 +135,8 @@ Pipeline phải chạy theo thứ tự trong bảng. Mỗi bước nhận model 
 | 1. RequestValidator | Xác thực bearer token, contract version, field, enum, IDs, date/timezone, segment ordering/duration và payload limit. | JSON body → typed request hoặc validation errors. | FastAPI, Pydantic v2, config. | Input sai trả 400; body quá lớn trả 413; transcript rỗng trả 422. Chưa gọi provider. | Field thiếu/sai, unknown field, duplicate IDs, overlap hợp lệ, segment sai bounds, timezone sai, auth. |
 | 2. TranscriptContextBuilder | Tạo segment map, participant/speaker map đã xác nhận, compact context và token estimate; giữ nguyên source IDs/text. | Typed request → extraction context + source index. | Request schemas, tokenizer/provider capability nếu có. | Không âm thầm cắt text; vượt budget chuyển TranscriptTooLong hoặc trả window plan. | Giữ nguyên text/IDs, mapping speaker, duration, token boundary và segment order. |
 | 3. ExtractionService + PromptRegistry | Chọn prompt theo version/ngôn ngữ/modules; gọi một lần extraction có structured schema. | Context + module set → candidate JSON. | LLMProvider, prompt templates. | Timeout/rate-limit/provider failure được chuẩn hóa; raw response không ghi log. | Fake provider cho từng module set, prompt version, vi/en, timeout và invalid JSON. |
-| 4. TemporalResolver | Parse raw temporal expressions và tính exact date/range/unresolved từ anchor/timezone. | Candidate raw phrases + anchor_date, timezone → TemporalResolution. | Python date/calendar/timezone standard library. | Phrase không đủ rõ giữ unresolved; ngày không hợp lệ không tự sửa. | Weekdays, tuần, cuối tháng, leap year, qua tháng/năm, timezone, mơ hồ. |
-| 5. EvidenceVerifier | Kiểm tra source IDs, cùng request/revision, timestamp projection và semantic support của claim. | Candidate claims + source index → verified/review/drop decision. | Source index và verifier prompt/provider đã cấu hình. | Unsupported claim bị bỏ/đánh review; module không còn nội dung dùng được trả UNVERIFIED_EVIDENCE. | ID hợp lệ/sai, segment sai meeting/revision, quote không support, mâu thuẫn, empty evidence. |
+| 4. EvidenceVerifier | Kiểm tra source IDs, cùng request/revision, timestamp projection và semantic support của claim. | Candidate claims + source index → verified/review/drop decision. | Source index và verifier prompt/provider đã cấu hình. | Unsupported claim bị bỏ/đánh review; module không còn nội dung dùng được trả UNVERIFIED_EVIDENCE. | ID hợp lệ/sai, segment sai meeting/revision, quote không support, mâu thuẫn, empty evidence. |
+| 5. TemporalResolver | Parse raw temporal expressions và tính exact date/range/unresolved từ anchor/timezone. | Candidate raw phrases + anchor_date, timezone → TemporalResolution. | Python date/calendar/timezone standard library. | Phrase không đủ rõ giữ unresolved; ngày không hợp lệ không tự sửa. | Weekdays, tuần, cuối tháng, leap year, qua tháng/năm, timezone, mơ hồ. |
 | 6. OutputValidator | Validate Pydantic schema, module semantics, null/empty rules, temporal invariants, IDs, needs_review và source subsets. | Candidate đã resolve/verify → validated response modules. | Request/response schemas. | Sau tối đa một structured repair, output còn invalid trả INVALID_STRUCTURED_OUTPUT; không trả partial success. | JSON invalid, field thiếu, enum sai, date state không nhất quán, requested module null. |
 | 7. ResponseBuilder | Copy metadata đã biết, gán response-local IDs, tính source_timestamp, điền null cho module chưa yêu cầu, thêm processing metadata. | Validated modules + request + provider metadata → response JSON. | Schemas, source index, request context. | Lỗi nội bộ trả INTERNAL_ERROR, không serialize stack trace. | Echo request/revision, thứ tự IDs, timestamp từ segment start, token usage optional. |
 
@@ -145,8 +145,8 @@ Pipeline phải chạy theo thứ tự trong bảng. Mỗi bước nhận model 
 1. Web gửi immutable transcript.revision_id; request validator từ chối revision thiếu segments dùng được trước khi tiêu tốn provider call.
 2. Context builder lập index segment_id → {start, end, speaker_id, text}. Speaker ID chỉ được đổi sang tên participant nếu request đã có mapping.
 3. Prompt nhận context và transcript dưới dạng data block JSON đã serialize, tách khỏi system instructions. Model trả candidate modules, raw temporal phrases và source IDs; model không được tự tạo source timestamps hoặc persistent IDs.
-4. Temporal resolver dùng anchor/timezone tính date state cho Action Items, Follow-ups và Timeline Events. Cùng một expression dùng cùng hàm resolve, không tính riêng trong từng prompt.
-5. Evidence verifier kiểm tra source reference và mức hỗ trợ ngữ nghĩa. Kết quả uncertain được đánh review hoặc loại bỏ; bằng chứng cấu trúc hợp lệ không tự chứng minh claim đúng.
+4. Source validator và evidence verifier kiểm tra source reference và mức hỗ trợ ngữ nghĩa. Bằng chứng cấu trúc hợp lệ không tự chứng minh claim đúng.
+5. Temporal resolver chỉ nhận claim được gate cho phép và dùng anchor/timezone tính date state cho Action Items, Follow-ups và Timeline Events. Cùng input và evidence dùng cùng hàm resolve.
 6. Output validator kiểm tra invariants cuối. Requested module không thể null trong response thành công; list rỗng sau extraction hợp lệ là [].
 7. Response builder echo meeting/revision/request IDs, sắp xếp artifact theo quy tắc module trong contract, gán ID hiển thị theo thứ tự trả về và tính source_timestamp từ segment gốc. Web persist response, không phải LLM Service.
 
@@ -183,7 +183,7 @@ MVP chỉ cần một adapter thật sau khi nhóm chọn provider/model và m�
 | Multi-stage theo chủ đề rồi hợp nhất | Cao hơn; nhiều lần gọi và nhiều bước state cần debug. | Có thể dùng ngữ cảnh/verification riêng nhưng merge có thể tạo duplicate hoặc làm mất source. | Chưa cần framework riêng cho MVP; dùng sau benchmark nếu single-pass hụt chất lượng. |
 | Một lần gọi riêng cho từng module | Latency/cost cao nhất, lỗi một module dễ cô lập hơn. | Prompt đơn giản hơn nhưng các module có thể mâu thuẫn về owner/date và lặp claim. | Không khuyến nghị làm mặc định. |
 
-**Đề xuất MVP:** một generation pass cho các module được yêu cầu trong mỗi transcript window; sau đó deterministic temporal resolution, structural/reference validation và một evidence-verification pass theo batch cho claims cần kiểm tra. Nếu output schema sai, tối đa một repair attempt. Đây không phải multi-agent architecture; verifier chỉ trả trạng thái support/uncertain/unsupported, không tự tạo artifact mới. Đo chi phí và latency trên gold dataset trước khi bỏ verifier hoặc chuyển sang pipeline nhiều lượt.
+**Đề xuất MVP:** một generation pass cho các module được yêu cầu trong mỗi transcript window; sau đó structural/reference validation, một evidence-verification pass theo batch và deterministic temporal resolution cho claims được gate cho phép. Nếu output schema sai, tối đa một repair attempt. Đây không phải multi-agent architecture; verifier chỉ trả trạng thái support/uncertain/unsupported, không tự tạo artifact mới. Đo chi phí và latency trên gold dataset trước khi bỏ verifier hoặc chuyển sang pipeline nhiều lượt.
 
 Trong P03, có thể bắt đầu với Summary + Actions và fake provider/fixtures, sau đó tích hợp provider thật theo M1. P07 thêm bốn module còn lại, kiểm tra phân loại nghiệp vụ và evidence trước M2.
 
@@ -201,6 +201,12 @@ Trong P03, có thể bắt đầu với Summary + Actions và fake provider/fixt
 
 ## 5. Temporal resolution engine
 
+Policy mục tiêu R01–R18 và grammar nằm trong [LLM-04.1](spec/temporal-resolution-v1.md). Runtime chưa có TemporalResolver đầy đủ.
+
+Candidate đề xuất expression và context. SourceValidator kiểm tra claim, target, revision và IDs. Internal EvidenceVerifier hiện có sẽ được mở rộng để xác minh expression, context và semantic reason trong cùng pass. TemporalReviewProcessor áp dụng evidence gate trước khi gọi TemporalResolver deterministic. Verified context chỉ bổ sung thành phần thiếu cho cùng target, với bằng chứng được xác minh và giữ trong temporal source IDs. UNSUPPORTED bị loại theo safeguard, UNCERTAIN giữ unresolved, thiếu metadata fail closed.
+
+Factory inject cùng resolver và immutable policy vào processor trong extraction pipeline và processor dùng bởi ResponseBuilder. ResponseBuilder vẫn recompute consistency, không fallback sang toàn bộ artifact source IDs khi temporal claim metadata thiếu. Đây là thiết kế, chưa phải runtime đã triển khai.
+
 ### 5.1 Hybrid approach
 
 LLM nhận diện temporal phrase, target event/task và segment evidence. Python TemporalResolver parse phrase, áp quy tắc lịch trên meeting.anchor_date và meeting.timezone, rồi trả exact_date, date_range hoặc unresolved theo contract. LLM không thực hiện phép tính calendar cuối.
@@ -210,21 +216,21 @@ LLM nhận diện temporal phrase, target event/task và segment evidence. Pytho
 1. Thu thập phrase nguyên văn từ các candidate Action Items, Follow-ups và Timeline Events.
 2. Chuẩn hóa khoảng trắng để phân tích nhưng giữ nguyên raw phrase.
 3. Xác định loại expression: ngày ISO/cụ thể, weekday tương đối, tuần, cuối tháng, khoảng ngày hoặc thiếu ngữ cảnh.
-4. Chuyển anchor date sang local civil date theo timezone của meeting; không gọi system clock để chọn ngày.
+4. Dùng anchor date đã là local civil date của meeting, kiểm tra timezone IANA và không gọi system clock.
 5. Tính kết quả bằng datetime.date, calendar.monthrange và quy tắc ISO week; không cộng trừ 24-hour duration để thay thế calendar arithmetic.
 6. Nếu expression chỉ cho biết range, giữ hai đầu inclusive; không chọn một ngày đại diện.
 7. Nếu nhiều cách diễn giải hợp lý, trả unresolved và cần review.
 8. Ghi cùng resolution vào các module có cùng temporal expression để deadline và event không lệch nhau.
 
-### 5.3 Chính sách lịch v1 đề xuất
+### 5.3 Chính sách lịch v1 đã duyệt
 
 | Trường hợp | Xử lý |
 |---|---|
 | “Thứ Sáu này” | Ngày thứ Sáu đầu tiên từ anchor date trở đi; anchor vào thứ Sáu thì dùng chính ngày đó. 2026-10-05 → 2026-10-09. |
 | “Tuần sau” | ISO week kế tiếp, thứ Hai–Chủ nhật inclusive. 2026-10-05 → 2026-10-12 đến 2026-10-18; exact day chưa biết nên không suy ra thứ Hai. |
-| “Cuối tháng” | Ngày cuối tháng chứa anchor date; với 2026-10-05 là 2026-10-31. Đây là policy đề xuất khớp ví dụ gốc, cần P08-01 xác nhận. |
-| “Cuối tháng sau” | Ngày cuối tháng kế tiếp anchor month; kiểm tra chuyển năm và số ngày tháng bằng thư viện lịch. |
-| “Ngày 12” không rõ tháng/năm | Resolve khi transcript cho một tháng/năm duy nhất; nếu không, unresolved. |
+| “Cuối tháng” | Năm ngày cuối tháng inclusive. Anchor 2026-10-05 cho range 2026-10-27..2026-10-31 và cần review. |
+| “Cuối tháng sau” | Năm ngày cuối tháng kế tiếp, inclusive, xử lý chuyển năm bằng calendar arithmetic. |
+| “Ngày 12” không rõ tháng/năm | Resolve khi structured context cùng target được source và evidence verifier xác minh duy nhất; nếu không, unresolved. |
 | Ngày qua tháng/năm hoặc năm nhuận | Dùng phép tính calendar; không dựa vào số ngày cố định trong tháng. |
 | Timezone | Dùng IANA timezone của meeting để xác định ngày dân sự. Timestamp transcript vẫn là elapsed seconds trên audio gốc. |
 | Mơ hồ/mâu thuẫn | Giữ raw phrase, các source IDs và status unresolved; needs_review là true. |
@@ -250,7 +256,7 @@ Các ví dụ này sửa cách diễn giải temporal sai trong Product Descript
 5. Gộp candidate trùng dựa trên source ID overlap, semantic content và evidence verifier; không chỉ so sánh string giống nhau.
 6. Gộp source IDs theo thời gian và gán response IDs sau khi deduplicate.
 7. Tạo global summary từ các topic/window summaries có evidence, không nối máy móc các summary riêng.
-8. Resolve temporal sau khi merge để mọi candidate dùng cùng anchor date/timezone.
+8. Sau merge và evidence verification, resolve temporal cho claims được gate cho phép với cùng anchor date/timezone.
 9. Với candidate cùng chủ đề nhưng statement mâu thuẫn giữa windows, giữ cả evidence và yêu cầu review; không loại một phía theo thứ tự xử lý.
 
 ### 6.3 Phạm vi MVP và cải tiến
@@ -420,7 +426,7 @@ Các task dưới đây là nguồn tham chiếu kỹ thuật cho LLM Service; [
 - **Dependencies:** LLM-01 schema; có thể phát triển song song LLM-03 bằng calendar fixtures.
 - **Affected components:** app/schemas/temporal.py, app/services/temporal_resolver.py, tests/unit/.
 - **Implementation approach:** LLM chỉ nhận diện raw phrase; Python calendar rules nhận anchor_date và IANA timezone; không gọi system clock.
-- **Acceptance Criteria:** Ví dụ 2026-10-05 → Friday 2026-10-09, next week range 2026-10-12..2026-10-18, cuối tháng 2026-10-31; ambiguous giữ unresolved.
+- **Acceptance Criteria:** Ví dụ 2026-10-05 → Friday 2026-10-09, next week range 2026-10-12..2026-10-18, cuối tháng 2026-10-27..2026-10-31 cần review; ambiguous giữ unresolved.
 - **Testing strategy:** Table-driven unit tests weekday boundaries, leap years, month/year rollover, invalid timezone và câu thiếu ngữ cảnh.
 - **Priority / complexity:** P1 / M.
 - **Roadmap mapping:** P08-01, P08-02, P08-04, đồng bộ persistence với P08-03.
@@ -519,7 +525,7 @@ Các task dưới đây là nguồn tham chiếu kỹ thuật cho LLM Service; [
 | meeting.timezone lấy từ đâu? | Prisma hiện chưa có timezone; không được fallback theo timezone process. | Web Backend/P00-02/P00-04; bổ sung metadata ngoài task docs này. |
 | Participants, speaker mapping, duration và transcript revision lưu ở đâu? | Request yêu cầu các field này nhưng Prisma hiện chỉ có title/anchorDate. | Web Backend/P02/P03/P07-01. |
 | Action candidate không có owner có được trả ở dạng needs_review? | Product criteria nói owner identifiable; Roadmap cho phép field chưa rõ/null. | Product/BE/AI trước P03-04/P07-02. |
-| “Cuối tháng” là đúng ngày cuối tháng hay khoảng cuối tháng? | Temporal exactness và deadline UX. | Nhóm/P08-01; thiết kế hiện đề xuất ngày cuối tháng theo ví dụ gốc. |
+| “Cuối tháng” | Temporal exactness và deadline UX. | Đã chốt năm ngày cuối tháng inclusive, cần review. |
 | Có hiển thị Meeting Anchor như Timeline Event không? | Product sample có event synthetic không có transcript evidence. | Product/UI/BE trước P07-01; thiết kế hiện để Web render từ metadata. |
 | Error envelope có dùng chung với Nest API không? | Client error parsing và public conventions. API hiện chỉ có health route. | BE/P00-04; không có contract file trong refs local. |
 | Timeout, byte limit, token limit và concurrency cap cụ thể? | Capacity, reverse proxy, job timeout và cost. | Nhóm sau benchmark P03/P11; con số đề xuất không phải SLA. |

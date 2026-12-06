@@ -22,7 +22,7 @@ LLM Service hiện đã triển khai:
 | LLM-01 | Hoàn thành triển khai | Contract models, fixtures và contract tests cho sáu module; schema không đồng nghĩa runtime hỗ trợ đủ sáu module. |
 | LLM-02 | Hoàn thành triển khai | FastAPI runtime, auth, health, OpenAPI và runtime tests. |
 | LLM-03 | Hoàn thành triển khai; có evaluation ban đầu | Provider, pipeline Summary/Action Items, tests và [báo cáo LLM-03.7.2](../../docs/llm/report/llm-03/llm-03.7.2-deepseek-smoke-and-development-evaluation-report.md); còn lỗi `case-008`, `case-015`. |
-| LLM-04 | Thiết kế LLM-04.1 hoàn thành trên nhánh riêng, chưa tích hợp; runtime một phần | `docs/llm/spec/temporal-resolution-v1.md`, `docs/llm/spec/temporal-test-matrix-v1.md` và `docs/llm-04/llm-04.1-temporal-rules-and-test-design-report.md` chỉ có trên `docs/llm-04-temporal-rules-and-test-design`; safeguards hiện tại chưa phải TemporalResolver đầy đủ. |
+| LLM-04 | Thiết kế LLM-04.1 đang chờ review và tích hợp; runtime một phần | [Đặc tả](../../docs/llm/spec/temporal-resolution-v1.md), [test matrix](../../docs/llm/spec/temporal-test-matrix-v1.md) và [báo cáo](../../docs/llm-04/llm-04.1-temporal-rules-and-test-design-report.md) mô tả policy mục tiêu. Safeguards hiện tại chưa phải TemporalResolver đầy đủ. |
 | LLM-05 | Chưa triển khai | Bốn module còn lại có schema Contract v1, nhưng request chưa được runtime chấp nhận. |
 | LLM-06 | Triển khai một phần | Source validation và semantic evidence verification hiện phục vụ Summary/Action Items; chưa có validation/verifier đầy đủ cho sáu module. |
 | LLM-07 | Chưa triển khai | Chưa có token budget và long-transcript windowing đầy đủ. |
