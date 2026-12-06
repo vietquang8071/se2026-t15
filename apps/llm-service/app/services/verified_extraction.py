@@ -50,6 +50,8 @@ class VerifiedExtractionService:
 
         try:
             candidate = await self._orchestrator.run(request)
+            if candidate.candidate_schema_version != "candidate-v1":
+                self._raise_public("INTERNAL_ERROR")
             projected = self._projector.project(candidate)
             source_validated = self._source_validator.validate(projected)
             evidence_verified = await self._verifier.verify(source_validated)

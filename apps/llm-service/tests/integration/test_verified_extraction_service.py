@@ -1326,3 +1326,47 @@ def test_unexpected_provider_exception_is_sanitized():
     assert ErrorEnvelope.model_validate(response.json()).code == "INTERNAL_ERROR"
     assert secret not in response.text
     assert "transcript-content-marker" not in response.text
+
+
+def test_v2_candidate_cannot_enter_legacy_extraction_pipeline():
+    from app.core.errors import ExtractionServiceError
+    from app.schemas.candidates import SummaryActionsCandidateV2
+    from app.services.models import PreparedExtraction
+
+    request = ExtractionRequest.model_validate(make_request(modules=("action_items",)))
+    candidate = SummaryActionsCandidateV2.model_validate({"meeting_summary": None, "action_items": []})
+
+    class V2Orchestrator:
+        async def run(self, request):
+            return PreparedExtraction(request=request, candidate=candidate, prompt_version="extract-v1.1",
+                                      candidate_schema_version="candidate-v2", model_id="fake")
+
+    class UnexpectedVerifier:
+        async def verify(self, extraction):
+            pytest.fail("legacy pipeline must reject v2 before verification")
+
+    service = VerifiedExtractionService(orchestrator=V2Orchestrator(), verifier=UnexpectedVerifier())
+    with pytest.raises(ExtractionServiceError):
+        asyncio.run(service.extract(request))
+
+
+def test_v2_rendered_extraction_is_blocked_by_legacy_service():
+    from app.core.errors import ExtractionServiceError
+    from app.services.models import PreparedRequest
+
+    request = ExtractionRequest.model_validate(make_request(modules=("action_items",)))
+    candidate = {"meeting_summary": None, "action_items": [{"task": "Send notes", "owner": None,
+        "raw_due_expression": None, "priority": None, "context": None, "source_segment_ids": ["seg-a1"],
+        "temporal_source_segment_ids": [], "temporal_context_candidate": None}]}
+    provider = ScriptedProvider([result(json.dumps(candidate))])
+
+    class V2Preflight:
+        def prepare(self, request):
+            return PreparedRequest(request, PromptRenderer().render(request, PromptRegistry().get("extract-v1.1")))
+
+    orchestrator = CandidateExtractionOrchestrator(provider=provider, preflight=V2Preflight(), provider_name="offline-test-provider")
+    verifier = EvidenceVerifier(provider=provider, provider_name="offline-test-provider")
+    with pytest.raises(ExtractionServiceError) as error:
+        asyncio.run(VerifiedExtractionService(orchestrator=orchestrator, verifier=verifier).extract(request))
+    assert error.value.code == "INTERNAL_ERROR"
+    assert len(provider.requests) == 1

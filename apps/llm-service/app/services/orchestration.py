@@ -40,7 +40,10 @@ class CandidateExtractionOrchestrator:
         prepared = self._preflight.prepare(request)
         started_at = datetime.now(timezone.utc)
         result = await self._provider.generate(prepared.rendered_prompt.provider_request)
-        candidate = parse_candidate(result.content, prepared.request)
+        candidate = parse_candidate(
+            result.content, prepared.request,
+            schema_version=prepared.rendered_prompt.candidate_schema_version,
+        )
         completed_at = datetime.now(timezone.utc)
 
         # A system clock adjustment can move wall time backwards during a run.

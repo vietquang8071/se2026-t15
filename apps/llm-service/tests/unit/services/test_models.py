@@ -94,3 +94,22 @@ def test_prepared_extraction_hides_candidate_and_has_no_verification_state() -> 
     }
     with pytest.raises(FrozenInstanceError):
         prepared.model_id = "another-model"  # type: ignore[misc]
+
+
+def test_prepared_extraction_rejects_candidate_version_mismatch() -> None:
+    candidate = SummaryActionsCandidate.model_validate({"meeting_summary": None, "action_items": []})
+    with pytest.raises(ValueError):
+        PreparedExtraction(request=make_request(), candidate=candidate,
+                           prompt_version="extract-v1.1", candidate_schema_version="candidate-v2", model_id="model")
+
+
+@pytest.mark.parametrize(("prompt", "schema"), [
+    ("extract-v1.0", "candidate-v2"),
+    ("extract-v1.1", "candidate-v1"),
+    ("unknown", "candidate-v1"),
+])
+def test_prepared_extraction_rejects_incompatible_metadata(prompt, schema):
+    candidate = SummaryActionsCandidate.model_validate({"meeting_summary": None, "action_items": []})
+    with pytest.raises(ValueError):
+        PreparedExtraction(request=make_request(), candidate=candidate, prompt_version=prompt,
+                           candidate_schema_version=schema, model_id="model")
