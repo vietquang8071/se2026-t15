@@ -4,22 +4,32 @@ Next.js App Router frontend for the Meeting Minutes Assistant MVP.
 
 ## Run locally
 
-From the repository root, install dependencies with `pnpm install`, copy `.env.example` to `.env`, then run:
+Follow the [repository setup](../../README.md#run-locally) to start
+PostgreSQL, apply migrations and run Web with the App API. Open
+`http://localhost:3000/sign-up` and register with the local
+`PILOT_REGISTRATION_CODE` from the root `.env`. Use `/sign-in` to log back in.
 
-```sh
-pnpm --filter @meeting-minutes/web dev
-```
+The workspace reads your current session and meeting history from the API.
+Create a meeting with a title, date and optional participant names. Each
+meeting has a `/meetings/{id}` page that reads its saved metadata. The
+`/demo` route shows the sample audio selection and fixture minutes.
 
-Open `http://localhost:3000` for the workspace. The demo auth pages are at `/sign-in` and `/sign-up`.
+## API connection
 
-## Current frontend behavior
+Web sends browser requests to relative `/api/...` URLs. The Next.js server
+rewrites these requests to `API_ORIGIN` and defaults to
+`http://localhost:3001`. Set `WEB_ORIGIN` on the API to the browser-facing
+origin, including the port. See the
+[App pilot API contract](../../docs/app-pilot-api.md#4-cấu-hình-local-và-staging).
 
-- The workspace accepts an existing MP3, M4A, WAV, or WebM file up to 100 MiB and shows sample minutes from local fixture data. It does not upload or transcribe the file.
-- Sign-in and sign-up forms validate entries in the browser. They do not create an account, establish a session, or store credentials.
-- The theme follows the system setting until changed, then saves the selected theme in browser storage.
-- Document download controls are visible placeholders.
+The dev script loads the root `.env`. For a production build, export
+`API_ORIGIN` in the build environment before running `pnpm build` or
+`pnpm --filter @meeting-minutes/web build`. Next.js records the rewrite target
+in the build output. Rebuild Web whenever that target changes.
 
 ## Checks
+
+From the repository root:
 
 ```sh
 pnpm --filter @meeting-minutes/web test
@@ -27,3 +37,20 @@ pnpm --filter @meeting-minutes/web typecheck
 pnpm --filter @meeting-minutes/web lint
 pnpm --filter @meeting-minutes/web build
 ```
+
+Use an isolated PostgreSQL database ending in `_test` for browser tests.
+Follow the [API integration test setup](../../README.md#run-app-api-http-integration-tests)
+to apply migrations and build the database and API packages. Then set
+`APP_E2E_DATABASE_URL` to the test database URL and run:
+
+```sh
+pnpm --filter @meeting-minutes/web exec playwright install chromium
+pnpm --filter @meeting-minutes/web test:e2e
+```
+
+Playwright builds and starts Web and runs the compiled API. It uses local ports
+3100 and 3101. Override them with `APP_E2E_WEB_PORT` and `APP_E2E_API_PORT` when
+needed. The fixture resets synthetic browser accounts, their meetings and
+the loopback throttle bucket before each run. Run the API HTTP suite and the
+browser suite sequentially if they share a test database. CI runs both suites
+against its PostgreSQL service.
