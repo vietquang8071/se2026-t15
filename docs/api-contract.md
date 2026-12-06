@@ -6,7 +6,7 @@
 
 ## 1. Phạm vi và quy ước
 
-API đầu tiên chỉ tạo meeting và xem chi tiết. Chưa định nghĩa list/update/delete, upload, xử lý AI, speaker hay export trong contract này. MVP tổng thể vẫn giữ đủ sáu module; Markdown + copy summary là đầu ra export đã chốt, PDF/audit history là phần mở rộng.
+Tài liệu này định nghĩa payload tạo meeting và xem chi tiết. [Hợp đồng Application Pilot](app-pilot-api.md) bổ sung xác thực, quyền sở hữu, danh sách và các giao tiếp dự kiến cho xử lý cuộc họp. MVP tổng thể vẫn giữ đủ sáu module; Markdown + copy summary là đầu ra export đã chốt, PDF/audit history là phần mở rộng.
 
 | Method | Route | Thành công | Chức năng |
 |---|---|---|---|
@@ -17,7 +17,7 @@ API đầu tiên chỉ tạo meeting và xem chi tiết. Chưa định nghĩa li
 - Request POST dùng `Content-Type: application/json` (có thể kèm `charset=utf-8`); request/response dùng UTF-8. Response trả trực tiếp object, không bọc thêm `data`.
 - Field metadata JSON dùng `snake_case`. NestJS ánh xạ sang tên field Prisma ở mục 5; không trả nguyên object Prisma để tránh đổi tên field hoặc định dạng ngày ngoài ý muốn.
 - `GET /health` hiện có nằm ngoài prefix `/api` và giữ nguyên response hiện tại. Khi thêm meeting, không tự đổi đường dẫn health.
-- Chưa có tài khoản, email hoặc token trong request meeting của bản local. Phân quyền khi deploy là task riêng.
+- Luồng pilot dùng cookie phiên cho cả local và staging. Xem [quyền sở hữu cuộc họp](app-pilot-api.md#3-danh-sách-và-quyền-sở-hữu-cuộc-họp).
 
 ## 2. POST `/api/meetings`
 
@@ -109,7 +109,7 @@ Envelope lỗi gồm `statusCode` (number), `code` (string ổn định), `messa
 |---|---|---|
 | 400 | `VALIDATION_ERROR` | Thiếu/sai field, sai kiểu, ngày không tồn tại, JSON body không phải object |
 | 400 | `INVALID_JSON` | Body khai báo JSON nhưng không parse được |
-| 404 | `MEETING_NOT_FOUND` | GET detail với ID không có trong database |
+| 404 | `MEETING_NOT_FOUND` | GET detail với ID không tồn tại hoặc người dùng không sở hữu |
 | 415 | `UNSUPPORTED_MEDIA_TYPE` | POST thiếu/sai Content-Type JSON |
 | 500 | `INTERNAL_ERROR` | Lỗi nội bộ hoặc database; không lộ SQL, connection string hay stack trace |
 
@@ -157,7 +157,7 @@ Nguồn hiện tại: [Prisma schema](../packages/database/prisma/schema.prisma)
 | `id` | `id` | Giữ `@default(cuid())`; server sinh ID |
 | `title` | `title` | Lưu giá trị đã trim |
 | `anchor_date` | `anchorDate` (`DateTime @db.Date`) | Parse ngày đã validate và serialize về `YYYY-MM-DD`, không trả cả datetime |
-| `participants` | `participants` (dự kiến `String[] @default([])`) | Thêm migration; bản ghi cũ nhận `[]`; chưa cần bảng User/Participant |
+| `participants` | `participants` (dự kiến `String[] @default([])`) | Thêm migration; bản ghi cũ nhận `[]`; mỗi tên vẫn là chuỗi hiển thị |
 | `created_at` | `createdAt` | Serialize UTC; client không được ghi |
 | `updated_at` | `updatedAt` | Serialize UTC; client không được ghi |
 
@@ -183,8 +183,8 @@ Các case dưới đây là **kiểm tra cần chạy khi làm P02-01/P02-02**, 
 | POST → GET bằng ID trả về → reload | 200, đúng metadata; timestamp không đổi do GET |
 | GET ID không tồn tại | 404 MEETING_NOT_FOUND; không tạo bản ghi |
 | Round trip ngày ở UTC và Asia/Ho_Chi_Minh | `anchor_date` không lệch ngày; timestamp có `Z` |
-| Migration trên dữ liệu cũ | Meeting cũ đọc được, participants mặc định `[]` |
+| Migration trên dữ liệu cũ | Meeting cũ được giữ, participants mặc định `[]`; API pilot ẩn bản ghi chưa có chủ sở hữu |
 | Database lỗi trong POST/GET | 500 INTERNAL_ERROR; không lộ thông tin kết nối |
-| Form gửi từ Next.js tới NestJS | Kết nối qua CORS/proxy đã cấu hình; hiển thị lỗi theo field, chặn submit lặp |
+| Form gửi từ Next.js tới NestJS | Kết nối qua rewrite cùng origin; hiển thị lỗi theo field, chặn submit lặp |
 
-Hoàn thành P02-01 khi migration, hai endpoint, validation/error mapping và tests liên quan chạy được. P02-02 hoàn thành khi form tạo và trang chi tiết dùng API thật theo contract. List/update/delete sẽ được thiết kế bằng task riêng sau đó.
+Hoàn thành P02-01 khi migration, hai endpoint, validation/error mapping và tests liên quan chạy được. P02-02 hoàn thành khi form tạo và trang chi tiết dùng API thật theo contract. List được định nghĩa trong [hợp đồng Application Pilot](app-pilot-api.md#3-danh-sách-và-quyền-sở-hữu-cuộc-họp).
