@@ -2,27 +2,60 @@
 
 Người dùng pilot tự đăng ký, tải file họp, xem Summary và Action Items có dẫn nguồn, rồi tìm theo nội dung xuyên các phiên của mình. Luồng chính dùng được trên điện thoại, tablet và desktop.
 
-Baseline là `develop` tại `c58d999`. Web có upload, biên bản và auth demo. NestJS mới có health check. Audio chạy độc lập và LLM đã triển khai hai module của pilot. Đối chiếu [Meeting API](api-contract.md), [Audio API](audio-service-api.md), [LLM contract](llm/llm-service-contract.md), [LLM runtime](../apps/llm-service/README.md) và [roadmap tổng](implementation-roadmap.md).
+Baseline LLM là `develop` tại `e7f6e34`: LLM-01 (Contract Models & Fixtures), LLM-02 (FastAPI Runtime) và LLM-03 (Provider Integration, Meeting Summary, Action Items) đã có source, tests và [báo cáo triển khai](llm/report/llm-03/llm-03-overview.md); LLM-03 cũng có [evaluation ban đầu](llm/report/llm-03/llm-03.7.2-deepseek-smoke-and-development-evaluation-report.md). LLM-04.1 đã có thiết kế trên nhánh `docs/llm-04-temporal-rules-and-test-design`, nhưng chưa tích hợp vào `develop` và còn cần phê duyệt policy; LLM-04 chưa hoàn thành. Các safeguards và evidence checks hiện có chỉ phục vụ hai module đầu. Web có upload, biên bản và auth demo; NestJS mới có health check; Audio chạy độc lập. Ba tuần tiếp theo đặt mục tiêu hoàn thiện LLM-04 đến LLM-09, không xem lịch mục tiêu là bằng chứng triển khai. Đối chiếu [Meeting API](api-contract.md), [Audio API](audio-service-api.md), [LLM Contract v1](llm/llm-service-contract.md), [LLM Architecture §10](llm/llm-service-architecture.md#10-implementation-roadmap-cho-llm-service), [LLM runtime](../apps/llm-service/README.md) và [roadmap tổng](implementation-roadmap.md).
 
 ## Checklist phụ thuộc chung
 
 Mỗi checkbox task chỉ được đánh dấu sau khi đạt tiêu chí nghiệm thu và có link tới kết quả kiểm tra hoặc commit. Dòng **Cần** ghi các task phải bàn giao trước khi nghiệm thu. Có thể làm trước với fixture sau khi thống nhất contract.
 
-- [ ] **Tuần 1 mở song song:** Web Application làm `APP-01`, Audio làm `AUD-01`, LLM chuẩn bị `LLM-01` từ Audio API hiện có. `LLM-01` chỉ chốt bàn giao sau khi nhận fixture `AUD-01`.
+- [ ] **Tuần 1 mở song song:** Web Application làm `APP-01`, Audio làm `AUD-01`, LLM làm `LLM-04` và bàn giao fixture Contract v1 từ `LLM-01` đã có. Chốt mapping Audio → LLM sau khi nhận fixture `AUD-01`.
 - [ ] **Audio → LLM và App:** Bàn giao transcript v2, ID/mốc segment, offset MP4, speaker chưa rõ, mã lỗi, trạng thái job và cấu hình staging nội bộ (`AUD-01`).
-- [ ] **LLM → App:** Bàn giao fixture extraction v1 cho hai module, ca action rỗng, dữ liệu cần review và mã lỗi (`LLM-01`). App kiểm tra mapping ở `APP-07` và lưu kết quả ở `APP-08`.
+- [ ] **LLM → App:** Bàn giao fixture `ExtractionRequest`/`ExtractionResponse` v1 cho hai module, ca Action Items rỗng, `needs_review`, source segment IDs, transcript revision và lỗi retryable/non-retryable (checkpoint bàn giao LLM). App kiểm tra mapping ở `APP-07` và lưu kết quả ở `APP-08`; không chờ LLM-04 đến LLM-09.
+- [ ] **Review trước merge:** Tác giả tự review diff, chạy kiểm tra phù hợp và ghi kết quả; GitHub Actions CI và human code review theo [CONTRIBUTING](../CONTRIBUTING.md) vẫn bắt buộc, xử lý vấn đề quan trọng trước khi merge. Codex/ChatGPT chỉ hỗ trợ review, không thay human approval.
 - [ ] **App API → Web:** Chốt contract ở `APP-01` để Web dựng màn với fixture. Nối API thật ngay khi auth, quyền sở hữu và các endpoint tương ứng sẵn sàng.
 - [ ] **App ↔ Audio playback:** App hoàn thành proxy ở `APP-09`, Audio xác nhận Range/seek ở `AUD-03`, sau đó Web nghiệm thu dẫn nguồn ở `APP-10`.
 - [ ] **Lưu trữ → tìm xuyên phiên:** `APP-11` cần quyền sở hữu từ `APP-03`, transcript có revision từ `APP-07` và biên bản từ `APP-08`. `APP-12` dùng contract của `APP-11` để mở đúng đoạn khớp.
 - [ ] **Retention → nghiệm thu:** App thực thi hạn đọc và dọn dữ liệu ở `APP-13`, Audio kiểm tra hết hạn liên dịch vụ ở `AUD-04`. Cả hai hoàn tất trước `APP-15`.
 
-**Đường găng** `APP-01 → APP-02 → APP-03 → APP-05 → APP-06 → APP-07 → APP-08 → APP-11 → APP-12 → APP-15`. Hai đầu vào bắt buộc là `AUD-01` trước tích hợp upload và `LLM-01` trước chuẩn hóa request. Nhánh playback và retention hội tụ khi nghiệm thu. Export `APP-14` có thể dời khi lịch trượt.
+**Đường găng Application Pilot** `APP-01 → APP-02 → APP-03 → APP-05 → APP-06 → APP-07 → APP-08 → APP-11 → APP-12 → APP-15`. Hai đầu vào tích hợp là `AUD-01` trước upload/mapping và checkpoint fixture LLM trước chuẩn hóa request; API hai module từ LLM-03 đủ để Backend bắt đầu trước khi LLM-04 đến LLM-09 hoàn tất. Nhánh playback và retention hội tụ khi nghiệm thu. Export `APP-14` có thể dời khi lịch trượt. Đường triển khai LLM Service riêng: LLM-04 → LLM-05/06 → LLM-07, với LLM-08 và LLM-09 xuyên suốt; không đặt LLM-09 làm điều kiện để App bắt đầu tích hợp.
 
-## LLM
+## LLM Service
 
-- [ ] **LLM-01 · Tuần 1 — Bàn giao fixture extraction v1.** Cần `AUD-01`. Nghiệm thu khi fixture tiếng Việt với `meeting_summary` và `action_items` qua được schema, có action rỗng hợp lệ, `needs_review` và lỗi có/không thể retry.
-- [ ] **LLM-02 · Tuần 2 — Chạy extraction thật trên staging.** Cần `LLM-01` và cấu hình OpenRouter. Nghiệm thu khi output dùng được trong App, `source_segment_ids` thuộc đúng revision và deadline mơ hồ được giữ để review.
-- [ ] **LLM-03 · Tuần 3 — Kiểm tra hồi quy extraction.** Cần `LLM-02`, `APP-08`. Nghiệm thu khi có kết quả tái lập cho ca thiếu owner/deadline, action rỗng, lỗi evidence và provider timeout. Ghi model và cấu hình đã chạy.
+Task ID và yêu cầu kỹ thuật lấy từ [LLM Architecture §10](llm/llm-service-architecture.md#10-implementation-roadmap-cho-llm-service); các dòng dưới đây là lịch và checkpoint, không thay acceptance criteria của roadmap. Sáu module bắt buộc là Meeting Summary, Action Items, Decision Log, Open Issues / Questions, Follow-up Items và Timeline / Event Extraction. Contract v1 giữ nguyên trừ khi thay đổi được phê duyệt.
+
+| Milestone | Thời gian mục tiêu | Đầu ra |
+|---|---|---|
+| LLM-01 | Đã hoàn thành | Contract Models & Fixtures |
+| LLM-02 | Đã hoàn thành | FastAPI Runtime |
+| LLM-03 | Đã hoàn thành, có evaluation ban đầu | Provider Integration, Meeting Summary và Action Items |
+| LLM-04 | Tuần 1 | Temporal Resolution |
+| LLM-05 | Tuần 2 | Sáu module nghiệp vụ |
+| LLM-06 | Tuần 2 | Evidence Verification và Output Validation đầy đủ |
+| LLM-07 | Tuần 3 | Token Budget và Long Transcript Processing |
+| LLM-08 | Tuần 1–3 | Reliability, Privacy & Observability |
+| LLM-09 | Tuần 1–3 | Gold Evaluation & Acceptance |
+
+### Tuần 1 — LLM-04 và bàn giao tích hợp
+
+- [ ] **LLM-04.1 — Temporal Rules & Test Design.** Cần tích hợp và phê duyệt `docs/llm/spec/temporal-resolution-v1.md` và `docs/llm/spec/temporal-test-matrix-v1.md` hiện có trên nhánh `docs/llm-04-temporal-rules-and-test-design`; chưa đánh dấu hoàn thành trên `develop`. Nghiệm thu khi policy và test matrix được duyệt, giữ `anchor_date` và evidence làm căn cứ.
+- [ ] **LLM-04.2 — Implement TemporalResolver.** Cần LLM-04.1. Nghiệm thu khi quy tắc deterministic hỗ trợ `exact_date`, `date_range`, `unresolved`, bảo toàn raw expression/source evidence và không tự suy diễn ngày thiếu căn cứ.
+- [ ] **LLM-04.3 — Pipeline Integration.** Cần LLM-04.2. Nghiệm thu khi resolver dùng chung trong pipeline và temporal safeguards, không dùng system clock.
+- [ ] **LLM-04.4 — Automated Tests.** Cần LLM-04.3. Nghiệm thu khi có tests cho biên tuần/tháng/năm, năm nhuận, timezone, evidence và lỗi `case-008` từ LLM-03.7.2.
+- [ ] **LLM-04.5 — Evaluation.** Cần LLM-04.4. Nghiệm thu khi có kết quả đánh giá date/status/raw expression và báo cáo kiểm thử; không sửa gold tùy tiện.
+- [ ] **Checkpoint bàn giao LLM → App · Tuần 1.** Cần `AUD-01` để chốt mapping Audio Transcript v2 → `ExtractionRequest` v1; có thể bàn giao fixtures trước. Nghiệm thu khi `ExtractionRequest`/`ExtractionResponse` v1, fixture tiếng Việt Summary/Action Items, Action Items rỗng, `needs_review`, source IDs/timestamps, transcript revision, lỗi retryable/non-retryable, model, prompt version và cấu hình staging đủ cho `APP-07`/`APP-08`. Không cần chờ LLM-04 xong để Backend bắt đầu.
+
+### Tuần 2 — LLM-05 và LLM-06
+
+- [ ] **LLM-05 — Decision Log, Open Issues / Questions, Follow-up Items, Timeline / Event Extraction.** Cần LLM-01/02/03; tích hợp temporal của LLM-04 và triển khai cùng LLM-06. Mở rộng prompt, candidate schemas/parsing, projection, source validation, semantic verification, temporal safeguards và response building. Nghiệm thu khi `POST /v1/extractions` chạy đủ sáu module, chỉ thực thi module được yêu cầu, phân biệt module không yêu cầu (`null`) với kết quả rỗng (`[]`), không trả thành công giả; phân biệt Action Item/Decision/Open Issue/Follow-up/Timeline Event; có unit, integration và contract tests phù hợp.
+- [ ] **LLM-06 — Evidence Verifier & Output Validation.** Cần LLM-03 và từng module LLM-05; tái sử dụng verifier, validation và safeguards hiện có. Nghiệm thu khi cả sáu module có source validation, semantic evidence verification, timestamp derivation, chính sách loại claim không được hỗ trợ/`needs_review`, module-specific validation và tối đa một structured-output repair cho schema theo roadmap; tests bắt hallucination, source references sai/khác revision. Module không có output dùng được trả `UNVERIFIED_EVIDENCE` thay vì HTTP 200 một phần. Mỗi module mới đi kèm validation/evidence tương ứng; cuối tuần API sáu module phải có kiểm thử độc lập.
+
+### Tuần 3 — LLM-07; tiếp tục LLM-08/09
+
+- [ ] **LLM-07 — Token Budget & Long Transcript Processing.** Cần LLM-03/05/06. Nghiệm thu khi có ước lượng token và context limit, chia text theo segment boundaries với overlap có giới hạn, aggregate/deduplicate artifacts, global summary synthesis, xử lý mâu thuẫn xuyên windows, giữ IDs/timestamps; vượt hard limit trả `TRANSCRIPT_TOO_LONG`, không âm thầm cắt transcript. Có tests transcript dài và ca biên. Đây là text windowing của LLM, không phải audio chunking của Audio Service.
+- [ ] **LLM-08 — Reliability, Privacy & Observability · Tuần 1–3.** Cần LLM-02/03; đánh giá lại timeout, auth, error mapping đã có. Trước dữ liệu người dùng thật trên staging, phải có kiểm soát concurrency, request/provider timeout, per-request token budget/cost, secrets và bảo vệ transcript. Nghiệm thu cuối kỳ khi quá tải trả `429`, provider error mapping, bounded repair, structured logs không lộ dữ liệu, latency/token metrics, kiểm tra tải đồng thời và cấu hình staging/deployment tái lập có tests/báo cáo. Không dồn các biện pháp staging, chi phí, privacy đến cuối tuần 3.
+- [ ] **LLM-09 — Gold Evaluation & Acceptance · Tuần 1–3.** Cần framework/benchmark LLM-03.7; chuẩn bị gold dataset, split và ghi chú consent/anonymization từ tuần 1, đánh giá hồi quy khi LLM-04/05/06/07/08 sẵn sàng. Nghiệm thu khi có metrics theo sáu module, temporal accuracy, evidence grounding/hallucination, owner/deadline, empty modules, ASR lỗi, transcript dài và phát biểu mâu thuẫn; báo cáo regression theo dataset version, model/prompt/config, số lần retry, latency/token usage và giới hạn thực tế. Đánh giá transcript thực chỉ khi có quyền sử dụng; có bằng chứng test API độc lập và chỉ ghi end-to-end khi các service liên quan đã sẵn sàng. Không tự đặt ngưỡng chất lượng hay bịa benchmark.
+
+**Nghiệm thu LLM Service:** API sáu module, Temporal Resolution, Evidence Verification/Output Validation, long transcript, Reliability/Privacy/Observability, Gold Evaluation và kiểm thử độc lập. **Nghiệm thu Application Pilot:** luồng tích hợp Summary và Action Items theo cam kết App hiện tại. Hoàn thành API sáu module không chứng minh Backend/Frontend đã tích hợp sáu module; phần mở rộng Application cần nhóm phê duyệt phạm vi và tiến độ, không gán thêm việc cho Audio, Backend hoặc Frontend trong backlog này.
 
 ## Audio
 
@@ -46,8 +79,8 @@ Nhóm này phụ trách Next.js, NestJS App API và PostgreSQL của ứng dụn
 
 - [ ] **APP-05 · API — Gắn một file vào phiên.** Cần `APP-03`, `AUD-01`. Chuyển multipart và lựa chọn retention 30/60 ngày sang Audio, lưu `audio_id` và `expires_at`, ánh xạ lỗi upload. Key nội bộ chỉ nằm ở backend.
 - [ ] **APP-06 · API — Điều phối job và retry.** Cần `APP-05`. Trả trạng thái sau reload, khôi phục sau restart, chặn job đồng thời của cùng lượt xử lý và chỉ cho retry lỗi phù hợp.
-- [ ] **APP-07 · API — Lưu và chuẩn hóa transcript.** Cần `APP-06`, `AUD-01`, `LLM-01`. Lưu revision ổn định, giữ ID/mốc segment, map speaker, `anchor_date` và timezone sang request LLM v1. Mặc định dùng `Asia/Ho_Chi_Minh` và đầu ra tiếng Việt.
-- [ ] **APP-08 · API — Gọi LLM và lưu biên bản.** Cần `APP-07`, `LLM-01`. Chỉ yêu cầu Summary và Action Items. Kiểm tra response theo revision, giữ `request_id` cho cùng logical job qua retry và chống ghi trùng. Transcript vẫn đọc được nếu extraction lỗi.
+- [ ] **APP-07 · API — Lưu và chuẩn hóa transcript.** Cần `APP-06`, `AUD-01`, checkpoint bàn giao LLM → App. Lưu revision ổn định, giữ ID/mốc segment, map speaker, `anchor_date` và timezone sang request LLM v1. Mặc định dùng `Asia/Ho_Chi_Minh` và đầu ra tiếng Việt.
+- [ ] **APP-08 · API — Gọi LLM và lưu biên bản.** Cần `APP-07`, checkpoint bàn giao LLM → App và API hai module LLM-03 trên staging. Chỉ yêu cầu Summary và Action Items. Kiểm tra response theo revision, giữ `request_id` cho cùng logical job qua retry và chống ghi trùng. Transcript vẫn đọc được nếu extraction lỗi.
 - [ ] **APP-09 · API — Bảo vệ playback theo chủ sở hữu.** Cần `APP-05`, `AUD-01`. Proxy media nguồn và `Range`. Tài khoản khác nhận `404` ngay cả khi biết URL.
 - [ ] **APP-10 · Web — Hiển thị tiến độ, transcript và biên bản.** Cần `APP-04`, `APP-06`, `APP-07`, `APP-08`, `APP-09`, `AUD-03`. Người dùng mở phiên từ workspace đã đăng nhập, tải file, theo dõi job, thử lại khi phù hợp, xem speaker và `needs_review`, bấm dẫn nguồn để mở segment và tua audio. Có trạng thái rỗng, đang chạy và lỗi.
 
@@ -57,14 +90,15 @@ Nhóm này phụ trách Next.js, NestJS App API và PostgreSQL của ứng dụn
 - [ ] **APP-12 · Web — Tìm, lọc và mở đoạn khớp trên mobile/tablet.** Cần `APP-10`, `APP-11`. Có ô tìm, lọc ngày, phân trang và trạng thái không có kết quả. Điện thoại dùng một cột, tablet dùng hai vùng khi đủ chỗ. Kiểm tra 360/768/1024 px, desktop, Safari iOS và Chrome Android.
 - [ ] **APP-13 · API + Web — Áp hạn lưu tại App.** Cần `APP-05`, `APP-07`, `APP-11`. Chặn đọc media và transcript, đồng thời loại match từ transcript ngay tại `expires_at`. Dọn bản sao và dữ liệu tìm kiếm tương ứng. Biên bản và metadata vẫn mở được.
 - [ ] **APP-14 · API + Web — Tải Markdown và copy Summary.** Cần `APP-08`, `APP-10`. Xuất Markdown tiếng Việt từ biên bản đã lưu, kiểm tra chủ sở hữu và hiển thị trạng thái clipboard. Làm sau khi luồng tìm kiếm đạt nghiệm thu.
-- [ ] **APP-15 · Cả nhóm — Nghiệm thu staging và bàn giao.** Cần `APP-12`, `APP-13`, `AUD-04`, `LLM-03`. Chạy suite API với PostgreSQL và fixture, cập nhật lệnh test/setup trong README, ghi bằng chứng nghiệm thu dưới đây.
+- [ ] **APP-15 · Cả nhóm — Nghiệm thu staging và bàn giao.** Cần `APP-12`, `APP-13`, `AUD-04`, checkpoint bàn giao LLM → App và kiểm tra hồi quy extraction hai module trên staging. Chạy suite API với PostgreSQL và fixture, cập nhật lệnh test/setup trong README, ghi bằng chứng nghiệm thu dưới đây. Nghiệm thu LLM Service sáu module là luồng độc lập, không bắt App chờ LLM-09.
 
 ## Checklist nghiệm thu theo tuần
 
-- [ ] **Cuối tuần 1:** Hai tài khoản tự đăng ký, tạo phiên và mở lại sau đăng nhập hoặc reload. Danh sách phiên tách biệt theo tài khoản.
-- [ ] **Cuối tuần 2:** Một file họp tiếng Việt tổng hợp chạy qua Audio và LLM thật trên staging. Biên bản còn sau reload và bấm nguồn tua tới đoạn transcript tương ứng.
+- [ ] **Cuối tuần 1 — Application:** Hai tài khoản tự đăng ký, tạo phiên và mở lại sau đăng nhập hoặc reload. Danh sách phiên tách biệt theo tài khoản. **LLM Service:** checkpoint Contract v1/fixture/mapping được bàn giao; LLM-04.1–04.5 có thiết kế đã phê duyệt, tests và evaluation trước khi đánh dấu LLM-04 hoàn thành.
+- [ ] **Cuối tuần 2 — Application:** Một file họp tiếng Việt tổng hợp chạy qua Audio và LLM thật trên staging với Summary/Action Items. Biên bản còn sau reload và bấm nguồn tua tới đoạn transcript tương ứng. **LLM Service:** API sáu module LLM-05/06 có source validation, evidence verification và tests độc lập; chưa suy ra App đã tích hợp bốn module mới.
 - [ ] **Cuối tuần 3 — Tìm kiếm:** Có ít nhất ba phiên với từ khóa trùng nhau. Tìm có dấu/không dấu, lọc ngày, phân trang và mở đúng đoạn khớp trên mobile/tablet.
 - [ ] **Cuối tuần 3 — Bảo vệ dữ liệu:** Tài khoản khác không thấy phiên hoặc đoạn trích trong search. Truy cập trực tiếp phiên, media và export nếu đã bật nhận `404`. Session đã đăng xuất không dùng lại được.
 - [ ] **Cuối tuần 3 — Khôi phục và hết hạn:** Kiểm tra retry, restart, chống ghi trùng và hết hạn. Biên bản vẫn mở được sau khi audio/transcript hết hạn.
+- [ ] **Cuối tuần 3 — LLM Service:** LLM-07/08/09 có tests, báo cáo evaluation và bằng chứng API độc lập cho sáu module; chỉ ghi nhận end-to-end sáu module nếu phạm vi Application mở rộng đã được nhóm duyệt và kiểm thử thật.
 
-**Sau pilot:** bốn module LLM còn lại, phân giải thời gian đầy đủ, sửa biên bản, chia sẻ phiên, PDF, thông báo, xác minh email và đặt lại mật khẩu.
+**Sau pilot:** Nếu Application chưa tích hợp đủ sáu module, đây là phần tích hợp Application cần nhóm chốt phạm vi/tiến độ; bốn module LLM còn lại và Temporal Resolution thuộc mục tiêu LLM Service trong ba tuần. Các chức năng mở rộng khác: sửa biên bản, chia sẻ phiên, PDF, thông báo, xác minh email và đặt lại mật khẩu.

@@ -1,6 +1,6 @@
 # Kiến trúc LLM Service
 
-**Phiên bản:** 1.0 · **Trạng thái:** Thiết kế đề xuất; chưa có source implementation · **Phạm vi:** Service trích xuất sáu business modules từ normalized transcript
+**Phiên bản:** 1.0 · **Trạng thái:** Nguồn tham chiếu kỹ thuật; tiến độ triển khai xem tại backlog pilot · **Phạm vi:** Service trích xuất sáu business modules từ normalized transcript
 
 ## Mục lục
 
@@ -375,7 +375,7 @@ Thư mục/file chỉ được tạo khi task tương ứng bắt đầu. Tên p
 
 ## 10. Implementation roadmap cho LLM Service
 
-Các task dưới đây là breakdown đề xuất nối với roadmap hiện tại, không đánh dấu trạng thái hoàn thành và không sửa implementation-roadmap.md. P00 là prerequisite quyết định provider, schema và data policy. Ưu tiên/cost là ước lượng thiết kế: P0 cần để bắt đầu integration, P1 cần cho M2/MVP, P2 là cải tiến benchmark-driven; complexity S/M/L tương ứng nhỏ/vừa/lớn.
+Các task dưới đây là nguồn tham chiếu kỹ thuật cho LLM Service; [Pilot Backlog](../pilot-3-week-backlog.md) quản lý lịch triển khai hiện tại. LLM-01 đến LLM-03 đã có source, tests và implementation reports; LLM-04 đến LLM-09 được lên kế hoạch hoàn thiện trong ba tuần. Mọi trạng thái hoàn thành thực tế phải đối chiếu source code, tests và implementation reports, không suy ra từ lịch. P00 là prerequisite quyết định provider, schema và data policy. Ưu tiên/cost là ước lượng thiết kế: P0 cần để bắt đầu integration, P1 cần cho M2/MVP, P2 là cải tiến benchmark-driven; complexity S/M/L tương ứng nhỏ/vừa/lớn.
 
 ### LLM-01 — Contract models và fixtures
 
