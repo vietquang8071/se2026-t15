@@ -75,7 +75,7 @@ flowchart TD
     C --> D["3. LLM Extraction<br/>prompt + provider adapter"]
     D -->|candidate JSON| G["4. Source + Evidence Verification<br/>IDs + semantic support"]
     D -->|provider error| E
-    G --> F["5. Temporal Resolution<br/>deterministic Python rules"]
+    G --> F["5. Evidence gate + Temporal Resolution<br/>deterministic Python rules"]
     F --> H["Drop or mark needs_review"]
     H --> I["6. Output Validation<br/>Pydantic + invariants"]
     G -->|module unusable| E
@@ -203,7 +203,7 @@ Trong P03, có thể bắt đầu với Summary + Actions và fake provider/fixt
 
 Policy mục tiêu R01–R18 và grammar nằm trong [LLM-04.1](spec/temporal-resolution-v1.md). Runtime chưa có TemporalResolver đầy đủ.
 
-Candidate đề xuất expression và context. SourceValidator kiểm tra claim, target, revision và IDs. Internal EvidenceVerifier hiện có xác minh expression, context và semantic reason trong cùng pass. TemporalReviewProcessor áp dụng evidence gate trước khi gọi TemporalResolver deterministic. Verified context chỉ bổ sung thành phần thiếu cho cùng target, với bằng chứng được xác minh và giữ trong temporal source IDs. UNSUPPORTED bị loại theo safeguard, UNCERTAIN giữ unresolved, thiếu metadata fail closed.
+Candidate đề xuất expression và context. SourceValidator kiểm tra claim, target, revision và IDs. Internal EvidenceVerifier hiện có sẽ được mở rộng để xác minh expression, context và semantic reason trong cùng pass. TemporalReviewProcessor áp dụng evidence gate trước khi gọi TemporalResolver deterministic. Verified context chỉ bổ sung thành phần thiếu cho cùng target, với bằng chứng được xác minh và giữ trong temporal source IDs. UNSUPPORTED bị loại theo safeguard, UNCERTAIN giữ unresolved, thiếu metadata fail closed.
 
 Factory inject cùng resolver và immutable policy vào processor trong extraction pipeline và processor dùng bởi ResponseBuilder. ResponseBuilder vẫn recompute consistency, không fallback sang toàn bộ artifact source IDs khi temporal claim metadata thiếu. Đây là thiết kế, chưa phải runtime đã triển khai.
 

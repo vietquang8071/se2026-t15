@@ -20,7 +20,7 @@
 
 Tài liệu này định nghĩa request và response của LLM Service v1 để Web Backend, Audio Processing Service và LLM Service có thể phát triển độc lập. Request nhận transcript đã được chuẩn hóa; service không nhận audio, không chạy ASR/diarization và không truy cập PostgreSQL.
 
-Tại commit hiện tại, repository chưa có implementation trong `apps/llm-service`. `apps/api` là NestJS skeleton với `GET /health`; Prisma hiện chỉ có model `Meeting` gồm `id`, `title`, `anchorDate` và timestamps. Không tìm thấy `docs/api-contract.md` trong working tree hoặc lịch sử của các branch local hiện có. Vì vậy, endpoint, schema, error envelope và phần mở rộng bên dưới là thiết kế mới, không phải API đang chạy.
+Runtime hiện có LLM Service tại `apps/llm-service` với API Summary/Action Items, source validation và evidence verification. `apps/api` hiện có health endpoint, còn meeting contract tại `docs/api-contract.md` là mục tiêu tích hợp. TemporalResolver đầy đủ và bốn module LLM còn lại chưa được triển khai. Các ví dụ sáu module và policy lịch dưới đây là contract mục tiêu.
 
 Tài liệu liên quan:
 
