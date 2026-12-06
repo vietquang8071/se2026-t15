@@ -537,3 +537,11 @@ Các task dưới đây là nguồn tham chiếu kỹ thuật cho LLM Service; [
 Product Description/Feature Overview có ví dụ không nhất quán về “Thứ 6” từ anchor 2026-10-05: có chỗ ghi 2026-10-08, có chỗ 2026-10-09; ngày 08/10/2026 là thứ Năm. Implementation Roadmap xác định ngày đúng là 2026-10-09 và yêu cầu “Tuần sau” là khoảng 2026-10-12–2026-10-18, không tự gán ngày 12. Hai tài liệu mới dùng quy tắc của Roadmap, nhưng việc sửa tài liệu gốc nằm ngoài phạm vi hiện tại.
 
 Product Description còn đưa “Meeting (Anchor)” vào ví dụ Timeline với timestamp 00:00:00, trong khi định nghĩa Timeline là mốc dự án được nói và contract yêu cầu mọi artifact có source evidence. Thiết kế hiện không tạo timeline artifact tổng hợp từ metadata; Web có thể hiển thị meeting date riêng. Nhóm cần chốt trước khi persistence/UI dựa vào semantics này.
+
+
+## Checkpoint LLM-04.3A trên feature branch
+
+Foundation cung cấp candidate-v2, evidence-v1.4 và verified temporal context
+ở mức component. Runtime mặc định vẫn dùng extract-v1.0 / candidate-v1 /
+evidence-v1.3, và không gọi TemporalResolver. Semantic gate, shared grammar,
+shared processor và atomic activation thuộc LLM-04.3B.

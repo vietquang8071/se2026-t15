@@ -171,3 +171,22 @@ Coverage theo assertion trong 100 rows gồm **6 Covered, 16 Partial và 78 Miss
 absolute dates, bảy weekdays hai ngôn ngữ, week/month rollover, relative
 offset, range, context identity và evidence ordering. `test_case_008_resolver_regression`
 kiểm tra Case-008 ở mức resolver, không phải extraction integration. Mapping từng Test ID và trạng thái hiện tại nằm trong [báo cáo LLM-04.2](../../llm-04/llm-04.2-temporal-resolver-report.md); các cases semantic, integration và evaluation vẫn thuộc các milestone sau.
+
+## Coverage foundation LLM-04.3A
+
+Các cột coverage lịch sử trong bảng ở trên mô tả baseline LLM-04.1. Mapping
+resolver theo Test ID ở [báo cáo LLM-04.2](../../llm-04/llm-04.2-temporal-resolver-report.md).
+Các tests dưới đây chứng minh **component behavior**, không chứng minh model thật
+hiểu đúng ngữ nghĩa hay xác nhận pipeline đã tích hợp resolver.
+
+| Phạm vi | Bằng chứng actual | Trạng thái / giới hạn |
+|---|---|---|
+| Resolver calendar R01–R11, R16–R18 | `tests/unit/services/test_temporal_resolver.py::test_matrix_resolver_cases` và các tests context/range | Resolver unit; không kiểm tra semantic gate. |
+| Candidate v2 temporal sources | `tests/unit/schemas/test_candidates_v2.py` | Schema validation; không chứng minh nguồn hỗ trợ claim. |
+| Expression/context claims và source ordering | `tests/unit/services/test_source_validation_v2.py` | Source validation component; không chứng minh semantic entailment. |
+| Verification v1.4 và claim metadata | `tests/unit/services/test_evidence_v14.py`, `tests/unit/schemas/test_verification_v14.py` | Fake-provider component; verdict là dữ liệu test, không phải model-quality evaluation. |
+| Verified context và evidence union | `tests/unit/services/test_temporal_context.py` | Component + resolver compatibility; chưa có production integration. |
+| LLM-03 pipeline / guard v2 | `tests/integration/test_verified_extraction_service.py` | Legacy integration và chặn v2; semantic gate v2 thuộc LLM-04.3B/04.4. |
+| Case-008 | `tests/unit/services/test_temporal_resolver.py::test_case_008_resolver_regression` | Chỉ resolver; fake-provider end-to-end deferred LLM-04.4. |
+| Live model quality | Không chạy | Deferred LLM-04.5; không tái sử dụng LLM-03 predictions. |
+| Follow-up / Timeline | Chưa tích hợp | Deferred LLM-05. |

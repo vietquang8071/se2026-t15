@@ -1,6 +1,6 @@
 # Đặc tả Temporal Resolution v1
 
-> **Trạng thái:** LLM-04.1 đã merge vào develop; LLM-04.2 đã triển khai resolver độc lập trên PR, chờ tích hợp; LLM-04.3 chưa tích hợp pipeline; LLM-04.4 full testing và LLM-04.5 evaluation đang chờ.
+> **Trạng thái:** LLM-04.1 đã merge vào develop; LLM-04.2 đã merge resolver độc lập vào develop qua PR #38; LLM-04.3 chưa tích hợp pipeline; LLM-04.4 full testing và LLM-04.5 evaluation đang chờ.
 > **Phạm vi contract:** Contract v1, contract_version 1.0.
 > **Tài liệu liên quan:** [LLM Service contract](../llm-service-contract.md), [LLM Service architecture](../llm-service-architecture.md).
 
@@ -8,7 +8,7 @@
 
 LLM-04 bổ sung một **TemporalResolver** deterministic để chuyển biểu thức ngày tiếng Việt/tiếng Anh thành ngày lịch hoặc khoảng ngày, theo **meeting.anchor_date** và timezone của cuộc họp. Mục tiêu LLM-04.1 là chốt chính sách và test trước khi viết resolver; deliverable của milestone này chỉ là tài liệu.
 
-LLM-03 hiện đã có Contract v1, pipeline extraction, source validation, semantic evidence verification và **TemporalReviewProcessor**. Model **TemporalResolution** đã validate ba trạng thái đầu ra. **TemporalResolver** đã tồn tại độc lập trên feature branch nhưng extraction pipeline chưa sử dụng: safeguard hiện chỉ parse được **raw_due_expression** khi cả chuỗi đúng dạng ISO **YYYY-MM-DD**; natural language và cụm có từ bao quanh còn unresolved. Vì vậy mô tả temporal trong architecture/contract là thiết kế, không phải bằng chứng rằng runtime đã hỗ trợ.
+LLM-03 hiện đã có Contract v1, pipeline extraction, source validation, semantic evidence verification và **TemporalReviewProcessor**. Model **TemporalResolution** đã validate ba trạng thái đầu ra. **TemporalResolver** đã tồn tại độc lập trên develop nhưng extraction pipeline chưa sử dụng: safeguard hiện chỉ parse được **raw_due_expression** khi cả chuỗi đúng dạng ISO **YYYY-MM-DD**; natural language và cụm có từ bao quanh còn unresolved. Vì vậy mô tả temporal trong architecture/contract là thiết kế, không phải bằng chứng rằng runtime đã hỗ trợ.
 
 Ranh giới trách nhiệm:
 
@@ -334,7 +334,7 @@ Safeguard hiện gọi date.fromisoformat(raw_due) trên toàn chuỗi và chỉ
 
 **Regression LLM-04.4:** dùng case-008 làm extraction integration fixture; assert raw expression vẫn giữ “vào 2026-12-15”, exact due_date=2026-12-15, exact_date, temporal review false và deadline source IDs chỉ ra SEG-0002/SEG-0003 (hoặc tập con thật sự đủ chứng minh). Thêm unit parameter cho “vào 2026-12-15” và “by 2026-12-15”; counterpart unsupported/uncertain và expression có hai ngày phải không trả exact. Không chạy/ghi lại benchmark trong LLM-04.1.
 
-## Checkpoint LLM-04.2: resolver độc lập
+## LLM-04.2: resolver độc lập
 
 `TemporalResolver.resolve(TemporalInput)` là calendar logic nội bộ; extraction
 pipeline chưa gọi resolver. `TemporalInput` mang raw expression, civil anchor,
@@ -349,3 +349,12 @@ D1 reference/orientation gate, D2 claim-specific verification, D3 active
 confirmed deadline và D4 prompt/schema versioning thuộc LLM-04.3. D5 bổ sung
 `không muộn hơn`, `chậm nhất`, `no later than` vào ISO wrapper whitelist;
 full-match và semantic gate vẫn cần thiết. Public Contract v1 không đổi.
+
+
+## Foundation LLM-04.3A trên feature branch
+
+Candidate-v2, claim-specific evidence, evidence-v1.4 và construction của
+verified context đã được triển khai để kiểm thử component. Default extraction
+runtime vẫn dùng extract-v1.0 / candidate-v1 / evidence-v1.3 và guard từ chối
+candidate-v2. Semantic eligibility, shared grammar và tích hợp resolver thuộc
+LLM-04.3B; các trạng thái này không thay đổi R01–R18.
