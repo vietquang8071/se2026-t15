@@ -20,10 +20,12 @@ const nextConfig: NextConfig = {
     proxyClientMaxBodySize: 101_000_000,
   },
   async rewrites() {
-    return [{
-      source: "/api/:path*",
-      destination: `${apiOrigin.origin}/api/:path*`,
-    }];
+    return [
+      {
+        source: "/api/:path*",
+        destination: `${apiOrigin.origin}/api/:path*`,
+      },
+    ];
   },
 };
 
