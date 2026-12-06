@@ -207,7 +207,8 @@ def test_partial_token_usage_is_not_fabricated(usage_pair):
 
 
 def test_missing_evidence_prompt_metadata_fails_closed():
-    _, validated = make_validated(("action_items",), evidence_prompt_version="")
+    _, validated = make_validated(("action_items",))
+    object.__setattr__(validated.evidence_verified.metadata, "prompt_version", "")
 
     with pytest.raises(ResponseConstructionFailure):
         ResponseBuilder().build(validated)

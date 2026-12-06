@@ -7,6 +7,7 @@ The public response builder is wired to accept only ``ValidatedExtraction``.
 from __future__ import annotations
 
 import json
+import re
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from enum import Enum
@@ -19,6 +20,7 @@ from app.schemas.candidates import (
     TemporalContextCandidate, SummaryActionsCandidateV2,
 )
 from app.schemas.temporal import TemporalResolution
+from app.schemas.verification import VerificationCheckV14
 from app.services.projection import ProjectedExtraction
 
 
@@ -297,14 +299,35 @@ class SourceValidatedExtraction:
 class VerificationVerdict:
     """A strict verdict tied to a single request and claim identity."""
 
-    request_id: str
-    transcript_revision_id: str
-    claim_id: str
+    request_id: str = field(repr=False)
+    transcript_revision_id: str = field(repr=False)
+    claim_id: str = field(repr=False)
     status: VerificationStatus
+    schema_version: str = "legacy"
+    reason: str | None = field(default=None, repr=False)
+    reference_kind: str | None = field(default=None, repr=False)
+    temporal_orientation: str | None = field(default=None, repr=False)
 
     def __post_init__(self) -> None:
         if not isinstance(self.status, VerificationStatus):
             raise ValueError("Verification status is not recognized.")
+        if self.schema_version == "legacy":
+            if any(value is not None for value in (self.reason, self.reference_kind, self.temporal_orientation)):
+                raise ValueError("Legacy verdict cannot carry semantic metadata.")
+        elif self.schema_version == "v1.4":
+            try:
+                VerificationCheckV14.model_validate({"claim_id": self.claim_id, "status": self.status.value,
+                    "reason": self.reason, "reference_kind": self.reference_kind,
+                    "temporal_orientation": self.temporal_orientation})
+            except ValidationError:
+                raise ValueError("Invalid semantic verdict.") from None
+            temporal = re.fullmatch(r"actions\[([0-9]+)\]\.raw_due_expression", self.claim_id) is not None
+            if temporal != (self.reference_kind is not None and self.temporal_orientation is not None):
+                raise ValueError("Semantic metadata does not match claim type.")
+            if not temporal and (self.reference_kind is not None or self.temporal_orientation is not None):
+                raise ValueError("Semantic metadata does not match claim type.")
+        else:
+            raise ValueError("Unknown verdict schema.")
 
 
 @dataclass(frozen=True, slots=True)
@@ -333,8 +356,26 @@ class EvidenceVerifiedExtraction:
     def validate_invariants(self) -> None:
         self.source_validated.validate_invariants()
         expected = {claim.claim_id for claim in self.source_validated.claims}
+        prepared = self.source_validated.projected.prepared_extraction
+        if self.metadata.prompt_version == "evidence-v1.4":
+            if (prepared.prompt_version, prepared.candidate_schema_version) != ("extract-v1.1", "candidate-v2"):
+                raise ValueError("Incompatible evidence version.")
+            if (not prepared.provider or not prepared.model_id
+                or self.metadata.provider != prepared.provider
+                or self.metadata.model_id != prepared.model_id):
+                raise ValueError("Evidence provider metadata is inconsistent.")
+            expected_schema = "v1.4"
+        elif self.metadata.prompt_version in {"evidence-v1.0", "evidence-v1.1", "evidence-v1.2", "evidence-v1.3"}:
+            if (prepared.prompt_version, prepared.candidate_schema_version) != ("extract-v1.0", "candidate-v1"):
+                raise ValueError("Incompatible evidence version.")
+            expected_schema = "legacy"
+        else:
+            raise ValueError("Unsupported evidence version.")
         actual: set[str] = set()
         for verdict in self.verdicts:
+            verdict.__post_init__()
+            if verdict.schema_version != expected_schema:
+                raise ValueError("Verdict schema does not match evidence version.")
             if (
                 verdict.request_id != self.source_validated.request_id
                 or verdict.transcript_revision_id
