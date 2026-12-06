@@ -52,8 +52,8 @@ Ba response có user trả trực tiếp cùng cấu trúc dưới đây.
 | --- | --- |
 | `name` | Trim hai đầu, còn 1–100 Unicode code point |
 | `email` | Trim và lowercase trước khi kiểm tra, tra cứu và lưu, tối đa 254 ký tự, dạng địa chỉ email có domain, không khoảng trắng |
-| `password` | Register và login nhận 8–128 Unicode code point, giữ nguyên ký tự và khoảng trắng |
-| `pilot_code` | So sánh chính xác với mã do API cấu hình, 1–128 Unicode code point |
+| `password` | Register tối thiểu 8 Unicode code point, register và login tối đa 256 byte UTF-8, login chấp nhận chuỗi không rỗng trong giới hạn byte, giữ nguyên ký tự và khoảng trắng |
+| `pilot_code` | So sánh chính xác với mã do API cấu hình, 1–128 byte UTF-8 |
 
 Email chuẩn hóa có unique constraint trong PostgreSQL. Register hợp lệ tạo
 user và phiên trong một giao dịch. Password được hash bằng Node scrypt bất

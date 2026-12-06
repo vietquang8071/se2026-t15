@@ -72,7 +72,7 @@ Nhóm này phụ trách Next.js, NestJS App API và PostgreSQL của ứng dụn
 
 ### Tuần 1 — Tài khoản và dữ liệu phiên
 
-- [ ] **APP-01 · API — Cập nhật agreement và cấu hình tích hợp.** Cần các contract hiện có. Chốt payload, lỗi, quyền truy cập và URL mở đoạn khớp cho auth, danh sách/tìm kiếm, upload, processing/retry, transcript, biên bản, media và export. Giữ body/response Create/Detail theo agreement. Chốt Web/API cùng origin và đầu mối cấp cấu hình staging.
+- [ ] **APP-01 · API — [Cập nhật agreement và cấu hình tích hợp](app-pilot-api.md).** Cần các contract hiện có. Chốt payload, lỗi, quyền truy cập và URL mở đoạn khớp cho auth, danh sách/tìm kiếm, upload, processing/retry, transcript, biên bản, media và export. Giữ body/response Create/Detail theo agreement. Chốt Web/API cùng origin và đầu mối cấp cấu hình staging.
 - [ ] **APP-02 · API — Đăng ký, đăng nhập và session.** Cần `APP-01`. Lưu mật khẩu dạng hash, dùng mã đăng ký pilot, session có hạn trong PostgreSQL và cookie `HttpOnly`/`Secure` trên staging. Có giới hạn thử đăng ký/đăng nhập. Đăng xuất vô hiệu hóa session cũ.
 - [ ] **APP-03 · API — Thêm quyền sở hữu và API phiên.** Cần `APP-01`, `APP-02`. Migration lưu chủ sở hữu và participants. Create/Detail/List đọc ghi PostgreSQL đúng quyền. Giữ `anchor_date` dạng ngày và ẩn bản ghi cũ chưa có chủ sở hữu khỏi pilot.
 - [ ] **APP-04 · Web — Nối form auth, lịch sử và tạo phiên.** Cần `APP-02`, `APP-03`. Người dùng tự đăng ký, tạo phiên, mở trang phiên có URL riêng và thấy lại dữ liệu sau reload. Luồng chính dùng được ở 360 px.
