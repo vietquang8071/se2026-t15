@@ -231,7 +231,7 @@ Example PR for `feature/12-audio-upload`:
 
 ## 6. Code Review Rules
 
-With three developers, every PR **MUST** receive at least one approval from another team member before merging. Authors **MUST NOT** approve their own PRs. Important unresolved review comments **MUST** be addressed, unresolved merge conflicts **MUST** be cleared, and all required CI checks **MUST** pass if CI is configured. If CI is not configured, the author **MUST** manually perform relevant tests and document the results in the PR.
+Trước khi merge, tác giả **MUST** review lại nội dung PR; không bắt buộc approval từ thành viên khác. Tác giả **MUST NOT** tự approve PR của mình. Các review comments quan trọng chưa giải quyết **MUST** được xử lý, merge conflicts **MUST** được giải quyết và mọi CI checks bắt buộc **MUST** pass nếu đã cấu hình CI. Nếu chưa có CI, tác giả **MUST** tự chạy các tests liên quan và ghi kết quả trong PR.
 
 Changes targeting `main` **MUST** be approved as part of a team-agreed release, including urgent hotfixes. Reviewers **SHOULD** give constructive, actionable feedback and check:
 
