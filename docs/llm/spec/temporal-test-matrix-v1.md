@@ -1,6 +1,6 @@
 # Temporal Test Matrix v1
 
-> **Trạng thái:** thiết kế test LLM-04.1; chưa tạo hoặc sửa test code.
+> **Trạng thái:** thiết kế LLM-04.1; resolver tests LLM-04.2 có mapping trong báo cáo implementation.
 > **Specification:** [Temporal Resolution v1](temporal-resolution-v1.md).
 > **Timezone mặc định trong matrix:** Asia/Ho_Chi_Minh; vẫn ghi rõ ở từng case. Ngày output là civil date, không có time-of-day.
 
@@ -71,7 +71,7 @@
 | E08 | R14 | Integration | 2026-12-20 | 2026-10-05 | Asia/Ho_Chi_Minh | Earlier date 2026-12-15 is explicitly superseded; final date claim SUPPORTED for same target | exact_date / 2026-12-20 | N | — | Giữ final raw phrase/correction và source IDs cần thiết; không resolve date cũ. | Safeguard + extraction integration | Partial: unit/services/test_supported_final_natural_language_correction_is_not_auto_rewritten resolves canonical candidate; no exact raw natural parsing. |
 | E09 | R13/R16 | Evidence | 2026-12-15 | 2026-10-05 | Asia/Ho_Chi_Minh | Source ID tồn tại nhưng text không hỗ trợ claim; verifier UNSUPPORTED | Parent null after candidate removal | — | evidence_unverified | ID membership không được coi là semantic entailment. | Evidence verification + extraction integration | Covered: integration/test_verified_extraction_service.py::test_valid_source_id_with_unrelated_text_does_not_pass_semantic_gate. |
 | E10 | Contract | Contract | ISO date / tuần sau / expression ambiguous | 2026-10-05 | Asia/Ho_Chi_Minh | Source IDs non-empty, unique, thuộc request | Exact / range / unresolved invariants tương ứng; range 2026-10-12..2026-10-18 | Exact N; range/unresolved Y | date_range_needs_confirmation for range; temporal_unresolved for unresolved | Validate null/date field combinations, inclusive ordered endpoints, and source ID constraints. | Contract tests | Partial: contract/test_temporal_models.py::test_temporal_state_fixtures_validate; test_date_range_rejects_inconsistent_dates_or_review_state; test_exact_date_rejects_range_fields_or_review_state; test_unresolved_rejects_any_resolved_date; test_temporal_source_ids_must_be_nonempty_and_unique. |
-| E11 | R16 | Contract | thứ Sáu này | 2026-10-05 | Invalid/Timezone | Request uses an invalid IANA timezone key | No resolver output; request validation error | — | Request error, not temporal review reason | Resolver requires validated MeetingContext. | Request contract + extraction boundary | Partial: request schema validates IsoDate/ZoneInfo; exact test assertion for invalid timezone was not confirmed in inspected temporal model tests. |
+| E11 | R16 | Contract | thứ Sáu này | 2026-10-05 | Invalid/Timezone | Request uses an invalid IANA timezone key | No resolver output; request validation error | — | Request error, not temporal review reason | Resolver requires validated MeetingContext. | Request contract + extraction boundary | Partial: tests/contract/test_request_models.py::test_invalid_iana_timezone_is_rejected kiểm tra request model từ chối UTC+7; extraction-boundary integration và assertion resolver không được gọi chưa được kiểm chứng. |
 | E12 | R02 | Integration | vào 2026-12-15 | 2026-11-23 | Asia/Ho_Chi_Minh | Exact case-008 request/transcript/gold; SUPPORTED deadline evidence SEG-0002/SEG-0003 | exact_date / 2026-12-15 | N | — | Preserve raw string with “vào”; do not change evaluation input/gold/report. | Extraction integration + offline evaluation | Missing as a passing regression: evaluation/datasets/.../case-008/gold.json expects exact, but LLM-03.7.2 report records current unresolved prediction. |
 
 ## 6.5 Cases bổ sung sau review
@@ -164,3 +164,10 @@ Các đường dẫn dưới đây là test thật đã đọc; coverage trên c
 Matrix có **100 test cases** gồm 43 case ban đầu và 57 case bổ sung. R01–R18 đều có case. E12 là regression case-008. P02 kiểm tra wrapper ISO độc lập. Coverage theo từng assertion được ghi trong cột cuối, không tính Partial hoặc Missing thành Covered.
 
 Coverage theo assertion trong 100 rows gồm **6 Covered, 16 Partial và 78 Missing**. Các nhóm X01–X57 chỉ định 31 resolver unit, 12 verification, 10 integration và 4 safeguard unit theo cột level. Các mức có thể phối hợp trong 43 case ban đầu.
+
+## Checkpoint resolver LLM-04.2
+
+`apps/llm-service/tests/unit/services/test_temporal_resolver.py` kiểm tra
+absolute dates, bảy weekdays hai ngôn ngữ, week/month rollover, relative
+offset, range, context identity và evidence ordering. `test_case_008_resolver_regression`
+kiểm tra Case-008 ở mức resolver, không phải extraction integration. Mapping từng Test ID và trạng thái hiện tại nằm trong [báo cáo LLM-04.2](../../llm-04/llm-04.2-temporal-resolver-report.md); các cases semantic, integration và evaluation vẫn thuộc các milestone sau.
