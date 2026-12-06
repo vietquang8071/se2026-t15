@@ -2,72 +2,24 @@ import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { createHash, scryptSync } from "node:crypto";
-import net from "node:net";
 import { after, before, beforeEach, test } from "node:test";
-import { setTimeout as delay } from "node:timers/promises";
-import { createPrismaClient } from "@meeting-minutes/database";
+import {
+  api,
+  databaseUrl,
+  db,
+  expectError,
+  origin,
+  pilotCode,
+  startApi,
+  stopApi,
+} from "./http-fixture.mjs";
 
-const databaseUrl = process.env.API_TEST_DATABASE_URL;
-assert.match(
-  new URL(databaseUrl ?? "postgresql://localhost/missing").pathname,
-  /_test$/,
-  "API_TEST_DATABASE_URL must target an isolated database ending in _test",
-);
-const db = createPrismaClient(databaseUrl);
-const origin = "http://localhost:3000";
-const pilotCode = "synthetic-test-pilot-code";
 const credentials = {
   name: "  Thành viên A  ",
   email: "  MEMBER@example.test ",
   password: "  synthetic-password  ",
   pilot_code: pilotCode,
 };
-
-let server;
-let api;
-
-async function startApi(environment = {}) {
-  const socket = net.createServer();
-  socket.listen(0, "127.0.0.1");
-  await once(socket, "listening");
-  const { port } = socket.address();
-  await new Promise((resolve) => socket.close(resolve));
-  api = `http://127.0.0.1:${port}`;
-  server = spawn(process.execPath, ["dist/main.js"], {
-    env: {
-      ...process.env,
-      NODE_ENV: "test",
-      DATABASE_URL: databaseUrl,
-      API_PORT: String(port),
-      WEB_ORIGIN: origin,
-      PILOT_REGISTRATION_CODE: pilotCode,
-      SESSION_TTL_SECONDS: "90",
-      TRUSTED_PROXY_CIDRS: "",
-      ...environment,
-    },
-    stdio: "ignore",
-  });
-  for (let attempt = 0; attempt < 100; attempt++) {
-    assert.equal(server.exitCode, null, "API exited during startup");
-    try {
-      const response = await fetch(`${api}/health`);
-      assert.deepEqual(await response.json(), { status: "ok", service: "api" });
-      return;
-    } catch (error) {
-      if (!(error instanceof TypeError)) throw error;
-      await delay(30);
-    }
-  }
-  assert.fail("API did not become ready");
-}
-
-async function stopApi() {
-  if (server?.exitCode === null && server.signalCode === null) {
-    const exited = once(server, "exit");
-    server.kill();
-    await exited;
-  }
-}
 
 function request(route, { method = "POST", data, raw, headers = {} } = {}) {
   return fetch(`${api}/api/auth/${route}`, {
@@ -79,18 +31,6 @@ function request(route, { method = "POST", data, raw, headers = {} } = {}) {
       ...headers,
     },
   });
-}
-
-async function expectError(response, statusCode, code) {
-  assert.equal(response.status, statusCode);
-  assert.equal(response.headers.get("Cache-Control"), "private, no-store");
-  assert.equal(response.headers.get("Set-Cookie"), null);
-  const value = await response.json();
-  assert.equal(value.statusCode, statusCode);
-  assert.equal(value.code, code);
-  assert.equal(typeof value.message, "string");
-  assert.ok(Array.isArray(value.errors));
-  return value.errors;
 }
 
 function getSession(cookie) {
