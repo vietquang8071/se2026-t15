@@ -48,8 +48,9 @@ The web app runs at `http://localhost:3000`; the API runs at `http://localhost:3
 
 The API supports pilot registration, login, session lookup, and logout. Use the
 synthetic `PILOT_REGISTRATION_CODE` from `.env.example` for local testing.
-For staging, configure a separate secret, a canonical HTTPS `WEB_ORIGIN`,
-and trusted proxy IP addresses or CIDRs. The ingress must sanitize forwarding
+Set `NODE_ENV=staging` or `NODE_ENV=production` in deployed environments. Use a
+separate secret, a canonical HTTPS `WEB_ORIGIN`, and trusted proxy IP addresses
+or CIDRs. The ingress must sanitize forwarding
 headers. See the [App pilot API contract](docs/app-pilot-api.md#4-cấu-hình-local-và-staging).
 
 The frontend currently demonstrates audio selection and sample minutes. Its `/sign-in` and `/sign-up` pages are demo forms without account or session creation. See [the frontend README](apps/web/README.md) for the current behavior.
