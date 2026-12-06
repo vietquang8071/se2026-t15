@@ -18,8 +18,8 @@ upper-bound ISO wrappers; D1–D4 vẫn cần pipeline integration. Không dùng
 hay system clock. Kết quả `TemporalResolution` dùng schema hiện hữu.
 
 Baseline `uv run --locked --extra test pytest -q`: **746 passed**. Final:
-resolver suite **159 passed**, contract suite **111 passed**, full suite
-**905 passed in 3.66s**, offline `validate-dataset` hợp lệ với 16 cases
+resolver suite **160 passed in 0.16s**, contract suite **111 passed in 0.20s**, full suite
+**906 passed in 3.61s**, offline `validate-dataset` hợp lệ với 16 cases
 (10 development, 6 holdout). Không gọi live provider.
 
 
@@ -79,7 +79,7 @@ Tên test resolver bên dưới thuộc `apps/llm-service/tests/unit/services/te
 | E08 | R14 | Deferred to LLM-04.3 | Semantic verification hoặc pipeline integration không thuộc resolver. |
 | E09 | R13/R16 | Deferred to LLM-04.3 | Semantic verification hoặc pipeline integration không thuộc resolver. |
 | E10 | Contract | Partial | Contract suite có coverage hiện hữu; cần đối chiếu boundary cụ thể. |
-| E11 | R16 | Partial | Contract suite có coverage hiện hữu; cần đối chiếu boundary cụ thể. |
+| E11 | R16 | Partial | `tests/contract/test_request_models.py::test_invalid_iana_timezone_is_rejected` kiểm tra request model từ chối UTC+7; extraction-boundary integration và assertion resolver không được gọi chưa được kiểm chứng. |
 | E12 | R02 | Deferred to LLM-04.4 | test_case_008_resolver_regression pass ở resolver; extraction integration deferred; LLM-04.5 đánh giá model. |
 | X01 | R05 | Passed | `test_matrix_resolver_cases[X01]` — calendar fields, review flag, sources pass. |
 | X02 | R05 | Passed | `test_matrix_resolver_cases[X02]` — calendar fields, review flag, sources pass. |
@@ -151,3 +151,13 @@ Tên test resolver bên dưới thuộc `apps/llm-service/tests/unit/services/te
   semantic support. LLM-04.3 phải xây dựng thứ tự từ source-validated metadata;
   LLM-04.3/04.4 cần integration tests cho context sources trước, sau và xen kẽ
   expression sources. Không fallback toàn bộ artifact evidence.
+
+
+## Independent Review Follow-up
+
+| Finding | Status | Bằng chứng / lý do |
+| --- | --- | --- |
+| P2-01 | Resolved | Ẩn meeting data khỏi dataclass repr; `test_temporal_internal_representations_hide_meeting_data` xác minh repr và resolver behavior. |
+| P2-02 | Deferred | Tránh mở rộng phạm vi và tạo regression trước pipeline integration; có thể tách private helpers theo nhóm grammar/calendar khi cần bảo trì thực tế. |
+| P3-01 | Resolved | Phân biệt resolver độc lập đã triển khai trên PR với pipeline chưa tích hợp. |
+| P3-02 | Resolved | E11 ghi rõ request-model test và phần extraction boundary chưa được kiểm chứng. |

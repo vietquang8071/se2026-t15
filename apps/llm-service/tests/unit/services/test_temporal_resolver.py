@@ -321,3 +321,23 @@ def test_matrix_e07():
         result = resolver.resolve(TemporalInput("thứ Sáu này", anchor, "Asia/Ho_Chi_Minh", ("seg",)))
         assert result.status == "exact_date" and result.resolved_date == expected
         assert result.needs_review is False and result.source_segment_ids == ["seg"]
+
+
+def test_temporal_internal_representations_hide_meeting_data():
+    from app.services.temporal_resolver import VerifiedTemporalContext
+
+    context = VerifiedTemporalContext(
+        "private-context-claim", "private-temporal-claim", "private-target",
+        "private-request", "private-revision", 17, 11, 2047, ("private-context-source",),
+    )
+    value = TemporalInput(
+        "ngày 17", date(2046, 10, 9), "Asia/Ho_Chi_Minh", ("private-expression-source",), context,
+        request_id="private-request", transcript_revision_id="private-revision",
+        target_id="private-target", temporal_claim_id="private-temporal-claim",
+        context_claim_id="private-context-claim",
+        evidence_order=("private-context-source", "private-expression-source"),
+    )
+    for representation in (repr(value), repr(context)):
+        for secret in ("private-", "ngày 17", "2047", "2046", "Ho_Chi_Minh", "day=17", "month=11"):
+            assert secret not in representation
+    assert TemporalResolver().resolve(value).resolved_date == date(2047, 11, 17)

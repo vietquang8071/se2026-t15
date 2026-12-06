@@ -5,7 +5,7 @@ from __future__ import annotations
 import calendar
 import re
 import unicodedata
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date, timedelta
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
@@ -21,15 +21,15 @@ def _ids(ids: tuple[str, ...]) -> None:
 
 @dataclass(frozen=True, slots=True)
 class VerifiedTemporalContext:
-    context_claim_id: str
-    temporal_claim_id: str
-    target_id: str
-    request_id: str
-    transcript_revision_id: str
-    day: int | None
-    month: int | None
-    year: int | None
-    source_segment_ids: tuple[str, ...]
+    context_claim_id: str = field(repr=False)
+    temporal_claim_id: str = field(repr=False)
+    target_id: str = field(repr=False)
+    request_id: str = field(repr=False)
+    transcript_revision_id: str = field(repr=False)
+    day: int | None = field(repr=False)
+    month: int | None = field(repr=False)
+    year: int | None = field(repr=False)
+    source_segment_ids: tuple[str, ...] = field(repr=False)
     verification_status: str = "supported"
 
     def __post_init__(self) -> None:
@@ -48,17 +48,17 @@ class VerifiedTemporalContext:
 
 @dataclass(frozen=True, slots=True)
 class TemporalInput:
-    raw_expression: str
-    anchor_date: date
-    timezone: str
-    source_segment_ids: tuple[str, ...]
-    verified_context: VerifiedTemporalContext | None = None
-    request_id: str | None = None
-    transcript_revision_id: str | None = None
-    target_id: str | None = None
-    temporal_claim_id: str | None = None
-    context_claim_id: str | None = None
-    evidence_order: tuple[str, ...] | None = None
+    raw_expression: str = field(repr=False)
+    anchor_date: date = field(repr=False)
+    timezone: str = field(repr=False)
+    source_segment_ids: tuple[str, ...] = field(repr=False)
+    verified_context: VerifiedTemporalContext | None = field(default=None, repr=False)
+    request_id: str | None = field(default=None, repr=False)
+    transcript_revision_id: str | None = field(default=None, repr=False)
+    target_id: str | None = field(default=None, repr=False)
+    temporal_claim_id: str | None = field(default=None, repr=False)
+    context_claim_id: str | None = field(default=None, repr=False)
+    evidence_order: tuple[str, ...] | None = field(default=None, repr=False)
 
     def __post_init__(self) -> None:
         if not isinstance(self.raw_expression, str) or not self.raw_expression.strip():

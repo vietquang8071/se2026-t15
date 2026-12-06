@@ -1,6 +1,6 @@
 # Đặc tả Temporal Resolution v1
 
-> **Trạng thái:** resolver độc lập đang triển khai trên feature branch; chưa tích hợp extraction pipeline.
+> **Trạng thái:** LLM-04.1 đã merge vào develop; LLM-04.2 đã triển khai resolver độc lập trên PR, chờ tích hợp; LLM-04.3 chưa tích hợp pipeline; LLM-04.4 full testing và LLM-04.5 evaluation đang chờ.
 > **Phạm vi contract:** Contract v1, contract_version 1.0.
 > **Tài liệu liên quan:** [LLM Service contract](../llm-service-contract.md), [LLM Service architecture](../llm-service-architecture.md).
 
@@ -8,7 +8,7 @@
 
 LLM-04 bổ sung một **TemporalResolver** deterministic để chuyển biểu thức ngày tiếng Việt/tiếng Anh thành ngày lịch hoặc khoảng ngày, theo **meeting.anchor_date** và timezone của cuộc họp. Mục tiêu LLM-04.1 là chốt chính sách và test trước khi viết resolver; deliverable của milestone này chỉ là tài liệu.
 
-LLM-03 hiện đã có Contract v1, pipeline extraction, source validation, semantic evidence verification và **TemporalReviewProcessor**. Model **TemporalResolution** đã validate ba trạng thái đầu ra. Runtime chưa có **TemporalResolver**: safeguard hiện chỉ parse được **raw_due_expression** khi cả chuỗi đúng dạng ISO **YYYY-MM-DD**; natural language và cụm có từ bao quanh còn unresolved. Vì vậy mô tả temporal trong architecture/contract là thiết kế, không phải bằng chứng rằng runtime đã hỗ trợ.
+LLM-03 hiện đã có Contract v1, pipeline extraction, source validation, semantic evidence verification và **TemporalReviewProcessor**. Model **TemporalResolution** đã validate ba trạng thái đầu ra. **TemporalResolver** đã tồn tại độc lập trên feature branch nhưng extraction pipeline chưa sử dụng: safeguard hiện chỉ parse được **raw_due_expression** khi cả chuỗi đúng dạng ISO **YYYY-MM-DD**; natural language và cụm có từ bao quanh còn unresolved. Vì vậy mô tả temporal trong architecture/contract là thiết kế, không phải bằng chứng rằng runtime đã hỗ trợ.
 
 Ranh giới trách nhiệm:
 
@@ -20,7 +20,7 @@ Ranh giới trách nhiệm:
 
 LLM-05 sẽ mở rộng Follow-up và Timeline; các module đó phải dùng cùng policy, anchor date và resolver để một expression không cho kết quả khác nhau giữa modules. Hiện Contract v1 mô tả các field temporal cho những module này, nhưng runtime hiện tại chưa triển khai đủ sáu modules.
 
-**Ngoài phạm vi:** thay schema/API công khai; sửa prompt, dataset/gold, benchmark hoặc runtime; quyết định policy UI/persistence; giải quyết time-of-day, duration, holidays, locale calendars hay fuzzy date parsing; triển khai LLM-04.2/04.3/04.4/04.5. Không gọi provider trong LLM-04.1.
+**Ngoài phạm vi LLM-04.1:** thay schema/API công khai; sửa prompt, dataset/gold, benchmark hoặc runtime; quyết định policy UI/persistence; giải quyết time-of-day, duration, holidays, locale calendars hay fuzzy date parsing; triển khai LLM-04.2/04.3/04.4/04.5. Không gọi provider trong LLM-04.1.
 
 ### Trạng thái bằng chứng trong tài liệu
 
@@ -67,7 +67,7 @@ Temporal needs_review không phải overall artifact needs_review. Ví dụ dead
 
 ## 5.4 Temporal Resolution Rules v1
 
-R01–R18 là policy đã được phê duyệt cho thiết kế v1. Runtime hiện chỉ resolve canonical ISO khi evidence được hỗ trợ.
+R01–R18 là policy đã được phê duyệt cho thiết kế v1. Resolver độc lập triển khai calendar rules; extraction pipeline hiện chỉ resolve canonical ISO khi evidence được hỗ trợ.
 
 ### R01 — Ngày ISO độc lập
 
@@ -87,7 +87,7 @@ R01–R18 là policy đã được phê duyệt cho thiết kế v1. Runtime hi�
 - **Tính lịch:** parse token tuyệt đối theo R01.
 - **Output/review:** token hợp lệ và được hỗ trợ → exact_date, needs_review=false; unsupported → không resolve, xử lý theo R13/evidence safeguard.
 - **Biên:** giữ nguyên raw_expression="vào 2026-12-15"; không chấp nhận ngày trong câu được trích dẫn hoặc câu về một task khác.
-- **Nguồn/trạng thái:** mở rộng đã duyệt cho R01; case-008 là regression bắt buộc; runtime thiếu vì hiện gọi date.fromisoformat(raw_due) trên cả chuỗi.
+- **Nguồn/trạng thái:** mở rộng đã duyệt cho R01; case-008 là regression bắt buộc; pipeline chưa hỗ trợ wrapper vì safeguard hiện gọi date.fromisoformat(raw_due) trên cả chuỗi; resolver độc lập đã hỗ trợ.
 
 ### R03 — Ngày tự nhiên tiếng Việt đầy đủ
 
@@ -127,7 +127,7 @@ Tên weekday tiếng Việt gồm `thứ hai`, `thứ ba`, `thứ tư`, `thứ n
 - **Tính lịch:** ISO week chứa anchor, từ Monday đến Sunday inclusive.
 - **Output/review:** date_range, temporal needs_review=true, reason date_range_needs_confirmation.
 - **Biên:** tuần có thể chạy qua tháng/năm; giữ cả hai endpoint, không gán ngày đại diện.
-- **Nguồn/trạng thái:** Contract v1 §6.2; runtime chưa tạo range.
+- **Nguồn/trạng thái:** Contract v1 §6.2; extraction pipeline chưa tạo range.
 
 ### R07 — Tuần kế tiếp
 
@@ -159,7 +159,7 @@ Nhận đúng “cuối tháng”, “end of this month”, “cuối tháng sau
 - **Tính lịch:** sau khi đủ ngày/tháng/năm, kiểm tra bằng date(year, month, day) như R03.
 - **Output/review:** context duy nhất → exact date; context thiếu/nhiều khả năng → unresolved, review true, temporal_unresolved.
 - **Biên:** không lấy ngày từ artifact khác, topic khác hoặc unrelated segment; nếu context mâu thuẫn, R11.
-- **Nguồn/trạng thái:** Contract v1 §6.2 cho phép resolve “Ngày 12” chỉ khi transcript xác định duy nhất tháng/năm; runtime chưa có context resolver.
+- **Nguồn/trạng thái:** Contract v1 §6.2 cho phép resolve “Ngày 12” chỉ khi transcript xác định duy nhất tháng/năm; extraction pipeline chưa sử dụng context resolver độc lập.
 
 ### R10 — Ngày lịch không hợp lệ
 
@@ -189,7 +189,7 @@ Nhận đúng “cuối tháng”, “end of this month”, “cuối tháng sau
 - **Tính lịch:** date được nói rõ chỉ có thể tính sau khi semantic gate xác nhận expression liên quan đúng target; điều kiện vẫn được giữ riêng trong artifact/context.
 - **Output/review:** pure dependency trigger trong Follow-up được giữ làm target_trigger_or_date, không tạo date resolution nếu không có date phrase. Nếu trigger bị đưa vào field deadline như deadline date, unresolved + temporal_unresolved. Conditional commitment UNCERTAIN không được exact-resolve.
 - **Biên:** date chỉ là điều kiện (“nếu x trước ngày …”) không mặc nhiên là hạn hoàn thành task; không sinh Action Item từ ngày đó.
-- **Nguồn/trạng thái:** phân biệt Action Item/Follow-up ở Product Description; quy tắc gate đã được phê duyệt. Runtime không có resolver cho dependency.
+- **Nguồn/trạng thái:** phân biệt Action Item/Follow-up ở Product Description; quy tắc gate đã được phê duyệt. Resolver không tự suy ra ngày của dependency; semantic gate thuộc LLM-04.3.
 
 ### R13 — Phủ định và ngày bị bác bỏ
 
@@ -310,7 +310,7 @@ Overall needs_review bằng bool(review_reasons). Exact temporal result không x
 
 ### LLM-04.2 — Resolver
 
-Architecture hiện dự kiến app/services/temporal_resolver.py. Phần triển khai nên là pure deterministic calendar logic, nhận input nội bộ ở §5.2, trả model Contract v1 và không gọi provider/system clock. Unit tests cho R01–R18 thuộc LLM-04.4. Không thay TemporalResolution public schema chỉ để đưa thêm parsing metadata.
+Resolver độc lập tại app/services/temporal_resolver.py dùng pure deterministic calendar logic, nhận input nội bộ ở §5.2, trả model Contract v1 và không gọi provider/system clock. Resolver unit tests thuộc LLM-04.2; full integration testing thuộc LLM-04.4. Không thay TemporalResolution public schema chỉ để đưa thêm parsing metadata.
 
 ### LLM-04.3 — Pipeline
 
