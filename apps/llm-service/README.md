@@ -15,7 +15,21 @@ LLM Service hiện đã triển khai:
 - **Error Handling:** Xử lý lỗi request, provider và timeout.
 - **Offline Testing:** Kiểm thử bằng Fake Provider, không cần API key thật.
 
-**Trạng thái LLM-03:** Đã hoàn tất triển khai và đánh giá; đang chờ review PR cuối và merge vào `develop`. `create_app()` mặc định lắp ghép `VerifiedExtractionService`; `POST /v1/extractions` gọi service này sau khi xác thực và kiểm tra request. Khi cấu hình hợp lệ và provider hoạt động, service có thể trả Summary và Action Items theo Contract v1. HTTP 503 không phải phản hồi mặc định; mã này và các lỗi có cấu trúc khác có thể xuất hiện khi backend/provider gặp sự cố.
+**Trạng thái LLM-03:** Source và tests đã được tích hợp vào `develop`; báo cáo LLM-03.7.2 ghi evaluation ban đầu và các lỗi chất lượng còn tồn tại. `create_app()` mặc định lắp ghép `VerifiedExtractionService`; `POST /v1/extractions` gọi service này sau khi xác thực và kiểm tra request. Khi cấu hình hợp lệ và provider hoạt động, service có thể trả Summary và Action Items theo Contract v1. HTTP 503 không phải phản hồi mặc định; mã này và các lỗi có cấu trúc khác có thể xuất hiện khi backend/provider gặp sự cố.
+
+| Milestone | Trạng thái trên `develop` | Bằng chứng/giới hạn |
+|---|---|---|
+| LLM-01 | Hoàn thành triển khai | Contract models, fixtures và contract tests cho sáu module; schema không đồng nghĩa runtime hỗ trợ đủ sáu module. |
+| LLM-02 | Hoàn thành triển khai | FastAPI runtime, auth, health, OpenAPI và runtime tests. |
+| LLM-03 | Hoàn thành triển khai; có evaluation ban đầu | Provider, pipeline Summary/Action Items, tests và [báo cáo LLM-03.7.2](../../docs/llm/report/llm-03/llm-03.7.2-deepseek-smoke-and-development-evaluation-report.md); còn lỗi `case-008`, `case-015`. |
+| LLM-04 | Thiết kế LLM-04.1 hoàn thành trên nhánh riêng, chưa tích hợp; runtime một phần | `docs/llm/spec/temporal-resolution-v1.md`, `docs/llm/spec/temporal-test-matrix-v1.md` và `docs/llm-04/llm-04.1-temporal-rules-and-test-design-report.md` chỉ có trên `docs/llm-04-temporal-rules-and-test-design`; safeguards hiện tại chưa phải TemporalResolver đầy đủ. |
+| LLM-05 | Chưa triển khai | Bốn module còn lại có schema Contract v1, nhưng request chưa được runtime chấp nhận. |
+| LLM-06 | Triển khai một phần | Source validation và semantic evidence verification hiện phục vụ Summary/Action Items; chưa có validation/verifier đầy đủ cho sáu module. |
+| LLM-07 | Chưa triển khai | Chưa có token budget và long-transcript windowing đầy đủ. |
+| LLM-08 | Triển khai một phần | Đã có auth, timeout, provider error mapping; còn các mục reliability/privacy/observability trong roadmap. |
+| LLM-09 | Đã có evaluation ban đầu | Framework và benchmark LLM-03.7 cho hai module; chưa có gold evaluation/acceptance cho sáu module. |
+
+Lịch mục tiêu LLM-04 đến LLM-09 nằm trong [Pilot Backlog](../../docs/pilot-3-week-backlog.md); yêu cầu kỹ thuật và acceptance criteria lấy từ [LLM Service Architecture §10](../../docs/llm/llm-service-architecture.md#10-implementation-roadmap-cho-llm-service). Bảng này chỉ phản ánh bằng chứng trong repository, không xác nhận staging hoặc end-to-end Application Pilot.
 
 ### Pipeline trích xuất đã triển khai
 
@@ -266,6 +280,7 @@ curl http://127.0.0.1:8000/health
 ## 8. Tài liệu liên quan
 
 - [Kiến trúc LLM Service](../../docs/llm/llm-service-architecture.md)
+- [Pilot Backlog 3 tuần](../../docs/pilot-3-week-backlog.md)
 - [API Contract](../../docs/llm/llm-service-contract.md)
 - [Tổng quan LLM-03](../../docs/llm/report/llm-03/llm-03-overview.md)
 - [Báo cáo LLM-03.4](../../docs/llm/report/llm-03/llm-03.4-extraction-service-report.md)
