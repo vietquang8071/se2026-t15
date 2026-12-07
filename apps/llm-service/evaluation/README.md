@@ -1,4 +1,4 @@
-# LLM-03.7 Offline Evaluation
+# LLM Offline Evaluation
 
 This tool validates the immutable synthetic dataset and scores saved `ExtractionResponse` Contract v1 JSON. It does not call HTTP endpoints, OpenRouter, or any model. Offline is the default and works without `LLM_SERVICE_TOKEN` or provider credentials.
 
@@ -111,154 +111,104 @@ Semantic review status is `pending_review` when no claim has been reviewed, `par
 - Model/provider, prompt versions, latency and token usage are reported when present in the saved response. HTTP status and attempt count are unavailable for bare response JSON. Estimated and billed costs remain unavailable because this runner does not invent prices or infer zero cost from missing usage.
 - The 16 synthetic cases are a small diagnostic dataset; development and holdout are always labeled separately. Human labels remain a dependency for semantic quality results.
 
-## Future live mode status
+## LLM-04.5A offline infrastructure and LLM-04.5B runbook
 
-Live execution is fail-closed and is not implemented in this milestone. There is no provider client in the runner. Even an authorized invocation is refused because current provider prices have not been revalidated and reliable pre-request cost enforcement is unavailable. A future milestone must supply explicit operator acknowledgment, a positive per-run spending limit, a positive case limit, current verified pricing, and a real enforcement mechanism before any HTTP integration is enabled. No retries or concurrency are performed by this offline runner.
+`evaluation.runner` remains offline by default and keeps its historical-compatible metrics. The `llm-04-temporal-v1` profile adds the frozen temporal expectation overlay and temporal metrics. `evaluation.deepseek_runner` is a separate, explicitly authorized path to the authenticated loopback service; it never calls the provider directly. LLM-04.5A implements and tests this infrastructure only. No live model evaluation was run, and LLM-04.5B/04.5C remain pending.
 
-## LLM-03.7.2 manual DeepSeek evaluation
-
-`evaluation.deepseek_runner` is separate from `evaluation.runner`. The existing offline evaluator remains offline and its `--mode live` option remains fail-closed. The new runner's default command is a network-free preflight; it never calls OpenRouter directly. Its only live destination is the authenticated local `POST /v1/extractions` endpoint.
-
-### Prerequisites and preflight
-
-Configure the service's local `.env` with `LLM_SERVICE_TOKEN`, `OPENROUTER_API_KEY`, `OPENROUTER_MODEL=deepseek/deepseek-v4.1-flash-1017`, `OPENROUTER_STRUCTURED_OUTPUT_MODE=json_object`, `OPENROUTER_MAX_OUTPUT_TOKENS` of at least `4096`, `OPENROUTER_REQUIRE_PARAMETERS=true`, `LLM_SERVICE_PROVIDER_TIMEOUT_SECONDS`, and `LLM_SERVICE_REQUEST_TIMEOUT_SECONDS` long enough to cover the two bounded provider stages. The runner requires an exact model ID match and does not provide a model override. Do not print or commit `.env` values.
-
-In terminal 1, start the existing service with that same `.env`:
+The immutable LLM-03.7 dataset, gold, requests, transcripts, rubric, and prior reports are not changed. Live outputs must use these separate directories:
 
 ```bash
-uv run --locked --env-file .env uvicorn app.main:app \
-  --host 127.0.0.1 --port 8000
+OUTPUT_DIR="$HOME/Study_Space/SE-Evaluation-Results/llm04.5"
+HOLDOUT_DIR="$HOME/Study_Space/SE-Evaluation-Results/llm04.5-holdout"
 ```
 
-In terminal 2, run preflight. `uv --env-file` loads local settings into the process; preflight validates the 16-case dataset, runtime settings, local endpoint shape, model ID, JSON mode and timeouts. It makes no HTTP request:
+### 1. Check model availability and configuration
+
+The planned model is `deepseek/deepseek-v4.1-flash-1017`. Its availability was **not confirmed** in this offline milestone. Before LLM-04.5B, verify that the configured OpenRouter account and route currently support this exact model and JSON object output. Do not infer availability from local preflight.
+
+Use the historical configuration when confirmed by its metadata: `OPENROUTER_STRUCTURED_OUTPUT_MODE=json_object`, `OPENROUTER_MAX_OUTPUT_TOKENS=8192`, `OPENROUTER_REQUIRE_PARAMETERS=true`, temperature `0` if the historical run used it, `LLM_SERVICE_PROVIDER_TIMEOUT_SECONDS=60`, and `LLM_SERVICE_REQUEST_TIMEOUT_SECONDS=180`. Configure `OPENROUTER_MODEL` to the exact model above, plus `LLM_SERVICE_TOKEN` and `OPENROUTER_API_KEY`, in a local `.env`. Keep secrets out of output and source control. The runner records token usage when returned; provider route and billed cost may remain unavailable and are recorded as `null`, not zero. A USD spending limit is not required; each live split still requires its own explicit authorization.
+
+### 2. Freeze a clean runtime revision
+
+Commit the runtime and evaluation code intended for the run, record its Git SHA, and ensure the worktree is clean. Do not edit or switch the runtime while a run is in progress. The evaluation launcher fingerprints the actual service revision, source/build identity, runtime configuration and `PipelineProfile`; it checks the service's authenticated identity endpoint before live requests and rejects mismatch. A runner SHA alone does not establish which revision the server serves.
+
+### 3. Start the local evaluation runtime
+
+From `apps/llm-service`, in terminal 1:
 
 ```bash
-uv run --locked --extra test --env-file .env \
-  python -m evaluation.deepseek_runner
+uv run --locked --env-file .env python -m evaluation.runtime --host 127.0.0.1 --port 8000
 ```
 
-Preflight cannot inspect the settings of an already running server or verify an OpenRouter account spending cap. Start the service with the same `.env`; compare the returned model ID after a smoke call. Model support and prices vary by provider endpoint, and the public Contract v1 response does not expose the selected upstream provider route or billed cost.
+The launcher binds only to loopback, builds the existing app with the configured `PipelineProfile`, and requires a clean source tree. Start it from the frozen revision and keep this process running for the evaluation.
 
-### Smoke authorization
+### 4. Run offline preflight
 
-Do not run this command until the repository owner separately approves the exact model, one smoke case, a positive spending amount, current provider pricing/route and an account-level spending restriction. The proposed `$0.25` is not an approved limit and is not a default. Set `APPROVED_SMOKE_LIMIT_USD` only after approval. The command accepts only `case-001` and requires the distinct `--authorize-smoke` flag:
+In terminal 2, from `apps/llm-service`:
 
 ```bash
-uv run --locked --extra test --env-file .env \
-  python -m evaluation.deepseek_runner smoke \
-  --authorize-smoke \
-  --max-cases 1 \
-  --spend-limit-usd "$APPROVED_SMOKE_LIMIT_USD" \
-  --confirm-account-spending-limit \
-  --output-dir /tmp/llm03.7.2
+uv run --locked --extra test --env-file .env python -m evaluation.deepseek_runner preflight
+uv run --locked --extra test python -m evaluation.runner validate-dataset
 ```
 
-The runner sends only the selected `llm-request.json`, unchanged in business content; it never sends `gold.json` or review annotations. It uses the service bearer token, finite request timeout, one sequential request, no retries, and no redirects or environment proxies. Response and failure files are written exclusively so existing files are not overwritten. An invalid Contract v1 response is written as a sanitized failure record, not as a successful response.
+These checks validate local settings, dataset and endpoint configuration without a provider call. Preflight does not verify current model availability and does not replace the live runner's actual runtime identity check.
 
-A technically successful smoke is recorded as `technical_smoke_passed` and `semantic_review_pending`. It is not semantic approval. The run creates `reviews/review-template-smoke.json` and `reviews/smoke-approval.json`; the initial approval decision is `pending_review`. Review the public saved response against the case-001 gold references and [evaluation rubric](datasets/llm-03.7-evaluation/evaluation-rubric.md). Fill the existing review format with a Summary review (faithfulness, required-fact coverage, actionability, source grounding and hallucinations), a verdict for every applicable public claim ID, and explicit `action_matches` decisions for paraphrases or ambiguous predictions. A null optional field creates no claim; an empty action list uses the existing `actions.absence` claim. Record reviewer identity in Summary, semantic and manual match annotations.
+### 5. Run case-001 smoke and complete human review
 
-Review states remain distinct: an absent/incomplete valid review is `semantic_review_pending`; a complete passing review is `semantic_review_passed`; a complete review that rejects or fails required quality criteria is `semantic_review_failed`; malformed or stale annotations are rejected as `invalid_review`. The underlying evaluator also preserves `partial_review` coverage. None of these states change `technical_smoke_passed` into semantic approval automatically.
-
-The offline gate reuses `evaluation.runner` and existing scoring/review validators. It requires complete reviews, all applicable semantic claims supported, complete one-to-one Action Item matching with no FP/FN, correct supported owner, rubric-consistent deadline/status, correct priority, zero hallucinations, full required-fact coverage and source grounding, and explicit `approved` sign-off with reviewer and rationale. LLM-03 requires a non-ISO relative deadline to remain unresolved; the gate checks this instead of requiring LLM-04 date resolution. The rubric does not define a numeric pass threshold for faithfulness/actionability scores, so it records them and uses objective rubric criteria plus the human sign-off without inventing a cutoff. A failed or rejected review cannot authorize development.
-
-After completing the review JSON, calculate its exact hash and update `smoke-approval.json` with `review_sha256`, `decision: "approved"`, a non-empty reviewer and rationale. Keep the response hash copied from the generated approval template. The review digest binds approval to the exact review file; the response digest binds it to the exact saved smoke response. Verify offline before development:
+Run only after the exact model, runtime revision, configuration and smoke authorization have been reviewed. From `apps/llm-service`:
 
 ```bash
-cd apps/llm-service
-sha256sum /tmp/llm03.7.2/reviews/review-template-smoke.json
-uv run --locked --extra test python -m evaluation.deepseek_runner verify-smoke-review \
-  --output-dir /tmp/llm03.7.2
+uv run --locked --extra test --env-file .env python -m evaluation.deepseek_runner smoke --authorize-smoke --max-cases 1 --output-dir "$OUTPUT_DIR"
 ```
 
-The verifier returns `0` only for a valid passing review, `1` for a valid review that fails the quality gate, `2` for invalid dataset/output location, and `3` for pending or invalid review input. The local approval is an operator-supplied assertion, not cryptographic proof of independent review. Later runs do not overwrite the saved response or approval.
+Only case-001 is eligible. The run sends the case request to the authenticated local service, not the gold, expectation overlay, or review annotations. Execution is sequential, has bounded timeouts, makes no automatic retries, and stops after the first failed request. Output files are exclusive; use a new empty directory for a separate run. The planned development run must use this same directory so it can reuse this approved smoke once. The initial technical success is not semantic approval.
 
-### Development authorization
-
-Development evaluation requires a technically successful same-configuration `case-001` smoke, a completed and passing human semantic review of that exact response, and a separate `--authorize-development` acknowledgment. Smoke authorization alone never enables development. Missing, partial, malformed, stale, rejected, or quality-failing review blocks development before an HTTP request. The operator must separately authorize development spending. It is limited to `case-001` through `case-010`; any holdout or unknown ID is rejected. A matching saved smoke response for `case-001` is reused and is not counted as a new provider attempt. A config mismatch stops the run without overwriting or paying for `case-001` again.
+Review `reviews/review-template-smoke.json` against the saved response and gold using the evaluation rubric. Complete the response-bound review and `reviews/smoke-approval.json` yourself; the tool never supplies human verdicts. Approval must bind the response SHA-256, review SHA-256, runtime identity, generation fingerprint and evaluation configuration. Then run the offline gate:
 
 ```bash
-uv run --locked --extra test --env-file .env \
-  python -m evaluation.deepseek_runner development \
-  --authorize-development \
-  --max-cases 10 \
-  --spend-limit-usd "$APPROVED_DEVELOPMENT_LIMIT_USD" \
-  --confirm-account-spending-limit \
-  --output-dir /tmp/llm03.7.2
+uv run --locked --extra test --env-file .env python -m evaluation.deepseek_runner verify-smoke-review --output-dir "$OUTPUT_DIR"
 ```
 
-There is no automatic retry or concurrency. A failed request stops the run because a failed HTTP call may still have incurred provider cost. The runner requires the operator to confirm an account-level spending cap; this is an operator assertion and is not independently verified or enforced by the runner. The supplied run limit and request count are not hard monetary caps. When selected route pricing or actual billing is unavailable, estimated and billed cost remain `null`, never zero.
+Do not proceed if the review is pending, incomplete, stale, rejected, or fails the LLM-04 temporal quality gate.
 
-### Holdout evaluation
+### 6. Run the 10-case development split
 
-Run holdout only after development is finalized, the dataset/configuration has been checked, and the operator separately authorizes this run. Holdout accepts only `case-011` through `case-016`; `--max-cases` must be between 1 and 6. The `$2` value below records the operator authorization amount; it is **not** a hard spending cap. Confirm available credit and account-level spending restrictions independently before running.
+Use the same output directory so the verified case-001 smoke can be reused once. Development requires its own authorization and rejects a smoke from another runtime/configuration:
 
 ```bash
-cd apps/llm-service
-uv run --locked --extra test --env-file .env \
-  python -m evaluation.deepseek_runner holdout \
-  --authorize-holdout \
-  --max-cases 6 \
-  --spend-limit-usd 2 \
-  --confirm-account-spending-limit \
-  --output-dir ~/Study_Space/SE-Evaluation-Results/llm03.7.2-holdout
+uv run --locked --extra test --env-file .env python -m evaluation.deepseek_runner development --authorize-development --max-cases 10 --output-dir "$OUTPUT_DIR"
 ```
 
-The runner writes `responses/case-011.json` through `case-016.json`, `metadata/holdout.json`, per-case metadata, `reviews/review-template-holdout.json`, and `reports/holdout/report.json` plus `report.md`. The report labels `split: holdout` and keeps live execution counters separate from offline response scoring. Review the saved responses against the holdout gold and rubric by completing the generated template, then run the existing offline evaluator:
+The runner limits this split to cases 001–010 and reuses only the approved LLM-04.5 case-001 response with matching fingerprints and digest. It does not reuse historical LLM-03 predictions.
+
+### 7. Freeze development results
+
+Keep the saved responses, per-case metadata, run metadata, review templates, approvals and reports together under `$OUTPUT_DIR`. Do not overwrite or mix another implementation revision into this directory. Review annotations must remain bound to each saved response hash. Preserve the generation and evaluation fingerprints when archiving or copying results.
+
+### 8. Run the six-case historical holdout
+
+After development results are frozen and the holdout run is separately authorized, use the dedicated holdout directory:
+
+```bash
+uv run --locked --extra test --env-file .env python -m evaluation.deepseek_runner holdout --authorize-holdout --max-cases 6 --output-dir "$HOLDOUT_DIR"
+```
+
+The runner limits holdout to cases 011–016. Keep its outputs separate from development and do not inspect or tune against holdout predictions before the development configuration is frozen.
+
+### 9. Offline scoring and comparison
+
+After saving predictions, score them without provider calls. The temporal overlay is read from `evaluation/expectations/llm-04-temporal-v1.json`; historical metrics remain available with the default `historical` profile. To produce the LLM-04 temporal profile for development:
 
 ```bash
 uv run --locked --extra test python -m evaluation.runner run \
-  --responses-dir ~/Study_Space/SE-Evaluation-Results/llm03.7.2-holdout/responses \
-  --split holdout \
-  --reviews ~/Study_Space/SE-Evaluation-Results/llm03.7.2-holdout/reviews/review-template-holdout.json \
-  --output-dir ~/Study_Space/SE-Evaluation-Results/llm03.7.2-holdout/reports/holdout/reviewed
-```
-
-Keep holdout in its own output directory. Development records use `metadata/development.json` and `reports/development/`; holdout records use `metadata/holdout.json` and `reports/holdout/`. Do not combine their metrics without retaining the split labels. Human review remains manual; the runner does not make semantic approval decisions for holdout.
-
-### Output and offline scoring
-
-The output directory is outside the immutable dataset:
-
-```text
-/tmp/llm03.7.2/
-├── responses/<case-id>.json
-├── failures/<case-id>.json
-├── metadata/<case-id>.json
-├── metadata/smoke.json
-├── metadata/development.json
-├── reviews/review-template-smoke.json
-├── reviews/review-template-development.json
-└── reports/{smoke,development}/report.{json,md}
-```
-
-The runner reuses the existing offline scorer after each manual run. It can also be invoked separately against saved responses:
-
-```bash
-uv run --locked --extra test python -m evaluation.runner run \
-  --responses-dir /tmp/llm03.7.2/responses \
+  --responses-dir "$OUTPUT_DIR/responses" \
   --split development \
-  --output-dir /tmp/llm03.7.2/reports/offline-development
+  --evaluation-profile llm-04-temporal-v1 \
+  --expectations evaluation/expectations/llm-04-temporal-v1.json \
+  --provenance-dir "$OUTPUT_DIR/metadata" \
+  --output-dir "$OUTPUT_DIR/reports/offline-development"
 ```
 
-The generated development review template contains empty case annotations only. Reviewers must inspect task equivalence, source support, owner, deadline, priority, Summary faithfulness/coverage/actionability, and hallucinations themselves. Valid source IDs establish structural grounding only; no semantic scores or verdicts are generated automatically. Until people fill in the review file, these metrics remain `pending_review`.
+For holdout, use `--responses-dir "$HOLDOUT_DIR/responses"`, `--split holdout`, `--provenance-dir "$HOLDOUT_DIR/metadata"`, and output under `$HOLDOUT_DIR/reports/offline-holdout`. Add `--reviews <path>` only when the completed review file is bound to the exact response hashes and rubric identity; without a complete human review, semantic metrics remain pending. Compare historical-compatible task, owner, priority, summary and grounding metrics alongside raw deadline text, supported-span, exact-date, status, range, unresolved, review-state and evidence metrics. Do not combine development and holdout denominators or treat missing cost data as zero.
 
-The ordinary offline report retains response-based semantics: it scores only saved successful response JSON; a live failure without a response remains `not_evaluated` there. The separate `live_execution` section in the manual runner's JSON and Markdown report uses actual run outcomes and is the authoritative live request metric:
-
-- `selected_case_count`: all cases selected for this run.
-- `attempted_count`: cases for which one HTTP extraction call was initiated.
-- `successful_count`: attempted cases receiving HTTP 200 and passing Contract v1 validation.
-- `failed_count`: attempted cases failing on HTTP status, timeout/connection error, invalid JSON, invalid Contract v1 or model mismatch.
-- `reused_count`: validated same-configuration saved responses reused with no new HTTP request.
-- `not_attempted_count`: selected cases neither attempted nor reused, including cases left after an early stop.
-- `live_execution_success_rate`: `successful_count / attempted_count`; it is `null` when there were no new attempts. Reused cases never inflate this rate.
-- `live_execution_success_rate_denominator`: the attempted count used by the rate.
-
-Failure categories and HTTP status distribution cover attempted requests; pre-request validation failures are reported separately. These live counters do not change offline evaluator `not_evaluated` behavior.
-
-### Troubleshooting
-
-- `preflight failed`: confirm the same `.env` is passed to both processes, the selected model ID is exact, `json_object` and `require_parameters=true` are configured, and request timeout is at least twice the provider timeout.
-- `Development requires a successful ... smoke run`: use the same output directory as the successful smoke run; do not copy only the response JSON because its run metadata and configuration fingerprint are needed.
-- `Existing output will not be overwritten`: choose a new output directory or retain the existing record; the runner will not replace it.
-- `case ... failed`: inspect the sanitized status/category in `failures/` and `metadata/`; the response body and credentials are not copied into failure logs. Resolve the cause, seek any required authorization again, and use a new output directory for an intentionally repeated request.
-- `unexpected_model`: stop. The response model differs from the pinned candidate in local configuration; do not accept it as a DeepSeek result.
+The detailed implementation, offline validation results, limitations and exact runbook are recorded in [LLM-04.5A evaluation infrastructure report](../../../docs/llm-04/llm-04.5A-evaluation-infrastructure-report.md). The older LLM-03.7.2 evaluation report remains a historical record; its spending-limit instructions and output locations are not the LLM-04.5B procedure.
