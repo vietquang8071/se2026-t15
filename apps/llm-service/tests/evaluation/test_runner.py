@@ -68,7 +68,8 @@ def test_llm04_profile_scores_missing_actions_without_changing_historical_metric
     assert temporal["evaluation_provenance"]["network_requests"] == 0
 
 
-def test_llm04_review_annotations_reject_a_different_saved_response(dataset, tmp_path, first_case, write_json, response_payload_factory):
+@pytest.mark.parametrize("profile", ["historical", "llm-04-temporal-v1", "llm-04-temporal-v2"])
+def test_llm04_review_annotations_reject_a_different_saved_response(dataset, tmp_path, first_case, write_json, response_payload_factory, profile):
     response_dir = tmp_path / "responses"
     response_path = write_json(response_dir / f"{first_case.case_id}.json", response_payload_factory(first_case))
     actual_hash = hashlib.sha256(response_path.read_bytes()).hexdigest()
@@ -81,7 +82,7 @@ def test_llm04_review_annotations_reject_a_different_saved_response(dataset, tmp
     }
     assert actual_hash != review_metadata["response_sha256"][first_case.case_id]
     with pytest.raises(ValueError, match="different saved response"):
-        evaluate_offline(dataset, responses_dir=response_dir, case_ids=[first_case.case_id], reviews={first_case.case_id: {}}, evaluation_profile="llm-04-temporal-v1", review_metadata=review_metadata)
+        evaluate_offline(dataset, responses_dir=response_dir, case_ids=[first_case.case_id], reviews={first_case.case_id: {}}, evaluation_profile=profile, review_metadata=review_metadata)
 
 
 def test_live_budget_must_be_positive():

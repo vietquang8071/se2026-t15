@@ -219,4 +219,6 @@ uv run --locked --extra test python -m evaluation.runner validate-acceptance-pro
 
 This checks provenance only; it does not replace human review or the D19 quality targets in the report. A pending semantic resolution is not a safety pass. Historical response rescoring can proceed without sidecars, with provenance explicitly unavailable; its outputs are not strict LLM-04.5 acceptance evidence.
 
+For LLM-04.5D post-hoc remediation, use `--evaluation-profile llm-04-temporal-v2` with saved responses, response-bound adjudicated reviews and a new output directory. V2 accepts only the approved case-006 span and case-008 confirmation evidence in the versioned overlay. It has a separate evaluation fingerprint; original generation provenance remains unchanged. Quang approved the AI-assisted adjudication; the [remediation report](../../../docs/llm-04/llm-04.5D-acceptance-remediation-report.md) records results and limits.
+
 The detailed implementation, offline validation results, limitations and exact runbook are recorded in [LLM-04.5A evaluation infrastructure report](../../../docs/llm-04/llm-04.5A-evaluation-infrastructure-report.md). The older LLM-03.7.2 evaluation report remains a historical record; its spending-limit instructions and output locations are not the LLM-04.5B procedure.

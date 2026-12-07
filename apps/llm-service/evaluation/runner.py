@@ -14,7 +14,7 @@ from typing import Any
 
 from evaluation.loader import DATASET_DIR, DatasetCase, DatasetLoadResult, load_dataset
 from evaluation.matching import match_actions
-from evaluation.expectations import DEFAULT_EXPECTATIONS_PATH, load_temporal_expectations
+from evaluation.expectations import DEFAULT_EXPECTATIONS_PATH, REMEDIATION_EXPECTATIONS_PATH, load_temporal_expectations
 from evaluation.provenance import (
     SCORER_VERSION,
     canonical_sha256,
@@ -231,14 +231,14 @@ def evaluate_offline(
     provenance_dir: str | Path | None = None,
     rubric_identity: str = "llm-04-temporal-rubric-v1",
 ) -> dict[str, Any]:
-    if evaluation_profile not in {"historical", "llm-04-temporal-v1"}:
-        raise ValueError("evaluation_profile must be historical or llm-04-temporal-v1.")
+    if evaluation_profile not in {"historical", "llm-04-temporal-v1", "llm-04-temporal-v2"}:
+        raise ValueError("Invalid evaluation profile.")
     if split not in (None, "development", "holdout"):
         raise ValueError("split must be development or holdout.")
     temporal_overlay = None
     expectation_digest = None
-    if evaluation_profile == "llm-04-temporal-v1":
-        overlay_path = Path(expectations_path) if expectations_path is not None else DEFAULT_EXPECTATIONS_PATH
+    if evaluation_profile in {"llm-04-temporal-v1", "llm-04-temporal-v2"}:
+        overlay_path = Path(expectations_path) if expectations_path is not None else (REMEDIATION_EXPECTATIONS_PATH if evaluation_profile == "llm-04-temporal-v2" else DEFAULT_EXPECTATIONS_PATH)
         if expectation_overlay is None:
             try:
                 overlay_bytes = overlay_path.read_bytes()
@@ -249,6 +249,8 @@ def evaluate_offline(
         else:
             expectation_digest = canonical_sha256(expectation_overlay)
         temporal_overlay = load_temporal_expectations(dataset, overlay=expectation_overlay)
+        if temporal_overlay["expectation_version"] != evaluation_profile:
+            raise ValueError("Expectation version does not match evaluation profile.")
     selected = [case for case in dataset.cases if (split is None or case.split == split) and (case_ids is None or case.case_id in case_ids)]
     if case_ids is not None:
         missing = sorted(set(case_ids) - {case.case_id for case in dataset.cases})
@@ -277,7 +279,7 @@ def evaluate_offline(
         if "action_matches" in review_value and not isinstance(review_value["action_matches"], list):
             raise ValueError(f"action_matches for {review_case_id} must be an array.")
     response_root = Path(responses_dir) if responses_dir is not None else None
-    if evaluation_profile == "llm-04-temporal-v1" and review_by_case:
+    if review_by_case and (evaluation_profile in {"llm-04-temporal-v1", "llm-04-temporal-v2"} or review_metadata is not None):
         if not isinstance(review_metadata, dict) or review_metadata.get("schema_version") != "llm-04.5a-review-v1":
             raise ValueError("LLM-04 review annotations must bind to their saved response hashes.")
         response_hashes = review_metadata.get("response_sha256")
@@ -306,12 +308,12 @@ def evaluate_offline(
             continue
         review_response = None
         review_response_path = response_root / f"{review_case_id}.json" if response_root else None
-        if evaluation_profile == "llm-04-temporal-v1" and (
+        if (evaluation_profile in {"llm-04-temporal-v1", "llm-04-temporal-v2"} or review_metadata is not None) and (
             review_response_path is None or not review_response_path.is_file()
         ):
             raise ValueError(f"LLM-04 review for {review_case_id} has no saved response to bind.")
         if review_response_path is not None and review_response_path.is_file():
-            if evaluation_profile == "llm-04-temporal-v1":
+            if evaluation_profile in {"llm-04-temporal-v1", "llm-04-temporal-v2"} or review_metadata is not None:
                 actual_review_response_sha = hashlib.sha256(review_response_path.read_bytes()).hexdigest()
                 if actual_review_response_sha != review_metadata["response_sha256"][review_case_id]:
                     raise ValueError(f"LLM-04 review for {review_case_id} is bound to a different saved response.")
@@ -510,7 +512,8 @@ def evaluate_offline(
     priority_null_correct = sum(round((score["priority"]["correct_null_rate"] or 0) * score["priority"]["null_denominator"]) for score in action_scores)
     summary_pending = sum(1 for item in report_cases if item.get("status") == "evaluated" and item.get("summary_review", {}).get("status") != "reviewed")
     report = {
-        "run": {"mode": "offline", "generated_at": datetime.now(timezone.utc).isoformat(), "network_requests": 0, "live_execution": "disabled"},
+        "run": {"mode": "offline", "generated_at": datetime.now(timezone.utc).isoformat(), "network_requests": 0,
+            "evaluation_kind": "post_hoc_remediation" if evaluation_profile == "llm-04-temporal-v2" else "benchmark", "live_execution": "disabled"},
         "dataset": {"dataset_id": dataset.manifest.get("dataset_id"), "dataset_version": dataset.manifest.get("dataset_version"), "split": split or "all", "case_count": total_cases, "expected_action_count": sum(len(case.gold["action_items"]) for case in selected), "evaluated_count": evaluated_count, "skipped_count": skipped_count, "pending_review_count": pending_cases},
         "metrics": {
             "contract_compliance": {"value": contract_valid / response_count if response_count else None, "numerator": contract_valid, "denominator": response_count},
@@ -527,6 +530,9 @@ def evaluate_offline(
         "failures": failures,
         "cases": report_cases,
     }
+    if review_metadata and review_metadata.get("reviewer_identity") == "AI-assisted proposal, pending human approval":
+        report["review_adjudication_status"] = "provisional_pending_human_approval"
+        report["metrics"]["summary_review"]["status"] = "provisional_pending_human_approval"
     if temporal_overlay is not None:
         prediction_hashes: dict[str, str] = {}
         response_provenance: dict[str, Any] = {}
@@ -555,12 +561,12 @@ def evaluate_offline(
         report["evaluation_provenance"] = {
             "evaluation_fingerprint": evaluation_fingerprint(
                 prediction_hashes=prediction_hashes,
-                scorer_version=SCORER_VERSION,
+                scorer_version=("llm-04-temporal-scorer-v3" if evaluation_profile == "llm-04-temporal-v2" else SCORER_VERSION),
                 expectation_sha256=expectation_digest or "unavailable",
                 rubric_identity=rubric_identity,
                 review_sha256=None if review_metadata is None else review_metadata.get("review_sha256"),
             ),
-            "scorer_version": SCORER_VERSION,
+            "scorer_version": "llm-04-temporal-scorer-v3" if evaluation_profile == "llm-04-temporal-v2" else SCORER_VERSION,
             "expectation_version": temporal_overlay["expectation_version"],
             "expectation_sha256": expectation_digest,
             "rubric_identity": rubric_identity,
@@ -568,6 +574,7 @@ def evaluate_offline(
             "prediction_sha256": prediction_hashes,
             "response_generation_provenance": response_provenance,
             "network_requests": 0,
+            "evaluation_kind": "post_hoc_remediation" if evaluation_profile == "llm-04-temporal-v2" else "benchmark",
         }
     return report
 
@@ -647,8 +654,8 @@ def _parser() -> argparse.ArgumentParser:
     run.add_argument("--split", choices=("development", "holdout"))
     run.add_argument("--case", dest="case_ids", action="append")
     run.add_argument("--reviews", type=Path)
-    run.add_argument("--evaluation-profile", choices=("historical", "llm-04-temporal-v1"), default="historical")
-    run.add_argument("--expectations", type=Path, default=DEFAULT_EXPECTATIONS_PATH)
+    run.add_argument("--evaluation-profile", choices=("historical", "llm-04-temporal-v1", "llm-04-temporal-v2"), default="historical")
+    run.add_argument("--expectations", type=Path)
     run.add_argument("--provenance-dir", type=Path)
     run.add_argument("--rubric-identity", default="llm-04-temporal-rubric-v1")
     run.add_argument("--output-dir", type=Path, default=Path("evaluation/reports/latest"))

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import copy
 import re
 import unicodedata
 from datetime import date
@@ -13,6 +14,7 @@ from evaluation.loader import DatasetLoadResult
 from evaluation.provenance import dataset_content_sha256
 
 DEFAULT_EXPECTATIONS_PATH = Path(__file__).resolve().parent / "expectations" / "llm-04-temporal-v1.json"
+REMEDIATION_EXPECTATIONS_PATH = Path(__file__).resolve().parent / "expectations" / "llm-04-temporal-v2.json"
 _STATE_FIELDS = {"status", "due_date", "start_date", "end_date", "needs_review", "review_reasons"}
 _EXPECTED_FIELDS = _STATE_FIELDS | {"raw_due_expression"}
 _PROTECTED = re.compile(r"(?<!\w)(trước|khoảng|nếu|khi|không|chưa|đừng|sau khi)(?!\w)", re.IGNORECASE)
@@ -62,6 +64,30 @@ def load_temporal_expectations(
         raise ExpectationError("Temporal expectation overlay schema version is invalid.")
     if set(overlay) != {"schema_version", "expectation_version", "frozen_at", "dataset", "source_policy", "base_state_distribution", "expectations"}:
         raise ExpectationError("Temporal expectation overlay has missing or unknown top-level fields.")
+    if overlay.get("expectation_version") == "llm-04-temporal-v2":
+        try:
+            original = json.loads(DEFAULT_EXPECTATIONS_PATH.read_text(encoding="utf-8"))
+            load_temporal_expectations(dataset, overlay=original)
+            approved = copy.deepcopy(original)
+            approved["expectation_version"] = "llm-04-temporal-v2"
+            for entry in approved["expectations"]:
+                if (entry["case_id"], entry["gold_id"]) == ("case-006", "GOLD-ACT-001"):
+                    span = copy.deepcopy(entry["supported_raw_spans"][0])
+                    span.update(text="thứ Ba tuần tới", kind="approved_alternative")
+                    entry["supported_raw_spans"].append(span)
+                if (entry["case_id"], entry["gold_id"]) == ("case-008", "GOLD-ACT-001"):
+                    entry["contextual_evidence"] = [{"segment_id": "SEG-0004", "kind": "confirmation"}]
+            case = dataset.case("case-006")
+            if case is None or not any("thứ Ba tuần tới" in segment.text for segment in case.request.transcript.segments if segment.id == "SEG-0004"):
+                raise ValueError("Alternative span is absent.")
+            case = dataset.case("case-008")
+            if case is None or not any(segment.id == "SEG-0004" and "xác nhận cả hạn" in segment.text for segment in case.request.transcript.segments):
+                raise ValueError("Confirmation evidence is absent.")
+            if overlay != approved:
+                raise ValueError("Unapproved v2 expectation change.")
+            return overlay
+        except (OSError, ValueError, KeyError, TypeError) as error:
+            raise ExpectationError("Invalid remediation v2 overlay or dataset binding.") from error
     if overlay.get("expectation_version") != "llm-04-temporal-v1" or overlay.get("source_policy") != "docs/llm/spec/temporal-resolution-v1.md":
         raise ExpectationError("Temporal expectation overlay identity is invalid.")
     try:

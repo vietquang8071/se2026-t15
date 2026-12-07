@@ -91,6 +91,7 @@ def evaluate_temporal_actions(
         temporal_reasons = {"temporal_unresolved", "date_range_needs_confirmation"}
         review_reasons_correct = set(_value(prediction, "review_reasons", []) if prediction is not None else []) & temporal_reasons == set(state["review_reasons"])
         evidence_ids = {ref["segment_id"] for ref in entry["evidence_references"]}
+        evidence_ids.update(ref["segment_id"] for ref in entry.get("contextual_evidence", []))
         temporal_ids = set(_value(resolution, "source_segment_ids", []) or [])
         allowed_ids = {candidate["segment_id"] for candidate in entry["supported_raw_spans"] if span is not None and candidate["text"] == span["text"]}
         temporal_evidence_correct = bool(span is not None and temporal_ids and temporal_ids.issubset(set(_value(prediction, "source_segment_ids", []) or [])) and temporal_ids.issubset(evidence_ids) and temporal_ids & allowed_ids)
