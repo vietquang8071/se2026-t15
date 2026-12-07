@@ -136,7 +136,6 @@ Mỗi case giữ raw expression nguyên vẹn. Ngày và range dùng civil date,
 | X54 | R08 | Review | khoảng cuối tháng | 2026-10-05 | Asia/Ho_Chi_Minh | SUPPORTED nhưng ngoài grammar | unresolved / null | Y | temporal_unresolved | Áp dụng gate và preserve evidence theo tình huống. | Resolver unit | Missing: chưa có assertion đầy đủ cho policy này. |
 | X55 | R06 | Review | tuần này | 2026-10-07 | Asia/Ho_Chi_Minh | SUPPORTED | date_range / 2026-10-05..2026-10-11 | Y | date_range_needs_confirmation | Áp dụng gate và preserve evidence theo tình huống. | Resolver unit | Missing: chưa có assertion đầy đủ cho policy này. |
 | X56 | R07 | Review | tuần sau | 2026-10-07 | Asia/Ho_Chi_Minh | SUPPORTED | date_range / 2026-10-12..2026-10-18 | Y | date_range_needs_confirmation | Áp dụng gate và preserve evidence theo tình huống. | Resolver unit | Missing: chưa có assertion đầy đủ cho policy này. |
-
 | X57 | R09 | Review | tháng 12 năm 2026 | 2026-10-05 | Asia/Ho_Chi_Minh | Context day 15 cùng target, source và evidence SUPPORTED | exact_date / 2026-12-15 | N | — | Bổ sung ngày thiếu từ context đã xác minh. | Integration | Missing: chưa có assertion đầy đủ cho policy này. |
 
 ## 6.6 Existing Test Coverage Mapping
@@ -187,8 +186,8 @@ hiểu đúng ngữ nghĩa hay xác nhận pipeline đã tích hợp resolver.
 | Verification v1.4 và claim metadata | `tests/unit/services/test_evidence_v14.py`, `tests/unit/schemas/test_verification_v14.py` | Fake-provider component; verdict là dữ liệu test, không phải model-quality evaluation. |
 | Verified context và evidence union | `tests/unit/services/test_temporal_context.py` | Component + resolver compatibility; đã có fake-provider HTTP integration trên feature branch. |
 | LLM-03 pipeline / guard v2 | `tests/integration/test_verified_extraction_service.py` | Legacy profile được kiểm thử riêng; default profile v2 được kiểm thử qua HTTP. |
-| Case-008 | `tests/unit/services/test_temporal_resolver.py::test_case_008_resolver_regression` | Resolver và fake-provider HTTP regression đã pass; live evaluation deferred LLM-04.5. |
-| Live model quality | Không chạy | Deferred LLM-04.5; không tái sử dụng LLM-03 predictions. |
+| Case-008 | `tests/unit/services/test_temporal_resolver.py::test_case_008_resolver_regression` | Resolver và fake-provider HTTP regression đã pass; live date đúng nhưng temporal evidence không khớp frozen expectation, xem báo cáo LLM-04.5. |
+| Live model quality | [Báo cáo LLM-04.5](../../llm-04/llm-04.5-temporal-evaluation-report.md) | 16 cases đã chạy và review; strict D19 chưa đạt. |
 | Follow-up / Timeline | Chưa tích hợp | Deferred LLM-05. |
 
 
@@ -200,16 +199,19 @@ review reasons, authentication và request isolation qua default profile.
 `tests/integration/test_verified_extraction_service.py` kiểm thử module
 semantics, shared resolver và hai provider generations với fake provider.
 Các test này không chứng minh semantic quality của model. Full matrix
-acceptance và orientation boundary cases tiếp tục thuộc LLM-04.4; live
-evaluation thuộc LLM-04.5.
+acceptance và orientation boundary cases tiếp tục thuộc LLM-04.4; offline
+evaluation infrastructure thuộc LLM-04.5A và live evaluation thuộc
+LLM-04.5B/C.
 
 
-## LLM-04.4 acceptance trên feature branch
+## LLM-04.4 acceptance merged qua PR #41
 
 Mapping của từng 100 canonical Test IDs, actual pytest function/parameter và
 kết quả nằm trong [báo cáo LLM-04.4](../../llm-04/llm-04.4-temporal-acceptance-report.md).
 Các cột Existing coverage ở bảng gốc là audit lịch sử LLM-04.1; không dùng
 làm trạng thái hiện tại. Mapping mới ghi 98 Passed và 2 Deferred: N09
 (due-date pass, Follow-up trigger deferred) và X13 (Follow-up LLM-05).
-E12 fake-provider HTTP pass, live evaluation deferred LLM-04.5. Scripted
-semantic verdicts không chứng minh model thật hiểu evidence.
+E12 fake-provider HTTP pass; PR #41 đã merge vào develop tại `68c6b25`.
+LLM-04.5A infrastructure, 04.5B live evaluation/review và 04.5C report đã
+thực hiện; strict D19 chưa đạt. Scripted semantic verdicts không chứng minh
+model thật hiểu evidence.

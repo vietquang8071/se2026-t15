@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import hashlib
 
 import pytest
 
@@ -54,6 +55,50 @@ def test_development_run_does_not_include_holdout_cases(dataset, tmp_path):
 def test_case_from_other_split_is_rejected(dataset):
     with pytest.raises(ValueError, match="not in requested development split"):
         evaluate_offline(dataset, split="development", case_ids=["case-011"])
+
+
+def test_llm04_profile_scores_missing_actions_without_changing_historical_metrics(dataset, tmp_path):
+    historical = evaluate_offline(dataset, responses_dir=tmp_path, case_ids=["case-002"])
+    temporal = evaluate_offline(dataset, responses_dir=tmp_path, case_ids=["case-002"], evaluation_profile="llm-04-temporal-v1")
+    assert temporal["evaluation_profile"] == "llm-04-temporal-v1"
+    assert temporal["metrics"]["actions"] == historical["metrics"]["actions"]
+    assert temporal["metrics"]["temporal"]["metrics"]["exact_date_accuracy"]["denominator"] == 2
+    assert temporal["metrics"]["temporal"]["metrics"]["exact_date_accuracy"]["value"] == 0
+    assert temporal["metrics"]["temporal"]["missing_deadline_count"] == 2
+    assert temporal["evaluation_provenance"]["network_requests"] == 0
+
+
+def test_evaluation_fingerprint_binds_selected_and_missing_cases(dataset, tmp_path, write_json, response_payload_factory):
+    case = dataset.case("case-002")
+    write_json(tmp_path / "case-002.json", response_payload_factory(case))
+    one = evaluate_offline(dataset, responses_dir=tmp_path, case_ids=["case-002"], evaluation_profile="llm-04-temporal-v1")
+    development = evaluate_offline(dataset, responses_dir=tmp_path, split="development", evaluation_profile="llm-04-temporal-v1")
+    repeat = evaluate_offline(dataset, responses_dir=tmp_path, split="development", evaluation_profile="llm-04-temporal-v1")
+    first = one["evaluation_provenance"]
+    all_cases = development["evaluation_provenance"]
+    assert first["prediction_sha256"] == all_cases["prediction_sha256"]
+    assert first["evaluation_fingerprint"] != all_cases["evaluation_fingerprint"]
+    assert all_cases["evaluation_fingerprint"] == repeat["evaluation_provenance"]["evaluation_fingerprint"]
+    assert all_cases["selected_response_sha256"]["case-001"] is None
+    assert all_cases["selected_response_sha256"]["case-002"] is not None
+    assert all_cases["fingerprint_schema_version"] == "llm-04.5a-evaluation-v2"
+
+
+@pytest.mark.parametrize("profile", ["historical", "llm-04-temporal-v1", "llm-04-temporal-v2"])
+def test_llm04_review_annotations_reject_a_different_saved_response(dataset, tmp_path, first_case, write_json, response_payload_factory, profile):
+    response_dir = tmp_path / "responses"
+    response_path = write_json(response_dir / f"{first_case.case_id}.json", response_payload_factory(first_case))
+    actual_hash = hashlib.sha256(response_path.read_bytes()).hexdigest()
+    review_metadata = {
+        "schema_version": "llm-04.5a-review-v1",
+        "response_sha256": {first_case.case_id: "0" * 64},
+        "reviewer_identity": "reviewer-a",
+        "rubric_identity": "llm-04-temporal-rubric-v1",
+        "review_sha256": "1" * 64,
+    }
+    assert actual_hash != review_metadata["response_sha256"][first_case.case_id]
+    with pytest.raises(ValueError, match="different saved response"):
+        evaluate_offline(dataset, responses_dir=response_dir, case_ids=[first_case.case_id], reviews={first_case.case_id: {}}, evaluation_profile=profile, review_metadata=review_metadata)
 
 
 def test_live_budget_must_be_positive():
@@ -237,3 +282,26 @@ def test_review_decision_referencing_missing_action_is_rejected(dataset, tmp_pat
 
     assert run_cli(["run", "--responses-dir", str(response_dir), "--reviews", str(review_path), "--case", first_case.case_id, "--output-dir", str(tmp_path / "out")]) == 3
     assert "action" in capsys.readouterr().err.lower()
+
+
+def test_review_annotations_incomplete_when_action_matching_pending(dataset, tmp_path, first_case, write_json, response_payload_factory, action_payload_factory):
+    from evaluation.scoring import reviewable_claim_ids
+    from evaluation.validation import validate_response
+
+    action = action_payload_factory('SEG-0002', task='Làm xong chức năng đặt lịch', owner='Minh', raw_due_expression='trước thứ Sáu này')
+    payload = response_payload_factory(first_case, [action])
+    response_path = write_json(tmp_path / 'responses' / f'{first_case.case_id}.json', payload)
+    validation = validate_response(first_case.request, payload)
+    assert validation.semantic_evaluation_available
+    claims = reviewable_claim_ids(validation.response)
+    review = {first_case.case_id: {'summary_review': {'reviewer': 'Quang', 'faithfulness': 5, 'required_fact_coverage': 1,
+                'conciseness_actionability': 5, 'semantic_source_grounding': 1, 'hallucination_count': 0},
+                'semantic_grounding': {'reviewer': 'Quang', 'claims': [{'claim_id': c, 'verdict': 'supported'} for c in claims]}}}
+    meta = {'schema_version': 'llm-04.5a-review-v1', 'response_sha256': {first_case.case_id: hashlib.sha256(response_path.read_bytes()).hexdigest()},
+            'reviewer_identity': 'Quang', 'rubric_identity': 'llm-04-temporal-rubric-v1', 'review_sha256': 'a' * 64}
+    report = evaluate_offline(dataset, responses_dir=response_path.parent, case_ids=[first_case.case_id],
+                              reviews=review, review_metadata=meta, evaluation_profile='llm-04-temporal-v2')
+    assert report['cases'][0]['semantic_grounding']['status'] == 'reviewed'
+    assert report['cases'][0]['action_items']['status'] == 'needs_manual_review'
+    assert report['review_annotations_status'] == 'incomplete'
+    assert report['metrics']['temporal']['metrics']['raw_exact_match_accuracy']['status'] == 'pending_review'

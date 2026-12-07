@@ -8,14 +8,28 @@ from typing import Any
 import httpx
 import pytest
 
-from evaluation.deepseek_runner import MODEL_ID, run_cli
+from app.core.config import Settings
+from evaluation.deepseek_runner import MODEL_ID, _parser, run_cli
 from evaluation.loader import DATASET_DIR, load_dataset
+from evaluation.provenance import build_runtime_identity
+from evaluation.runtime import RUNTIME_IDENTITY_PATH
 from evaluation.runner import run_cli as run_offline_cli
 from evaluation.scoring import reviewable_claim_ids
 
 
 SERVICE_TOKEN = "manual-runner-service-token-do-not-log"
 OPENROUTER_KEY = "manual-runner-openrouter-key-do-not-log"
+
+
+def _identity_aware_transport(handler, identity=None) -> httpx.MockTransport:
+    identity = identity or build_runtime_identity(Settings(_env_file=None))
+
+    def dispatch(request: httpx.Request) -> httpx.Response:
+        if request.method == "GET" and request.url.path == RUNTIME_IDENTITY_PATH:
+            return httpx.Response(200, json=identity)
+        return handler(request)
+
+    return httpx.MockTransport(dispatch)
 
 
 @pytest.fixture
@@ -176,8 +190,8 @@ def _valid_response(case_id: str = "case-001") -> dict[str, Any]:
         "processing": {
             "provider": "openrouter",
             "model_id": MODEL_ID,
-            "prompt_version": "extract-v1.0",
-            "evidence_prompt_version": "evidence-v1.0",
+            "prompt_version": "extract-v1.1",
+            "evidence_prompt_version": "evidence-v1.4",
             "started_at": "2026-11-18T09:00:00Z",
             "completed_at": "2026-11-18T09:00:05Z",
             "token_usage": {"input_tokens": 100, "output_tokens": 40},
@@ -197,7 +211,7 @@ def _success_transport(body: dict[str, Any], calls: list[dict[str, Any]]) -> htt
         )
         return httpx.Response(200, json=body)
 
-    return httpx.MockTransport(handle)
+    return _identity_aware_transport(handle)
 
 
 def _smoke_review(
@@ -232,20 +246,25 @@ def _smoke_review(
     }
     review_path = output_dir / "reviews" / "review-template-smoke.json"
     review_path.write_text(
-        json.dumps({"cases": {"case-001": case_review}}, ensure_ascii=False, indent=2),
+        json.dumps({
+            "schema_version": "llm-04.5a-review-v1",
+            "response_sha256": {"case-001": hashlib.sha256(response_path.read_bytes()).hexdigest()},
+            "reviewer_identity": "reviewer-a",
+            "rubric_identity": "llm-04-temporal-rubric-v1",
+            "cases": {"case-001": case_review},
+        }, ensure_ascii=False, indent=2),
         encoding="utf-8",
     )
-    approval = {
-        "schema_version": "llm03.7.2-smoke-approval-v1",
-        "case_id": "case-001",
+    approval_path = output_dir / "reviews" / "smoke-approval.json"
+    approval = json.loads(approval_path.read_text(encoding="utf-8"))
+    approval.update({
         "response_sha256": hashlib.sha256(response_path.read_bytes()).hexdigest(),
-        "review_file": "review-template-smoke.json",
         "review_sha256": hashlib.sha256(review_path.read_bytes()).hexdigest(),
         "decision": decision,
         "reviewer": "reviewer-a",
         "rationale": "Đã đối chiếu các facts, Action Item và bằng chứng với transcript.",
-    }
-    (output_dir / "reviews" / "smoke-approval.json").write_text(
+    })
+    approval_path.write_text(
         json.dumps(approval, ensure_ascii=False, indent=2), encoding="utf-8"
     )
 
@@ -257,6 +276,65 @@ def _successful_smoke(output_dir: Path, *, response: dict[str, Any] | None = Non
         transport=_success_transport(response or _valid_response(), calls),
     ) == 0
     return calls
+
+
+def test_actual_runtime_profile_mismatch_blocks_before_extraction(
+    configured_env: None, tmp_path: Path
+) -> None:
+    identity = build_runtime_identity(Settings(_env_file=None))
+    identity["profile"] = {**identity["profile"], "temporal_policy": "legacy"}
+    extraction_calls: list[httpx.Request] = []
+    transport = _identity_aware_transport(
+        lambda request: extraction_calls.append(request) or httpx.Response(200),
+        identity=identity,
+    )
+
+    assert run_cli(_smoke_args(tmp_path / "stale-runtime"), transport=transport) == 2
+    assert extraction_calls == []
+
+
+@pytest.mark.parametrize("provenance_change", ["old_fingerprint", "missing_metadata", "mixed_revision", "tampered_response"])
+def test_development_rejects_unverified_smoke_reuse(
+    configured_env: None,
+    tmp_path: Path,
+    provenance_change: str,
+) -> None:
+    output = tmp_path / provenance_change
+    _successful_smoke(output)
+    _smoke_review(output)
+    metadata_path = output / "metadata" / "case-001.json"
+    if provenance_change == "missing_metadata":
+        metadata_path.unlink()
+    elif provenance_change == "tampered_response":
+        (output / "responses" / "case-001.json").write_text("{}", encoding="utf-8")
+    else:
+        metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
+        field = "generation_fingerprint" if provenance_change == "old_fingerprint" else "runtime_identity"
+        metadata[field] = "old-revision"
+        metadata_path.write_text(json.dumps(metadata), encoding="utf-8")
+
+    extraction_calls: list[httpx.Request] = []
+    args = _development_args(output, "--max-cases", "1", "--case", "case-001")
+    transport = _identity_aware_transport(
+        lambda request: extraction_calls.append(request) or httpx.Response(200)
+    )
+    assert run_cli(args, transport=transport) == 2
+    assert extraction_calls == []
+
+
+def test_smoke_approval_binds_runtime_and_generation_identity(
+    configured_env: None, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    output = tmp_path / "tampered-approval"
+    _successful_smoke(output)
+    _smoke_review(output)
+    approval_path = output / "reviews" / "smoke-approval.json"
+    approval = json.loads(approval_path.read_text(encoding="utf-8"))
+    approval["runtime_identity_sha256"] = "0" * 64
+    approval_path.write_text(json.dumps(approval), encoding="utf-8")
+
+    assert run_cli(["verify-smoke-review", "--output-dir", str(output)]) == 3
+    assert "fingerprints" in capsys.readouterr().err
 
 
 def test_default_invocation_is_preflight_without_network(
@@ -323,7 +401,7 @@ def test_smoke_requires_its_own_explicit_acknowledgment(
     calls: list[dict[str, Any]] = []
 
     assert run_cli(
-        args, transport=httpx.MockTransport(lambda request: calls.append({}) or httpx.Response(200))
+        args, transport=_identity_aware_transport(lambda request: calls.append({}) or httpx.Response(200))
     ) == 3
     assert calls == []
     assert "authorize-smoke" in capsys.readouterr().err
@@ -365,7 +443,7 @@ def test_holdout_case_is_rejected_before_http(
     calls: list[dict[str, Any]] = []
     args = _development_args(tmp_path, "--case", "case-011")
 
-    assert run_cli(args, transport=httpx.MockTransport(lambda request: calls.append({}) or httpx.Response(200))) == 2
+    assert run_cli(args, transport=_identity_aware_transport(lambda request: calls.append({}) or httpx.Response(200))) == 2
     assert calls == []
     assert "case-011" in capsys.readouterr().err
 
@@ -384,10 +462,81 @@ def test_invalid_dataset_is_rejected_before_http(
 
     assert run_cli(
         _smoke_args(tmp_path / "invalid-dataset", "--dataset-dir", str(copied_dataset)),
-        transport=httpx.MockTransport(lambda request: calls.append({}) or httpx.Response(200)),
+        transport=_identity_aware_transport(lambda request: calls.append({}) or httpx.Response(200)),
     ) == 2
     assert calls == []
     assert "case-001" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("mode", ["smoke", "development", "holdout"])
+def test_invalid_expectations_stop_before_any_http(configured_env, tmp_path, monkeypatch, mode) -> None:
+    import evaluation.deepseek_runner as runner
+    monkeypatch.setattr(runner, "load_temporal_expectations", lambda dataset: (_ for _ in ()).throw(ValueError("invalid overlay")))
+    args = {"smoke": _smoke_args, "development": _development_args, "holdout": _holdout_args}[mode](tmp_path / mode)
+    calls = []
+    transport = httpx.MockTransport(lambda request: calls.append(request) or httpx.Response(500))
+    assert run_cli(args, transport=transport) == 2
+    assert calls == []
+
+
+def test_strict_acceptance_detects_tampering_and_mixed_runtime(configured_env, tmp_path) -> None:
+    from evaluation.deepseek_runner import _case_fingerprint_metadata, _evaluation_config_sha256, _fingerprint
+    from evaluation.provenance import canonical_sha256, profile_document
+    from evaluation.runner import validate_acceptance_provenance
+    from app.services.pipeline_profile import TEMPORAL_PROFILE
+    from evaluation.validation import validate_response
+
+    dataset = load_dataset(DATASET_DIR)
+    settings = Settings(_env_file=None)
+    identity = build_runtime_identity(settings)
+    identity["worktree_clean"] = True
+    endpoint = "http://127.0.0.1:8000/v1/extractions"
+    roots = {}
+    for mode in ("development", "holdout"):
+        root = tmp_path / mode
+        roots[mode] = root
+        (root / "metadata").mkdir(parents=True)
+        (root / "responses").mkdir()
+        cases = [case for case in dataset.cases if case.split == mode]
+        run = {"schema_version": "llm04.5a-run-v1", "mode": mode, "run_status": "success", "split": mode,
+               "selected_case_ids": [case.case_id for case in cases], "runtime_identity": identity,
+               "runtime_identity_sha256": canonical_sha256(identity), "pipeline_profile": profile_document(TEMPORAL_PROFILE),
+               "evaluation_config_sha256": _evaluation_config_sha256(), "dataset_id": dataset.manifest["dataset_id"],
+               "dataset_version": dataset.manifest["dataset_version"], "service_endpoint": endpoint,
+               "generation_fingerprints": {case.case_id: _fingerprint(case, dataset, settings, endpoint, identity) for case in cases}}
+        (root / "metadata" / f"{mode}.json").write_text(json.dumps(run), encoding="utf-8")
+        for case in cases:
+            payload = _valid_response(case.case_id)
+            path = root / "responses" / f"{case.case_id}.json"
+            path.write_text(json.dumps(payload), encoding="utf-8")
+            result = validate_response(case.request, payload)
+            meta = _case_fingerprint_metadata(case=case, dataset=dataset, settings=settings, endpoint=endpoint,
+                runtime_identity=identity, mode="smoke" if mode == "development" and case.case_id == "case-001" else mode, status="success", http_status=200, latency_seconds=1,
+                response=result, failure_category=None, http_attempted=True,
+                response_sha256=hashlib.sha256(path.read_bytes()).hexdigest())
+            (root / "metadata" / f"{case.case_id}.json").write_text(json.dumps(meta), encoding="utf-8")
+    validate_acceptance_provenance(dataset, roots["development"], roots["holdout"])
+    path = roots["holdout"] / "responses" / "case-011.json"
+    original = path.read_text(encoding="utf-8")
+    path.write_text(original + " ", encoding="utf-8")
+    with pytest.raises(ValueError, match="case-011"):
+        validate_acceptance_provenance(dataset, roots["development"], roots["holdout"])
+    path.write_text(original, encoding="utf-8")
+    meta_path = roots["holdout"] / "metadata" / "case-011.json"
+    metadata = meta_path.read_text(encoding="utf-8")
+    meta = json.loads(metadata)
+    meta["generation_fingerprint"] = "0" * 64
+    meta_path.write_text(json.dumps(meta), encoding="utf-8")
+    with pytest.raises(ValueError, match="case-011"):
+        validate_acceptance_provenance(dataset, roots["development"], roots["holdout"])
+    meta_path.write_text(metadata, encoding="utf-8")
+    run_path = roots["holdout"] / "metadata" / "holdout.json"
+    run = json.loads(run_path.read_text(encoding="utf-8"))
+    run["runtime_identity"]["git_sha"] = "b" * 40
+    run["runtime_identity_sha256"] = canonical_sha256(run["runtime_identity"])
+    run_path.write_text(json.dumps(run), encoding="utf-8")
+    with pytest.raises(ValueError):
+        validate_acceptance_provenance(dataset, roots["development"], roots["holdout"])
 
 
 def test_live_output_cannot_be_written_inside_dataset(
@@ -399,7 +548,7 @@ def test_live_output_cannot_be_written_inside_dataset(
 
     assert run_cli(
         _smoke_args(output),
-        transport=httpx.MockTransport(lambda request: calls.append({}) or httpx.Response(200)),
+        transport=_identity_aware_transport(lambda request: calls.append({}) or httpx.Response(200)),
     ) == 2
     assert calls == []
     assert "dataset" in capsys.readouterr().err.lower()
@@ -414,7 +563,7 @@ def test_non_loopback_service_url_is_rejected_before_http(
 
     assert run_cli(
         _smoke_args(tmp_path / "remote", "--service-url", "https://example.com"),
-        transport=httpx.MockTransport(lambda request: calls.append({}) or httpx.Response(200)),
+        transport=_identity_aware_transport(lambda request: calls.append({}) or httpx.Response(200)),
     ) == 2
     assert calls == []
     assert "loopback" in capsys.readouterr().err.lower()
@@ -443,6 +592,11 @@ def test_valid_contract_response_is_saved_and_provider_payload_is_unchanged(
     assert (output_dir / "metadata" / "smoke.json").is_file()
     assert (output_dir / "reports" / "smoke" / "report.json").is_file()
     assert (output_dir / "reviews" / "review-template-smoke.json").is_file()
+    review = json.loads((output_dir / "reviews" / "review-template-smoke.json").read_text())
+    assert review["schema_version"] == "llm-04.5a-review-v1"
+    assert review["response_sha256"] == {"case-001": hashlib.sha256((output_dir / "responses" / "case-001.json").read_bytes()).hexdigest()}
+    assert review["reviewer_identity"] is None
+    assert review["rubric_identity"] == "llm-04-temporal-rubric-v1"
 
 
 def test_invalid_contract_response_is_saved_as_failure_not_success(
@@ -488,7 +642,7 @@ def test_http_failures_are_sanitized_and_never_retried(
         return httpx.Response(status, json={"message": poison, "code": "SAFE_CODE"})
 
     assert run_cli(
-        _smoke_args(tmp_path / str(status)), transport=httpx.MockTransport(handle)
+        _smoke_args(tmp_path / str(status)), transport=_identity_aware_transport(handle)
     ) == 1
     output = capsys.readouterr().out + capsys.readouterr().err
     assert len(calls) == 1
@@ -509,7 +663,7 @@ def test_timeout_is_recorded_once_without_retry(
         raise httpx.ReadTimeout("sensitive timeout detail", request=request)
 
     assert run_cli(
-        _smoke_args(tmp_path / "timeout"), transport=httpx.MockTransport(handle)
+        _smoke_args(tmp_path / "timeout"), transport=_identity_aware_transport(handle)
     ) == 1
     assert len(calls) == 1
     failure = json.loads((tmp_path / "timeout" / "failures" / "case-001.json").read_text())
@@ -551,11 +705,11 @@ def test_development_default_is_exactly_ten_sequential_cases(
 
     output = tmp_path / "all-development"
     assert run_cli(
-        _smoke_args(output), transport=httpx.MockTransport(handle)
+        _smoke_args(output), transport=_identity_aware_transport(handle)
     ) == 0
     _smoke_review(output)
     assert run_cli(
-        _development_args(output), transport=httpx.MockTransport(handle)
+        _development_args(output), transport=_identity_aware_transport(handle)
     ) == 0
     expected = [f"case-{number:03d}" for number in range(1, 11)]
     assert calls == expected
@@ -566,7 +720,7 @@ def test_development_default_is_exactly_ten_sequential_cases(
     assert report["metrics"]["summary_review"]["status"] == "pending_review"
 
 
-def test_positive_spend_amount_without_account_cap_confirmation_is_rejected(
+def test_usd_limit_and_account_confirmation_are_optional(
     configured_env: None, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     calls: list[dict[str, Any]] = []
@@ -575,15 +729,17 @@ def test_positive_spend_amount_without_account_cap_confirmation_is_rejected(
         "--authorize-smoke",
         "--max-cases",
         "1",
-        "--spend-limit-usd",
-        "0.25",
         "--output-dir",
-        str(tmp_path),
+        str(tmp_path / "no-budget"),
     ]
 
-    assert run_cli(args, transport=httpx.MockTransport(lambda request: calls.append({}) or httpx.Response(200))) == 3
-    assert calls == []
-    assert "account-level" in capsys.readouterr().err.lower()
+    assert run_cli(args, transport=_success_transport(_valid_response(), calls)) == 0
+    metadata = json.loads((tmp_path / "no-budget" / "metadata" / "smoke.json").read_text())
+    assert metadata["budget"]["authorized_limit_usd"] is None
+    assert metadata["budget"]["account_level_limit_confirmed_by_operator"] is None
+    assert metadata["budget"]["estimated_cost_usd"] is None
+    assert len(calls) == 1
+    assert capsys.readouterr().out
 
 
 def test_non_positive_spend_authorization_is_rejected_before_http(
@@ -595,7 +751,7 @@ def test_non_positive_spend_authorization_is_rejected_before_http(
     calls: list[dict[str, Any]] = []
 
     assert run_cli(
-        args, transport=httpx.MockTransport(lambda request: calls.append({}) or httpx.Response(200))
+        args, transport=_identity_aware_transport(lambda request: calls.append({}) or httpx.Response(200))
     ) == 3
     assert calls == []
     assert "positive" in capsys.readouterr().err.lower()
@@ -676,7 +832,7 @@ def test_existing_response_is_never_overwritten(
 
     assert run_cli(
         _smoke_args(output_dir),
-        transport=httpx.MockTransport(lambda request: calls.append({}) or httpx.Response(200)),
+        transport=_identity_aware_transport(lambda request: calls.append({}) or httpx.Response(200)),
     ) == 2
     assert response_path.read_bytes() == original
     assert calls == []
@@ -700,7 +856,7 @@ def test_development_reuses_matching_smoke_response_without_second_request(
 
     assert run_cli(
         _development_args(output_dir, "--max-cases", "1", "--case", "case-001"),
-        transport=httpx.MockTransport(forbidden_request),
+        transport=_identity_aware_transport(forbidden_request),
     ) == 0
     assert (output_dir / "responses" / "case-001.json").read_bytes() == original_response
     assert (output_dir / "metadata" / "case-001.json").read_bytes() == original_case_metadata
@@ -715,7 +871,7 @@ def test_development_run_requires_a_successful_smoke_record(
 
     assert run_cli(
         _development_args(tmp_path / "without-smoke", "--case", "case-002"),
-        transport=httpx.MockTransport(lambda request: calls.append({}) or httpx.Response(200)),
+        transport=_identity_aware_transport(lambda request: calls.append({}) or httpx.Response(200)),
     ) == 2
     assert calls == []
     assert "smoke" in capsys.readouterr().err.lower()
@@ -813,7 +969,7 @@ def test_live_metrics_include_failed_attempt_and_unattempted_cases(
     assert _run_development_cases(
         output,
         ["case-002", "case-003", "case-004"],
-        httpx.MockTransport(handle),
+        _identity_aware_transport(handle),
     ) == 1
 
     record = _development_metadata(output)
@@ -861,7 +1017,7 @@ def test_live_metrics_count_all_successful_attempts(
     assert _run_development_cases(
         output,
         ["case-002", "case-003"],
-        httpx.MockTransport(handle),
+        _identity_aware_transport(handle),
     ) == 0
 
     live = _development_metadata(output)["live_execution"]
@@ -886,7 +1042,7 @@ def test_live_metrics_include_http_429_without_retry(
         return httpx.Response(429, json={"error": "rate limited"})
 
     assert _run_development_cases(
-        output, ["case-002"], httpx.MockTransport(handle)
+        output, ["case-002"], _identity_aware_transport(handle)
     ) == 1
     live = _development_metadata(output)["live_execution"]
     assert len(calls) == 1
@@ -917,7 +1073,7 @@ def test_timeout_after_success_counts_timeout_as_failed_attempt(
         return httpx.Response(200, json=_valid_response(case_id))
 
     assert _run_development_cases(
-        output, ["case-002", "case-003"], httpx.MockTransport(handle)
+        output, ["case-002", "case-003"], _identity_aware_transport(handle)
     ) == 1
     live = _development_metadata(output)["live_execution"]
     assert calls == ["case-002", "case-003"]
@@ -979,7 +1135,7 @@ def test_reused_only_run_has_null_live_success_rate(
     _smoke_review(output)
 
     assert _run_development_cases(
-        output, ["case-001"], httpx.MockTransport(lambda request: pytest.fail("no request expected"))
+        output, ["case-001"], _identity_aware_transport(lambda request: pytest.fail("no request expected"))
     ) == 0
     live = _development_metadata(output)["live_execution"]
     assert live["selected_case_count"] == 1
@@ -1225,7 +1381,7 @@ def test_holdout_requires_its_own_authorization_before_http(
 
     assert run_cli(
         args,
-        transport=httpx.MockTransport(
+        transport=_identity_aware_transport(
             lambda request: calls.append(request) or httpx.Response(200)
         ),
     ) == 3
@@ -1244,7 +1400,7 @@ def test_holdout_rejects_case_limit_outside_range_before_http(
 
     assert run_cli(
         _holdout_args(tmp_path, "--max-cases", str(case_limit)),
-        transport=httpx.MockTransport(
+        transport=_identity_aware_transport(
             lambda request: calls.append(request) or httpx.Response(200)
         ),
     ) == 3
@@ -1261,7 +1417,7 @@ def test_holdout_rejects_development_case_ids_before_http(
 
     assert run_cli(
         _holdout_args(tmp_path, "--case", "case-001"),
-        transport=httpx.MockTransport(
+        transport=_identity_aware_transport(
             lambda request: calls.append(request) or httpx.Response(200)
         ),
     ) == 2
@@ -1283,7 +1439,7 @@ def test_holdout_selects_six_cases_and_writes_split_specific_reports(
         return httpx.Response(200, json=_valid_response(case_id))
 
     output = tmp_path / "holdout-run"
-    assert run_cli(_holdout_args(output), transport=httpx.MockTransport(handle)) == 0
+    assert run_cli(_holdout_args(output), transport=_identity_aware_transport(handle)) == 0
 
     expected = [f"case-{number:03d}" for number in range(11, 17)]
     assert calls == expected
@@ -1304,7 +1460,26 @@ def test_holdout_selects_six_cases_and_writes_split_specific_reports(
     report = json.loads((output / "reports" / "holdout" / "report.json").read_text())
     assert report["dataset"]["split"] == "holdout"
     assert report["dataset"]["evaluated_count"] == 6
+    assert report["evaluation_profile"] == "llm-04-temporal-v1"
+    assert "missing_deadline_count" in report["metrics"]["temporal"]
     assert (output / "reports" / "holdout" / "report.md").is_file()
+
+
+def test_planned_live_commands_parse_without_budget_flags() -> None:
+    commands = [
+        ["smoke", "--authorize-smoke", "--max-cases", "1", "--output-dir", "/tmp/smoke"],
+        ["development", "--authorize-development", "--max-cases", "10", "--output-dir", "/tmp/dev"],
+        ["holdout", "--authorize-holdout", "--max-cases", "6", "--output-dir", "/tmp/holdout"],
+    ]
+    for command in commands:
+        args = _parser().parse_args(command)
+        assert args.spend_limit_usd is None
+        assert args.confirm_account_spending_limit is False
+
+
+def test_live_commands_require_an_explicit_output_directory() -> None:
+    with pytest.raises(SystemExit):
+        _parser().parse_args(["smoke", "--authorize-smoke", "--max-cases", "1"])
 
 
 def test_holdout_failure_stops_following_cases_and_keeps_holdout_accounting(
@@ -1326,7 +1501,7 @@ def test_holdout_failure_stops_following_cases_and_keeps_holdout_accounting(
     assert _run_holdout_cases(
         output,
         ["case-011", "case-012", "case-013"],
-        httpx.MockTransport(handle),
+        _identity_aware_transport(handle),
     ) == 1
 
     assert calls == ["case-011", "case-012"]
@@ -1376,7 +1551,7 @@ def test_holdout_existing_outputs_are_never_overwritten(
 
     assert run_cli(
         _holdout_args(output),
-        transport=httpx.MockTransport(
+        transport=_identity_aware_transport(
             lambda request: calls.append(request) or httpx.Response(200)
         ),
     ) == 2
