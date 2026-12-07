@@ -20,7 +20,7 @@ from test_verified_extraction_service import make_request
     ("X06", "Friday", "2026-10-10", "unresolved", None, None, "past"),
     ("X15", "không muộn hơn 2026-12-15", "2026-10-05", "exact_date", "2026-12-15", None, "future"),
     ("X47", "  VA\u0300O 2026-12-15  ", "2026-10-05", "exact_date", "2026-12-15", None, "future"),
-], ids=lambda v: v if isinstance(v, str) and v.startswith(("P0", "B0", "B1", "N0", "X")) else None)
+], ids=["P01", "P03", "P04", "P06", "B05", "B10", "N01", "N02", "N03", "N04", "N09-due", "X06", "X15", "X47"])
 def test_matrix_safeguard_and_contract(case_id, raw, anchor, status, first, last, orientation):
     request = make_request(modules=("action_items",), transcript_text=f"Tôi sẽ gửi ghi chú: {raw}")
     request["meeting"]["anchor_date"] = anchor
@@ -48,7 +48,7 @@ def test_matrix_safeguard_and_contract(case_id, raw, anchor, status, first, last
     ("X17b", "2026-12-20", "Tôi sẽ gửi ghi chú hạn 2026-12-15; đề xuất 2026-12-20 chưa được duyệt.", "uncertain", "conditional_only", "unresolved", ["owner_unconfirmed", "temporal_unresolved", "claim_uncertain"]),
     ("X19", "2026-12-15", "Hạn 2026-12-15 đã thay bằng 2026-12-20 cho việc gửi ghi chú.", "unsupported", "superseded", None, ["owner_unconfirmed", "evidence_unverified"]),
     ("X21", "ngày 15", "Tôi sẽ gửi ghi chú ngày 15, chưa rõ tháng năm.", "uncertain", "insufficient_context", "unresolved", ["owner_unconfirmed", "temporal_unresolved", "claim_uncertain"]),
-], ids=lambda v: v if isinstance(v, str) and v.startswith(("N0", "N1", "X")) else None)
+], ids=["N06", "N07", "N08", "N10", "X12", "X17b", "X19", "X21"])
 def test_scripted_verdict_semantics(case_id, raw, transcript, status, reason, resolution, reasons):
     request = make_request(modules=("action_items",), transcript_text=transcript)
     response, provider = exchange(request, candidate_for(base_action(raw)), checks_for(status, reason))
@@ -76,7 +76,7 @@ def test_e07_same_expression_uses_each_request_anchor(anchor, expected):
 @pytest.mark.parametrize(("case_id", "raw", "transcript"), [
     ("E08-X16", "2026-12-20", "Tôi sẽ gửi ghi chú. Hạn cũ 2026-12-15; tôi xác nhận sửa hạn thành 2026-12-20."),
     ("X17a", "2026-12-15", "Tôi sẽ gửi ghi chú hạn 2026-12-15; đề xuất 2026-12-20 chưa được duyệt."),
-])
+], ids=["E08-X16", "X17a"])
 def test_confirmed_deadline_not_replaced_by_proposal(case_id, raw, transcript):
     request = make_request(modules=("action_items",), transcript_text=transcript)
     response, _ = exchange(request, candidate_for(base_action(raw)), checks_for(reference="unknown", orientation="unknown"))
@@ -104,7 +104,7 @@ def test_x50_exact_temporal_with_uncertain_owner():
 @pytest.mark.parametrize(("case_id", "context_status", "reason", "expected_reasons"), [
     ("X09", "unsupported", "insufficient_context", ["owner_unconfirmed", "temporal_unresolved"]),
     ("X10", "uncertain", "conflicting_deadlines", ["owner_unconfirmed", "temporal_unresolved", "conflicting_statements", "claim_uncertain"]),
-])
+], ids=["X09", "X10"])
 def test_wrong_or_conflicting_semantic_context(case_id, context_status, reason, expected_reasons):
     raw = "ngày 15"
     text = "Tôi gửi ghi chú ngày 15; tháng 12 liên quan việc khác." if case_id == "X09" else "Tôi gửi ghi chú ngày 15, chưa thống nhất tháng 11 hay tháng 12 năm 2026."
@@ -164,7 +164,7 @@ def test_e06_range_preserves_ordered_owner_review_reasons():
 @pytest.mark.parametrize(("case_id", "raw", "day", "month", "year"), [
     ("P10", "ngày 12", None, 12, 2026),
     ("X57", "tháng 12 năm 2026", 15, None, None),
-])
+], ids=["P10", "X57"])
 def test_supported_context_completes_only_missing_components(case_id, raw, day, month, year):
     request = make_request(modules=("action_items",), transcript_text=f"Tôi sẽ gửi ghi chú {raw}; lịch xác nhận ngày 15 tháng 12 năm 2026." if case_id == "X57" else "Tôi sẽ gửi ghi chú ngày 12 tháng 12 năm 2026.")
     action = base_action(raw)
