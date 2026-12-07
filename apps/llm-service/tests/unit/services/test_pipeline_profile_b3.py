@@ -55,3 +55,21 @@ def test_v2_builder_rejects_different_resolver():
     validated = processor.process(verified("2026-12-15"))
     with pytest.raises(ResponseConstructionFailure):
         ResponseBuilder(temporal_processor=TemporalReviewProcessor(temporal_policy="v2")).build(validated)
+
+
+def test_legacy_constructor_rejects_incompatible_dependencies():
+    import pytest
+    from app.services.evidence import EvidenceVerifier
+    from app.services.pipeline_profile import LEGACY_PROFILE
+    from app.services.verified_extraction import VerifiedExtractionService
+    legacy_verifier = EvidenceVerifier(provider=object(), provider_name="fake")
+    wrong_verifier = EvidenceVerifier(provider=object(), provider_name="fake", prompt_version="evidence-v1.4")
+    legacy_processor = TemporalReviewProcessor()
+    with pytest.raises(ValueError):
+        VerifiedExtractionService(orchestrator=object(), verifier=wrong_verifier, profile=LEGACY_PROFILE)
+    with pytest.raises(ValueError):
+        VerifiedExtractionService(orchestrator=object(), verifier=legacy_verifier,
+                                  temporal_processor=TemporalReviewProcessor(temporal_policy="v2"), profile=LEGACY_PROFILE)
+    with pytest.raises(ValueError):
+        VerifiedExtractionService(orchestrator=object(), verifier=legacy_verifier, temporal_processor=legacy_processor,
+                                  response_builder=ResponseBuilder(), profile=LEGACY_PROFILE)

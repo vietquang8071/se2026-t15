@@ -47,10 +47,10 @@ class VerifiedExtractionService:
         self._verifier = verifier
         self._temporal_processor = temporal_processor or TemporalReviewProcessor()
         self._response_builder = response_builder or ResponseBuilder(temporal_processor=self._temporal_processor)
-        if profile.temporal_policy == "v2" and (
+        if (
             self._temporal_processor._temporal_policy != profile.temporal_policy
             or self._response_builder._temporal_processor is not self._temporal_processor
-            or self._verifier._prompt_version != profile.evidence
+            or getattr(self._verifier, "_prompt_version", profile.evidence) != profile.evidence
         ):
             raise ValueError("Pipeline dependencies do not match the selected profile.")
 

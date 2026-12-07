@@ -315,13 +315,14 @@ def test_verified_pipeline_runs_mandatory_stages_in_order():
         registry=PromptRegistry(),
         renderer=PromptRenderer(),
     )
+    recording_processor = RecordingTemporalProcessor()
     service = VerifiedExtractionService(
         orchestrator=RecordingOrchestrator(),
         projector=RecordingProjector(),
         source_validator=RecordingSourceValidator(),
         verifier=verifier,
-        temporal_processor=RecordingTemporalProcessor(),
-        response_builder=RecordingResponseBuilder(),
+        temporal_processor=recording_processor,
+        response_builder=RecordingResponseBuilder(temporal_processor=recording_processor),
     )
 
     with PipelineTestClient(
@@ -337,6 +338,7 @@ def test_verified_pipeline_runs_mandatory_stages_in_order():
         "evidence_verifier",
         "temporal_review_processor",
         "response_builder",
+        "temporal_review_processor",
     ]
     assert len(provider.requests) == 2
 
