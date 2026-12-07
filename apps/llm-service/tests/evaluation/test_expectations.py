@@ -28,6 +28,22 @@ def test_frozen_overlay_covers_all_18_gold_actions(dataset, overlay) -> None:
     }
 
 
+def test_v1_rejects_modified_exact_date_in_memory_and_custom_file(dataset, overlay, tmp_path) -> None:
+    from evaluation.runner import evaluate_offline, run_cli
+
+    entry = next(item for item in overlay["expectations"] if item["case_id"] == "case-002" and item["gold_id"] == "GOLD-ACT-001")
+    entry["expected"]["due_date"] = "2099-01-01"
+    entry["supported_raw_spans"][0]["resolution"]["due_date"] = "2099-01-01"
+    with pytest.raises(ExpectationError, match="frozen baseline"):
+        load_temporal_expectations(dataset, overlay=overlay)
+    with pytest.raises(ValueError, match="frozen baseline"):
+        evaluate_offline(dataset, evaluation_profile="llm-04-temporal-v1", expectation_overlay=overlay)
+    path = tmp_path / "modified.json"
+    path.write_text(json.dumps(overlay, ensure_ascii=False), encoding="utf-8")
+    assert run_cli(["run", "--evaluation-profile", "llm-04-temporal-v1", "--expectations", str(path), "--output-dir", str(tmp_path / "report")]) == 3
+    assert not (tmp_path / "report").exists()
+
+
 def test_overlay_rejects_missing_duplicate_and_unknown_gold_identity(dataset, overlay) -> None:
     missing = copy.deepcopy(overlay)
     missing["expectations"].pop()

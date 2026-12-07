@@ -25,15 +25,18 @@ def test_canonical_fingerprint_ignores_object_key_order() -> None:
 
 def test_evaluation_fingerprint_changes_with_saved_prediction_or_rubric() -> None:
     base = {
-        "prediction_hashes": {"case-001": "response-a"},
+        "selected_responses": {"case-001": "response-a"},
         "scorer_version": "llm04-temporal-v1",
         "expectation_sha256": "expectations-a",
         "rubric_identity": "rubric-a",
         "review_sha256": None,
     }
     fingerprint = evaluation_fingerprint(**base)
-    assert fingerprint != evaluation_fingerprint(**{**base, "prediction_hashes": {"case-001": "response-b"}})
+    assert fingerprint != evaluation_fingerprint(**{**base, "selected_responses": {"case-001": "response-b"}})
     assert fingerprint != evaluation_fingerprint(**{**base, "rubric_identity": "rubric-b"})
+    assert fingerprint != evaluation_fingerprint(**{**base, "selected_responses": {"case-001": "response-a", "case-002": None}})
+    assert fingerprint != evaluation_fingerprint(**{**base, "selected_responses": {"case-001": None}})
+    assert evaluation_fingerprint(**{**base, "selected_responses": {"case-001": "response-a", "case-002": None}}) == evaluation_fingerprint(**{**base, "selected_responses": {"case-002": None, "case-001": "response-a"}})
 
 
 def test_generation_fingerprint_binds_profile_and_implementation_revision() -> None:

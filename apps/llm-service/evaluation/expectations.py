@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Any
 
 from evaluation.loader import DatasetLoadResult
-from evaluation.provenance import dataset_content_sha256
+from evaluation.provenance import canonical_sha256, dataset_content_sha256
 
 DEFAULT_EXPECTATIONS_PATH = Path(__file__).resolve().parent / "expectations" / "llm-04-temporal-v1.json"
 REMEDIATION_EXPECTATIONS_PATH = Path(__file__).resolve().parent / "expectations" / "llm-04-temporal-v2.json"
@@ -193,4 +193,10 @@ def load_temporal_expectations(
         raise ExpectationError("Temporal expectation overlay is not complete for all gold actions.")
     if overlay.get("base_state_distribution") != distribution or distribution != {"exact_date": 4, "unresolved": 14, "date_range": 0}:
         raise ExpectationError("Temporal expectation base state distribution is inconsistent.")
+    try:
+        baseline = json.loads(read_frozen_v1())
+        if canonical_sha256(overlay) != canonical_sha256(baseline):
+            raise ExpectationError("Temporal v1 expectations differ from the frozen baseline.")
+    except (UnicodeDecodeError, json.JSONDecodeError) as error:
+        raise ExpectationError("Frozen temporal expectation baseline is invalid.") from error
     return overlay

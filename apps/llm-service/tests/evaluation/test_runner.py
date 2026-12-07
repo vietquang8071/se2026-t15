@@ -68,6 +68,22 @@ def test_llm04_profile_scores_missing_actions_without_changing_historical_metric
     assert temporal["evaluation_provenance"]["network_requests"] == 0
 
 
+def test_evaluation_fingerprint_binds_selected_and_missing_cases(dataset, tmp_path, write_json, response_payload_factory):
+    case = dataset.case("case-002")
+    write_json(tmp_path / "case-002.json", response_payload_factory(case))
+    one = evaluate_offline(dataset, responses_dir=tmp_path, case_ids=["case-002"], evaluation_profile="llm-04-temporal-v1")
+    development = evaluate_offline(dataset, responses_dir=tmp_path, split="development", evaluation_profile="llm-04-temporal-v1")
+    repeat = evaluate_offline(dataset, responses_dir=tmp_path, split="development", evaluation_profile="llm-04-temporal-v1")
+    first = one["evaluation_provenance"]
+    all_cases = development["evaluation_provenance"]
+    assert first["prediction_sha256"] == all_cases["prediction_sha256"]
+    assert first["evaluation_fingerprint"] != all_cases["evaluation_fingerprint"]
+    assert all_cases["evaluation_fingerprint"] == repeat["evaluation_provenance"]["evaluation_fingerprint"]
+    assert all_cases["selected_response_sha256"]["case-001"] is None
+    assert all_cases["selected_response_sha256"]["case-002"] is not None
+    assert all_cases["fingerprint_schema_version"] == "llm-04.5a-evaluation-v2"
+
+
 @pytest.mark.parametrize("profile", ["historical", "llm-04-temporal-v1", "llm-04-temporal-v2"])
 def test_llm04_review_annotations_reject_a_different_saved_response(dataset, tmp_path, first_case, write_json, response_payload_factory, profile):
     response_dir = tmp_path / "responses"

@@ -13,7 +13,7 @@ from app.services.pipeline_profile import PipelineProfile, TEMPORAL_PROFILE
 
 PACKAGE_DIR = Path(__file__).resolve().parent.parent
 GENERATION_FINGERPRINT_VERSION = "llm-04.5a-generation-v1"
-EVALUATION_FINGERPRINT_VERSION = "llm-04.5a-evaluation-v1"
+EVALUATION_FINGERPRINT_VERSION = "llm-04.5a-evaluation-v2"
 SCORER_VERSION = "llm-04-temporal-scorer-v2"
 RUNTIME_IDENTITY_PATH = "/_internal/evaluation/runtime-identity"
 _EXPECTED_SERVICE = object()
@@ -161,7 +161,7 @@ def generation_fingerprint(material: Mapping[str, Any]) -> str:
 
 def evaluation_fingerprint(
     *,
-    prediction_hashes: Mapping[str, str],
+    selected_responses: Mapping[str, str | None],
     scorer_version: str,
     expectation_sha256: str,
     rubric_identity: str,
@@ -169,7 +169,10 @@ def evaluation_fingerprint(
 ) -> str:
     return canonical_sha256({
         "fingerprint_schema_version": EVALUATION_FINGERPRINT_VERSION,
-        "prediction_hashes": dict(sorted(prediction_hashes.items())),
+        "selected_responses": {
+            case_id: {"status": "present" if digest is not None else "missing", "sha256": digest}
+            for case_id, digest in sorted(selected_responses.items())
+        },
         "scorer_version": scorer_version,
         "expectation_sha256": expectation_sha256,
         "rubric_identity": rubric_identity,

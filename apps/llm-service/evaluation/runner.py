@@ -16,6 +16,7 @@ from evaluation.loader import DATASET_DIR, DatasetCase, DatasetLoadResult, load_
 from evaluation.matching import match_actions
 from evaluation.expectations import DEFAULT_EXPECTATIONS_PATH, REMEDIATION_EXPECTATIONS_PATH, load_temporal_expectations
 from evaluation.provenance import (
+    EVALUATION_FINGERPRINT_VERSION,
     SCORER_VERSION,
     canonical_sha256,
     evaluation_fingerprint,
@@ -597,14 +598,17 @@ def evaluate_offline(
                 response_provenance[case.case_id] = {"status": "provided_sidecar_unverified", "response_sha256": response_hash, "sidecar": historical_record}
         report["evaluation_profile"] = evaluation_profile
         report["metrics"]["temporal"] = aggregate_temporal_scores(temporal_case_scores)
+        selected_responses = {case.case_id: prediction_hashes.get(case.case_id) for case in selected}
         report["evaluation_provenance"] = {
             "evaluation_fingerprint": evaluation_fingerprint(
-                prediction_hashes=prediction_hashes,
+                selected_responses=selected_responses,
                 scorer_version=("llm-04-temporal-scorer-v3" if evaluation_profile == "llm-04-temporal-v2" else SCORER_VERSION),
                 expectation_sha256=expectation_digest or "unavailable",
                 rubric_identity=rubric_identity,
                 review_sha256=None if review_metadata is None else review_metadata.get("review_sha256"),
             ),
+            "fingerprint_schema_version": EVALUATION_FINGERPRINT_VERSION,
+            "selected_response_sha256": selected_responses,
             "scorer_version": "llm-04-temporal-scorer-v3" if evaluation_profile == "llm-04-temporal-v2" else SCORER_VERSION,
             "expectation_version": temporal_overlay["expectation_version"],
             "expectation_sha256": expectation_digest,
