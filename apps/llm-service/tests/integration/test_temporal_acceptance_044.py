@@ -40,7 +40,7 @@ def test_matrix_safeguard_and_contract(case_id, raw, anchor, status, first, last
 
 
 @pytest.mark.parametrize(("case_id", "raw", "transcript", "status", "reason", "resolution", "reasons"), [
-    ("N06", "2026-12-15 hoặc 2026-12-20", "Tôi sẽ gửi, hạn 2026-12-15 hoặc hạn 2026-12-20, chưa thống nhất.", "uncertain", "conflicting_deadlines", "unresolved", ["owner_unconfirmed", "temporal_unresolved", "conflicting_statements", "claim_uncertain"]),
+    ("N06", "2026-12-15 hoặc 2026-12-20", "Tôi sẽ gửi ghi chú, hạn 2026-12-15 hoặc hạn 2026-12-20, chưa thống nhất.", "uncertain", "conflicting_deadlines", "unresolved", ["owner_unconfirmed", "temporal_unresolved", "conflicting_statements", "claim_uncertain"]),
     ("N07", "không cần trước 2026-12-15", "Tôi sẽ gửi ghi chú, không cần trước 2026-12-15.", "unsupported", "negated", None, ["owner_unconfirmed", "evidence_unverified"]),
     ("N08", "nếu dữ liệu về trước 2026-12-15 thì gửi", "Tôi sẽ gửi ghi chú; nếu dữ liệu về trước 2026-12-15 thì gửi bản nháp.", "uncertain", "conditional_only", "unresolved", ["owner_unconfirmed", "temporal_unresolved", "claim_uncertain"]),
     ("N10", "2026-12-15", "Tôi sẽ gửi ghi chú; 2026-12-15 là hạn của việc khác.", "unsupported", None, None, ["owner_unconfirmed", "evidence_unverified"]),
