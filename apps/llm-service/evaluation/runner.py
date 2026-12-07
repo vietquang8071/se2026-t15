@@ -17,7 +17,6 @@ from evaluation.matching import match_actions
 from evaluation.expectations import DEFAULT_EXPECTATIONS_PATH, REMEDIATION_EXPECTATIONS_PATH, load_temporal_expectations
 from evaluation.provenance import (
     EVALUATION_FINGERPRINT_VERSION,
-    SCORER_VERSION,
     canonical_sha256,
     evaluation_fingerprint,
     validate_runtime_identity,
@@ -570,7 +569,7 @@ def evaluate_offline(
         if not evaluated_count:
             approval_status = "not_applicable"
         report["review_adjudication_status"] = approval_status
-        report["review_annotations_status"] = "complete" if summary_reviewed and not summary_pending and evaluated_count == len(selected) else ("not_applicable" if not evaluated_count else "incomplete")
+        report["review_annotations_status"] = "complete" if summary_reviewed and not summary_pending and not pending_cases and evaluated_count == len(selected) and all(item.get("status") == "evaluated" for item in report_cases) else ("not_applicable" if not evaluated_count else "incomplete")
         if approval_status == "pending" and summary_reviewed:
             report["metrics"]["summary_review"]["status"] = "provisional_pending_human_approval"
     if temporal_overlay is not None:
@@ -602,14 +601,14 @@ def evaluate_offline(
         report["evaluation_provenance"] = {
             "evaluation_fingerprint": evaluation_fingerprint(
                 selected_responses=selected_responses,
-                scorer_version=("llm-04-temporal-scorer-v3" if evaluation_profile == "llm-04-temporal-v2" else SCORER_VERSION),
+                scorer_version=("llm-04-temporal-scorer-v4" if evaluation_profile == "llm-04-temporal-v2" else "llm-04-temporal-scorer-v3"),
                 expectation_sha256=expectation_digest or "unavailable",
                 rubric_identity=rubric_identity,
                 review_sha256=None if review_metadata is None else review_metadata.get("review_sha256"),
             ),
             "fingerprint_schema_version": EVALUATION_FINGERPRINT_VERSION,
             "selected_response_sha256": selected_responses,
-            "scorer_version": "llm-04-temporal-scorer-v3" if evaluation_profile == "llm-04-temporal-v2" else SCORER_VERSION,
+            "scorer_version": "llm-04-temporal-scorer-v4" if evaluation_profile == "llm-04-temporal-v2" else "llm-04-temporal-scorer-v3",
             "expectation_version": temporal_overlay["expectation_version"],
             "expectation_sha256": expectation_digest,
             "rubric_identity": rubric_identity,

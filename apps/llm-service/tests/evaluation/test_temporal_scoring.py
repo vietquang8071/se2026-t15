@@ -143,3 +143,66 @@ def test_unmatched_range_with_incomplete_evidence_is_pending(dataset) -> None:
     extra["task"] = "Việc khác"
     score = evaluate_temporal_actions([], [extra], transcript_segments=case.request.transcript.segments, matching=match_actions([extra], []))
     assert score["pending_semantic_resolution_count"] == 1
+
+
+def test_matching_pending_partial_manual_resolution_and_aggregation(dataset, overlay):
+    case = dataset.case('case-002')
+    gold = case.gold['action_items']
+    entries = [_entry(overlay, case.case_id, item['gold_id']) for item in gold]
+    first = _prediction(case, raw='ngày 20 tháng 11 năm 2026', status='exact_date', due_date='2026-11-20', segment_id='SEG-0002')
+    second = _prediction(case, raw='ngày 23 tháng 11 năm 2026', status='exact_date', due_date='2026-11-23', segment_id='SEG-0003', action_id='ACT-002')
+    second['task'] = 'Chuẩn bị bộ kiểm thử tích hợp đăng nhập'
+    matching = match_actions([first, second], gold)
+    assert matching.status == 'needs_manual_review'
+    score = evaluate_temporal_actions(entries, [first, second], transcript_segments=case.request.transcript.segments, matching=matching)
+    metric = score['metrics']['exact_date_accuracy']
+    assert metric == {'correct': 1, 'denominator': 1, 'value': None, 'status': 'pending_review', 'provisional_value': 1.0}
+    assert score['missing_deadline_count'] == 0
+    assert score['unmatched_predicted_deadline_count'] == 0
+    assert score['pending_gold_action_count'] == score['pending_prediction_count'] == 1
+    assert score['actions'][1]['status'] == 'pending_matching'
+    aggregate = aggregate_temporal_scores([score, score])
+    assert aggregate['metrics']['exact_date_accuracy']['status'] == 'pending_review'
+    assert aggregate['metrics']['exact_date_accuracy']['value'] is None
+    assert aggregate['pending_gold_action_count'] == 2
+    decision = {'prediction_id': 'ACT-002', 'gold_id': gold[1]['gold_id'], 'decision': 'match', 'reviewer': 'Quang'}
+    matched = match_actions([first, second], gold, decisions=[decision])
+    resolved = evaluate_temporal_actions(entries, [first, second], transcript_segments=case.request.transcript.segments, matching=matched)
+    assert resolved['metrics']['exact_date_accuracy']['value'] == 1
+    assert resolved['metrics']['exact_date_accuracy']['denominator'] == 2
+    assert resolved['matching_status'] == 'complete'
+    mixed = aggregate_temporal_scores([score, resolved])
+    assert mixed['metrics']['exact_date_accuracy']['status'] == 'pending_review'
+    assert mixed['metrics']['exact_date_accuracy']['value'] is None
+    assert mixed['metrics']['exact_date_accuracy']['provisional_value'] == 1
+    decision['decision'] = 'not_match'
+    rejected = match_actions([first, second], gold, decisions=[decision])
+    confirmed = evaluate_temporal_actions(entries, [first, second], transcript_segments=case.request.transcript.segments, matching=rejected)
+    assert confirmed['missing_deadline_count'] == 1
+    assert confirmed['unmatched_predicted_deadline_count'] == 1
+    assert confirmed['metrics']['exact_date_accuracy']['value'] == 0.5
+
+
+def test_ambiguous_prediction_still_checks_structural_safety(dataset, overlay):
+    case = dataset.case('case-002'); gold = case.gold['action_items'][:1]
+    p = _prediction(case, raw='ngày không có trong transcript', status='exact_date', due_date='2099-01-01', segment_id='SEG-0002')
+    p['task'] = 'Giao diện cho người dùng đăng nhập'
+    matching = match_actions([p], gold)
+    assert matching.status == 'needs_manual_review'
+    score = evaluate_temporal_actions([_entry(overlay, case.case_id, gold[0]['gold_id'])], [p], transcript_segments=case.request.transcript.segments, matching=matching)
+    assert score['fabricated_or_unsupported_resolution_count'] == 1
+    assert score['missing_deadline_count'] == 0
+    assert score['unmatched_predicted_deadline_count'] == 0
+    assert score['metrics']['exact_date_accuracy']['status'] == 'pending_review'
+
+
+def test_matching_pending_is_visible_in_markdown(dataset, overlay):
+    from evaluation.reporting import render_markdown
+    case=dataset.case('case-002'); gold=case.gold['action_items'][:1]
+    p=_prediction(case, raw='ngày 20 tháng 11 năm 2026',status='exact_date',due_date='2026-11-20',segment_id='SEG-0002')
+    p['task']='Một cách nói khác cho giao diện đăng nhập'
+    score=evaluate_temporal_actions([_entry(overlay,case.case_id,gold[0]['gold_id'])],[p],transcript_segments=case.request.transcript.segments,matching=match_actions([p],gold))
+    report={'evaluation_profile':'llm-04-temporal-v2','metrics':{'temporal':aggregate_temporal_scores([score])}}
+    markdown=render_markdown(report)
+    assert 'Matching: `pending_review`' in markdown
+    assert 'exact_date_accuracy | 0 | 0 | N/A | pending_review | N/A' in markdown

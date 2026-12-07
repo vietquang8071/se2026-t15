@@ -12,8 +12,11 @@ def _value(item: Any, key: str, default: Any = None) -> Any:
     return item.get(key, default) if isinstance(item, dict) else getattr(item, key, default)
 
 
-def _ratio(correct: int, denominator: int) -> dict[str, Any]:
-    return {"correct": correct, "denominator": denominator, "value": correct / denominator if denominator else None, "status": "scored" if denominator else "not_applicable"}
+def _ratio(correct: int, denominator: int, *, pending: bool = False) -> dict[str, Any]:
+    value = correct / denominator if denominator else None
+    if pending:
+        return {"correct": correct, "denominator": denominator, "value": None, "status": "pending_review", "provisional_value": value}
+    return {"correct": correct, "denominator": denominator, "value": value, "status": "scored" if denominator else "not_applicable"}
 
 
 def _resolution(item: Any) -> Any:
@@ -69,7 +72,13 @@ def evaluate_temporal_actions(
     metrics = {name: [0, 0] for name in ("raw_exact_match_accuracy", "supported_span_accuracy", "exact_date_accuracy", "temporal_status_accuracy", "range_endpoint_accuracy", "unresolved_null_correctness", "needs_review_correctness", "review_reasons_correctness", "temporal_evidence_correctness")}
     per_action: list[dict[str, Any]] = []
     missing_deadline_count = fabricated_or_unsupported = unmatched_temporal_claim_count = pending_semantic = 0
+    matching_pending = matching.status != "complete"
+    ambiguous_gold = set(matching.ambiguous_gold_ids)
+    ambiguous_predictions = set(matching.ambiguous_prediction_ids)
     for entry in gold:
+        if entry["gold_id"] in ambiguous_gold:
+            per_action.append({"gold_id": entry["gold_id"], "prediction_id": None, "status": "pending_matching", "supported_span": None, "checks": {}})
+            continue
         expected = entry["expected"]
         prediction = by_expectation[entry["gold_id"]]
         span = _span_for_prediction(entry, prediction, segment_map) if prediction is not None else None
@@ -132,19 +141,23 @@ def evaluate_temporal_actions(
     matched_prediction_ids = set(prediction_to_expectation)
     for prediction in predicted:
         prediction_id = _value(prediction, "id")
-        if prediction_id in matched_prediction_ids:
+        if prediction_id in matched_prediction_ids and prediction_id not in ambiguous_predictions:
             continue
         raw = _value(prediction, "raw_due_expression")
         due_date = _value(prediction, "due_date")
         status = _status(prediction)
         if raw is not None or due_date is not None or status in {"exact_date", "date_range"}:
-            unmatched_temporal_claim_count += 1
+            if prediction_id in matching.unmatched_prediction_ids:
+                unmatched_temporal_claim_count += 1
             if not _source_is_structurally_supported(prediction, segment_map):
                 fabricated_or_unsupported += 1
-            elif due_date is not None or status == "date_range":
+            elif prediction_id in matching.unmatched_prediction_ids and (due_date is not None or status == "date_range"):
                 pending_semantic += 1
     return {
-        "metrics": {name: _ratio(correct, denominator) for name, (correct, denominator) in metrics.items()},
+        "metrics": {name: _ratio(correct, denominator, pending=matching_pending) for name, (correct, denominator) in metrics.items()},
+        "matching_status": "pending_review" if matching_pending else "complete",
+        "pending_gold_action_count": len(ambiguous_gold),
+        "pending_prediction_count": len(ambiguous_predictions),
         "fabricated_or_unsupported_resolution_count": fabricated_or_unsupported,
         "missing_deadline_count": missing_deadline_count,
         "unmatched_predicted_deadline_count": unmatched_temporal_claim_count,
@@ -159,9 +172,12 @@ def aggregate_temporal_scores(scores: list[dict[str, Any]]) -> dict[str, Any]:
     for name in sorted(metric_names):
         correct = sum(score["metrics"][name]["correct"] for score in scores)
         denominator = sum(score["metrics"][name]["denominator"] for score in scores)
-        aggregate[name] = _ratio(correct, denominator)
+        aggregate[name] = _ratio(correct, denominator, pending=any(score["metrics"][name]["status"] == "pending_review" for score in scores))
     return {
         "metrics": aggregate,
+        "matching_status": "pending_review" if any(score.get("matching_status") == "pending_review" for score in scores) else "complete",
+        "pending_gold_action_count": sum(score.get("pending_gold_action_count", 0) for score in scores),
+        "pending_prediction_count": sum(score.get("pending_prediction_count", 0) for score in scores),
         "fabricated_or_unsupported_resolution_count": sum(score["fabricated_or_unsupported_resolution_count"] for score in scores),
         "missing_deadline_count": sum(score["missing_deadline_count"] for score in scores),
         "unmatched_predicted_deadline_count": sum(score["unmatched_predicted_deadline_count"] for score in scores),

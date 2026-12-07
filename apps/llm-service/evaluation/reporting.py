@@ -92,11 +92,11 @@ def render_markdown(report: dict[str, Any]) -> str:
         lines.extend(["## Evaluation identity", "", f"- Profile: `{profile}`", f"- Evaluation kind: `{_format(provenance.get('evaluation_kind'))}`", f"- Expectation: `{_format(provenance.get('expectation_version'))}`; SHA-256: `{_format(provenance.get('expectation_sha256'))}`", f"- Scorer version: `{_format(provenance.get('scorer_version'))}`", f"- Evaluation fingerprint: `{_format(provenance.get('evaluation_fingerprint'))}`", f"- Review digest: `{_format(provenance.get('review_sha256'))}`", f"- Adjudication: `{_format(report.get('review_adjudication_status'))}`; annotations: `{_format(report.get('review_annotations_status'))}`", f"- Generation provenance status: {', '.join(statuses) if statuses else 'N/A'}", ""])
         if profile == "llm-04-temporal-v2":
             lines.extend(["Post-hoc evaluation on saved responses; not a fresh live evaluation or an independent benchmark. It does not automatically establish strict acceptance.", ""])
-        lines.extend(["## Temporal-aware metrics", "", "| Metric | Correct | Denominator | Value |", "|---|---:|---:|---:|"])
+        lines.extend(["## Temporal-aware metrics", "", f"Matching: `{_format(temporal.get('matching_status'))}`; pending gold: `{_format(temporal.get('pending_gold_action_count'))}`; pending predictions: `{_format(temporal.get('pending_prediction_count'))}`.", "", "| Metric | Correct | Denominator | Value | Status | Provisional value |", "|---|---:|---:|---:|---|---:|"])
         for name in ("raw_exact_match_accuracy", "supported_span_accuracy", "exact_date_accuracy", "temporal_status_accuracy", "range_endpoint_accuracy", "unresolved_null_correctness", "temporal_evidence_correctness", "needs_review_correctness", "review_reasons_correctness"):
             metric = (temporal.get("metrics") or {}).get(name) or {}
             value = metric.get("value")
-            lines.append(f"| {name} | {_format(metric.get('correct')) if value is not None else 'N/A'} | {_format(metric.get('denominator'))} | {_format(value)} |")
+            lines.append(f"| {name} | {_format(metric.get('correct')) if metric.get('status') == 'pending_review' or value is not None else 'N/A'} | {_format(metric.get('denominator'))} | {_format(value)} | {_format(metric.get('status'))} | {_format(metric.get('provisional_value'))} |")
         lines.extend(["", "| Temporal counter | Count |", "|---|---:|"])
         for name in ("fabricated_or_unsupported_resolution_count", "missing_deadline_count", "unmatched_predicted_deadline_count", "pending_semantic_resolution_count"):
             lines.append(f"| {name} | {_format(temporal.get(name))} |")

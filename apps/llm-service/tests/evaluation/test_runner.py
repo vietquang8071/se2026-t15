@@ -282,3 +282,26 @@ def test_review_decision_referencing_missing_action_is_rejected(dataset, tmp_pat
 
     assert run_cli(["run", "--responses-dir", str(response_dir), "--reviews", str(review_path), "--case", first_case.case_id, "--output-dir", str(tmp_path / "out")]) == 3
     assert "action" in capsys.readouterr().err.lower()
+
+
+def test_review_annotations_incomplete_when_action_matching_pending(dataset, tmp_path, first_case, write_json, response_payload_factory, action_payload_factory):
+    from evaluation.scoring import reviewable_claim_ids
+    from evaluation.validation import validate_response
+
+    action = action_payload_factory('SEG-0002', task='Làm xong chức năng đặt lịch', owner='Minh', raw_due_expression='trước thứ Sáu này')
+    payload = response_payload_factory(first_case, [action])
+    response_path = write_json(tmp_path / 'responses' / f'{first_case.case_id}.json', payload)
+    validation = validate_response(first_case.request, payload)
+    assert validation.semantic_evaluation_available
+    claims = reviewable_claim_ids(validation.response)
+    review = {first_case.case_id: {'summary_review': {'reviewer': 'Quang', 'faithfulness': 5, 'required_fact_coverage': 1,
+                'conciseness_actionability': 5, 'semantic_source_grounding': 1, 'hallucination_count': 0},
+                'semantic_grounding': {'reviewer': 'Quang', 'claims': [{'claim_id': c, 'verdict': 'supported'} for c in claims]}}}
+    meta = {'schema_version': 'llm-04.5a-review-v1', 'response_sha256': {first_case.case_id: hashlib.sha256(response_path.read_bytes()).hexdigest()},
+            'reviewer_identity': 'Quang', 'rubric_identity': 'llm-04-temporal-rubric-v1', 'review_sha256': 'a' * 64}
+    report = evaluate_offline(dataset, responses_dir=response_path.parent, case_ids=[first_case.case_id],
+                              reviews=review, review_metadata=meta, evaluation_profile='llm-04-temporal-v2')
+    assert report['cases'][0]['semantic_grounding']['status'] == 'reviewed'
+    assert report['cases'][0]['action_items']['status'] == 'needs_manual_review'
+    assert report['review_annotations_status'] == 'incomplete'
+    assert report['metrics']['temporal']['metrics']['raw_exact_match_accuracy']['status'] == 'pending_review'

@@ -108,7 +108,7 @@ def test_adjudication_is_not_inferred_from_identity(dataset, tmp_path, first_cas
     cases, metadata = _load_review_file(review_path, with_metadata=True)
     report = evaluate_offline(dataset, responses_dir=path.parent, case_ids=[first_case.case_id], reviews=cases,
                               review_metadata=metadata, evaluation_profile='llm-04-temporal-v2')
-    assert report['review_annotations_status'] == 'complete'
+    assert report['review_annotations_status'] == 'incomplete'  # Semantic claims remain unreviewed.
     assert report['review_adjudication_status'] == expected
     assert f'Adjudication: `{expected}`' in render_markdown(report)
     if status == 'pending': assert report['metrics']['summary_review']['status'] == 'provisional_pending_human_approval'

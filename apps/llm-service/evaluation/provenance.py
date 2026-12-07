@@ -14,6 +14,7 @@ from app.services.pipeline_profile import PipelineProfile, TEMPORAL_PROFILE
 PACKAGE_DIR = Path(__file__).resolve().parent.parent
 GENERATION_FINGERPRINT_VERSION = "llm-04.5a-generation-v1"
 EVALUATION_FINGERPRINT_VERSION = "llm-04.5a-evaluation-v2"
+# Preserve the live-run approval configuration used by historical provenance.
 SCORER_VERSION = "llm-04-temporal-scorer-v2"
 RUNTIME_IDENTITY_PATH = "/_internal/evaluation/runtime-identity"
 _EXPECTED_SERVICE = object()
