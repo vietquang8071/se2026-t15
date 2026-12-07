@@ -19,6 +19,7 @@ from evaluation.provenance import (
     SCORER_VERSION,
     canonical_sha256,
     evaluation_fingerprint,
+    validate_runtime_identity,
 )
 from evaluation.reporting import write_reports
 from evaluation.scoring import (
@@ -33,6 +34,71 @@ from evaluation.temporal_scoring import aggregate_temporal_scores, evaluate_temp
 
 class LiveAuthorizationError(ValueError):
     """Live mode was not explicitly authorized or cannot be safely budgeted."""
+
+
+def validate_acceptance_provenance(dataset: DatasetLoadResult, development: Path, holdout: Path) -> None:
+    """Validate both saved splits against their own frozen runtime records."""
+    from app.core.config import Settings
+    from app.services.pipeline_profile import TEMPORAL_PROFILE
+    from evaluation.deepseek_runner import _evaluation_config_sha256, _fingerprint
+    from evaluation.provenance import GENERATION_FINGERPRINT_VERSION, profile_document
+
+    identities = []
+    for mode, root in (("development", development), ("holdout", holdout)):
+        try:
+            run = json.loads((root / "metadata" / f"{mode}.json").read_text(encoding="utf-8"))
+            identity = run["runtime_identity"]
+            validate_runtime_identity(identity, identity)
+            config = identity["runtime_configuration"]
+            profile = profile_document(TEMPORAL_PROFILE)
+            cases = [case for case in dataset.cases if case.split == mode]
+            if (run["schema_version"] != "llm04.5a-run-v1" or run["mode"] != mode
+                or run["run_status"] != "success" or run["split"] != mode
+                or run["selected_case_ids"] != [case.case_id for case in cases]
+                or run["runtime_identity_sha256"] != canonical_sha256(identity)
+                or identity["worktree_clean"] is not True or identity["profile"] != profile
+                or run["pipeline_profile"] != profile
+                or run["evaluation_config_sha256"] != _evaluation_config_sha256()
+                or run["dataset_id"] != dataset.manifest["dataset_id"]
+                or run["dataset_version"] != dataset.manifest["dataset_version"]):
+                raise ValueError(f"Invalid {mode} run provenance.")
+            settings = Settings(_env_file=None, openrouter_base_url=config["provider_base_url"],
+                openrouter_model=config["model_id"], openrouter_structured_output_mode=config["structured_output_mode"],
+                openrouter_max_output_tokens=config["max_output_tokens"], openrouter_temperature=config["temperature"],
+                openrouter_require_parameters=config["require_parameters"], llm_service_provider_timeout_seconds=config["provider_timeout_seconds"],
+                llm_service_request_timeout_seconds=config["request_timeout_seconds"], llm_service_port=config["service_port"])
+            for case in cases:
+                meta = json.loads((root / "metadata" / f"{case.case_id}.json").read_text(encoding="utf-8"))
+                path = root / "responses" / f"{case.case_id}.json"
+                digest = hashlib.sha256(path.read_bytes()).hexdigest()
+                response, issue = _read_response(path, case)
+                fingerprint = _fingerprint(case, dataset, settings, run["service_endpoint"], identity)
+                if (issue or response is None or response.response is None or not response.semantic_evaluation_available
+                    or response.structural_grounding_valid is not True
+                    or response.response.status != "completed"
+                    or meta["case_id"] != case.case_id or meta["split"] != mode
+                    or meta["mode"] != ("smoke" if mode == "development" and case.case_id == "case-001" else mode)
+                    or meta["status"] != "success" or meta["response_sha256"] != digest
+                    or meta["runtime_identity"] != identity or meta["generation_fingerprint"] != fingerprint
+                    or meta["fingerprint_schema_version"] != GENERATION_FINGERPRINT_VERSION
+                    or run["generation_fingerprints"][case.case_id] != fingerprint
+                    or meta["dataset_id"] != dataset.manifest["dataset_id"]
+                    or meta["dataset_version"] != dataset.manifest["dataset_version"]
+                    or response.response.processing.provider != config["provider"]
+                    or response.response.processing.model_id != config["model_id"]
+                    or response.response.processing.prompt_version != profile["extraction"]
+                    or response.response.processing.evidence_prompt_version != profile["evidence"]
+                    or meta["prompt_version"] != profile["extraction"]
+                    or meta["evidence_prompt_version"] != profile["evidence"]
+                    or meta["candidate_schema_version"] != profile["candidate"]
+                    or meta["verification_schema_version"] != profile["verdict"]
+                    or meta["temporal_policy_version"] != profile["temporal_policy"]):
+                    raise ValueError(f"Invalid provenance for {case.case_id}.")
+            identities.append((identity, run["service_endpoint"], run["evaluation_config_sha256"]))
+        except (OSError, KeyError, TypeError, json.JSONDecodeError) as error:
+            raise ValueError(f"Missing or invalid {mode} acceptance provenance.") from error
+    if identities[0] != identities[1]:
+        raise ValueError("Development and holdout runtime or evaluation configuration differs.")
 
 
 def _load_review_file(
@@ -570,6 +636,10 @@ def _parser() -> argparse.ArgumentParser:
     subparsers = parser.add_subparsers(dest="command", required=True)
     validate = subparsers.add_parser("validate-dataset", help="validate dataset files and contracts")
     validate.add_argument("--dataset-dir", type=Path, default=DATASET_DIR)
+    acceptance = subparsers.add_parser("validate-acceptance-provenance", help="strictly validate both frozen splits offline")
+    acceptance.add_argument("--dataset-dir", type=Path, default=DATASET_DIR)
+    acceptance.add_argument("--development-dir", type=Path, required=True)
+    acceptance.add_argument("--holdout-dir", type=Path, required=True)
     run = subparsers.add_parser("run", help="evaluate saved ExtractionResponse JSON files offline")
     run.add_argument("--dataset-dir", type=Path, default=DATASET_DIR)
     run.add_argument("--mode", choices=("offline", "live"), default="offline")
@@ -604,6 +674,15 @@ def run_cli(argv: list[str] | None = None) -> int:
         return 2
     if args.command == "validate-dataset":
         print(f"Dataset {dataset.manifest.get('dataset_version')} valid: {len(dataset.cases)} cases (10 development, 6 holdout).")
+        return 0
+    if args.command == "validate-acceptance-provenance":
+        try:
+            load_temporal_expectations(dataset)
+            validate_acceptance_provenance(dataset, args.development_dir, args.holdout_dir)
+        except ValueError as error:
+            print(f"Acceptance provenance rejected: {error}", file=sys.stderr)
+            return 3
+        print("Development and holdout provenance validated.")
         return 0
     try:
         reviews, review_metadata = _load_review_file(args.reviews, with_metadata=True)

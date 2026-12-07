@@ -8,10 +8,10 @@
 
 | Decision | Recorded handling |
 |---|---|
-| D16 | The exact approved text was not found in the supplied repository documentation, PR #41, or related issue search. This report does not infer or restate it. Implementation follows the explicit A1–A4 acceptance requirements in the task. |
+| D16 | Version-aware fingerprint binds actual pipeline profile, implementation revision/source identity and runtime configuration while preserving public Contract v1. |
 | D17 | Added the evaluation-only temporal expectation overlay. Historical dataset, gold, requests, transcripts, rubric and reports remain unchanged. |
 | D18 | Supported alternative raw spans are accepted only when present in the cited transcript, support the same task, and preserve qualifiers, conditions and negation. No production temporal grammar was expanded. |
-| D19 | The exact approved text was not found in the supplied repository documentation, PR #41, or related issue search. No decision was inferred; implementation follows the explicit task requirements. |
+| D19 | Acceptance requires 16/16 successful extractions, 100% Contract and structural evidence validity, zero fabricated resolutions and unsupported published claims, complete human review, case-008 live pass, all 4 mandatory exact dates correct, and no quality regression versus the historical baseline. Development Action F1 target is 100%; historical holdout F1 must be at least 94.12%; owner/priority accuracy is 100%; raw exact-match must not regress by split; Summary hallucinations must be zero. |
 | D20 | A monetary spending limit is not required. Legacy budget flags remain optional; omitting them records an authorized limit of `null` and account-level limit confirmation of `null`. No provider or account restriction is bypassed. |
 
 ## Implementation
@@ -72,7 +72,6 @@ The full suite was run against this branch and includes the historical-compatibl
 ## Findings and limitations
 
 - No P0/P1 findings were found during the implementation self-review and offline checks.
-- The source text of approved decisions D16 and D19 was unavailable in the repository/PR context inspected. The implementation does not guess their contents; attach the approved text to project documentation if it must be auditable here.
 - The exact model `deepseek/deepseek-v4.1-flash-1017` availability and route support are unconfirmed. Verify them before LLM-04.5B.
 - Review quality and smoke approval require a human; the infrastructure cannot create or attest semantic verdicts.
 - Provider route and billed cost may not be exposed by the service contract; those fields remain unavailable (`null`).

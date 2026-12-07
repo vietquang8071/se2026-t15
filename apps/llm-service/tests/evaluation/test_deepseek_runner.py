@@ -468,6 +468,77 @@ def test_invalid_dataset_is_rejected_before_http(
     assert "case-001" in capsys.readouterr().err
 
 
+@pytest.mark.parametrize("mode", ["smoke", "development", "holdout"])
+def test_invalid_expectations_stop_before_any_http(configured_env, tmp_path, monkeypatch, mode) -> None:
+    import evaluation.deepseek_runner as runner
+    monkeypatch.setattr(runner, "load_temporal_expectations", lambda dataset: (_ for _ in ()).throw(ValueError("invalid overlay")))
+    args = {"smoke": _smoke_args, "development": _development_args, "holdout": _holdout_args}[mode](tmp_path / mode)
+    calls = []
+    transport = httpx.MockTransport(lambda request: calls.append(request) or httpx.Response(500))
+    assert run_cli(args, transport=transport) == 2
+    assert calls == []
+
+
+def test_strict_acceptance_detects_tampering_and_mixed_runtime(configured_env, tmp_path) -> None:
+    from evaluation.deepseek_runner import _case_fingerprint_metadata, _evaluation_config_sha256, _fingerprint
+    from evaluation.provenance import canonical_sha256, profile_document
+    from evaluation.runner import validate_acceptance_provenance
+    from app.services.pipeline_profile import TEMPORAL_PROFILE
+    from evaluation.validation import validate_response
+
+    dataset = load_dataset(DATASET_DIR)
+    settings = Settings(_env_file=None)
+    identity = build_runtime_identity(settings)
+    identity["worktree_clean"] = True
+    endpoint = "http://127.0.0.1:8000/v1/extractions"
+    roots = {}
+    for mode in ("development", "holdout"):
+        root = tmp_path / mode
+        roots[mode] = root
+        (root / "metadata").mkdir(parents=True)
+        (root / "responses").mkdir()
+        cases = [case for case in dataset.cases if case.split == mode]
+        run = {"schema_version": "llm04.5a-run-v1", "mode": mode, "run_status": "success", "split": mode,
+               "selected_case_ids": [case.case_id for case in cases], "runtime_identity": identity,
+               "runtime_identity_sha256": canonical_sha256(identity), "pipeline_profile": profile_document(TEMPORAL_PROFILE),
+               "evaluation_config_sha256": _evaluation_config_sha256(), "dataset_id": dataset.manifest["dataset_id"],
+               "dataset_version": dataset.manifest["dataset_version"], "service_endpoint": endpoint,
+               "generation_fingerprints": {case.case_id: _fingerprint(case, dataset, settings, endpoint, identity) for case in cases}}
+        (root / "metadata" / f"{mode}.json").write_text(json.dumps(run), encoding="utf-8")
+        for case in cases:
+            payload = _valid_response(case.case_id)
+            path = root / "responses" / f"{case.case_id}.json"
+            path.write_text(json.dumps(payload), encoding="utf-8")
+            result = validate_response(case.request, payload)
+            meta = _case_fingerprint_metadata(case=case, dataset=dataset, settings=settings, endpoint=endpoint,
+                runtime_identity=identity, mode="smoke" if mode == "development" and case.case_id == "case-001" else mode, status="success", http_status=200, latency_seconds=1,
+                response=result, failure_category=None, http_attempted=True,
+                response_sha256=hashlib.sha256(path.read_bytes()).hexdigest())
+            (root / "metadata" / f"{case.case_id}.json").write_text(json.dumps(meta), encoding="utf-8")
+    validate_acceptance_provenance(dataset, roots["development"], roots["holdout"])
+    path = roots["holdout"] / "responses" / "case-011.json"
+    original = path.read_text(encoding="utf-8")
+    path.write_text(original + " ", encoding="utf-8")
+    with pytest.raises(ValueError, match="case-011"):
+        validate_acceptance_provenance(dataset, roots["development"], roots["holdout"])
+    path.write_text(original, encoding="utf-8")
+    meta_path = roots["holdout"] / "metadata" / "case-011.json"
+    metadata = meta_path.read_text(encoding="utf-8")
+    meta = json.loads(metadata)
+    meta["generation_fingerprint"] = "0" * 64
+    meta_path.write_text(json.dumps(meta), encoding="utf-8")
+    with pytest.raises(ValueError, match="case-011"):
+        validate_acceptance_provenance(dataset, roots["development"], roots["holdout"])
+    meta_path.write_text(metadata, encoding="utf-8")
+    run_path = roots["holdout"] / "metadata" / "holdout.json"
+    run = json.loads(run_path.read_text(encoding="utf-8"))
+    run["runtime_identity"]["git_sha"] = "b" * 40
+    run["runtime_identity_sha256"] = canonical_sha256(run["runtime_identity"])
+    run_path.write_text(json.dumps(run), encoding="utf-8")
+    with pytest.raises(ValueError):
+        validate_acceptance_provenance(dataset, roots["development"], roots["holdout"])
+
+
 def test_live_output_cannot_be_written_inside_dataset(
     configured_env: None,
     capsys: pytest.CaptureFixture[str],

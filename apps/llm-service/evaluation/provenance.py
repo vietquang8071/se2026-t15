@@ -14,8 +14,9 @@ from app.services.pipeline_profile import PipelineProfile, TEMPORAL_PROFILE
 PACKAGE_DIR = Path(__file__).resolve().parent.parent
 GENERATION_FINGERPRINT_VERSION = "llm-04.5a-generation-v1"
 EVALUATION_FINGERPRINT_VERSION = "llm-04.5a-evaluation-v1"
-SCORER_VERSION = "llm-04-temporal-scorer-v1"
+SCORER_VERSION = "llm-04-temporal-scorer-v2"
 RUNTIME_IDENTITY_PATH = "/_internal/evaluation/runtime-identity"
+_EXPECTED_SERVICE = object()
 
 
 class ProvenanceError(ValueError):
@@ -115,10 +116,10 @@ def profile_document(profile: PipelineProfile) -> dict[str, str]:
 def build_runtime_identity(
     settings: Settings,
     *,
-    service: Any | None = None,
+    service: Any = _EXPECTED_SERVICE,
     require_clean: bool = False,
 ) -> dict[str, Any]:
-    profile = getattr(service, "_profile", TEMPORAL_PROFILE)
+    profile = TEMPORAL_PROFILE if service is _EXPECTED_SERVICE else getattr(service, "_profile", None)
     if not isinstance(profile, PipelineProfile):
         raise ProvenanceError("Actual runtime pipeline profile is unavailable.")
     expected_profile = profile_document(TEMPORAL_PROFILE)

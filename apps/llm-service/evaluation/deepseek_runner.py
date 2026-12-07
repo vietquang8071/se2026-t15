@@ -39,7 +39,7 @@ from evaluation.provenance import (
     RUNTIME_IDENTITY_PATH,
     validate_runtime_identity,
 )
-from evaluation.expectations import DEFAULT_EXPECTATIONS_PATH
+from evaluation.expectations import DEFAULT_EXPECTATIONS_PATH, load_temporal_expectations
 from evaluation.reporting import write_reports
 from evaluation.runner import evaluate_offline
 from evaluation.validation import ResponseValidation, validate_response
@@ -715,6 +715,8 @@ async def _execute(
                 if current_identity != runtime_identity:
                     result = {"case": case, "status": "not_attempted", "http_attempted": False, "failure_category": "runtime_identity_mismatch", "http_status": None, "latency_seconds": 0.0, "response": None}
                 else:
+                    load_temporal_expectations(dataset)
+                    _evaluation_config_sha256()
                     result = await _send_one(
                         client,
                         case=case,
@@ -853,6 +855,8 @@ def _create_review_template(
 
 
 def _evaluation_config_sha256() -> str:
+    if _file_sha256(DEFAULT_EXPECTATIONS_PATH) != "d94b10654107aa46fdb7d29487aeb5f90f1be8bcec66a87d209fa81702b8b3f1":
+        raise RunnerError("Frozen temporal expectation overlay digest mismatch.")
     return canonical_sha256({
         "evaluation_profile": "llm-04-temporal-v1",
         "expectation_sha256": _file_sha256(DEFAULT_EXPECTATIONS_PATH),
@@ -1184,6 +1188,7 @@ def _smoke_quality_gate(
         or temporal.get("exact_date_accuracy", {}).get("value") is not None
         or temporal.get("range_endpoint_accuracy", {}).get("value") is not None
         or (temporal_evaluation.get("fabricated_or_unsupported_resolution_count") or 0) != 0
+        or (temporal_evaluation.get("pending_semantic_resolution_count") or 0) != 0
         or (temporal_evaluation.get("missing_deadline_count") or 0) != 0
     ):
         raise SmokeReviewGateError("semantic_review_failed", "Smoke temporal expectations, evidence, or review state are incorrect.")
@@ -1451,6 +1456,8 @@ def run_cli(
             print(f"- {issue}", file=sys.stderr)
         return 2
     try:
+        load_temporal_expectations(dataset)
+        _evaluation_config_sha256()
         expected_runtime_identity = _expected_runtime_identity(settings)
         cases = _select_cases(dataset, args)
         paths = _output_paths(args.output_dir, dataset.root, args.command)
@@ -1459,7 +1466,7 @@ def run_cli(
         )
         if conflicts:
             raise RunnerError(" ".join(conflicts))
-    except RunnerError as error:
+    except (RunnerError, ValueError, OSError) as error:
         print(f"DeepSeek runner rejected input: {error}", file=sys.stderr)
         return 2
 
@@ -1530,7 +1537,7 @@ def run_cli(
             provenance_dir=paths["metadata"],
         )
         _write_live_report(report, paths["reports"], run_record=record)
-    except RunnerError as error:
+    except (RunnerError, ValueError) as error:
         print(f"DeepSeek runner stopped: {error}", file=sys.stderr)
         return 2
     except OSError:

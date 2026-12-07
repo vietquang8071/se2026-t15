@@ -1,14 +1,22 @@
 from __future__ import annotations
 
 import pytest
+from app.core.config import Settings
 
 from evaluation.provenance import (
     ProvenanceError,
+    build_runtime_identity,
     canonical_sha256,
     evaluation_fingerprint,
     generation_fingerprint,
     validate_runtime_identity,
 )
+
+
+@pytest.mark.parametrize("service", [None, object()])
+def test_actual_service_without_profile_is_rejected(service: object) -> None:
+    with pytest.raises(ProvenanceError, match="profile is unavailable"):
+        build_runtime_identity(Settings(_env_file=None), service=service)
 
 
 def test_canonical_fingerprint_ignores_object_key_order() -> None:

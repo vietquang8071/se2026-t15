@@ -68,7 +68,7 @@ def evaluate_temporal_actions(
 
     metrics = {name: [0, 0] for name in ("raw_exact_match_accuracy", "supported_span_accuracy", "exact_date_accuracy", "temporal_status_accuracy", "range_endpoint_accuracy", "unresolved_null_correctness", "needs_review_correctness", "review_reasons_correctness", "temporal_evidence_correctness")}
     per_action: list[dict[str, Any]] = []
-    missing_deadline_count = fabricated_or_unsupported = unmatched_temporal_claim_count = 0
+    missing_deadline_count = fabricated_or_unsupported = unmatched_temporal_claim_count = pending_semantic = 0
     for entry in gold:
         expected = entry["expected"]
         prediction = by_expectation[entry["gold_id"]]
@@ -88,7 +88,8 @@ def evaluate_temporal_actions(
         unresolved_applicable = state["status"] == "unresolved" or predicted_status == "unresolved"
         unresolved_correct = predicted_status == "unresolved" and due_date is None and start_date is None and end_date is None
         needs_review_correct = _value(resolution, "needs_review") == state["needs_review"]
-        review_reasons_correct = (_value(prediction, "review_reasons", []) if prediction is not None else []) == state["review_reasons"]
+        temporal_reasons = {"temporal_unresolved", "date_range_needs_confirmation"}
+        review_reasons_correct = set(_value(prediction, "review_reasons", []) if prediction is not None else []) & temporal_reasons == set(state["review_reasons"])
         evidence_ids = {ref["segment_id"] for ref in entry["evidence_references"]}
         temporal_ids = set(_value(resolution, "source_segment_ids", []) or [])
         allowed_ids = {candidate["segment_id"] for candidate in entry["supported_raw_spans"] if span is not None and candidate["text"] == span["text"]}
@@ -122,7 +123,7 @@ def evaluate_temporal_actions(
             or state["status"] == "unresolved"
         )
         if prediction is not None and has_derived_resolution and (
-            not _source_is_structurally_supported(prediction, segment_map) or not policy_supported
+            not temporal_evidence_correct or not _source_is_structurally_supported(prediction, segment_map) or not policy_supported
         ):
             fabricated_or_unsupported += 1
         per_action.append({"gold_id": entry["gold_id"], "prediction_id": _value(prediction, "id") if prediction is not None else None, "status": "matched" if prediction is not None else "missing", "supported_span": None if span is None else {"text": span["text"], "segment_id": span["segment_id"], "kind": span["kind"]}, "checks": {**checks, "exact_date_accuracy": date_correct if date_applicable else None, "range_endpoint_accuracy": range_correct if range_applicable else None, "unresolved_null_correctness": unresolved_correct if unresolved_applicable else None}})
@@ -140,15 +141,13 @@ def evaluate_temporal_actions(
             if not _source_is_structurally_supported(prediction, segment_map):
                 fabricated_or_unsupported += 1
             elif due_date is not None or status == "date_range":
-                # No gold task alignment exists to verify a derived date from relative language.
-                cited_text = " ".join(segment_map[segment_id].text for segment_id in (_value(_resolution(prediction), "source_segment_ids", []) or []) if segment_id in segment_map)
-                if not any(str(value) in cited_text for value in (due_date, _value(_resolution(prediction), "start_date"), _value(_resolution(prediction), "end_date")) if value is not None):
-                    fabricated_or_unsupported += 1
+                pending_semantic += 1
     return {
         "metrics": {name: _ratio(correct, denominator) for name, (correct, denominator) in metrics.items()},
         "fabricated_or_unsupported_resolution_count": fabricated_or_unsupported,
         "missing_deadline_count": missing_deadline_count,
         "unmatched_predicted_deadline_count": unmatched_temporal_claim_count,
+        "pending_semantic_resolution_count": pending_semantic,
         "actions": per_action,
     }
 
@@ -165,4 +164,5 @@ def aggregate_temporal_scores(scores: list[dict[str, Any]]) -> dict[str, Any]:
         "fabricated_or_unsupported_resolution_count": sum(score["fabricated_or_unsupported_resolution_count"] for score in scores),
         "missing_deadline_count": sum(score["missing_deadline_count"] for score in scores),
         "unmatched_predicted_deadline_count": sum(score["unmatched_predicted_deadline_count"] for score in scores),
+        "pending_semantic_resolution_count": sum(score.get("pending_semantic_resolution_count", 0) for score in scores),
     }

@@ -211,4 +211,12 @@ uv run --locked --extra test python -m evaluation.runner run \
 
 For holdout, use `--responses-dir "$HOLDOUT_DIR/responses"`, `--split holdout`, `--provenance-dir "$HOLDOUT_DIR/metadata"`, and output under `$HOLDOUT_DIR/reports/offline-holdout`. Add `--reviews <path>` only when the completed review file is bound to the exact response hashes and rubric identity; without a complete human review, semantic metrics remain pending. Compare historical-compatible task, owner, priority, summary and grounding metrics alongside raw deadline text, supported-span, exact-date, status, range, unresolved, review-state and evidence metrics. Do not combine development and holdout denominators or treat missing cost data as zero.
 
+Before joint acceptance, validate both complete saved splits and their runtime identity offline:
+
+```bash
+uv run --locked --extra test python -m evaluation.runner validate-acceptance-provenance --development-dir "$OUTPUT_DIR" --holdout-dir "$HOLDOUT_DIR"
+```
+
+This checks provenance only; it does not replace human review or the D19 quality targets in the report. A pending semantic resolution is not a safety pass. Historical response rescoring can proceed without sidecars, with provenance explicitly unavailable; its outputs are not strict LLM-04.5 acceptance evidence.
+
 The detailed implementation, offline validation results, limitations and exact runbook are recorded in [LLM-04.5A evaluation infrastructure report](../../../docs/llm-04/llm-04.5A-evaluation-infrastructure-report.md). The older LLM-03.7.2 evaluation report remains a historical record; its spending-limit instructions and output locations are not the LLM-04.5B procedure.
