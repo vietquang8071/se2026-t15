@@ -50,7 +50,7 @@
 | N03 | R09 | Ambiguous | 15 tháng 12 | 2026-10-05 | Asia/Ho_Chi_Minh | Không có verified year context | unresolved / all date fields null | Y | temporal_unresolved | Không suy ra năm 2026 từ anchor. | Resolver unit + safeguard | Partial: unit test cùng expression chỉ qua đường UNCERTAIN; không kiểm tra thiếu năm khi SUPPORTED. |
 | N04 | R11 | Ambiguous | thứ Sáu hoặc thứ Hai | 2026-10-05 | Asia/Ho_Chi_Minh | SUPPORTED statement có hai lựa chọn | unresolved / all date fields null | Y | temporal_unresolved | Không chọn một weekday, không biến hai ngày thành range. | Resolver unit + safeguard | Missing: chưa có multiple-alternative date test. |
 | N05 | R11 | Ambiguous | cuối tuần | 2026-10-05 | Asia/Ho_Chi_Minh | SUPPORTED phrase nhưng chưa có approved weekend policy | unresolved / all date fields null | Y | temporal_unresolved | Không tự định nghĩa Saturday/Sunday hay một ngày cuối tuần. | Resolver unit | Missing: chưa có weekend policy test. |
-| N06 | R11/R14 | Ambiguous | hạn 2026-12-15; hạn 2026-12-20 | 2026-10-05 | Asia/Ho_Chi_Minh | Hai deadline cùng target, không có correction được xác nhận | unresolved / all date fields null | Y | temporal_unresolved, conflicting_statements | Không chọn ngày cuối chỉ theo vị trí. | Safeguard + extraction integration | Partial: correction tests có ngày cũ/mới nhưng không có conflict chưa được giải quyết. |
+| N06 | R11/R14 | Ambiguous | hạn 2026-12-15; hạn 2026-12-20 | 2026-10-05 | Asia/Ho_Chi_Minh | Hai deadline cùng target, không có correction được xác nhận | unresolved / all date fields null | Y | temporal_unresolved, conflicting_statements, claim_uncertain | Verdict UNCERTAIN conflicting_deadlines; không chọn ngày cuối chỉ theo vị trí. | Safeguard + extraction integration | Partial: correction tests có ngày cũ/mới nhưng không có conflict chưa được giải quyết. |
 | N07 | R13 | Negative | không cần trước 2026-12-15 | 2026-10-05 | Asia/Ho_Chi_Minh | Verifier UNSUPPORTED deadline candidate; evidence xác nhận câu phủ định | Parent null after candidate removal | — | evidence_unverified | Ngày bị phủ định không trở thành due date; không resolve substring. | Safeguard + extraction integration | Missing: chưa có negated-deadline assertion. |
 | N08 | R12 | Ambiguous | nếu dữ liệu về trước 2026-12-15 thì gửi bản nháp | 2026-10-05 | Asia/Ho_Chi_Minh | Commitment/temporal claim UNCERTAIN; date chỉ là condition | unresolved / all date fields null | Y | temporal_unresolved, claim_uncertain | Không biến condition thành confirmed deadline/task. | Safeguard + extraction integration | Partial: integration/unit tests cover UNCERTAIN dates, nhưng chưa cover conditional date semantics. |
 | N09 | R12 | Negative | sau khi có dữ liệu | 2026-10-05 | Asia/Ho_Chi_Minh | Dependency trigger; không có ngày lịch | For due-date input: unresolved / all date fields null; for Follow-up trigger: parent temporal resolution null | Y for due-date input; — for trigger-only | temporal_unresolved only for due-date input | Trigger được giữ làm Follow-up text, không tính date. | Resolver unit + LLM-05 integration | Missing: chưa có dependency-only resolver/pipeline test. |
@@ -94,7 +94,7 @@ Mỗi case giữ raw expression nguyên vẹn. Ngày và range dùng civil date,
 | X12 | R12 | Review | nếu dữ liệu về trước 2026-12-15 thì gửi | 2026-10-05 | Asia/Ho_Chi_Minh | temporal UNSUPPORTED conditional_only, task verified độc lập | parent null | — | evidence_unverified | Áp dụng gate và preserve evidence theo tình huống. | Verification | Missing: chưa có assertion đầy đủ cho policy này. |
 | X13 | R12 | Review | sau khi có dữ liệu | 2026-10-05 | Asia/Ho_Chi_Minh | Follow-up trigger dependency_only, không có ngày | parent null | — | — | Áp dụng gate và preserve evidence theo tình huống. | Integration | Missing: chưa có assertion đầy đủ cho policy này. |
 | X14 | R13 | Review | không cần trước 2026-12-15 | 2026-10-05 | Asia/Ho_Chi_Minh | UNSUPPORTED negated | parent null | — | evidence_unverified | Áp dụng gate và preserve evidence theo tình huống. | Verification | Missing: chưa có assertion đầy đủ cho policy này. |
-| X15 | R13 | Review | 2026-12-15 | 2026-10-05 | Asia/Ho_Chi_Minh | Nguồn nói không muộn hơn 2026-12-15, claim SUPPORTED | exact_date / 2026-12-15 | N | — | Áp dụng gate và preserve evidence theo tình huống. | Verification | Missing: chưa có assertion đầy đủ cho policy này. |
+| X15 | R13 | Review | không muộn hơn 2026-12-15 | 2026-10-05 | Asia/Ho_Chi_Minh | Giữ nguyên raw upper-bound expression, claim SUPPORTED | exact_date / 2026-12-15 | N | — | Áp dụng gate và preserve evidence theo tình huống. | Verification | Missing: chưa có assertion đầy đủ cho policy này. |
 | X16 | R14 | Review | 2026-12-20 | 2026-10-05 | Asia/Ho_Chi_Minh | Correction cùng target, chốt SUPPORTED | exact_date / 2026-12-20 | N | — | Áp dụng gate và preserve evidence theo tình huống. | Integration | Missing: chưa có assertion đầy đủ cho policy này. |
 | X17 | R14 | Review | 2026-12-20 | 2026-10-05 | Asia/Ho_Chi_Minh | Đề xuất chưa chốt UNCERTAIN, deadline cũ vẫn SUPPORTED | deadline cũ exact_date / 2026-12-15; đề xuất chưa chốt unresolved / null | Y | temporal_unresolved, claim_uncertain | Áp dụng gate và preserve evidence theo tình huống. | Verification | Missing: chưa có assertion đầy đủ cho policy này. |
 | X18 | R14 | Review | 2026-12-15 và 2026-12-20 | 2026-10-05 | Asia/Ho_Chi_Minh | Hai task khác nhau, claims tách target | hai exact_date riêng | N | — | Áp dụng gate và preserve evidence theo tình huống. | Integration | Missing: chưa có assertion đầy đủ cho policy này. |
@@ -202,3 +202,14 @@ semantics, shared resolver và hai provider generations với fake provider.
 Các test này không chứng minh semantic quality của model. Full matrix
 acceptance và orientation boundary cases tiếp tục thuộc LLM-04.4; live
 evaluation thuộc LLM-04.5.
+
+
+## LLM-04.4 acceptance trên feature branch
+
+Mapping của từng 100 canonical Test IDs, actual pytest function/parameter và
+kết quả nằm trong [báo cáo LLM-04.4](../../llm-04/llm-04.4-temporal-acceptance-report.md).
+Các cột Existing coverage ở bảng gốc là audit lịch sử LLM-04.1; không dùng
+làm trạng thái hiện tại. Mapping mới ghi 98 Passed và 2 Deferred: N09
+(due-date pass, Follow-up trigger deferred) và X13 (Follow-up LLM-05).
+E12 fake-provider HTTP pass, live evaluation deferred LLM-04.5. Scripted
+semantic verdicts không chứng minh model thật hiểu evidence.

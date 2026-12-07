@@ -539,7 +539,7 @@ Product Description/Feature Overview có ví dụ không nhất quán về “Th
 Product Description còn đưa “Meeting (Anchor)” vào ví dụ Timeline với timestamp 00:00:00, trong khi định nghĩa Timeline là mốc dự án được nói và contract yêu cầu mọi artifact có source evidence. Thiết kế hiện không tạo timeline artifact tổng hợp từ metadata; Web có thể hiển thị meeting date riêng. Nhóm cần chốt trước khi persistence/UI dựa vào semantics này.
 
 
-## LLM-04.3 trên feature branch
+## LLM-04.3 đã merge vào develop
 
 Default factory dùng `extract-v1.1` / `candidate-v2` / `evidence-v1.4` /
 `temporal_policy=v2`. Candidate → source validation → evidence verification →
@@ -547,5 +547,4 @@ semantic eligibility → shared TemporalResolver → ResponseBuilder. Verified
 context được xây từ claims có provenance; evidence union sắp theo start và
 transcript order. Factory chia sẻ processor/resolver cho initial processing,
 invariants và ResponseBuilder recompute. Legacy profile được kiểm thử riêng.
-Implementation đang chờ PR review/merge; LLM-04.4 acceptance và 04.5
-evaluation chưa thực hiện. Contract v1 và hai provider generations giữ nguyên.
+LLM-04.3 đã merge qua PR #40. LLM-04.4 acceptance được triển khai trên feature branch, chờ review/merge; 04.5 evaluation chưa thực hiện. Contract v1 và hai provider generations giữ nguyên.

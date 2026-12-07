@@ -1,6 +1,6 @@
 # Đặc tả Temporal Resolution v1
 
-> **Trạng thái:** LLM-04.1 đã merge vào develop; LLM-04.2 đã merge resolver độc lập vào develop qua PR #38; LLM-04.3 đã tích hợp trên feature branch, chờ PR review/merge; LLM-04.4 full testing và LLM-04.5 evaluation đang chờ.
+> **Trạng thái:** LLM-04.1 đã merge vào develop; LLM-04.2 đã merge resolver độc lập vào develop qua PR #38; LLM-04.3 đã merge qua PR #40; LLM-04.4 acceptance trên feature branch chờ review/merge; LLM-04.5 evaluation đang chờ.
 > **Phạm vi contract:** Contract v1, contract_version 1.0.
 > **Tài liệu liên quan:** [LLM Service contract](../llm-service-contract.md), [LLM Service architecture](../llm-service-architecture.md).
 
@@ -8,7 +8,7 @@
 
 LLM-04 bổ sung một **TemporalResolver** deterministic để chuyển biểu thức ngày tiếng Việt/tiếng Anh thành ngày lịch hoặc khoảng ngày, theo **meeting.anchor_date** và timezone của cuộc họp. Mục tiêu LLM-04.1 là chốt chính sách và test trước khi viết resolver; deliverable của milestone này chỉ là tài liệu.
 
-LLM-03 hiện đã có Contract v1, pipeline extraction, source validation, semantic evidence verification và **TemporalReviewProcessor**. Model **TemporalResolution** đã validate ba trạng thái đầu ra. **TemporalResolver** đã merge độc lập vào develop; trên feature branch LLM-04.3, pipeline dùng semantic eligibility và resolver cho calendar grammar đã duyệt. Kết quả fake-provider chưa chứng minh chất lượng semantic của model thật.
+LLM-03 hiện đã có Contract v1, pipeline extraction, source validation, semantic evidence verification và **TemporalReviewProcessor**. Model **TemporalResolution** đã validate ba trạng thái đầu ra. **TemporalResolver** đã merge độc lập vào develop; pipeline LLM-04.3 đã merge dùng semantic eligibility và resolver cho calendar grammar đã duyệt. Kết quả fake-provider chưa chứng minh chất lượng semantic của model thật.
 
 Ranh giới trách nhiệm:
 
@@ -345,14 +345,14 @@ support, nguồn và thứ tự; resolver không đọc transcript. Context khô
 mâu thuẫn không được dùng để hoàn thiện ngày.
 
 D1 reference/orientation gate, D2 claim-specific verification, D3 active
-confirmed deadline và D4 prompt/schema versioning được triển khai trong LLM-04.3 trên feature branch. D5 bổ sung
+confirmed deadline và D4 prompt/schema versioning đã được triển khai và merge trong LLM-04.3. D5 bổ sung
 `không muộn hơn`, `chậm nhất`, `no later than` vào ISO wrapper whitelist;
 full-match và semantic gate vẫn cần thiết. Public Contract v1 không đổi.
 
 
 ## Foundation LLM-04.3A trên feature branch
 
-Candidate-v2, claim-specific evidence, evidence-v1.4 và verified context được nối với shared grammar, semantic eligibility và resolver trong LLM-04.3B. Default factory trên feature branch dùng profile v2; legacy profile vẫn có tests riêng. Chưa merge vào develop; LLM-04.4 và 04.5 còn pending.
+Candidate-v2, claim-specific evidence, evidence-v1.4 và verified context được nối với shared grammar, semantic eligibility và resolver trong LLM-04.3B. Default factory dùng profile v2; legacy profile vẫn có tests riêng. LLM-04.3 đã merge; 04.4 trên feature branch chờ review/merge và 04.5 còn pending.
 
 ### Orientation eligibility D12–D15 (LLM-04.4)
 

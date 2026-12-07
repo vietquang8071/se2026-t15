@@ -22,7 +22,7 @@ LLM Service hiện đã triển khai:
 | LLM-01 | Hoàn thành triển khai | Contract models, fixtures và contract tests cho sáu module; schema không đồng nghĩa runtime hỗ trợ đủ sáu module. |
 | LLM-02 | Hoàn thành triển khai | FastAPI runtime, auth, health, OpenAPI và runtime tests. |
 | LLM-03 | Hoàn thành triển khai; có evaluation ban đầu | Provider, pipeline Summary/Action Items, tests và [báo cáo LLM-03.7.2](../../docs/llm/report/llm-03/llm-03.7.2-deepseek-smoke-and-development-evaluation-report.md); còn lỗi `case-008`, `case-015`. |
-| LLM-04 | LLM-04.1 và LLM-04.2 đã merge; LLM-04.3 đã tích hợp trên feature branch, chờ PR review/merge | [Đặc tả](../../docs/llm/spec/temporal-resolution-v1.md), [test matrix](../../docs/llm/spec/temporal-test-matrix-v1.md) và [báo cáo](../../docs/llm-04/llm-04.1-temporal-rules-and-test-design-report.md) mô tả policy mục tiêu. Runtime trên feature branch áp dụng evidence gate và deterministic TemporalResolver; LLM-04.4/04.5 còn pending. |
+| LLM-04 | LLM-04.1 và LLM-04.2 đã merge; LLM-04.3 đã merge qua PR #40; LLM-04.4 acceptance trên feature branch, chờ review | [Đặc tả](../../docs/llm/spec/temporal-resolution-v1.md), [test matrix](../../docs/llm/spec/temporal-test-matrix-v1.md) và [báo cáo](../../docs/llm-04/llm-04.1-temporal-rules-and-test-design-report.md) mô tả policy mục tiêu. Runtime áp dụng evidence gate và deterministic TemporalResolver; LLM-04.5 evaluation còn pending. |
 | LLM-05 | Chưa triển khai | Bốn module còn lại có schema Contract v1, nhưng request chưa được runtime chấp nhận. |
 | LLM-06 | Triển khai một phần | Source validation và semantic evidence verification hiện phục vụ Summary/Action Items; chưa có validation/verifier đầy đủ cho sáu module. |
 | LLM-07 | Chưa triển khai | Chưa có token budget và long-transcript windowing đầy đủ. |
@@ -288,4 +288,4 @@ curl http://127.0.0.1:8000/health
 - [Báo cáo đánh giá LLM-03.7.2](../../docs/llm/report/llm-03/llm-03.7.2-deepseek-smoke-and-development-evaluation-report.md)
 
 
-LLM-04.3 trên feature branch dùng `extract-v1.1` / `candidate-v2` / `evidence-v1.4` / temporal policy `v2`; xem [báo cáo integration](../../docs/llm-04/llm-04.3-pipeline-integration-report.md). Legacy profile giữ cho regression. PR chưa merge; 04.4 và 04.5 còn pending.
+LLM-04.3 đã merge qua PR #40 và dùng `extract-v1.1` / `candidate-v2` / `evidence-v1.4` / temporal policy `v2`; xem [báo cáo integration](../../docs/llm-04/llm-04.3-pipeline-integration-report.md). Legacy profile giữ cho regression. LLM-04.4 acceptance trên feature branch chờ review/merge; 04.5 còn pending.
