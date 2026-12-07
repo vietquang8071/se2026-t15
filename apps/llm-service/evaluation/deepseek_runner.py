@@ -12,7 +12,6 @@ import hashlib
 import ipaddress
 import json
 import math
-import os
 import sys
 import time
 from collections import Counter
@@ -26,13 +25,25 @@ from pydantic import ValidationError
 
 from app.core.config import Settings
 from app.schemas.request import ExtractionRequest
+from app.services.pipeline_profile import TEMPORAL_PROFILE
 from evaluation.loader import DATASET_DIR, DatasetCase, DatasetLoadResult, load_dataset
+from evaluation.provenance import (
+    GENERATION_FINGERPRINT_VERSION,
+    ProvenanceError,
+    build_runtime_identity,
+    canonical_sha256,
+    dataset_content_sha256,
+    generation_fingerprint,
+    profile_document,
+    RUNTIME_IDENTITY_PATH,
+    validate_runtime_identity,
+)
 from evaluation.reporting import write_reports
 from evaluation.runner import evaluate_offline
 from evaluation.validation import ResponseValidation, validate_response
 
 MODEL_ID = "deepseek/deepseek-v4.1-flash-1017"
-DEFAULT_OUTPUT_DIR = Path("/tmp/llm03.7.2")
+DEFAULT_OUTPUT_DIR = Path.home() / "Study_Space" / "SE-Evaluation-Results" / "llm04.5"
 MIN_OUTPUT_TOKENS = 4096
 DEVELOPMENT_CASE_IDS = tuple(f"case-{number:03d}" for number in range(1, 11))
 HOLDOUT_CASE_IDS = tuple(f"case-{number:03d}" for number in range(11, 17))
@@ -260,16 +271,35 @@ def _select_cases(dataset: DatasetLoadResult, args: argparse.Namespace) -> list[
     return cases
 
 
-def _fingerprint(case: DatasetCase, settings: Settings, endpoint: str) -> str:
+def _expected_runtime_identity(settings: Settings) -> dict[str, Any]:
+    try:
+        return build_runtime_identity(settings)
+    except ProvenanceError as error:
+        raise RunnerError(str(error)) from error
+
+
+def _fingerprint(
+    case: DatasetCase,
+    dataset: DatasetLoadResult,
+    settings: Settings,
+    endpoint: str,
+    runtime_identity: dict[str, Any],
+) -> str:
     request_bytes = json.dumps(
         case.request.model_dump(mode="json"),
         ensure_ascii=False,
         sort_keys=True,
         separators=(",", ":"),
     ).encode("utf-8")
-    config = {
+    material = {
+        "dataset_id": dataset.manifest.get("dataset_id"),
         "dataset_version": "1.0.0",
+        "dataset_content_sha256": dataset_content_sha256(dataset.root),
+        "case_id": case.case_id,
+        "split": case.split,
+        "request_sha256": hashlib.sha256(request_bytes).hexdigest(),
         "model_id": settings.openrouter_model,
+        "provider": "openrouter",
         "structured_output_mode": settings.openrouter_structured_output_mode,
         "max_output_tokens": settings.openrouter_max_output_tokens,
         "temperature": settings.openrouter_temperature,
@@ -277,10 +307,13 @@ def _fingerprint(case: DatasetCase, settings: Settings, endpoint: str) -> str:
         "provider_timeout_seconds": settings.llm_service_provider_timeout_seconds,
         "request_timeout_seconds": settings.llm_service_request_timeout_seconds,
         "service_endpoint": endpoint,
-        "request_sha256": hashlib.sha256(request_bytes).hexdigest(),
+        "pipeline_profile": profile_document(TEMPORAL_PROFILE),
+        "runtime_identity": runtime_identity,
     }
-    config_bytes = json.dumps(config, sort_keys=True, separators=(",", ":")).encode()
-    return hashlib.sha256(config_bytes).hexdigest()
+    if not dataset.manifest.get("dataset_id") or not dataset.manifest.get("dataset_version"):
+        raise RunnerError("Dataset identity is unavailable for generation fingerprinting.")
+    material["dataset_version"] = dataset.manifest["dataset_version"]
+    return generation_fingerprint(material)
 
 
 def _validate_saved_response(case: DatasetCase, path: Path) -> ResponseValidation | None:
@@ -294,9 +327,35 @@ def _validate_saved_response(case: DatasetCase, path: Path) -> ResponseValidatio
         or result.response is None
         or result.response.processing.provider != "openrouter"
         or result.response.processing.model_id != MODEL_ID
+        or result.response.processing.prompt_version != TEMPORAL_PROFILE.extraction
+        or result.response.processing.evidence_prompt_version != TEMPORAL_PROFILE.evidence
     ):
         return None
     return result
+
+
+def _runtime_identity_url(endpoint: str) -> str:
+    parsed = urlsplit(endpoint)
+    return f"{parsed.scheme}://{parsed.netloc}{RUNTIME_IDENTITY_PATH}"
+
+
+async def _read_runtime_identity(
+    client: httpx.AsyncClient,
+    *,
+    endpoint: str,
+    expected: dict[str, Any],
+) -> dict[str, Any]:
+    try:
+        response = await client.get(_runtime_identity_url(endpoint))
+        if response.status_code != 200:
+            raise RunnerError("Authenticated evaluation runtime identity endpoint is unavailable.")
+        actual = response.json()
+        validate_runtime_identity(actual, expected)
+    except RunnerError:
+        raise
+    except (httpx.RequestError, ValueError, ProvenanceError) as error:
+        raise RunnerError("Could not verify actual evaluation runtime identity.") from error
+    return actual
 
 
 def _file_sha256(path: Path) -> str:
@@ -327,6 +386,7 @@ def _prepare_output(
     cases: list[DatasetCase],
     settings: Settings,
     endpoint: str,
+    runtime_identity: dict[str, Any],
     mode: str,
 ) -> list[str]:
     conflicts: list[str] = []
@@ -342,26 +402,45 @@ def _prepare_output(
         if fixed_path.exists():
             conflicts.append(f"Existing output will not be overwritten: {fixed_path.name}.")
 
+    allowed_reuse = mode == "development"
+    existing_responses = list(paths["responses"].glob("case-*.json"))
+    for response_path in existing_responses:
+        if not allowed_reuse or response_path.name != "case-001.json":
+            conflicts.append("Live runs may reuse only the approved case-001 smoke response.")
+
+    for metadata_path in paths["metadata"].glob("case-*.json"):
+        try:
+            saved_metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
+        except (OSError, UnicodeDecodeError, json.JSONDecodeError):
+            saved_metadata = None
+        if not isinstance(saved_metadata, dict) or saved_metadata.get("runtime_identity") != runtime_identity:
+            conflicts.append("Existing output contains missing or mixed runtime provenance.")
+
     for case in cases:
         response_path = paths["responses"] / f"{case.case_id}.json"
         metadata_path = paths["metadata"] / f"{case.case_id}.json"
         failure_path = paths["failures"] / f"{case.case_id}.json"
         if response_path.exists():
+            if mode != "development" or case.case_id != "case-001":
+                conflicts.append(f"Existing response for {case.case_id} cannot be reused in a new live run.")
+                continue
             try:
                 metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
             except (OSError, UnicodeDecodeError, json.JSONDecodeError):
                 metadata = None
             response = _validate_saved_response(case, response_path)
-            expected_fingerprint = _fingerprint(case, settings, endpoint)
+            expected_fingerprint = _fingerprint(case, dataset, settings, endpoint, runtime_identity)
             if (
                 not isinstance(metadata, dict)
                 or metadata.get("status") != "success"
-                or metadata.get("mode") != ("smoke" if mode == "development" and case.case_id == "case-001" else mode)
-                or metadata.get("config_fingerprint") != expected_fingerprint
+                or metadata.get("mode") != "smoke"
+                or metadata.get("generation_fingerprint") != expected_fingerprint
+                or metadata.get("runtime_identity") != runtime_identity
+                or metadata.get("response_sha256") != _file_sha256(response_path)
                 or response is None
             ):
                 conflicts.append(
-                    f"Existing response for {case.case_id} is not a verified same-configuration result."
+                    f"Existing response for {case.case_id} is not a verified LLM-04.5 smoke result."
                 )
         elif metadata_path.exists() or failure_path.exists():
             conflicts.append(
@@ -391,11 +470,14 @@ def _prepare_output(
             or smoke_case_metadata.get("mode") != "smoke"
             or smoke_case_metadata.get("status") != "success"
             or not isinstance(smoke_case_metadata.get("response_sha256"), str)
-            or smoke_case_metadata.get("config_fingerprint")
-            != (_fingerprint(smoke_case, settings, endpoint) if smoke_case else None)
+            or smoke_case_metadata.get("generation_fingerprint")
+            != (_fingerprint(smoke_case, dataset, settings, endpoint, runtime_identity) if smoke_case else None)
+            or smoke_case_metadata.get("runtime_identity") != runtime_identity
+            or smoke_case_metadata.get("response_sha256")
+            != _file_sha256(paths["responses"] / "case-001.json")
             or smoke_validation is None
         ):
-            conflicts.append("Development requires a successful same-configuration case-001 smoke run in this output directory.")
+            conflicts.append("Development requires a successful same-runtime LLM-04.5 case-001 smoke in this output directory.")
     if conflicts:
         return conflicts
     for name in ("responses", "failures", "metadata", "reports", "reviews"):
@@ -424,8 +506,10 @@ def _write_json_exclusive(path: Path, value: dict[str, Any]) -> None:
 def _case_fingerprint_metadata(
     *,
     case: DatasetCase,
+    dataset: DatasetLoadResult,
     settings: Settings,
     endpoint: str,
+    runtime_identity: dict[str, Any],
     mode: str,
     status: str,
     http_status: int | None,
@@ -439,6 +523,8 @@ def _case_fingerprint_metadata(
     usage = processing.token_usage if processing else None
     return {
         "case_id": case.case_id,
+        "dataset_id": dataset.manifest.get("dataset_id"),
+        "dataset_version": dataset.manifest.get("dataset_version"),
         "split": case.split,
         "mode": mode,
         "status": status,
@@ -455,13 +541,18 @@ def _case_fingerprint_metadata(
         "actual_provider_route_status": "not_exposed_by_contract",
         "prompt_version": processing.prompt_version if processing else None,
         "evidence_prompt_version": processing.evidence_prompt_version if processing else None,
+        "candidate_schema_version": runtime_identity["profile"]["candidate"],
+        "verification_schema_version": runtime_identity["profile"]["verdict"],
+        "temporal_policy_version": runtime_identity["profile"]["temporal_policy"],
         "input_tokens": usage.input_tokens if usage else None,
         "output_tokens": usage.output_tokens if usage else None,
         "token_usage_status": "reported" if usage else "unavailable",
         "estimated_cost_usd": None,
         "actual_billed_cost_usd": None,
         "cost_status": "unavailable_provider_route_or_billing_data",
-        "config_fingerprint": _fingerprint(case, settings, endpoint),
+        "fingerprint_schema_version": GENERATION_FINGERPRINT_VERSION,
+        "generation_fingerprint": _fingerprint(case, dataset, settings, endpoint, runtime_identity),
+        "runtime_identity": runtime_identity,
         "response_sha256": response_sha256,
         "recorded_at": _now(),
     }
@@ -516,11 +607,19 @@ async def _send_one(
         or validation.response is None
         or validation.response.processing.provider != "openrouter"
         or validation.response.processing.model_id != MODEL_ID
+        or validation.response.processing.prompt_version != TEMPORAL_PROFILE.extraction
+        or validation.response.processing.evidence_prompt_version != TEMPORAL_PROFILE.evidence
     ):
         category = (
             "unexpected_model"
             if validation.response is not None
             and validation.response.processing.model_id != MODEL_ID
+            else "unexpected_pipeline_profile"
+            if validation.response is not None
+            and (
+                validation.response.processing.prompt_version != TEMPORAL_PROFILE.extraction
+                or validation.response.processing.evidence_prompt_version != TEMPORAL_PROFILE.evidence
+            )
             else "response_contract_invalid"
         )
         return {"case": case, "status": "failed", "http_attempted": True, "failure_category": category, "http_status": response.status_code, "latency_seconds": latency, "response": None}
@@ -534,11 +633,11 @@ async def _execute(
     dataset: DatasetLoadResult,
     settings: Settings,
     endpoint: str,
+    expected_runtime_identity: dict[str, Any],
     paths: dict[str, Path],
     mode: str,
-    spend_limit_usd: float,
     transport: httpx.AsyncBaseTransport | None = None,
-) -> tuple[list[dict[str, Any]], list[str]]:
+) -> tuple[list[dict[str, Any]], list[str], dict[str, Any]]:
     results: list[dict[str, Any]] = []
     reused_case_ids: list[str] = []
     http_attempt_count = 0
@@ -556,6 +655,9 @@ async def _execute(
         trust_env=False,
         headers=headers,
     ) as client:
+        runtime_identity = await _read_runtime_identity(
+            client, endpoint=endpoint, expected=expected_runtime_identity
+        )
         for case in cases:
             allowed_case_ids = HOLDOUT_CASE_IDS if mode == "holdout" else DEVELOPMENT_CASE_IDS
             expected_split = "holdout" if mode == "holdout" else "development"
@@ -567,10 +669,19 @@ async def _execute(
                 raise RunnerError(f"Live {expected_split} evaluation is forbidden for case {case.case_id}.")
 
             response_path = paths["responses"] / f"{case.case_id}.json"
-            if response_path.exists():
+            if response_path.exists() and mode == "development" and case.case_id == "case-001":
                 validation = _validate_saved_response(case, response_path)
                 if validation is None:
                     raise RunnerError(f"Existing response for {case.case_id} failed validation.")
+                metadata = json.loads((paths["metadata"] / "case-001.json").read_text(encoding="utf-8"))
+                if (
+                    not isinstance(metadata, dict)
+                    or metadata.get("response_sha256") != _file_sha256(response_path)
+                    or metadata.get("runtime_identity") != runtime_identity
+                    or metadata.get("generation_fingerprint")
+                    != _fingerprint(case, dataset, settings, endpoint, runtime_identity)
+                ):
+                    raise RunnerError("Saved case-001 smoke response provenance is invalid.")
                 reused_case_ids.append(case.case_id)
                 results.append(
                     {
@@ -585,6 +696,8 @@ async def _execute(
                     }
                 )
                 continue
+            if response_path.exists():
+                raise RunnerError(f"Existing response for {case.case_id} cannot be reused in a new live run.")
 
             max_case_count = len(HOLDOUT_CASE_IDS) if mode == "holdout" else len(DEVELOPMENT_CASE_IDS)
             if http_attempt_count >= max_case_count:
@@ -595,13 +708,32 @@ async def _execute(
                 raise RunnerError(
                     "Development request count exceeded the hard case-count maximum of 10."
                 )
-            result = await _send_one(
-                client,
-                case=case,
-                settings=settings,
-                endpoint=endpoint,
-                mode=mode,
-            )
+            try:
+                current_identity = await _read_runtime_identity(
+                    client, endpoint=endpoint, expected=expected_runtime_identity
+                )
+            except RunnerError:
+                result = {"case": case, "status": "not_attempted", "http_attempted": False, "failure_category": "runtime_identity_mismatch", "http_status": None, "latency_seconds": 0.0, "response": None}
+            else:
+                if current_identity != runtime_identity:
+                    result = {"case": case, "status": "not_attempted", "http_attempted": False, "failure_category": "runtime_identity_mismatch", "http_status": None, "latency_seconds": 0.0, "response": None}
+                else:
+                    result = await _send_one(
+                        client,
+                        case=case,
+                        settings=settings,
+                        endpoint=endpoint,
+                        mode=mode,
+                    )
+                    if result["http_attempted"]:
+                        try:
+                            after_identity = await _read_runtime_identity(
+                                client, endpoint=endpoint, expected=expected_runtime_identity
+                            )
+                        except RunnerError:
+                            after_identity = None
+                        if after_identity != runtime_identity:
+                            result = {"case": case, "status": "failed", "http_attempted": True, "failure_category": "runtime_identity_mismatch", "http_status": result["http_status"], "latency_seconds": result["latency_seconds"], "response": None}
             http_attempted = result["http_attempted"]
             http_attempt_count += int(http_attempted)
             if result["status"] == "success":
@@ -609,8 +741,10 @@ async def _execute(
                 response_sha256 = _file_sha256(response_path)
                 metadata = _case_fingerprint_metadata(
                     case=case,
+                    dataset=dataset,
                     settings=settings,
                     endpoint=endpoint,
+                    runtime_identity=runtime_identity,
                     mode=mode,
                     status="success",
                     http_status=result["http_status"],
@@ -656,8 +790,10 @@ async def _execute(
             _write_json_exclusive(paths["failures"] / f"{case.case_id}.json", failure_record)
             metadata = _case_fingerprint_metadata(
                 case=case,
+                dataset=dataset,
                 settings=settings,
                 endpoint=endpoint,
+                runtime_identity=runtime_identity,
                 mode=mode,
                 status="failed" if http_attempted else "not_attempted",
                 http_status=result["http_status"],
@@ -699,7 +835,7 @@ async def _execute(
                 }
             )
 
-    return results, reused_case_ids
+    return results, reused_case_ids, runtime_identity
 
 
 def _create_review_template(path: Path, case_ids: list[str]) -> None:
@@ -710,13 +846,17 @@ def _create_smoke_approval_template(
     path: Path,
     *,
     response_sha256: str,
+    runtime_identity: dict[str, Any],
+    generation_fingerprint_value: str,
 ) -> None:
     _write_json_exclusive(
         path,
         {
-            "schema_version": "llm03.7.2-smoke-approval-v1",
+            "schema_version": "llm04.5a-smoke-approval-v1",
             "case_id": "case-001",
             "response_sha256": response_sha256,
+            "runtime_identity_sha256": canonical_sha256(runtime_identity),
+            "generation_fingerprint": generation_fingerprint_value,
             "review_file": "review-template-smoke.json",
             "review_sha256": None,
             "decision": "pending_review",
@@ -795,6 +935,7 @@ def _valid_review_identity(value: Any) -> bool:
 def _smoke_quality_gate(
     dataset: DatasetLoadResult,
     paths: dict[str, Path],
+    runtime_identity: dict[str, Any],
 ) -> dict[str, Any]:
     case = dataset.case("case-001")
     if case is None:
@@ -812,11 +953,16 @@ def _smoke_quality_gate(
         run_record.get("mode") != "smoke"
         or run_record.get("run_status") != "success"
         or run_record.get("technical_smoke_status") != "technical_smoke_passed"
+        or run_record.get("runtime_identity") != runtime_identity
+        or run_record.get("runtime_identity_sha256") != canonical_sha256(runtime_identity)
         or not isinstance(live_metrics, dict)
         or live_metrics.get("attempted_count") != 1
         or live_metrics.get("successful_count") != 1
         or case_metadata.get("mode") != "smoke"
         or case_metadata.get("status") != "success"
+        or case_metadata.get("runtime_identity") != runtime_identity
+        or case_metadata.get("generation_fingerprint")
+        != run_record.get("generation_fingerprints", {}).get("case-001")
     ):
         raise SmokeReviewGateError(
             "technical_smoke_failed", "case-001 has not passed technical smoke validation."
@@ -836,6 +982,8 @@ def _smoke_quality_gate(
         or response_validation.response is None
         or response_validation.response.processing.provider != "openrouter"
         or response_validation.response.processing.model_id != MODEL_ID
+        or response_validation.response.processing.prompt_version != TEMPORAL_PROFILE.extraction
+        or response_validation.response.processing.evidence_prompt_version != TEMPORAL_PROFILE.evidence
         or response_validation.structural_grounding_valid is not True
     ):
         raise SmokeReviewGateError(
@@ -867,6 +1015,8 @@ def _smoke_quality_gate(
         "response_sha256",
         "review_file",
         "review_sha256",
+        "runtime_identity_sha256",
+        "generation_fingerprint",
         "decision",
         "reviewer",
         "rationale",
@@ -874,10 +1024,12 @@ def _smoke_quality_gate(
     review_sha256 = hashlib.sha256(review_bytes).hexdigest()
     if (
         set(approval) != expected_approval_fields
-        or approval.get("schema_version") != "llm03.7.2-smoke-approval-v1"
+        or approval.get("schema_version") != "llm04.5a-smoke-approval-v1"
         or approval.get("case_id") != "case-001"
         or approval.get("response_sha256") != response_sha256
         or approval.get("review_file") != review_path.name
+        or approval.get("runtime_identity_sha256") != canonical_sha256(runtime_identity)
+        or approval.get("generation_fingerprint") != case_metadata.get("generation_fingerprint")
     ):
         raise SmokeReviewGateError(
             "invalid_review", "Smoke approval does not match the saved response and review fingerprints."
@@ -994,6 +1146,8 @@ def _smoke_quality_gate(
         "reviewer": approval["reviewer"].strip(),
         "response_sha256": response_sha256,
         "review_sha256": review_sha256,
+        "runtime_identity_sha256": canonical_sha256(runtime_identity),
+        "generation_fingerprint": case_metadata["generation_fingerprint"],
         "summary_reviewer": summary.get("reviewer"),
         "semantic_grounding_reviewer": semantic.get("reviewer"),
         "expected_claim_count": semantic.get("expected_claim_count"),
@@ -1018,6 +1172,7 @@ def _run_record(
     reused_case_ids: list[str],
     case_limit: int,
     spend_limit_usd: float,
+    runtime_identity: dict[str, Any],
     smoke_quality_gate: dict[str, Any] | None,
 ) -> dict[str, Any]:
     live_metrics = _live_execution_metrics(cases, results)
@@ -1043,12 +1198,20 @@ def _run_record(
         technical_smoke_status = None
         semantic_review_status = None
     return {
-        "schema_version": "llm03.7.2-run-v1",
+        "schema_version": "llm04.5a-run-v1",
         "mode": mode,
         "run_status": "success" if results and all(result["status"] in {"success", "reused"} for result in results) else "failed",
         "recorded_at": _now(),
         "dataset_id": dataset.manifest.get("dataset_id"),
         "dataset_version": dataset.manifest.get("dataset_version"),
+        "fingerprint_schema_version": GENERATION_FINGERPRINT_VERSION,
+        "pipeline_profile": profile_document(TEMPORAL_PROFILE),
+        "runtime_identity": runtime_identity,
+        "runtime_identity_sha256": canonical_sha256(runtime_identity),
+        "generation_fingerprints": {
+            case.case_id: _fingerprint(case, dataset, settings, endpoint, runtime_identity)
+            for case in cases
+        },
         "split": "holdout" if mode == "holdout" else "development",
         "selected_case_ids": [case.case_id for case in cases],
         "case_limit": case_limit,
@@ -1204,8 +1367,12 @@ def run_cli(
             print("Smoke review verification failed: dataset is invalid.", file=sys.stderr)
             return 2
         try:
+            settings, settings_issues = _load_runtime_settings()
+            if settings is None or settings_issues:
+                raise RunnerError("Current runtime configuration is invalid.")
+            runtime_identity = _expected_runtime_identity(settings)
             paths = _output_paths(args.output_dir, dataset.root, "development")
-            gate = _smoke_quality_gate(dataset, paths)
+            gate = _smoke_quality_gate(dataset, paths, runtime_identity)
         except SmokeReviewGateError as error:
             print(f"Smoke quality gate: {error.status}: {error}", file=sys.stderr)
             return 1 if error.status == "semantic_review_failed" else 3
@@ -1230,10 +1397,11 @@ def run_cli(
             print(f"- {issue}", file=sys.stderr)
         return 2
     try:
+        expected_runtime_identity = _expected_runtime_identity(settings)
         cases = _select_cases(dataset, args)
         paths = _output_paths(args.output_dir, dataset.root, args.command)
         conflicts = _prepare_output(
-            paths, dataset, cases, settings, endpoint, args.command
+            paths, dataset, cases, settings, endpoint, expected_runtime_identity, args.command
         )
         if conflicts:
             raise RunnerError(" ".join(conflicts))
@@ -1244,21 +1412,23 @@ def run_cli(
     smoke_quality_gate: dict[str, Any] | None = None
     if args.command == "development":
         try:
-            smoke_quality_gate = _smoke_quality_gate(dataset, paths)
+            smoke_quality_gate = _smoke_quality_gate(
+                dataset, paths, expected_runtime_identity
+            )
         except SmokeReviewGateError as error:
             print(f"Development blocked: {error.status}: {error}", file=sys.stderr)
             return 3
 
     try:
-        results, reused_case_ids = asyncio.run(
+        results, reused_case_ids, actual_runtime_identity = asyncio.run(
             _execute(
                 cases=cases,
                 dataset=dataset,
                 settings=settings,
                 endpoint=endpoint,
+                expected_runtime_identity=expected_runtime_identity,
                 paths=paths,
                 mode=args.command,
-                spend_limit_usd=args.spend_limit_usd,
                 transport=transport,
             )
         )
@@ -1275,6 +1445,8 @@ def run_cli(
             _create_smoke_approval_template(
                 paths["smoke_approval"],
                 response_sha256=smoke_case_metadata["response_sha256"],
+                runtime_identity=actual_runtime_identity,
+                generation_fingerprint_value=smoke_case_metadata["generation_fingerprint"],
             )
         record = _run_record(
             mode=args.command,
@@ -1286,6 +1458,7 @@ def run_cli(
             reused_case_ids=reused_case_ids,
             case_limit=args.max_cases,
             spend_limit_usd=args.spend_limit_usd,
+            runtime_identity=actual_runtime_identity,
             smoke_quality_gate=smoke_quality_gate,
         )
         _write_json_exclusive(paths["run_metadata"], record)
