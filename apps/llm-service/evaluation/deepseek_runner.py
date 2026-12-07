@@ -30,6 +30,7 @@ from evaluation.loader import DATASET_DIR, DatasetCase, DatasetLoadResult, load_
 from evaluation.provenance import (
     GENERATION_FINGERPRINT_VERSION,
     ProvenanceError,
+    SCORER_VERSION,
     build_runtime_identity,
     canonical_sha256,
     dataset_content_sha256,
@@ -38,12 +39,14 @@ from evaluation.provenance import (
     RUNTIME_IDENTITY_PATH,
     validate_runtime_identity,
 )
+from evaluation.expectations import DEFAULT_EXPECTATIONS_PATH
 from evaluation.reporting import write_reports
 from evaluation.runner import evaluate_offline
 from evaluation.validation import ResponseValidation, validate_response
 
 MODEL_ID = "deepseek/deepseek-v4.1-flash-1017"
 DEFAULT_OUTPUT_DIR = Path.home() / "Study_Space" / "SE-Evaluation-Results" / "llm04.5"
+RUBRIC_IDENTITY = "llm-04-temporal-rubric-v1"
 MIN_OUTPUT_TOKENS = 4096
 DEVELOPMENT_CASE_IDS = tuple(f"case-{number:03d}" for number in range(1, 11))
 HOLDOUT_CASE_IDS = tuple(f"case-{number:03d}" for number in range(11, 17))
@@ -223,16 +226,10 @@ def _authorize(args: argparse.Namespace) -> None:
             raise RunnerError("Holdout mode requires the separate --authorize-holdout acknowledgment.")
         if args.max_cases is None or not 1 <= args.max_cases <= len(HOLDOUT_CASE_IDS):
             raise RunnerError("Holdout mode requires --max-cases between 1 and 6.")
-    if (
-        args.spend_limit_usd is None
-        or not math.isfinite(args.spend_limit_usd)
-        or args.spend_limit_usd <= 0
+    if args.spend_limit_usd is not None and (
+        not math.isfinite(args.spend_limit_usd) or args.spend_limit_usd <= 0
     ):
-        raise RunnerError("Live execution requires an explicit positive --spend-limit-usd.")
-    if not args.confirm_account_spending_limit:
-        raise RunnerError(
-            "Live execution requires --confirm-account-spending-limit after an account-level cap is configured."
-        )
+        raise RunnerError("Optional --spend-limit-usd must be a finite positive amount.")
 
 
 def _select_cases(dataset: DatasetLoadResult, args: argparse.Namespace) -> list[DatasetCase]:
@@ -838,8 +835,30 @@ async def _execute(
     return results, reused_case_ids, runtime_identity
 
 
-def _create_review_template(path: Path, case_ids: list[str]) -> None:
-    _write_json_exclusive(path, {"cases": {case_id: {} for case_id in case_ids}})
+def _create_review_template(
+    path: Path,
+    case_ids: list[str],
+    response_sha256: dict[str, str],
+) -> None:
+    _write_json_exclusive(
+        path,
+        {
+            "schema_version": "llm-04.5a-review-v1",
+            "response_sha256": {case_id: response_sha256[case_id] for case_id in case_ids},
+            "reviewer_identity": None,
+            "rubric_identity": RUBRIC_IDENTITY,
+            "cases": {case_id: {} for case_id in case_ids},
+        },
+    )
+
+
+def _evaluation_config_sha256() -> str:
+    return canonical_sha256({
+        "evaluation_profile": "llm-04-temporal-v1",
+        "expectation_sha256": _file_sha256(DEFAULT_EXPECTATIONS_PATH),
+        "scorer_version": SCORER_VERSION,
+        "rubric_identity": RUBRIC_IDENTITY,
+    })
 
 
 def _create_smoke_approval_template(
@@ -857,6 +876,7 @@ def _create_smoke_approval_template(
             "response_sha256": response_sha256,
             "runtime_identity_sha256": canonical_sha256(runtime_identity),
             "generation_fingerprint": generation_fingerprint_value,
+            "evaluation_config_sha256": _evaluation_config_sha256(),
             "review_file": "review-template-smoke.json",
             "review_sha256": None,
             "decision": "pending_review",
@@ -1017,6 +1037,7 @@ def _smoke_quality_gate(
         "review_sha256",
         "runtime_identity_sha256",
         "generation_fingerprint",
+        "evaluation_config_sha256",
         "decision",
         "reviewer",
         "rationale",
@@ -1030,6 +1051,7 @@ def _smoke_quality_gate(
         or approval.get("review_file") != review_path.name
         or approval.get("runtime_identity_sha256") != canonical_sha256(runtime_identity)
         or approval.get("generation_fingerprint") != case_metadata.get("generation_fingerprint")
+        or approval.get("evaluation_config_sha256") != _evaluation_config_sha256()
     ):
         raise SmokeReviewGateError(
             "invalid_review", "Smoke approval does not match the saved response and review fingerprints."
@@ -1060,14 +1082,32 @@ def _smoke_quality_gate(
         review_document = json.loads(review_bytes.decode("utf-8"))
     except (UnicodeDecodeError, json.JSONDecodeError) as error:
         raise SmokeReviewGateError("invalid_review", "Smoke review file is not valid UTF-8 JSON.") from error
-    if not isinstance(review_document, dict) or set(review_document) != {"cases"}:
-        raise SmokeReviewGateError("invalid_review", "Smoke review must use the existing {cases: ...} format.")
+    expected_review_fields = {"schema_version", "response_sha256", "reviewer_identity", "rubric_identity", "cases"}
+    if not isinstance(review_document, dict) or set(review_document) != expected_review_fields or review_document.get("schema_version") != "llm-04.5a-review-v1":
+        raise SmokeReviewGateError("invalid_review", "Smoke review must use the versioned LLM-04 response-bound format.")
+    if (
+        review_document.get("response_sha256") != {"case-001": response_sha256}
+        or review_document.get("rubric_identity") != RUBRIC_IDENTITY
+    ):
+        raise SmokeReviewGateError("invalid_review", "Smoke review response or rubric identity does not match the saved evaluation.")
+    if not pending_decision and (
+        not _valid_review_identity(review_document.get("reviewer_identity"))
+        or review_document["reviewer_identity"].strip() != approval["reviewer"].strip()
+    ):
+        raise SmokeReviewGateError("invalid_review", "Smoke reviewer identity must match the explicit approval.")
     review_cases = review_document["cases"]
     if not isinstance(review_cases, dict):
         raise SmokeReviewGateError("invalid_review", "Smoke review cases must be an object.")
     if set(review_cases) - {"case-001"}:
         raise SmokeReviewGateError("invalid_review", "Smoke review may contain only case-001.")
 
+    review_metadata = {
+        "schema_version": review_document["schema_version"],
+        "response_sha256": review_document["response_sha256"],
+        "reviewer_identity": review_document["reviewer_identity"],
+        "rubric_identity": review_document["rubric_identity"],
+        "review_sha256": review_sha256,
+    }
     try:
         offline_report = evaluate_offline(
             dataset,
@@ -1075,6 +1115,9 @@ def _smoke_quality_gate(
             split="development",
             case_ids=["case-001"],
             reviews=review_cases,
+            evaluation_profile="llm-04-temporal-v1",
+            review_metadata=review_metadata,
+            rubric_identity=RUBRIC_IDENTITY,
         )
     except ValueError as error:
         raise SmokeReviewGateError("invalid_review", "Smoke review annotations failed evaluation validation.") from error
@@ -1110,7 +1153,8 @@ def _smoke_quality_gate(
         )
 
     owner = action.get("owner", {})
-    deadline = action.get("deadline", {})
+    temporal = (case_report.get("temporal_evaluation") or {}).get("metrics", {})
+    temporal_evaluation = case_report.get("temporal_evaluation") or {}
     priority = action.get("priority", {})
     if (semantic.get("unsupported") or 0) > 0:
         raise SmokeReviewGateError("semantic_review_failed", "A reviewed required claim is unsupported.")
@@ -1130,13 +1174,19 @@ def _smoke_quality_gate(
     if owner.get("accuracy") != 1 or owner.get("unsupported_count") != 0 or owner.get("wrong_owner_count") != 0:
         raise SmokeReviewGateError("semantic_review_failed", "Smoke Action Item owner is incorrect or unsupported.")
     if (
-        deadline.get("raw_expression_accuracy") != 1
-        or deadline.get("date_denominator") != 0
-        or deadline.get("resolved_date_accuracy") is not None
-        or deadline.get("temporal_status_accuracy") != 1
-        or deadline.get("fabricated_count") != 0
+        temporal.get("raw_exact_match_accuracy", {}).get("value") != 1
+        or temporal.get("supported_span_accuracy", {}).get("value") != 1
+        or temporal.get("temporal_status_accuracy", {}).get("value") != 1
+        or temporal.get("unresolved_null_correctness", {}).get("value") != 1
+        or temporal.get("needs_review_correctness", {}).get("value") != 1
+        or temporal.get("review_reasons_correctness", {}).get("value") != 1
+        or temporal.get("temporal_evidence_correctness", {}).get("value") != 1
+        or temporal.get("exact_date_accuracy", {}).get("value") is not None
+        or temporal.get("range_endpoint_accuracy", {}).get("value") is not None
+        or (temporal_evaluation.get("fabricated_or_unsupported_resolution_count") or 0) != 0
+        or (temporal_evaluation.get("missing_deadline_count") or 0) != 0
     ):
-        raise SmokeReviewGateError("semantic_review_failed", "Smoke Action Item deadline is incorrect or fabricated.")
+        raise SmokeReviewGateError("semantic_review_failed", "Smoke temporal expectations, evidence, or review state are incorrect.")
     if priority.get("explicit_accuracy") != 1 or priority.get("fabricated_count") != 0:
         raise SmokeReviewGateError("semantic_review_failed", "Smoke Action Item priority is incorrect or fabricated.")
 
@@ -1148,6 +1198,7 @@ def _smoke_quality_gate(
         "review_sha256": review_sha256,
         "runtime_identity_sha256": canonical_sha256(runtime_identity),
         "generation_fingerprint": case_metadata["generation_fingerprint"],
+        "evaluation_config_sha256": _evaluation_config_sha256(),
         "summary_reviewer": summary.get("reviewer"),
         "semantic_grounding_reviewer": semantic.get("reviewer"),
         "expected_claim_count": semantic.get("expected_claim_count"),
@@ -1171,7 +1222,8 @@ def _run_record(
     results: list[dict[str, Any]],
     reused_case_ids: list[str],
     case_limit: int,
-    spend_limit_usd: float,
+    spend_limit_usd: float | None,
+    account_spending_limit_confirmed: bool,
     runtime_identity: dict[str, Any],
     smoke_quality_gate: dict[str, Any] | None,
 ) -> dict[str, Any]:
@@ -1206,6 +1258,8 @@ def _run_record(
         "dataset_version": dataset.manifest.get("dataset_version"),
         "fingerprint_schema_version": GENERATION_FINGERPRINT_VERSION,
         "pipeline_profile": profile_document(TEMPORAL_PROFILE),
+        "evaluation_profile": "llm-04-temporal-v1",
+        "evaluation_config_sha256": _evaluation_config_sha256(),
         "runtime_identity": runtime_identity,
         "runtime_identity_sha256": canonical_sha256(runtime_identity),
         "generation_fingerprints": {
@@ -1235,12 +1289,12 @@ def _run_record(
         "cost_status": "unknown_without_selected_provider_route_and_billing_data",
         "budget": {
             "authorized_limit_usd": spend_limit_usd,
-            "account_level_limit_confirmed_by_operator": True,
+            "account_level_limit_confirmed_by_operator": True if account_spending_limit_confirmed else None,
             "account_level_limit_independently_verified": False,
             "hard_cap_enforced_by_runner": False,
             "estimated_cost_usd": None,
             "actual_billed_cost_usd": None,
-            "note": "The run limit is an explicit authorization value; only an independently configured provider/account limit can constrain billing.",
+            "note": "No runner hard cap is enforced; provider and account restrictions remain external.",
         },
         "service_endpoint": endpoint,
         "request_timeout_seconds": settings.llm_service_request_timeout_seconds,
@@ -1305,11 +1359,11 @@ def _write_live_report(
 
 def _authorization_parser(parser: argparse.ArgumentParser, acknowledgement: str) -> None:
     parser.add_argument("--dataset-dir", type=Path, default=DATASET_DIR)
-    parser.add_argument("--output-dir", type=Path, default=DEFAULT_OUTPUT_DIR)
+    parser.add_argument("--output-dir", type=Path, required=True)
     parser.add_argument("--service-url", help="Loopback service origin; defaults to 127.0.0.1 and the configured port.")
     parser.add_argument("--max-cases", type=int)
-    parser.add_argument("--spend-limit-usd", type=float)
-    parser.add_argument("--confirm-account-spending-limit", action="store_true")
+    parser.add_argument("--spend-limit-usd", type=float, help="optional legacy run authorization metadata; no hard cap is enforced")
+    parser.add_argument("--confirm-account-spending-limit", action="store_true", help="optional legacy operator acknowledgment; not required")
     parser.add_argument(acknowledgement, action="store_true")
 
 
@@ -1437,7 +1491,11 @@ def run_cli(
             for result in results
             if result["status"] in {"success", "reused"}
         ]
-        _create_review_template(paths["review_template"], successful_case_ids)
+        _create_review_template(
+            paths["review_template"],
+            successful_case_ids,
+            {case_id: _file_sha256(paths["responses"] / f"{case_id}.json") for case_id in successful_case_ids},
+        )
         if args.command == "smoke" and "case-001" in successful_case_ids:
             smoke_case_metadata = json.loads(
                 (paths["metadata"] / "case-001.json").read_text(encoding="utf-8")
@@ -1458,6 +1516,7 @@ def run_cli(
             reused_case_ids=reused_case_ids,
             case_limit=args.max_cases,
             spend_limit_usd=args.spend_limit_usd,
+            account_spending_limit_confirmed=args.confirm_account_spending_limit,
             runtime_identity=actual_runtime_identity,
             smoke_quality_gate=smoke_quality_gate,
         )
@@ -1467,6 +1526,8 @@ def run_cli(
             responses_dir=paths["responses"],
             split="holdout" if args.command == "holdout" else "development",
             case_ids=[case.case_id for case in cases],
+            evaluation_profile="llm-04-temporal-v1",
+            provenance_dir=paths["metadata"],
         )
         _write_live_report(report, paths["reports"], run_record=record)
     except RunnerError as error:

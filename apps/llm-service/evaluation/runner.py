@@ -219,9 +219,16 @@ def evaluate_offline(
             raise ValueError("LLM-04 review response hash map must exactly match reviewed cases.")
         if any(not isinstance(value, str) or not re.fullmatch(r"[0-9a-f]{64}", value) for value in response_hashes.values()):
             raise ValueError("LLM-04 review response hashes must be SHA-256 hex strings.")
-        for identity_field in ("reviewer_identity", "rubric_identity", "review_sha256"):
+        for identity_field in ("rubric_identity", "review_sha256"):
             if not isinstance(review_metadata.get(identity_field), str) or not review_metadata[identity_field].strip():
                 raise ValueError(f"LLM-04 review metadata requires {identity_field}.")
+        reviewer_identity = review_metadata.get("reviewer_identity")
+        if reviewer_identity is not None and (
+            not isinstance(reviewer_identity, str)
+            or not reviewer_identity.strip()
+            or any(ord(character) < 32 for character in reviewer_identity)
+        ):
+            raise ValueError("LLM-04 reviewer identity must be null until a reviewer completes the review.")
         if not re.fullmatch(r"[0-9a-f]{64}", review_metadata["review_sha256"]):
             raise ValueError("LLM-04 review digest must be a SHA-256 hex string.")
         if review_metadata["rubric_identity"] != rubric_identity:
@@ -233,6 +240,10 @@ def evaluate_offline(
             continue
         review_response = None
         review_response_path = response_root / f"{review_case_id}.json" if response_root else None
+        if evaluation_profile == "llm-04-temporal-v1" and (
+            review_response_path is None or not review_response_path.is_file()
+        ):
+            raise ValueError(f"LLM-04 review for {review_case_id} has no saved response to bind.")
         if review_response_path is not None and review_response_path.is_file():
             if evaluation_profile == "llm-04-temporal-v1":
                 actual_review_response_sha = hashlib.sha256(review_response_path.read_bytes()).hexdigest()

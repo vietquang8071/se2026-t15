@@ -9,7 +9,7 @@ import httpx
 import pytest
 
 from app.core.config import Settings
-from evaluation.deepseek_runner import MODEL_ID, run_cli
+from evaluation.deepseek_runner import MODEL_ID, _parser, run_cli
 from evaluation.loader import DATASET_DIR, load_dataset
 from evaluation.provenance import build_runtime_identity
 from evaluation.runtime import RUNTIME_IDENTITY_PATH
@@ -246,7 +246,13 @@ def _smoke_review(
     }
     review_path = output_dir / "reviews" / "review-template-smoke.json"
     review_path.write_text(
-        json.dumps({"cases": {"case-001": case_review}}, ensure_ascii=False, indent=2),
+        json.dumps({
+            "schema_version": "llm-04.5a-review-v1",
+            "response_sha256": {"case-001": hashlib.sha256(response_path.read_bytes()).hexdigest()},
+            "reviewer_identity": "reviewer-a",
+            "rubric_identity": "llm-04-temporal-rubric-v1",
+            "cases": {"case-001": case_review},
+        }, ensure_ascii=False, indent=2),
         encoding="utf-8",
     )
     approval_path = output_dir / "reviews" / "smoke-approval.json"
@@ -515,6 +521,11 @@ def test_valid_contract_response_is_saved_and_provider_payload_is_unchanged(
     assert (output_dir / "metadata" / "smoke.json").is_file()
     assert (output_dir / "reports" / "smoke" / "report.json").is_file()
     assert (output_dir / "reviews" / "review-template-smoke.json").is_file()
+    review = json.loads((output_dir / "reviews" / "review-template-smoke.json").read_text())
+    assert review["schema_version"] == "llm-04.5a-review-v1"
+    assert review["response_sha256"] == {"case-001": hashlib.sha256((output_dir / "responses" / "case-001.json").read_bytes()).hexdigest()}
+    assert review["reviewer_identity"] is None
+    assert review["rubric_identity"] == "llm-04-temporal-rubric-v1"
 
 
 def test_invalid_contract_response_is_saved_as_failure_not_success(
@@ -638,7 +649,7 @@ def test_development_default_is_exactly_ten_sequential_cases(
     assert report["metrics"]["summary_review"]["status"] == "pending_review"
 
 
-def test_positive_spend_amount_without_account_cap_confirmation_is_rejected(
+def test_usd_limit_and_account_confirmation_are_optional(
     configured_env: None, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     calls: list[dict[str, Any]] = []
@@ -647,15 +658,17 @@ def test_positive_spend_amount_without_account_cap_confirmation_is_rejected(
         "--authorize-smoke",
         "--max-cases",
         "1",
-        "--spend-limit-usd",
-        "0.25",
         "--output-dir",
-        str(tmp_path),
+        str(tmp_path / "no-budget"),
     ]
 
-    assert run_cli(args, transport=_identity_aware_transport(lambda request: calls.append({}) or httpx.Response(200))) == 3
-    assert calls == []
-    assert "account-level" in capsys.readouterr().err.lower()
+    assert run_cli(args, transport=_success_transport(_valid_response(), calls)) == 0
+    metadata = json.loads((tmp_path / "no-budget" / "metadata" / "smoke.json").read_text())
+    assert metadata["budget"]["authorized_limit_usd"] is None
+    assert metadata["budget"]["account_level_limit_confirmed_by_operator"] is None
+    assert metadata["budget"]["estimated_cost_usd"] is None
+    assert len(calls) == 1
+    assert capsys.readouterr().out
 
 
 def test_non_positive_spend_authorization_is_rejected_before_http(
@@ -1376,7 +1389,26 @@ def test_holdout_selects_six_cases_and_writes_split_specific_reports(
     report = json.loads((output / "reports" / "holdout" / "report.json").read_text())
     assert report["dataset"]["split"] == "holdout"
     assert report["dataset"]["evaluated_count"] == 6
+    assert report["evaluation_profile"] == "llm-04-temporal-v1"
+    assert "missing_deadline_count" in report["metrics"]["temporal"]
     assert (output / "reports" / "holdout" / "report.md").is_file()
+
+
+def test_planned_live_commands_parse_without_budget_flags() -> None:
+    commands = [
+        ["smoke", "--authorize-smoke", "--max-cases", "1", "--output-dir", "/tmp/smoke"],
+        ["development", "--authorize-development", "--max-cases", "10", "--output-dir", "/tmp/dev"],
+        ["holdout", "--authorize-holdout", "--max-cases", "6", "--output-dir", "/tmp/holdout"],
+    ]
+    for command in commands:
+        args = _parser().parse_args(command)
+        assert args.spend_limit_usd is None
+        assert args.confirm_account_spending_limit is False
+
+
+def test_live_commands_require_an_explicit_output_directory() -> None:
+    with pytest.raises(SystemExit):
+        _parser().parse_args(["smoke", "--authorize-smoke", "--max-cases", "1"])
 
 
 def test_holdout_failure_stops_following_cases_and_keeps_holdout_accounting(
