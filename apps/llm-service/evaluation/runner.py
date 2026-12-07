@@ -598,17 +598,18 @@ def evaluate_offline(
         report["evaluation_profile"] = evaluation_profile
         report["metrics"]["temporal"] = aggregate_temporal_scores(temporal_case_scores)
         selected_responses = {case.case_id: prediction_hashes.get(case.case_id) for case in selected}
+        scorer_version = "llm-04-temporal-scorer-v5" if evaluation_profile == "llm-04-temporal-v2" else "llm-04-temporal-scorer-v4"
         report["evaluation_provenance"] = {
             "evaluation_fingerprint": evaluation_fingerprint(
                 selected_responses=selected_responses,
-                scorer_version=("llm-04-temporal-scorer-v4" if evaluation_profile == "llm-04-temporal-v2" else "llm-04-temporal-scorer-v3"),
+                scorer_version=scorer_version,
                 expectation_sha256=expectation_digest or "unavailable",
                 rubric_identity=rubric_identity,
                 review_sha256=None if review_metadata is None else review_metadata.get("review_sha256"),
             ),
             "fingerprint_schema_version": EVALUATION_FINGERPRINT_VERSION,
             "selected_response_sha256": selected_responses,
-            "scorer_version": "llm-04-temporal-scorer-v4" if evaluation_profile == "llm-04-temporal-v2" else "llm-04-temporal-scorer-v3",
+            "scorer_version": scorer_version,
             "expectation_version": temporal_overlay["expectation_version"],
             "expectation_sha256": expectation_digest,
             "rubric_identity": rubric_identity,

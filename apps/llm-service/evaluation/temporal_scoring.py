@@ -95,7 +95,7 @@ def evaluate_temporal_actions(
         range_applicable = state["status"] == "date_range" or predicted_status == "date_range"
         range_correct = start_date == state["start_date"] and end_date == state["end_date"]
         unresolved_applicable = state["status"] == "unresolved" or predicted_status == "unresolved"
-        unresolved_correct = predicted_status == "unresolved" and due_date is None and start_date is None and end_date is None
+        unresolved_correct = state["status"] == "unresolved" and predicted_status == "unresolved" and due_date is None and start_date is None and end_date is None
         needs_review_correct = _value(resolution, "needs_review") == state["needs_review"]
         temporal_reasons = {"temporal_unresolved", "date_range_needs_confirmation"}
         review_reasons_correct = set(_value(prediction, "review_reasons", []) if prediction is not None else []) & temporal_reasons == set(state["review_reasons"])

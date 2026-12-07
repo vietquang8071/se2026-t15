@@ -206,3 +206,66 @@ def test_matching_pending_is_visible_in_markdown(dataset, overlay):
     markdown=render_markdown(report)
     assert 'Matching: `pending_review`' in markdown
     assert 'exact_date_accuracy | 0 | 0 | N/A | pending_review | N/A' in markdown
+
+
+@pytest.mark.parametrize(
+    ("expected_status", "predicted_status", "expected_correct"),
+    [
+        ("exact_date", "unresolved", 0),
+        ("date_range", "unresolved", 0),
+        ("unresolved", "unresolved", 1),
+        ("unresolved", "exact_date", 0),
+    ],
+)
+def test_unresolved_null_correctness_requires_expected_unresolved(
+    dataset, overlay, expected_status, predicted_status, expected_correct
+):
+    case = dataset.case("case-001")
+    gold = case.gold["action_items"][0]
+    entry = copy.deepcopy(_entry(overlay, case.case_id, gold["gold_id"]))
+
+    def dates(status):
+        return {
+            "status": status,
+            "due_date": "2026-11-20" if status == "exact_date" else None,
+            "start_date": "2026-11-20" if status == "date_range" else None,
+            "end_date": "2026-11-22" if status == "date_range" else None,
+            "needs_review": status != "exact_date",
+            "review_reasons": ["temporal_unresolved"] if status == "unresolved" else (["date_range_needs_confirmation"] if status == "date_range" else []),
+        }
+
+    expected = dates(expected_status)
+    entry["expected"].update(expected)
+    for span in entry["supported_raw_spans"]:
+        span["resolution"].update(expected)
+    prediction_values = dates(predicted_status)
+    prediction = _prediction(
+        case,
+        raw=gold["raw_due_expression"],
+        status=predicted_status,
+        due_date=prediction_values["due_date"],
+        segment_id=entry["supported_raw_spans"][0]["segment_id"],
+        start_date=prediction_values["start_date"],
+        end_date=prediction_values["end_date"],
+        needs_review=prediction_values["needs_review"],
+        review_reasons=prediction_values["review_reasons"],
+    )
+    matching = match_actions([prediction], [gold])
+
+    score = evaluate_temporal_actions(
+        [entry], [prediction], transcript_segments=case.request.transcript.segments, matching=matching
+    )
+
+    unresolved = score["metrics"]["unresolved_null_correctness"]
+    assert unresolved["denominator"] == 1
+    assert unresolved["correct"] == expected_correct
+    assert unresolved["value"] == expected_correct
+    assert score["metrics"]["temporal_status_accuracy"]["correct"] == int(expected_status == predicted_status)
+    if "exact_date" in {expected_status, predicted_status}:
+        exact_date = score["metrics"]["exact_date_accuracy"]
+        assert exact_date["denominator"] == 1
+        assert exact_date["correct"] == int(expected_status == predicted_status == "exact_date")
+    if "date_range" in {expected_status, predicted_status}:
+        endpoints = score["metrics"]["range_endpoint_accuracy"]
+        assert endpoints["denominator"] == 1
+        assert endpoints["correct"] == int(expected_status == predicted_status == "date_range")
