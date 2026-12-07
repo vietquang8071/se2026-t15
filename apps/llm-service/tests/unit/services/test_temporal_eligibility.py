@@ -136,3 +136,16 @@ def test_approved_orientation_matrix(expression, allowed, orientation):
 @pytest.mark.parametrize("expression", ["2026-12-15", "từ 2026-12-10 đến 2026-12-15"])
 def test_absolute_orientation_is_independent_of_reference(expression, orientation):
     assert eligible(expression, verdict(reference="unknown", orientation=orientation))
+
+
+@pytest.mark.parametrize("orientation", ["past", "present", "future", "unknown"])
+@pytest.mark.parametrize("expression", ["ngày 15", "từ ngày 10 đến ngày 15"])
+def test_d15_verified_context_accepts_all_orientations(expression, orientation):
+    context = VerifiedTemporalContext("actions[0].temporal_context", "actions[0].raw_due_expression", "actions[0]", "req", "rev", None, 12, 2026, ("s",))
+    assert eligible(expression, verdict(reference="unknown", orientation=orientation), context=context)
+
+
+@pytest.mark.parametrize("reference", ["other_reference", "unknown"])
+@pytest.mark.parametrize("expression", ["hôm nay", "in 0 days", "within 3 days", "tuần này", "next week", "cuối tháng", "end of next month"])
+def test_d12_d14_relative_families_reject_nonmeeting_reference(expression, reference):
+    assert not eligible(expression, verdict(reference=reference, orientation="future"))
