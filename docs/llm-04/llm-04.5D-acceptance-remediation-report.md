@@ -109,3 +109,18 @@ Dataset synthetic nhỏ; historical holdout từng được dùng, không độc
 ## 15. Final acceptance recommendation
 
 Giữ benchmark v1 **không đạt strict acceptance**. Sau D21–D25 và adjudication do Quang phê duyệt, các tiêu chí D19 áp dụng đạt trên kết quả v2 post-hoc. Đề xuất nghiệm thu LLM-04 theo kết quả remediation này; quyết định đóng công việc thuộc nhóm dự án. Kết quả không phải benchmark độc lập hay lần live evaluation mới. Không cần sửa production hay chạy live lại để thực hiện offline re-scoring này; quyết định về thay đổi runtime tương lai cần review và authorization riêng.
+
+## 16. Final evaluation hardening F01–F04
+
+| Finding | Root cause | Khắc phục |
+|---|---|---|
+| F01 | V1 entry chấp nhận trường ngoài schema, scorer có thể đọc contextual evidence của v2. | V1 yêu cầu đúng tập trường, từ chối contextual/unknown; v2 chỉ chấp nhận thay đổi đã duyệt. Case-008 pass v2, fail v1 theo frozen expectation. |
+| F02 | V2 dựa vào nội dung file v1 mà không khóa digest trước khi tạo baseline. | Hàm dùng chung kiểm SHA-256 v1 cố định trước khi đọc làm baseline; live runner tái sử dụng cùng kiểm tra, không đổi generation fingerprint. |
+| F03 | Runner suy ra trạng thái từ chuỗi reviewer identity. | Schema `llm-04.5d-review-v2` ghi `pending`/`approved` riêng; approval bind canonical review content và response hashes, cần reviewer và rationale. Legacy v1 vẫn hoạt động; v1 review không tự trở thành v2 approved. |
+| F04 | Markdown luôn ghi LLM-03 và chỉ nêu historical deadline metrics. | Render đúng profile, temporal metrics, N/A, provenance, adjudication và cảnh báo post-hoc từ cùng JSON metrics. |
+
+Migration tạo bản mới từ bốn adjudicated reviews Quang đã phê duyệt: không thay scores, semantic annotations, action matches hoặc response hashes; `migration.json` ghi SHA-256 review cũ và căn cứ phê duyệt. Trạng thái approval là assertion được ghi nhận, không phải chữ ký mật mã. Final validation mới nằm tại `~/Study_Space/SE-Evaluation-Results/llm04.5-hardening-validation/{llm03,llm04}/{development,holdout}/`, gồm `adjudicated-review-v2.json`, `migration.json` và `report-verified/` sau self-review.
+
+Sau migration, evaluation fingerprint LLM-04 development là `c43dfdee335c31ed572aa516daac0dcd065eb2b3645e540770b917c5b651d33b`; holdout là `77777553a8906e8300f8076248c497372a55817c96e193c41444951df880fb58`. Các fingerprint đổi do schema và digest review đổi; scorer/overlay và generation provenance không đổi. Đã tính lại response SHA, review digest, fingerprint, đối chiếu JSON/Markdown và so sánh metrics với báo cáo 04.5D trước hardening: extraction 16/16, Action F1 100%, raw 16/18, supported span 18/18, exact 5/5, status/evidence 18/18, fabricated 0, Summary coverage 100% mỗi split, đều không đổi.
+
+Validation thực tế: dataset 16 cases hợp lệ; v1/v2 mỗi overlay đủ 18 actions; joint generation provenance validated; evaluation **220 passed in 6,06s**, full suite **1376 passed in 9,12s**. Không có model call. Regression tests bao gồm unknown v1 fields, baseline v1 bị sửa/mất, review pending/approved và hash mismatch, case-008 v1/v2, Markdown profile/N/A; legacy và smoke nằm trong suite evaluation. V2 vẫn đáp ứng các tiêu chí D19 áp dụng theo review đã xác nhận; v1 vẫn strict acceptance not passed. Các giới hạn dataset, review và verifier trace ở §14 vẫn áp dụng.

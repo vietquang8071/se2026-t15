@@ -49,8 +49,10 @@ def render_markdown(report: dict[str, Any]) -> str:
     metrics = report.get("metrics", {})
     actions = metrics.get("actions", {})
     deadlines = metrics.get("deadline", {})
+    profile = report.get("evaluation_profile", "historical")
+    title = {"historical": "Historical Evaluation", "llm-04-temporal-v1": "LLM-04 Temporal Evaluation V1", "llm-04-temporal-v2": "LLM-04 Temporal Remediation V2 — Post-hoc Evaluation"}.get(profile, "Historical Evaluation")
     lines = [
-        "# LLM-03.7 Offline Evaluation Report",
+        f"# {title}",
         "",
         f"- Dataset version: `{dataset.get('dataset_version', 'unknown')}`",
         f"- Split: `{dataset.get('split', 'all')}`",
@@ -66,7 +68,7 @@ def render_markdown(report: dict[str, Any]) -> str:
         f"| Action precision / recall / F1 | {_format(actions.get('precision'))} / {_format(actions.get('recall'))} / {_format(actions.get('f1'))} | status: {actions.get('status', 'not_evaluated')} |",
         f"| Correct empty action cases | {actions.get('correct_empty_cases', 0)} | empty gold and prediction; excluded from F1 |",
         f"| Owner accuracy | {_format(metrics.get('owner', {}).get('accuracy'))} | denominator {metrics.get('owner', {}).get('denominator', 0)}; unsupported {metrics.get('owner', {}).get('unsupported_count', 0)}; wrong {metrics.get('owner', {}).get('wrong_owner_count', 0)} |",
-        f"| Deadline raw / date / status accuracy | {_format(deadlines.get('raw_expression_accuracy', {}).get('value'))} / {_format(deadlines.get('resolved_date_accuracy', {}).get('value'))} / {_format(deadlines.get('temporal_status_accuracy', {}).get('value'))} | denominators {deadlines.get('raw_denominator', 0)} / {deadlines.get('date_denominator', 0)} / {deadlines.get('status_denominator', 0)}; fabricated {deadlines.get('fabricated_count', 0)} |",
+        f"| Historical-compatible deadline raw / date / status accuracy | {_format(deadlines.get('raw_expression_accuracy', {}).get('value'))} / {_format(deadlines.get('resolved_date_accuracy', {}).get('value'))} / {_format(deadlines.get('temporal_status_accuracy', {}).get('value'))} | denominators {deadlines.get('raw_denominator', 0)} / {deadlines.get('date_denominator', 0)} / {deadlines.get('status_denominator', 0)}; historical fabricated {deadlines.get('fabricated_count', 0)} |",
         f"| Priority accuracy | {_format(metrics.get('priority', {}).get('explicit_accuracy'))} | denominator {metrics.get('priority', {}).get('denominator', 0)}; fabricated {metrics.get('priority', {}).get('fabricated_count', 0)} |",
         f"| Structural source grounding | {_format(metrics.get('structural_grounding', {}).get('value'))} | {metrics.get('structural_grounding', {}).get('denominator', 0)} schema-valid responses; semantic grounding is reviewed separately |",
         f"| Summary semantic review | {metrics.get('summary_review', {}).get('status', 'pending_review')} | reviewed {metrics.get('summary_review', {}).get('denominator', 0)}; pending {metrics.get('summary_review', {}).get('pending', 0)} |",
@@ -81,9 +83,25 @@ def render_markdown(report: dict[str, Any]) -> str:
         f"- Cost: {report.get('operational', {}).get('cost_status', 'unavailable')}; estimated USD `{_format(report.get('operational', {}).get('estimated_cost_usd'))}`; actual billed USD `{_format(report.get('operational', {}).get('actual_billed_cost_usd'))}`",
         "- HTTP status/failures are not applicable to offline saved responses.",
         "",
-        "## Failure analysis",
-        "",
     ]
+    if profile in {"llm-04-temporal-v1", "llm-04-temporal-v2"}:
+        provenance = report.get("evaluation_provenance") or {}
+        temporal = metrics.get("temporal") or {}
+        sources = provenance.get("response_generation_provenance") or {}
+        statuses = sorted({str(value.get("status", "unavailable")) for value in sources.values() if isinstance(value, dict)})
+        lines.extend(["## Evaluation identity", "", f"- Profile: `{profile}`", f"- Evaluation kind: `{_format(provenance.get('evaluation_kind'))}`", f"- Expectation: `{_format(provenance.get('expectation_version'))}`; SHA-256: `{_format(provenance.get('expectation_sha256'))}`", f"- Scorer version: `{_format(provenance.get('scorer_version'))}`", f"- Evaluation fingerprint: `{_format(provenance.get('evaluation_fingerprint'))}`", f"- Review digest: `{_format(provenance.get('review_sha256'))}`", f"- Adjudication: `{_format(report.get('review_adjudication_status'))}`; annotations: `{_format(report.get('review_annotations_status'))}`", f"- Generation provenance status: {', '.join(statuses) if statuses else 'N/A'}", ""])
+        if profile == "llm-04-temporal-v2":
+            lines.extend(["Post-hoc evaluation on saved responses; not a fresh live evaluation or an independent benchmark. It does not automatically establish strict acceptance.", ""])
+        lines.extend(["## Temporal-aware metrics", "", "| Metric | Correct | Denominator | Value |", "|---|---:|---:|---:|"])
+        for name in ("raw_exact_match_accuracy", "supported_span_accuracy", "exact_date_accuracy", "temporal_status_accuracy", "range_endpoint_accuracy", "unresolved_null_correctness", "temporal_evidence_correctness", "needs_review_correctness", "review_reasons_correctness"):
+            metric = (temporal.get("metrics") or {}).get(name) or {}
+            value = metric.get("value")
+            lines.append(f"| {name} | {_format(metric.get('correct')) if value is not None else 'N/A'} | {_format(metric.get('denominator'))} | {_format(value)} |")
+        lines.extend(["", "| Temporal counter | Count |", "|---|---:|"])
+        for name in ("fabricated_or_unsupported_resolution_count", "missing_deadline_count", "unmatched_predicted_deadline_count", "pending_semantic_resolution_count"):
+            lines.append(f"| {name} | {_format(temporal.get(name))} |")
+        lines.append("")
+    lines.extend(["## Failure analysis", ""])
     failures = report.get("failures", [])
     if not failures:
         lines.append("No response validation failures were recorded.")

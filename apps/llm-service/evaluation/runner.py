@@ -101,6 +101,25 @@ def validate_acceptance_provenance(dataset: DatasetLoadResult, development: Path
         raise ValueError("Development and holdout runtime or evaluation configuration differs.")
 
 
+def _validate_adjudication(document: dict[str, Any]) -> None:
+    approval = document.get("adjudication")
+    if (not isinstance(approval, dict)
+        or set(approval) != {"status", "reviewer", "reason", "content_sha256"}
+        or not isinstance(approval["status"], str)
+        or approval["status"] not in {"pending", "approved"}):
+        raise ValueError("Invalid adjudication status or metadata.")
+    if approval["content_sha256"] != canonical_sha256({key: value for key, value in document.items() if key != "adjudication"}):
+        raise ValueError("Adjudication does not match the review content.")
+    if approval["status"] == "approved":
+        reviewer = document.get("reviewer_identity")
+        if (not isinstance(reviewer, str) or not reviewer.strip()
+            or approval["reviewer"] != reviewer
+            or not isinstance(approval["reason"], str) or not approval["reason"].strip()):
+            raise ValueError("Approved adjudication requires reviewer identity and reason.")
+    elif approval["reviewer"] is not None or approval["reason"] is not None:
+        raise ValueError("Pending adjudication cannot contain approval details.")
+
+
 def _load_review_file(
     path: str | Path | None,
     *,
@@ -116,10 +135,14 @@ def _load_review_file(
     if not isinstance(raw, dict):
         raise ValueError("Review file must contain a JSON object.")
     metadata = None
-    if raw.get("schema_version") == "llm-04.5a-review-v1":
+    if raw.get("schema_version") in {"llm-04.5a-review-v1", "llm-04.5d-review-v2"}:
         required = {"schema_version", "response_sha256", "reviewer_identity", "rubric_identity", "cases"}
+        if raw["schema_version"] == "llm-04.5d-review-v2":
+            required.add("adjudication")
         if set(raw) != required:
             raise ValueError("LLM-04 review metadata has missing or unknown top-level fields.")
+        if raw["schema_version"] == "llm-04.5d-review-v2":
+            _validate_adjudication(raw)
         metadata = {key: raw[key] for key in required - {"cases"}}
         metadata["review_sha256"] = hashlib.sha256(review_bytes).hexdigest()
         cases = raw["cases"]
@@ -262,6 +285,10 @@ def evaluate_offline(
     review_by_case = {} if reviews is None else reviews
     if not isinstance(review_by_case, dict):
         raise ValueError("Review annotations must map case IDs to review objects.")
+    if review_metadata and review_metadata.get("schema_version") == "llm-04.5d-review-v2":
+        material = {key: review_metadata.get(key) for key in ("schema_version", "response_sha256", "reviewer_identity", "rubric_identity", "adjudication")}
+        material["cases"] = review_by_case
+        _validate_adjudication(material)
     if any(not isinstance(case_id, str) or not case_id.strip() for case_id in review_by_case):
         raise ValueError("Review case IDs must be non-empty strings.")
     known_case_ids = {case.case_id for case in dataset.cases}
@@ -280,7 +307,7 @@ def evaluate_offline(
             raise ValueError(f"action_matches for {review_case_id} must be an array.")
     response_root = Path(responses_dir) if responses_dir is not None else None
     if review_by_case and (evaluation_profile in {"llm-04-temporal-v1", "llm-04-temporal-v2"} or review_metadata is not None):
-        if not isinstance(review_metadata, dict) or review_metadata.get("schema_version") != "llm-04.5a-review-v1":
+        if not isinstance(review_metadata, dict) or review_metadata.get("schema_version") not in {"llm-04.5a-review-v1", "llm-04.5d-review-v2"}:
             raise ValueError("LLM-04 review annotations must bind to their saved response hashes.")
         response_hashes = review_metadata.get("response_sha256")
         if not isinstance(response_hashes, dict) or set(response_hashes) != set(review_by_case):
@@ -530,9 +557,21 @@ def evaluate_offline(
         "failures": failures,
         "cases": report_cases,
     }
-    if review_metadata and review_metadata.get("reviewer_identity") == "AI-assisted proposal, pending human approval":
-        report["review_adjudication_status"] = "provisional_pending_human_approval"
-        report["metrics"]["summary_review"]["status"] = "provisional_pending_human_approval"
+    if evaluation_profile == "llm-04-temporal-v2":
+        approval = review_metadata.get("adjudication") if review_metadata else None
+        approval_status = approval.get("status") if isinstance(approval, dict) else "pending"
+        if approval_status not in {"pending", "approved"}:
+            raise ValueError("Invalid adjudication status.")
+        if approval_status == "approved" and (not review_metadata or review_metadata.get("schema_version") != "llm-04.5d-review-v2" or not review_metadata.get("reviewer_identity") or approval.get("reviewer") != review_metadata.get("reviewer_identity") or not approval.get("reason")):
+            raise ValueError("Approved adjudication requires explicit approval metadata.")
+        if summary_pending or not summary_reviewed or evaluated_count != len(selected):
+            approval_status = "pending"
+        if not evaluated_count:
+            approval_status = "not_applicable"
+        report["review_adjudication_status"] = approval_status
+        report["review_annotations_status"] = "complete" if summary_reviewed and not summary_pending and evaluated_count == len(selected) else ("not_applicable" if not evaluated_count else "incomplete")
+        if approval_status == "pending" and summary_reviewed:
+            report["metrics"]["summary_review"]["status"] = "provisional_pending_human_approval"
     if temporal_overlay is not None:
         prediction_hashes: dict[str, str] = {}
         response_provenance: dict[str, Any] = {}

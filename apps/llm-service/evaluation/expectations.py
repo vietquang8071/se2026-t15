@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import copy
+import hashlib
 import re
 import unicodedata
 from datetime import date
@@ -15,6 +16,7 @@ from evaluation.provenance import dataset_content_sha256
 
 DEFAULT_EXPECTATIONS_PATH = Path(__file__).resolve().parent / "expectations" / "llm-04-temporal-v1.json"
 REMEDIATION_EXPECTATIONS_PATH = Path(__file__).resolve().parent / "expectations" / "llm-04-temporal-v2.json"
+FROZEN_V1_SHA256 = "d94b10654107aa46fdb7d29487aeb5f90f1be8bcec66a87d209fa81702b8b3f1"
 _STATE_FIELDS = {"status", "due_date", "start_date", "end_date", "needs_review", "review_reasons"}
 _EXPECTED_FIELDS = _STATE_FIELDS | {"raw_due_expression"}
 _PROTECTED = re.compile(r"(?<!\w)(trước|khoảng|nếu|khi|không|chưa|đừng|sau khi)(?!\w)", re.IGNORECASE)
@@ -22,6 +24,16 @@ _PROTECTED = re.compile(r"(?<!\w)(trước|khoảng|nếu|khi|không|chưa|đừ
 
 class ExpectationError(ValueError):
     """The frozen overlay does not match the dataset or temporal contract."""
+
+
+def read_frozen_v1() -> bytes:
+    try:
+        data = DEFAULT_EXPECTATIONS_PATH.read_bytes()
+    except OSError as error:
+        raise ExpectationError("Frozen temporal expectation baseline is unavailable.") from error
+    if hashlib.sha256(data).hexdigest() != FROZEN_V1_SHA256:
+        raise ExpectationError("Frozen temporal expectation overlay digest mismatch.")
+    return data
 
 
 def _validate_state(value: Any, *, where: str, include_raw: bool = False) -> None:
@@ -66,7 +78,7 @@ def load_temporal_expectations(
         raise ExpectationError("Temporal expectation overlay has missing or unknown top-level fields.")
     if overlay.get("expectation_version") == "llm-04-temporal-v2":
         try:
-            original = json.loads(DEFAULT_EXPECTATIONS_PATH.read_text(encoding="utf-8"))
+            original = json.loads(read_frozen_v1().decode("utf-8"))
             load_temporal_expectations(dataset, overlay=original)
             approved = copy.deepcopy(original)
             approved["expectation_version"] = "llm-04-temporal-v2"
@@ -120,6 +132,8 @@ def load_temporal_expectations(
     for entry in entries:
         if not isinstance(entry, dict):
             raise ExpectationError("Each temporal expectation must be an object.")
+        if set(entry) != {"case_id", "gold_id", "expected", "supported_raw_spans", "evidence_references", "rule_refs"}:
+            raise ExpectationError("Temporal v1 expectation entry has missing or unknown fields.")
         identity = (entry.get("case_id"), entry.get("gold_id"))
         if identity in found:
             raise ExpectationError(f"duplicate temporal expectation identity {identity!r}.")

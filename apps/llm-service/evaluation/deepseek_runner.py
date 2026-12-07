@@ -39,7 +39,7 @@ from evaluation.provenance import (
     RUNTIME_IDENTITY_PATH,
     validate_runtime_identity,
 )
-from evaluation.expectations import DEFAULT_EXPECTATIONS_PATH, load_temporal_expectations
+from evaluation.expectations import DEFAULT_EXPECTATIONS_PATH, ExpectationError, load_temporal_expectations, read_frozen_v1
 from evaluation.reporting import write_reports
 from evaluation.runner import evaluate_offline
 from evaluation.validation import ResponseValidation, validate_response
@@ -855,8 +855,10 @@ def _create_review_template(
 
 
 def _evaluation_config_sha256() -> str:
-    if _file_sha256(DEFAULT_EXPECTATIONS_PATH) != "d94b10654107aa46fdb7d29487aeb5f90f1be8bcec66a87d209fa81702b8b3f1":
-        raise RunnerError("Frozen temporal expectation overlay digest mismatch.")
+    try:
+        read_frozen_v1()
+    except ExpectationError as error:
+        raise RunnerError(str(error)) from error
     return canonical_sha256({
         "evaluation_profile": "llm-04-temporal-v1",
         "expectation_sha256": _file_sha256(DEFAULT_EXPECTATIONS_PATH),
