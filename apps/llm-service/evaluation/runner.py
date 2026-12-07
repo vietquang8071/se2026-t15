@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import math
+import re
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
@@ -12,6 +14,12 @@ from typing import Any
 
 from evaluation.loader import DATASET_DIR, DatasetCase, DatasetLoadResult, load_dataset
 from evaluation.matching import match_actions
+from evaluation.expectations import DEFAULT_EXPECTATIONS_PATH, load_temporal_expectations
+from evaluation.provenance import (
+    SCORER_VERSION,
+    canonical_sha256,
+    evaluation_fingerprint,
+)
 from evaluation.reporting import write_reports
 from evaluation.scoring import (
     evaluate_actions,
@@ -20,22 +28,36 @@ from evaluation.scoring import (
     validate_summary_review,
 )
 from evaluation.validation import ResponseValidation, validate_response
+from evaluation.temporal_scoring import aggregate_temporal_scores, evaluate_temporal_actions
 
 
 class LiveAuthorizationError(ValueError):
     """Live mode was not explicitly authorized or cannot be safely budgeted."""
 
 
-def _load_review_file(path: str | Path | None) -> dict[str, Any]:
+def _load_review_file(
+    path: str | Path | None,
+    *,
+    with_metadata: bool = False,
+) -> dict[str, Any] | tuple[dict[str, Any], dict[str, Any] | None]:
     if path is None:
-        return {}
+        return ({}, None) if with_metadata else {}
     try:
-        raw = json.loads(Path(path).read_text(encoding="utf-8"))
+        review_bytes = Path(path).read_bytes()
+        raw = json.loads(review_bytes.decode("utf-8"))
     except (OSError, UnicodeDecodeError, json.JSONDecodeError) as error:
         raise ValueError(f"Could not read review annotations: {error}") from error
     if not isinstance(raw, dict):
         raise ValueError("Review file must contain a JSON object.")
-    if "cases" in raw:
+    metadata = None
+    if raw.get("schema_version") == "llm-04.5a-review-v1":
+        required = {"schema_version", "response_sha256", "reviewer_identity", "rubric_identity", "cases"}
+        if set(raw) != required:
+            raise ValueError("LLM-04 review metadata has missing or unknown top-level fields.")
+        metadata = {key: raw[key] for key in required - {"cases"}}
+        metadata["review_sha256"] = hashlib.sha256(review_bytes).hexdigest()
+        cases = raw["cases"]
+    elif "cases" in raw:
         if set(raw) != {"cases"}:
             raise ValueError("Review file with a cases field must contain no other top-level fields.")
         cases = raw["cases"]
@@ -45,7 +67,7 @@ def _load_review_file(path: str | Path | None) -> dict[str, Any]:
         raise ValueError("Review annotations must map case IDs to review objects.")
     if any(not isinstance(case_id, str) or not case_id.strip() for case_id in cases):
         raise ValueError("Review case IDs must be non-empty strings.")
-    return cases
+    return (cases, metadata) if with_metadata else cases
 
 
 def _read_response(path: Path, case: DatasetCase) -> tuple[ResponseValidation | None, str | None]:
@@ -136,9 +158,31 @@ def evaluate_offline(
     split: str | None = None,
     case_ids: list[str] | None = None,
     reviews: dict[str, Any] | None = None,
+    evaluation_profile: str = "historical",
+    expectation_overlay: dict[str, Any] | None = None,
+    expectations_path: str | Path | None = None,
+    review_metadata: dict[str, Any] | None = None,
+    provenance_dir: str | Path | None = None,
+    rubric_identity: str = "llm-04-temporal-rubric-v1",
 ) -> dict[str, Any]:
+    if evaluation_profile not in {"historical", "llm-04-temporal-v1"}:
+        raise ValueError("evaluation_profile must be historical or llm-04-temporal-v1.")
     if split not in (None, "development", "holdout"):
         raise ValueError("split must be development or holdout.")
+    temporal_overlay = None
+    expectation_digest = None
+    if evaluation_profile == "llm-04-temporal-v1":
+        overlay_path = Path(expectations_path) if expectations_path is not None else DEFAULT_EXPECTATIONS_PATH
+        if expectation_overlay is None:
+            try:
+                overlay_bytes = overlay_path.read_bytes()
+                expectation_overlay = json.loads(overlay_bytes.decode("utf-8"))
+            except (OSError, UnicodeDecodeError, json.JSONDecodeError) as error:
+                raise ValueError(f"Could not load temporal expectations: {error}") from error
+            expectation_digest = hashlib.sha256(overlay_bytes).hexdigest()
+        else:
+            expectation_digest = canonical_sha256(expectation_overlay)
+        temporal_overlay = load_temporal_expectations(dataset, overlay=expectation_overlay)
     selected = [case for case in dataset.cases if (split is None or case.split == split) and (case_ids is None or case.case_id in case_ids)]
     if case_ids is not None:
         missing = sorted(set(case_ids) - {case.case_id for case in dataset.cases})
@@ -167,6 +211,21 @@ def evaluate_offline(
         if "action_matches" in review_value and not isinstance(review_value["action_matches"], list):
             raise ValueError(f"action_matches for {review_case_id} must be an array.")
     response_root = Path(responses_dir) if responses_dir is not None else None
+    if evaluation_profile == "llm-04-temporal-v1" and review_by_case:
+        if not isinstance(review_metadata, dict) or review_metadata.get("schema_version") != "llm-04.5a-review-v1":
+            raise ValueError("LLM-04 review annotations must bind to their saved response hashes.")
+        response_hashes = review_metadata.get("response_sha256")
+        if not isinstance(response_hashes, dict) or set(response_hashes) != set(review_by_case):
+            raise ValueError("LLM-04 review response hash map must exactly match reviewed cases.")
+        if any(not isinstance(value, str) or not re.fullmatch(r"[0-9a-f]{64}", value) for value in response_hashes.values()):
+            raise ValueError("LLM-04 review response hashes must be SHA-256 hex strings.")
+        for identity_field in ("reviewer_identity", "rubric_identity", "review_sha256"):
+            if not isinstance(review_metadata.get(identity_field), str) or not review_metadata[identity_field].strip():
+                raise ValueError(f"LLM-04 review metadata requires {identity_field}.")
+        if not re.fullmatch(r"[0-9a-f]{64}", review_metadata["review_sha256"]):
+            raise ValueError("LLM-04 review digest must be a SHA-256 hex string.")
+        if review_metadata["rubric_identity"] != rubric_identity:
+            raise ValueError("LLM-04 review rubric identity does not match the requested evaluation rubric.")
     validated_reviews: dict[str, tuple[list[dict[str, Any]], dict[str, Any], dict[str, Any]]] = {}
     for review_case_id, case_review in review_by_case.items():
         reviewed_case = dataset.case(review_case_id)
@@ -175,6 +234,10 @@ def evaluate_offline(
         review_response = None
         review_response_path = response_root / f"{review_case_id}.json" if response_root else None
         if review_response_path is not None and review_response_path.is_file():
+            if evaluation_profile == "llm-04-temporal-v1":
+                actual_review_response_sha = hashlib.sha256(review_response_path.read_bytes()).hexdigest()
+                if actual_review_response_sha != review_metadata["response_sha256"][review_case_id]:
+                    raise ValueError(f"LLM-04 review for {review_case_id} is bound to a different saved response.")
             validation, _ = _read_response(review_response_path, reviewed_case)
             if validation is not None and validation.semantic_evaluation_available:
                 review_response = validation.response
@@ -191,10 +254,17 @@ def evaluate_offline(
     summary_hallucinations = 0
     summary_reviewed = summary_pending = correct_empty_cases = 0
     semantic_case_reviews: list[dict[str, Any]] = []
+    temporal_case_scores: list[dict[str, Any]] = []
     for case in selected:
         response_path = response_root / f"{case.case_id}.json" if response_root else None
         if response_path is None or not response_path.is_file():
-            report_cases.append({"case_id": case.case_id, "split": case.split, "scenario": case.scenario, "status": "not_evaluated", "failure_category": None, "action_items": None, "summary_review": {"status": "not_evaluated"}, "semantic_grounding": {"status": "not_evaluated"}, "expected_behavior": "A saved response is required for scoring.", "actual_behavior": "No response file was provided.", "evaluation_uncertainty": []})
+            missing_case = {"case_id": case.case_id, "split": case.split, "scenario": case.scenario, "status": "not_evaluated", "failure_category": None, "action_items": None, "summary_review": {"status": "not_evaluated"}, "semantic_grounding": {"status": "not_evaluated"}, "expected_behavior": "A saved response is required for scoring.", "actual_behavior": "No response file was provided.", "evaluation_uncertainty": []}
+            if temporal_overlay is not None:
+                expected_actions = [entry for entry in temporal_overlay["expectations"] if entry["case_id"] == case.case_id]
+                temporal_score = evaluate_temporal_actions(expected_actions, [], transcript_segments=case.request.transcript.segments, matching=match_actions([], case.gold["action_items"]))
+                missing_case["temporal_evaluation"] = temporal_score
+                temporal_case_scores.append(temporal_score)
+            report_cases.append(missing_case)
             continue
         response_count += 1
         validation, read_error = _read_response(response_path, case)
@@ -269,6 +339,11 @@ def evaluate_offline(
                 ).to_dict()
                 case_record["action_items"] = score
                 action_scores.append(score)
+                if temporal_overlay is not None:
+                    expected_actions = [entry for entry in temporal_overlay["expectations"] if entry["case_id"] == case.case_id]
+                    temporal_score = evaluate_temporal_actions(expected_actions, response.modules.action_items or [], transcript_segments=case.request.transcript.segments, matching=matching)
+                    case_record["temporal_evaluation"] = temporal_score
+                    temporal_case_scores.append(temporal_score)
                 summary_gold = case.gold["meeting_summary"]
                 case_record["review_context"] = {
                     "predictions": {
@@ -308,6 +383,11 @@ def evaluate_offline(
                 case_record["summary_review"] = {"status": "pending_review"}
                 case_record["semantic_grounding"] = {"status": "pending_review"}
                 summary_pending += 1
+        if temporal_overlay is not None and "temporal_evaluation" not in case_record:
+            expected_actions = [entry for entry in temporal_overlay["expectations"] if entry["case_id"] == case.case_id]
+            temporal_score = evaluate_temporal_actions(expected_actions, [], transcript_segments=case.request.transcript.segments, matching=match_actions([], case.gold["action_items"]))
+            case_record["temporal_evaluation"] = temporal_score
+            temporal_case_scores.append(temporal_score)
         if case_record["status"] == "failed":
             errors = case_record.get("validation", {}).get("errors", [])
             case_record["expected_behavior"] = "Completed Contract v1 response with matching request IDs and valid evidence."
@@ -370,6 +450,48 @@ def evaluate_offline(
         "failures": failures,
         "cases": report_cases,
     }
+    if temporal_overlay is not None:
+        prediction_hashes: dict[str, str] = {}
+        response_provenance: dict[str, Any] = {}
+        provenance_root = Path(provenance_dir) if provenance_dir is not None else None
+        for case in selected:
+            response_path = response_root / f"{case.case_id}.json" if response_root else None
+            if response_path is None or not response_path.is_file():
+                response_provenance[case.case_id] = {"status": "response_missing"}
+                continue
+            response_hash = hashlib.sha256(response_path.read_bytes()).hexdigest()
+            prediction_hashes[case.case_id] = response_hash
+            sidecars = [] if provenance_root is None else [provenance_root / f"{case.case_id}.json", provenance_root / "metadata" / f"{case.case_id}.json"]
+            sidecar = next((path for path in sidecars if path.is_file()), None)
+            if sidecar is None:
+                response_provenance[case.case_id] = {"status": "historical_provenance_not_recorded_in_source_artifacts", "response_sha256": response_hash}
+            else:
+                try:
+                    historical_record = json.loads(sidecar.read_text(encoding="utf-8"))
+                except (OSError, UnicodeDecodeError, json.JSONDecodeError) as error:
+                    raise ValueError(f"Could not read historical provenance for {case.case_id}: {error}") from error
+                if not isinstance(historical_record, dict):
+                    raise ValueError(f"Historical provenance for {case.case_id} must be a JSON object.")
+                response_provenance[case.case_id] = {"status": "provided_sidecar_unverified", "response_sha256": response_hash, "sidecar": historical_record}
+        report["evaluation_profile"] = evaluation_profile
+        report["metrics"]["temporal"] = aggregate_temporal_scores(temporal_case_scores)
+        report["evaluation_provenance"] = {
+            "evaluation_fingerprint": evaluation_fingerprint(
+                prediction_hashes=prediction_hashes,
+                scorer_version=SCORER_VERSION,
+                expectation_sha256=expectation_digest or "unavailable",
+                rubric_identity=rubric_identity,
+                review_sha256=None if review_metadata is None else review_metadata.get("review_sha256"),
+            ),
+            "scorer_version": SCORER_VERSION,
+            "expectation_version": temporal_overlay["expectation_version"],
+            "expectation_sha256": expectation_digest,
+            "rubric_identity": rubric_identity,
+            "review_sha256": None if review_metadata is None else review_metadata.get("review_sha256"),
+            "prediction_sha256": prediction_hashes,
+            "response_generation_provenance": response_provenance,
+            "network_requests": 0,
+        }
     return report
 
 
@@ -444,6 +566,10 @@ def _parser() -> argparse.ArgumentParser:
     run.add_argument("--split", choices=("development", "holdout"))
     run.add_argument("--case", dest="case_ids", action="append")
     run.add_argument("--reviews", type=Path)
+    run.add_argument("--evaluation-profile", choices=("historical", "llm-04-temporal-v1"), default="historical")
+    run.add_argument("--expectations", type=Path, default=DEFAULT_EXPECTATIONS_PATH)
+    run.add_argument("--provenance-dir", type=Path)
+    run.add_argument("--rubric-identity", default="llm-04-temporal-rubric-v1")
     run.add_argument("--output-dir", type=Path, default=Path("evaluation/reports/latest"))
     run.add_argument("--ack-live", action="store_true", help="explicit live acknowledgment; live remains fail-closed")
     run.add_argument("--max-cases", type=int)
@@ -469,8 +595,19 @@ def run_cli(argv: list[str] | None = None) -> int:
         print(f"Dataset {dataset.manifest.get('dataset_version')} valid: {len(dataset.cases)} cases (10 development, 6 holdout).")
         return 0
     try:
-        reviews = _load_review_file(args.reviews)
-        report = evaluate_offline(dataset, responses_dir=args.responses_dir, split=args.split, case_ids=args.case_ids, reviews=reviews)
+        reviews, review_metadata = _load_review_file(args.reviews, with_metadata=True)
+        report = evaluate_offline(
+            dataset,
+            responses_dir=args.responses_dir,
+            split=args.split,
+            case_ids=args.case_ids,
+            reviews=reviews,
+            evaluation_profile=args.evaluation_profile,
+            expectations_path=args.expectations,
+            review_metadata=review_metadata,
+            provenance_dir=args.provenance_dir,
+            rubric_identity=args.rubric_identity,
+        )
     except ValueError as error:
         print(f"evaluation runner: invalid evaluation input: {error}", file=sys.stderr)
         return 3
