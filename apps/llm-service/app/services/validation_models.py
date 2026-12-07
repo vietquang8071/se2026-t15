@@ -506,9 +506,63 @@ class ValidatedExtraction:
                         candidate.source_segment_ids
                     ):
                         raise ValueError("Safeguarded Action Item changed verified task or sources.")
+                    if isinstance(candidate, ActionItemCandidateV2):
+                        from app.services.temporal_resolver import TemporalResolver
+                        from app.services.temporal_resolution_v2 import resolve_verified_deadline
+
+                        if type(action) is not ActionItemCandidate:
+                            raise ValueError("Safeguarded Action Item has invalid type.")
+                        try:
+                            ActionItemCandidate.model_validate(action.model_dump(warnings=False))
+                            if action.source_segment_ids != candidate.source_segment_ids:
+                                raise ValueError("Safeguarded Action Item sources are inconsistent.")
+                            expected_raw, expected_resolution, temporal_reasons = resolve_verified_deadline(
+                                self.evidence_verified, index, TemporalResolver()
+                            )
+                        except (AttributeError, IndexError, KeyError, TypeError, ValueError):
+                            raise ValueError("Temporal state cannot be validated.") from None
+                        expected_date = (
+                            expected_resolution.resolved_date.isoformat()
+                            if expected_resolution is not None and expected_resolution.status == "exact_date"
+                            else None
+                        )
+                        if (action.raw_due_expression != expected_raw or due_date != expected_date
+                            or resolution != expected_resolution):
+                            raise ValueError("Safeguarded temporal state is inconsistent.")
+                        expected_reasons = set(temporal_reasons)
+                        owner_status = statuses.get(f"actions[{index}].owner")
+                        if action.owner is None:
+                            expected_reasons.add("owner_unconfirmed")
+                            if candidate.owner is not None and owner_status == VerificationStatus.UNCERTAIN:
+                                expected_reasons.add("claim_uncertain")
+                            mapped_speakers = {
+                                speaker for participant in request.meeting.participants
+                                for speaker in participant.speaker_ids
+                            }
+                            if not any(
+                                segment.id in action.source_segment_ids and segment.speaker_id in mapped_speakers
+                                for segment in request.transcript.segments
+                            ):
+                                expected_reasons.add("speaker_unmapped")
+                        for field in ("priority", "context"):
+                            status = statuses.get(f"actions[{index}].{field}")
+                            if getattr(candidate, field) is not None and status != VerificationStatus.SUPPORTED:
+                                expected_reasons.add(
+                                    "claim_uncertain" if status == VerificationStatus.UNCERTAIN
+                                    else "evidence_unverified"
+                                )
+                        if set(reasons) != expected_reasons:
+                            raise ValueError("Action Item review reasons are inconsistent.")
                     for field_name in ("owner", "priority", "context"):
                         value = getattr(action, field_name)
                         candidate_value = getattr(candidate, field_name)
+                        if isinstance(candidate, ActionItemCandidateV2):
+                            expected_value = (
+                                candidate_value if statuses.get(f"actions[{index}].{field_name}")
+                                == VerificationStatus.SUPPORTED else None
+                            )
+                            if value != expected_value:
+                                raise ValueError("Safeguarded field does not match verified candidate.")
                         if value is not None and (
                             value != candidate_value
                             or statuses.get(f"actions[{index}].{field_name}")
