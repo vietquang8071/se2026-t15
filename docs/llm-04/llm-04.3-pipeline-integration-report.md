@@ -1,4 +1,6 @@
-# Báo cáo foundation LLM-04.3A
+# Báo cáo LLM-04.3 — Foundation và Pipeline Integration
+
+**Trạng thái hiện tại:** LLM-04.3 đã triển khai trên feature branch; PR chờ review/merge vào `develop`. LLM-04.4 full acceptance và LLM-04.5 evaluation chưa thực hiện. Nội dung A bên dưới là snapshot lịch sử của checkpoint 04.3A.
 
 ## Phạm vi và trạng thái
 
@@ -112,3 +114,79 @@ services, context helper và tests; không sửa Web, App API, Audio, Database h
    schema hoặc temporal policy versions. LLM-04.5 phải dùng version-aware
    fingerprint, validate actual/expected versions và output directory mới;
    không reuse LLM-03 predictions.
+
+
+## LLM-04.3B — Integration và finalization
+
+| Checkpoint | Nội dung | Commit |
+|---|---|---|
+| B1 | Shared grammar recognition, semantic eligibility | `7626462` |
+| B2 | Resolver safeguards và safeguarded state | `4d8aac7` |
+| B3 | PipelineProfile, shared dependency, atomic activation | `a7960e9` |
+| B4 | Runtime regression, Case-008, constructor guard | `fc1b9df` |
+
+D1–D11 được áp dụng theo phạm vi: D1/D2 evidence metadata và claim-specific
+sources, D3 active deadline theo prompt và verdict, D4/D6 versioned schema,
+D5 ISO wrappers, D7 atomic activation, D8 backend verified context, D9
+canonical ordering, D10 evaluation migration chưa thực hiện và D11 shared
+grammar. Prompt/fake verdict không chứng minh model thật hiểu correction.
+
+`recognize_temporal_expression()` dùng finite full-match grammar chung với
+resolver. `is_temporally_eligible()` kiểm tra status, reference và orientation
+trước calendar arithmetic: absolute không cần meeting reference; relative
+không được dùng anchor khi reference là unknown/other. `TemporalReviewProcessor`
+chỉ gọi resolver cho supported eligible expression. Context được tạo từ claims
+độc lập cùng target/request/revision; union expression/context sources được
+sắp `(start, transcript_order)` và chỉ dùng khi resolution cần context.
+Unsupported deadline bị clear, uncertain/ineligible unresolved; independent
+task và review reasons được giữ theo evidence gate.
+
+`PipelineProfile` cố định các tổ hợp legacy và temporal; default factory và
+FastAPI dùng `extract-v1.1`, `candidate-v2`, `evidence-v1.4`, verdict `v1.4`
+và temporal policy `v2`. Factory inject cùng resolver/processor cho processing,
+`ValidatedExtraction` invariants và `ResponseBuilder` recomputation; legacy
+profile vẫn có regression riêng. P2-02 constructor guard đã sửa cho cả hai
+profile, chặn dependency không tương thích. Processing metadata phản ánh prompt
+thực thi; không fallback và không thêm provider call.
+
+### Validation B4
+
+| Lệnh từ `apps/llm-service` | Kết quả thực tế |
+|---|---|
+| `uv run --locked --extra test pytest tests/unit -q` | 721 passed |
+| `uv run --locked --extra test pytest tests/contract -q` | 111 passed |
+| `uv run --locked --extra test pytest tests/integration -q` | 179 passed |
+| `uv run --locked --extra test pytest tests/unit/services/test_temporal_resolver.py -q` | 160 passed |
+| `uv run --locked --extra test pytest -q` | 1167 passed, không skipped |
+| `uv run --locked --extra test python -m evaluation.runner validate-dataset` | 16 cases hợp lệ: 10 development, 6 holdout |
+
+`tests/integration/test_temporal_runtime_b4.py` kiểm thử runtime mặc định v2
+với source/verdict errors, empty actions, filtering, deadlines, context,
+authentication, concurrent requests và notification failure isolation.
+Timeout và cancellation được kiểm thử ở
+`tests/integration/test_verified_extraction_service.py`. Successful extraction
+có đúng hai fake-provider generations; recomputation không gọi provider.
+
+Case-008 HTTP dùng request/gold thực tế nhưng candidate/verdict giả. Supported
+giữ raw `vào 2026-12-15`, trả `2026-12-15` / `exact_date`, temporal
+`needs_review=false` và sources SEG-0002/SEG-0003. Uncertain giữ raw và
+unresolved; unsupported xóa deadline. Đây không phải live-model evaluation.
+Public request/response schemas, historical prompts, dataset/gold và reports
+không đổi; `contract_version=1.0`. Không gọi live provider.
+
+### Review, giới hạn và bàn giao
+
+- P1-01 active runtime regression coverage: **Resolved** bằng fake-provider
+  HTTP integration; không thay thế full temporal matrix acceptance.
+- P2-02 constructor compatibility: **Resolved** cho cả legacy và v2.
+- P2-03 repeated validation: **Deferred**, còn validation/recompute lặp lại
+  theo action; chưa có benchmark và không bỏ provenance checks.
+- Orientation boundary cases từ B1 cần kiểm chứng theo policy trong LLM-04.4;
+  không mở rộng business rules trong B4.
+- LLM-04.4 cần hoàn tất full acceptance matrix, bao gồm boundary cases và
+  các negative semantic scenarios chưa được covered end-to-end.
+- `evaluation/deepseek_runner.py::_fingerprint()` chưa bao gồm đầy đủ prompt,
+  schema và temporal policy versions. LLM-04.5 phải thêm version-aware
+  fingerprint, kiểm tra actual/expected versions và dùng output directory mới;
+  không reuse LLM-03 predictions, giữ historical artifacts.
+- PR chưa merge; không tuyên bố toàn bộ LLM-04 hoặc live evaluation hoàn tất.
