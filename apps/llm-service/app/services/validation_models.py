@@ -22,6 +22,7 @@ from app.schemas.candidates import (
 from app.schemas.temporal import TemporalResolution
 from app.schemas.verification import VerificationCheckV14
 from app.services.projection import ProjectedExtraction
+from app.services.pipeline_profile import LEGACY_PROFILE, TEMPORAL_PROFILE
 
 
 def temporal_context_content(context: TemporalContextCandidate) -> str:
@@ -357,18 +358,18 @@ class EvidenceVerifiedExtraction:
         self.source_validated.validate_invariants()
         expected = {claim.claim_id for claim in self.source_validated.claims}
         prepared = self.source_validated.projected.prepared_extraction
-        if self.metadata.prompt_version == "evidence-v1.4":
-            if (prepared.prompt_version, prepared.candidate_schema_version) != ("extract-v1.1", "candidate-v2"):
+        if self.metadata.prompt_version == TEMPORAL_PROFILE.evidence:
+            if (prepared.prompt_version, prepared.candidate_schema_version) != (TEMPORAL_PROFILE.extraction, TEMPORAL_PROFILE.candidate):
                 raise ValueError("Incompatible evidence version.")
             if (not prepared.provider or not prepared.model_id
                 or self.metadata.provider != prepared.provider
                 or self.metadata.model_id != prepared.model_id):
                 raise ValueError("Evidence provider metadata is inconsistent.")
-            expected_schema = "v1.4"
+            expected_schema = TEMPORAL_PROFILE.verdict
         elif self.metadata.prompt_version in {"evidence-v1.0", "evidence-v1.1", "evidence-v1.2", "evidence-v1.3"}:
-            if (prepared.prompt_version, prepared.candidate_schema_version) != ("extract-v1.0", "candidate-v1"):
+            if (prepared.prompt_version, prepared.candidate_schema_version) != (LEGACY_PROFILE.extraction, LEGACY_PROFILE.candidate):
                 raise ValueError("Incompatible evidence version.")
-            expected_schema = "legacy"
+            expected_schema = LEGACY_PROFILE.verdict
         else:
             raise ValueError("Unsupported evidence version.")
         actual: set[str] = set()
@@ -403,6 +404,7 @@ class ValidatedExtraction:
     action_due_dates: tuple[str | None, ...] = field(repr=False)
     action_due_resolutions: tuple[TemporalResolution | None, ...] = field(repr=False)
     action_review_reasons: tuple[tuple[str, ...], ...] = field(repr=False)
+    _resolver: object = field(default=None, repr=False, compare=False)
 
     def __post_init__(self) -> None:
         self.validate_invariants()
@@ -507,7 +509,6 @@ class ValidatedExtraction:
                     ):
                         raise ValueError("Safeguarded Action Item changed verified task or sources.")
                     if isinstance(candidate, ActionItemCandidateV2):
-                        from app.services.temporal_resolver import TemporalResolver
                         from app.services.temporal_resolution_v2 import resolve_verified_deadline
 
                         if type(action) is not ActionItemCandidate:
@@ -517,7 +518,7 @@ class ValidatedExtraction:
                             if action.source_segment_ids != candidate.source_segment_ids:
                                 raise ValueError("Safeguarded Action Item sources are inconsistent.")
                             expected_raw, expected_resolution, temporal_reasons = resolve_verified_deadline(
-                                self.evidence_verified, index, TemporalResolver()
+                                self.evidence_verified, index, self._resolver
                             )
                         except (AttributeError, IndexError, KeyError, TypeError, ValueError):
                             raise ValueError("Temporal state cannot be validated.") from None

@@ -7,6 +7,7 @@ from app.providers.models import ProviderUsage
 from app.prompts.renderer import RenderedPrompt
 from app.schemas.candidates import SummaryActionsCandidate, SummaryActionsCandidateV2
 from app.schemas.request import ExtractionRequest
+from app.services.pipeline_profile import PROFILES
 
 
 @dataclass(frozen=True, slots=True)
@@ -32,13 +33,11 @@ class PreparedExtraction:
     completed_at: datetime | None = None
 
     def __post_init__(self) -> None:
-        expected = {
-            "extract-v1.0": ("candidate-v1", SummaryActionsCandidate),
-            "extract-v1.1": ("candidate-v2", SummaryActionsCandidateV2),
-        }.get(self.prompt_version)
+        profile = next((p for p in PROFILES if p.extraction == self.prompt_version), None)
+        model = {"candidate-v1": SummaryActionsCandidate, "candidate-v2": SummaryActionsCandidateV2}.get(self.candidate_schema_version)
         if (
-            expected is None
-            or self.candidate_schema_version != expected[0]
-            or type(self.candidate) is not expected[1]
+            profile is None
+            or self.candidate_schema_version != profile.candidate
+            or type(self.candidate) is not model
         ):
             raise ValueError("Candidate version metadata is inconsistent.")

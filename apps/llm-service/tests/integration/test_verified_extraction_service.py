@@ -32,6 +32,7 @@ from app.services.evidence import EvidenceVerifier
 from app.services.factory import create_verified_extraction_service
 from app.services.orchestration import CandidateExtractionOrchestrator
 from app.services.notification import CompletionEvent
+from app.services.pipeline_profile import LEGACY_PROFILE
 from app.services.preflight import ExtractionPreflight
 from app.services.projection import ExtractionProjector
 from app.services.response_builder import ResponseBuilder
@@ -175,6 +176,7 @@ def client_for(
     runtime_settings = settings or make_settings()
     service = create_verified_extraction_service(
         runtime_settings,
+        profile=LEGACY_PROFILE,
         provider=provider,
         provider_name="offline-test-provider",
     )
@@ -1219,7 +1221,7 @@ def test_full_pipeline_remains_request_isolated_under_concurrency(
     )
     settings = make_settings()
     service = create_verified_extraction_service(
-        settings, provider=provider, provider_name="concurrent-provider"
+        settings, provider=provider, provider_name="concurrent-provider", profile=LEGACY_PROFILE
     )
     app = create_app(
         settings=settings,
@@ -1369,4 +1371,88 @@ def test_v2_rendered_extraction_is_blocked_by_legacy_service():
     with pytest.raises(ExtractionServiceError) as error:
         asyncio.run(VerifiedExtractionService(orchestrator=orchestrator, verifier=verifier).extract(request))
     assert error.value.code == "INTERNAL_ERROR"
+    assert len(provider.requests) == 1
+
+
+@pytest.mark.parametrize("modules", [("meeting_summary",), ("action_items",), ("meeting_summary", "action_items")])
+def test_default_profile_runs_v2_with_two_generations(modules):
+    candidate = json.loads(candidate_content(modules=modules, owner=None, due="ngày mai"))
+    ids = ["summary.overview"] if "meeting_summary" in modules else []
+    if "action_items" in modules:
+        candidate["action_items"][0].update(temporal_source_segment_ids=["seg-a1"], temporal_context_candidate=None)
+        ids.extend(["actions[0].task", "actions[0].raw_due_expression"])
+    checks = [{"claim_id": claim, "status": "supported", "reason": None,
+               "reference_kind": "meeting_anchor" if claim.endswith("raw_due_expression") else None,
+               "temporal_orientation": "future" if claim.endswith("raw_due_expression") else None}
+              for claim in ids]
+    provider = ScriptedProvider([result(json.dumps(candidate)), result(json.dumps({"checks": checks}))])
+    settings = make_settings()
+    service = create_verified_extraction_service(settings, provider=provider, provider_name="offline-test-provider")
+    with PipelineTestClient(create_app(settings=settings, extraction_service=service)) as client:
+        response = post(client, make_request(modules=modules))
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["processing"]["prompt_version"] == "extract-v1.1"
+    assert body["processing"]["evidence_prompt_version"] == "evidence-v1.4"
+    assert len(provider.requests) == 2
+    if "action_items" in modules:
+        item = body["modules"]["action_items"][0]
+        assert item["due_date"] == "2026-10-06"
+        assert item["due_date_resolution"]["source_segment_ids"] == ["seg-a1"]
+
+
+def test_default_profile_preserves_verified_context_evidence_order():
+    request = json.loads(REQUEST_FIXTURE.read_text(encoding="utf-8"))
+    request["extraction"]["requested_modules"] = ["action_items"]
+    candidate = json.loads(candidate_content(modules=("action_items",), owner=None, due="ngày 15"))
+    candidate["action_items"][0].update(source_segment_ids=["seg-a1", "seg-a2"], temporal_source_segment_ids=["seg-a2"], temporal_context_candidate={"day": None, "month": 12, "year": 2026, "source_segment_ids": ["seg-a1"]})
+    checks = [{"claim_id": claim, "status": "supported", "reason": None,
+               "reference_kind": "unknown" if claim.endswith("raw_due_expression") else None,
+               "temporal_orientation": "unknown" if claim.endswith("raw_due_expression") else None}
+              for claim in ("actions[0].task", "actions[0].raw_due_expression", "actions[0].temporal_context")]
+    provider = ScriptedProvider([result(json.dumps(candidate)), result(json.dumps({"checks": checks}))])
+    settings = make_settings()
+    service = create_verified_extraction_service(settings, provider=provider, provider_name="offline-test-provider")
+    with PipelineTestClient(create_app(settings=settings, extraction_service=service)) as client:
+        response = post(client, request)
+    assert response.status_code == 200, response.text
+    item = response.json()["modules"]["action_items"][0]
+    assert item["due_date"] == "2026-12-15"
+    assert item["due_date_resolution"]["source_segment_ids"] == ["seg-a1", "seg-a2"]
+    assert len(provider.requests) == 2
+
+
+@pytest.mark.parametrize(("reference", "expected_calls", "expected_date"), [("meeting_anchor", True, "2026-10-06"), ("unknown", False, None)])
+def test_shared_resolver_is_used_for_revalidation_without_provider_calls(reference, expected_calls, expected_date):
+    from app.services.temporal_resolver import TemporalResolver
+    class CountingResolver(TemporalResolver):
+        def __init__(self):
+            self.calls = 0
+        def resolve(self, temporal_input):
+            self.calls += 1
+            return super().resolve(temporal_input)
+    candidate = json.loads(candidate_content(modules=("action_items",), owner=None, due="ngày mai"))
+    candidate["action_items"][0].update(temporal_source_segment_ids=["seg-a1"], temporal_context_candidate=None)
+    checks = [{"claim_id": "actions[0].task", "status": "supported", "reason": None, "reference_kind": None, "temporal_orientation": None},
+              {"claim_id": "actions[0].raw_due_expression", "status": "supported", "reason": None, "reference_kind": reference, "temporal_orientation": "future"}]
+    provider = ScriptedProvider([result(json.dumps(candidate)), result(json.dumps({"checks": checks}))])
+    settings = make_settings()
+    service = create_verified_extraction_service(settings, provider=provider, provider_name="offline-test-provider")
+    resolver = CountingResolver()
+    service._temporal_processor._resolver = resolver
+    with PipelineTestClient(create_app(settings=settings, extraction_service=service)) as client:
+        response = post(client, make_request(modules=("action_items",)))
+    assert response.status_code == 200, response.text
+    assert response.json()["modules"]["action_items"][0]["due_date"] == expected_date
+    assert (resolver.calls >= 2) if expected_calls else (resolver.calls == 0)
+    assert len(provider.requests) == 2
+
+
+def test_default_profile_does_not_fallback_to_legacy_candidate():
+    provider = ScriptedProvider([result(candidate_content(modules=("action_items",), due="ngày mai"))])
+    settings = make_settings()
+    service = create_verified_extraction_service(settings, provider=provider, provider_name="offline-test-provider")
+    with PipelineTestClient(create_app(settings=settings, extraction_service=service)) as client:
+        response = post(client, make_request(modules=("action_items",)))
+    assert ErrorEnvelope.model_validate(response.json()).code == "INVALID_STRUCTURED_OUTPUT"
     assert len(provider.requests) == 1
