@@ -113,7 +113,7 @@ Semantic review status is `pending_review` when no claim has been reviewed, `par
 
 ## LLM-04.5A offline infrastructure and LLM-04.5B runbook
 
-`evaluation.runner` remains offline by default and keeps its historical-compatible metrics. The `llm-04-temporal-v1` profile adds the frozen temporal expectation overlay and temporal metrics. `evaluation.deepseek_runner` is a separate, explicitly authorized path to the authenticated loopback service; it never calls the provider directly. LLM-04.5A implements and tests this infrastructure only. No live model evaluation was run, and LLM-04.5B/04.5C remain pending.
+`evaluation.runner` remains offline by default and keeps its historical-compatible metrics. The `llm-04-temporal-v1` profile adds the frozen temporal expectation overlay and temporal metrics. `evaluation.deepseek_runner` is a separate, explicitly authorized path to the authenticated loopback service; it never calls the provider directly. LLM-04.5A implemented the infrastructure. LLM-04.5B completed live execution and review, and LLM-04.5C documented the results; strict D19 acceptance did not pass. See the [final evaluation report](../../../docs/llm-04/llm-04.5-temporal-evaluation-report.md).
 
 The immutable LLM-03.7 dataset, gold, requests, transcripts, rubric, and prior reports are not changed. Live outputs must use these separate directories:
 
@@ -124,7 +124,7 @@ HOLDOUT_DIR="$HOME/Study_Space/SE-Evaluation-Results/llm04.5-holdout"
 
 ### 1. Check model availability and configuration
 
-The planned model is `deepseek/deepseek-v4.1-flash-1017`. Its availability was **not confirmed** in this offline milestone. Before LLM-04.5B, verify that the configured OpenRouter account and route currently support this exact model and JSON object output. Do not infer availability from local preflight.
+The evaluated model was `deepseek/deepseek-v4.1-flash-1017`. LLM-04.5B completed; before any separately authorized future run, verify current model and route availability. Do not infer availability from local preflight.
 
 Use the historical configuration when confirmed by its metadata: `OPENROUTER_STRUCTURED_OUTPUT_MODE=json_object`, `OPENROUTER_MAX_OUTPUT_TOKENS=8192`, `OPENROUTER_REQUIRE_PARAMETERS=true`, temperature `0` if the historical run used it, `LLM_SERVICE_PROVIDER_TIMEOUT_SECONDS=60`, and `LLM_SERVICE_REQUEST_TIMEOUT_SECONDS=180`. Configure `OPENROUTER_MODEL` to the exact model above, plus `LLM_SERVICE_TOKEN` and `OPENROUTER_API_KEY`, in a local `.env`. Keep secrets out of output and source control. The runner records token usage when returned; provider route and billed cost may remain unavailable and are recorded as `null`, not zero. A USD spending limit is not required; each live split still requires its own explicit authorization.
 

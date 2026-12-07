@@ -186,8 +186,8 @@ hiểu đúng ngữ nghĩa hay xác nhận pipeline đã tích hợp resolver.
 | Verification v1.4 và claim metadata | `tests/unit/services/test_evidence_v14.py`, `tests/unit/schemas/test_verification_v14.py` | Fake-provider component; verdict là dữ liệu test, không phải model-quality evaluation. |
 | Verified context và evidence union | `tests/unit/services/test_temporal_context.py` | Component + resolver compatibility; đã có fake-provider HTTP integration trên feature branch. |
 | LLM-03 pipeline / guard v2 | `tests/integration/test_verified_extraction_service.py` | Legacy profile được kiểm thử riêng; default profile v2 được kiểm thử qua HTTP. |
-| Case-008 | `tests/unit/services/test_temporal_resolver.py::test_case_008_resolver_regression` | Resolver và fake-provider HTTP regression đã pass; offline temporal evaluation infrastructure thuộc LLM-04.5A, live evaluation deferred LLM-04.5B/C. |
-| Live model quality | Không chạy | Deferred LLM-04.5B/C; không tái sử dụng LLM-03 predictions. |
+| Case-008 | `tests/unit/services/test_temporal_resolver.py::test_case_008_resolver_regression` | Resolver và fake-provider HTTP regression đã pass; live date đúng nhưng temporal evidence không khớp frozen expectation, xem báo cáo LLM-04.5. |
+| Live model quality | [Báo cáo LLM-04.5](../../llm-04/llm-04.5-temporal-evaluation-report.md) | 16 cases đã chạy và review; strict D19 chưa đạt. |
 | Follow-up / Timeline | Chưa tích hợp | Deferred LLM-05. |
 
 
@@ -212,6 +212,6 @@ Các cột Existing coverage ở bảng gốc là audit lịch sử LLM-04.1; kh
 làm trạng thái hiện tại. Mapping mới ghi 98 Passed và 2 Deferred: N09
 (due-date pass, Follow-up trigger deferred) và X13 (Follow-up LLM-05).
 E12 fake-provider HTTP pass; PR #41 đã merge vào develop tại `68c6b25`.
-Offline evaluation infrastructure đang được triển khai trong LLM-04.5A;
-live evaluation vẫn deferred đến LLM-04.5B/C. Scripted semantic verdicts
-không chứng minh model thật hiểu evidence.
+LLM-04.5A infrastructure, 04.5B live evaluation/review và 04.5C report đã
+thực hiện; strict D19 chưa đạt. Scripted semantic verdicts không chứng minh
+model thật hiểu evidence.

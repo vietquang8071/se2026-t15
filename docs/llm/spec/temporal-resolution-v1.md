@@ -1,6 +1,6 @@
 # Đặc tả Temporal Resolution v1
 
-> **Trạng thái:** LLM-04.1 đã merge vào develop; LLM-04.2 đã merge resolver độc lập vào develop qua PR #38; LLM-04.3 đã merge qua PR #40; LLM-04.4 đã merge qua PR #41 (develop `68c6b25`); LLM-04.5A offline evaluation infrastructure đang được triển khai trên feature branch; LLM-04.5B/C và LLM-04 nói chung chưa hoàn thành.
+> **Trạng thái:** LLM-04.1 đã merge vào develop; LLM-04.2 đã merge resolver độc lập vào develop qua PR #38; LLM-04.3 đã merge qua PR #40; LLM-04.4 đã merge qua PR #41 (develop `68c6b25`); LLM-04.5A infrastructure, 04.5B execution/review và [báo cáo 04.5C](../../llm-04/llm-04.5-temporal-evaluation-report.md) đã thực hiện; strict D19 chưa đạt và LLM-04 chưa hoàn thành.
 > **Phạm vi contract:** Contract v1, contract_version 1.0.
 > **Tài liệu liên quan:** [LLM Service contract](../llm-service-contract.md), [LLM Service architecture](../llm-service-architecture.md).
 
@@ -352,7 +352,7 @@ full-match và semantic gate vẫn cần thiết. Public Contract v1 không đ�
 
 ## Foundation LLM-04.3A trên feature branch
 
-Candidate-v2, claim-specific evidence, evidence-v1.4 và verified context được nối với shared grammar, semantic eligibility và resolver trong LLM-04.3B. Default factory dùng profile v2; legacy profile vẫn có tests riêng. LLM-04.3 đã merge qua PR #40 và LLM-04.4 đã merge qua PR #41 (`68c6b25`). LLM-04.5A offline infrastructure đang được triển khai trên feature branch; live evaluation LLM-04.5B/C chưa chạy.
+Candidate-v2, claim-specific evidence, evidence-v1.4 và verified context được nối với shared grammar, semantic eligibility và resolver trong LLM-04.3B. Default factory dùng profile v2; legacy profile vẫn có tests riêng. LLM-04.3 đã merge qua PR #40 và LLM-04.4 đã merge qua PR #41 (`68c6b25`). LLM-04.5A infrastructure, 04.5B execution/review và 04.5C report đã thực hiện; strict D19 chưa đạt.
 
 ### Orientation eligibility D12–D15 (LLM-04.4)
 

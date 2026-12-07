@@ -547,4 +547,4 @@ semantic eligibility → shared TemporalResolver → ResponseBuilder. Verified
 context được xây từ claims có provenance; evidence union sắp theo start và
 transcript order. Factory chia sẻ processor/resolver cho initial processing,
 invariants và ResponseBuilder recompute. Legacy profile được kiểm thử riêng.
-LLM-04.3 đã merge qua PR #40 và LLM-04.4 acceptance đã merge qua PR #41 (`68c6b25`). LLM-04.5A offline evaluation infrastructure đang được triển khai trên feature branch; live evaluation thuộc LLM-04.5B/C chưa chạy. Contract v1 và hai provider generations giữ nguyên.
+LLM-04.3 đã merge qua PR #40 và LLM-04.4 acceptance đã merge qua PR #41 (`68c6b25`). LLM-04.5A infrastructure và 04.5B execution/review đã thực hiện; [báo cáo 04.5C](../llm-04/llm-04.5-temporal-evaluation-report.md) ghi strict D19 chưa đạt do case-008 evidence và Summary coverage non-regression. Contract v1 và hai provider generations giữ nguyên.
