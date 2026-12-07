@@ -114,3 +114,38 @@ def test_missing_verdict_identity_fails_closed(field):
     object.__setattr__(value, field, "")
     with pytest.raises(ValueError):
         eligible("2026-12-15", value)
+
+
+@pytest.mark.parametrize(("expression", "allowed"), [
+    ("hôm nay", {"present", "future"}), ("in 0 days", {"present", "future"}),
+    ("0 ngày trước", {"present", "future"}),
+    ("trong vòng 3 ngày", {"present", "future"}), ("within 0 days", {"present", "future"}),
+    ("tuần này", {"present", "future"}), ("this week", {"present", "future"}),
+    ("cuối tháng", {"present", "future"}), ("end of this month", {"present", "future"}),
+    ("tuần sau", {"future"}), ("next week", {"future"}),
+    ("cuối tháng sau", {"future"}), ("end of next month", {"future"}),
+    ("hôm qua", {"past"}), ("3 days ago", {"past"}),
+    ("ngày mai", {"future"}), ("in 3 days", {"future"}),
+])
+@pytest.mark.parametrize("orientation", ["past", "present", "future", "unknown"])
+def test_approved_orientation_matrix(expression, allowed, orientation):
+    assert eligible(expression, verdict(orientation=orientation)) is (orientation in allowed)
+
+
+@pytest.mark.parametrize("orientation", ["past", "present", "future", "unknown"])
+@pytest.mark.parametrize("expression", ["2026-12-15", "từ 2026-12-10 đến 2026-12-15"])
+def test_absolute_orientation_is_independent_of_reference(expression, orientation):
+    assert eligible(expression, verdict(reference="unknown", orientation=orientation))
+
+
+@pytest.mark.parametrize("orientation", ["past", "present", "future", "unknown"])
+@pytest.mark.parametrize("expression", ["ngày 15", "từ ngày 10 đến ngày 15"])
+def test_d15_verified_context_accepts_all_orientations(expression, orientation):
+    context = VerifiedTemporalContext("actions[0].temporal_context", "actions[0].raw_due_expression", "actions[0]", "req", "rev", None, 12, 2026, ("s",))
+    assert eligible(expression, verdict(reference="unknown", orientation=orientation), context=context)
+
+
+@pytest.mark.parametrize("reference", ["other_reference", "unknown"])
+@pytest.mark.parametrize("expression", ["hôm nay", "in 0 days", "within 3 days", "tuần này", "next week", "cuối tháng", "end of next month"])
+def test_d12_d14_relative_families_reject_nonmeeting_reference(expression, reference):
+    assert not eligible(expression, verdict(reference=reference, orientation="future"))

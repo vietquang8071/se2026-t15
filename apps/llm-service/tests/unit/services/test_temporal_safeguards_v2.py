@@ -225,3 +225,25 @@ def test_unsupported_task_is_filtered_without_dropping_other_action():
     assert len(result.action_items) == 1
     assert result.action_due_dates == ("2026-12-15",)
     assert result.action_due_resolutions[0].source_segment_ids == ["seg-a1", "seg-a2"]
+
+
+@pytest.mark.parametrize("expression", ["hôm nay", "within 0 days", "tuần này", "next week", "cuối tháng sau"])
+def test_past_orientation_is_ineligible_and_never_invokes_resolver(expression):
+    from app.services.temporal_resolver import TemporalResolver
+    class CountingResolver(TemporalResolver):
+        def __init__(self):
+            self.calls = 0
+        def resolve(self, value):
+            self.calls += 1
+            return super().resolve(value)
+    resolver = CountingResolver()
+    result = TemporalReviewProcessor(temporal_policy="v2", resolver=resolver).process(
+        verified(expression, orientation="past")
+    )
+    assert resolver.calls == 0
+    assert result.action_items[0].task == "Send"
+    assert result.action_items[0].raw_due_expression == expression
+    assert result.action_due_dates == (None,)
+    assert result.action_due_resolutions[0].status == "unresolved"
+    assert result.action_due_resolutions[0].source_segment_ids == ["seg-a2"]
+    assert "temporal_unresolved" in result.action_review_reasons[0]

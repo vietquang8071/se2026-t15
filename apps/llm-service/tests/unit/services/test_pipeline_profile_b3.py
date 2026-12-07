@@ -73,3 +73,14 @@ def test_legacy_constructor_rejects_incompatible_dependencies():
     with pytest.raises(ValueError):
         VerifiedExtractionService(orchestrator=object(), verifier=legacy_verifier, temporal_processor=legacy_processor,
                                   response_builder=ResponseBuilder(), profile=LEGACY_PROFILE)
+
+
+def test_x53_legacy_recompute_rejects_temporal_policy_state():
+    import pytest
+    from app.services.validation_models import ResponseConstructionFailure
+    from test_temporal_safeguards_v2 import verified
+    processor = TemporalReviewProcessor(temporal_policy="v2")
+    validated = processor.process(verified("tuần sau"))
+    with pytest.raises(ResponseConstructionFailure) as error:
+        ResponseBuilder(temporal_processor=TemporalReviewProcessor()).build(validated)
+    assert error.value.code == "INVALID_STRUCTURED_OUTPUT"

@@ -69,9 +69,15 @@ def is_temporally_eligible(
                 return verdict.temporal_orientation == "past"
             if offset > 0:
                 return verdict.temporal_orientation == "future"
-            return verdict.temporal_orientation in ("past", "present", "future")
+            return verdict.temporal_orientation in ("present", "future")
         if match.family == "within_days":
-            return verdict.temporal_orientation in ("past", "present", "future")
-        return match.family in ("week_range", "month_end")
+            return verdict.temporal_orientation in ("present", "future")
+        if match.family in ("week_range", "month_end"):
+            next_period = match.normalized in (
+                "tuần sau", "next week", "cuối tháng sau", "end of next month"
+            )
+            return (verdict.temporal_orientation == "future" if next_period
+                    else verdict.temporal_orientation in ("present", "future"))
+        return False
     except (AttributeError, TypeError, ValueError):
         raise ValueError("Temporal eligibility metadata is invalid.") from None
