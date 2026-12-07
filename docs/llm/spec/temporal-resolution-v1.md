@@ -353,3 +353,15 @@ full-match và semantic gate vẫn cần thiết. Public Contract v1 không đ�
 ## Foundation LLM-04.3A trên feature branch
 
 Candidate-v2, claim-specific evidence, evidence-v1.4 và verified context được nối với shared grammar, semantic eligibility và resolver trong LLM-04.3B. Default factory trên feature branch dùng profile v2; legacy profile vẫn có tests riêng. Chưa merge vào develop; LLM-04.4 và 04.5 còn pending.
+
+### Orientation eligibility D12–D15 (LLM-04.4)
+
+Relative expressions yêu cầu `meeting_anchor`. Zero offset (D12) và within-N
+(D13) chỉ eligible với orientation `present` hoặc `future`. Current week và
+current month-end (D14) chấp nhận `present`/`future`; next week và next
+month-end chỉ chấp nhận `future`. Negative offset cần `past`, positive offset
+cần `future`. Weekday cần `future`, trừ inclusive same-day nhận thêm `present`.
+Absolute dates/ranges không yêu cầu meeting reference và chấp nhận mọi
+orientation hợp lệ. Verified context-dependent expressions (D15) chấp nhận
+mọi orientation hợp lệ khi context/provenance được xác minh. Ineligible claim
+được giữ raw và expression evidence ở trạng thái unresolved; caller không gọi resolver để suy đoán ngày.
