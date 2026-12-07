@@ -44,7 +44,9 @@ class ExtractionPreflight:
         *,
         registry: PromptRegistry | None = None,
         renderer: PromptRenderer | None = None,
+        prompt_version: str | None = None,
     ) -> None:
+        self._prompt_version = prompt_version or APPROVED_PROMPT_VERSION
         self._registry = registry if registry is not None else PromptRegistry()
         self._renderer = renderer if renderer is not None else PromptRenderer()
 
@@ -64,7 +66,7 @@ class ExtractionPreflight:
             raise UnsupportedExtractionCapabilityError
 
         try:
-            bundle = self._registry.get(APPROVED_PROMPT_VERSION)
+            bundle = self._registry.get(self._prompt_version)
             rendered_prompt = self._renderer.render(request, bundle)
         except (PromptRegistryError, PromptRendererError):
             raise PromptPreparationError from None

@@ -27,6 +27,9 @@ from app.services.validation_models import (
 class ResponseBuilder:
     """Build a contract-valid response only from ``ValidatedExtraction``."""
 
+    def __init__(self, *, temporal_processor: TemporalReviewProcessor | None = None) -> None:
+        self._temporal_processor = temporal_processor or TemporalReviewProcessor()
+
     def build(self, extraction: ValidatedExtraction) -> ExtractionResponse:
         if not isinstance(extraction, ValidatedExtraction):
             raise ResponseConstructionFailure(
@@ -34,8 +37,11 @@ class ResponseBuilder:
             )
 
         try:
+            if (self._temporal_processor._temporal_policy == "v2"
+                and extraction._resolver is not self._temporal_processor._resolver):
+                raise ValueError("Incompatible temporal resolver.")
             extraction.validate_invariants()
-            recomputed = TemporalReviewProcessor().process(extraction.evidence_verified)
+            recomputed = self._temporal_processor.process(extraction.evidence_verified)
             if recomputed != extraction:
                 raise ValueError("Safeguarded state differs from deterministic revalidation.")
         except (ValidationStageFailure, TypeError, ValueError, KeyError, IndexError):

@@ -72,7 +72,7 @@
 | E09 | R13/R16 | Evidence | 2026-12-15 | 2026-10-05 | Asia/Ho_Chi_Minh | Source ID tồn tại nhưng text không hỗ trợ claim; verifier UNSUPPORTED | Parent null after candidate removal | — | evidence_unverified | ID membership không được coi là semantic entailment. | Evidence verification + extraction integration | Covered: integration/test_verified_extraction_service.py::test_valid_source_id_with_unrelated_text_does_not_pass_semantic_gate. |
 | E10 | Contract | Contract | ISO date / tuần sau / expression ambiguous | 2026-10-05 | Asia/Ho_Chi_Minh | Source IDs non-empty, unique, thuộc request | Exact / range / unresolved invariants tương ứng; range 2026-10-12..2026-10-18 | Exact N; range/unresolved Y | date_range_needs_confirmation for range; temporal_unresolved for unresolved | Validate null/date field combinations, inclusive ordered endpoints, and source ID constraints. | Contract tests | Partial: contract/test_temporal_models.py::test_temporal_state_fixtures_validate; test_date_range_rejects_inconsistent_dates_or_review_state; test_exact_date_rejects_range_fields_or_review_state; test_unresolved_rejects_any_resolved_date; test_temporal_source_ids_must_be_nonempty_and_unique. |
 | E11 | R16 | Contract | thứ Sáu này | 2026-10-05 | Invalid/Timezone | Request uses an invalid IANA timezone key | No resolver output; request validation error | — | Request error, not temporal review reason | Resolver requires validated MeetingContext. | Request contract + extraction boundary | Partial: tests/contract/test_request_models.py::test_invalid_iana_timezone_is_rejected kiểm tra request model từ chối UTC+7; extraction-boundary integration và assertion resolver không được gọi chưa được kiểm chứng. |
-| E12 | R02 | Integration | vào 2026-12-15 | 2026-11-23 | Asia/Ho_Chi_Minh | Exact case-008 request/transcript/gold; SUPPORTED deadline evidence SEG-0002/SEG-0003 | exact_date / 2026-12-15 | N | — | Preserve raw string with “vào”; do not change evaluation input/gold/report. | Extraction integration + offline evaluation | Missing as a passing regression: evaluation/datasets/.../case-008/gold.json expects exact, but LLM-03.7.2 report records current unresolved prediction. |
+| E12 | R02 | Integration | vào 2026-12-15 | 2026-11-23 | Asia/Ho_Chi_Minh | Exact case-008 request/transcript/gold; SUPPORTED deadline evidence SEG-0002/SEG-0003 | exact_date / 2026-12-15 | N | — | Preserve raw string with “vào”; do not change evaluation input/gold/report. | Extraction integration + offline evaluation | Passed fake-provider HTTP regression: tests/integration/test_temporal_runtime_b4.py::test_case_008_http_temporal_regression; live evaluation deferred LLM-04.5. |
 
 ## 6.5 Cases bổ sung sau review
 
@@ -171,3 +171,34 @@ Coverage theo assertion trong 100 rows gồm **6 Covered, 16 Partial và 78 Miss
 absolute dates, bảy weekdays hai ngôn ngữ, week/month rollover, relative
 offset, range, context identity và evidence ordering. `test_case_008_resolver_regression`
 kiểm tra Case-008 ở mức resolver, không phải extraction integration. Mapping từng Test ID và trạng thái hiện tại nằm trong [báo cáo LLM-04.2](../../llm-04/llm-04.2-temporal-resolver-report.md); các cases semantic, integration và evaluation vẫn thuộc các milestone sau.
+
+## Coverage foundation LLM-04.3A
+
+Các cột coverage lịch sử trong bảng ở trên mô tả baseline LLM-04.1. Mapping
+resolver theo Test ID ở [báo cáo LLM-04.2](../../llm-04/llm-04.2-temporal-resolver-report.md).
+Các tests dưới đây chứng minh **component behavior**, không chứng minh model thật
+hiểu đúng ngữ nghĩa hay xác nhận pipeline đã tích hợp resolver.
+
+| Phạm vi | Bằng chứng actual | Trạng thái / giới hạn |
+|---|---|---|
+| Resolver calendar R01–R11, R16–R18 | `tests/unit/services/test_temporal_resolver.py::test_matrix_resolver_cases` và các tests context/range | Resolver unit; không kiểm tra semantic gate. |
+| Candidate v2 temporal sources | `tests/unit/schemas/test_candidates_v2.py` | Schema validation; không chứng minh nguồn hỗ trợ claim. |
+| Expression/context claims và source ordering | `tests/unit/services/test_source_validation_v2.py` | Source validation component; không chứng minh semantic entailment. |
+| Verification v1.4 và claim metadata | `tests/unit/services/test_evidence_v14.py`, `tests/unit/schemas/test_verification_v14.py` | Fake-provider component; verdict là dữ liệu test, không phải model-quality evaluation. |
+| Verified context và evidence union | `tests/unit/services/test_temporal_context.py` | Component + resolver compatibility; đã có fake-provider HTTP integration trên feature branch. |
+| LLM-03 pipeline / guard v2 | `tests/integration/test_verified_extraction_service.py` | Legacy profile được kiểm thử riêng; default profile v2 được kiểm thử qua HTTP. |
+| Case-008 | `tests/unit/services/test_temporal_resolver.py::test_case_008_resolver_regression` | Resolver và fake-provider HTTP regression đã pass; live evaluation deferred LLM-04.5. |
+| Live model quality | Không chạy | Deferred LLM-04.5; không tái sử dụng LLM-03 predictions. |
+| Follow-up / Timeline | Chưa tích hợp | Deferred LLM-05. |
+
+
+## Integration regression LLM-04.3B trên feature branch
+
+`tests/integration/test_temporal_runtime_b4.py` kiểm thử E12 (supported,
+uncertain, unsupported), source/verdict failures, temporal ranges, context,
+review reasons, authentication và request isolation qua default profile.
+`tests/integration/test_verified_extraction_service.py` kiểm thử module
+semantics, shared resolver và hai provider generations với fake provider.
+Các test này không chứng minh semantic quality của model. Full matrix
+acceptance và orientation boundary cases tiếp tục thuộc LLM-04.4; live
+evaluation thuộc LLM-04.5.

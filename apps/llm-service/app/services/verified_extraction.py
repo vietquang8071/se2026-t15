@@ -20,6 +20,7 @@ from app.services.preflight import (
     UnsupportedExtractionCapabilityError,
 )
 from app.services.projection import ExtractionProjector
+from app.services.pipeline_profile import LEGACY_PROFILE, PipelineProfile
 from app.services.response_builder import ResponseBuilder
 from app.services.source_validation import SourceValidator
 from app.services.temporal_safeguards import TemporalReviewProcessor
@@ -37,19 +38,29 @@ class VerifiedExtractionService:
         source_validator: SourceValidator | None = None,
         temporal_processor: TemporalReviewProcessor | None = None,
         response_builder: ResponseBuilder | None = None,
+        profile: PipelineProfile = LEGACY_PROFILE,
     ) -> None:
+        self._profile = profile
         self._orchestrator = orchestrator
         self._projector = projector or ExtractionProjector()
         self._source_validator = source_validator or SourceValidator()
         self._verifier = verifier
         self._temporal_processor = temporal_processor or TemporalReviewProcessor()
-        self._response_builder = response_builder or ResponseBuilder()
+        self._response_builder = response_builder or ResponseBuilder(temporal_processor=self._temporal_processor)
+        if (
+            self._temporal_processor._temporal_policy != profile.temporal_policy
+            or self._response_builder._temporal_processor is not self._temporal_processor
+            or getattr(self._verifier, "_prompt_version", profile.evidence) != profile.evidence
+        ):
+            raise ValueError("Pipeline dependencies do not match the selected profile.")
 
     async def extract(self, request: ExtractionRequest) -> ExtractionResponse:
         """Return Contract v1 output only after source, semantic, and safety gates."""
 
         try:
             candidate = await self._orchestrator.run(request)
+            if (candidate.prompt_version, candidate.candidate_schema_version) != (self._profile.extraction, self._profile.candidate):
+                self._raise_public("INTERNAL_ERROR")
             projected = self._projector.project(candidate)
             source_validated = self._source_validator.validate(projected)
             evidence_verified = await self._verifier.verify(source_validated)

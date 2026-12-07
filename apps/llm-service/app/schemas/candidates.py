@@ -6,7 +6,7 @@ support are checked by later pipeline stages, before building public responses.
 
 from __future__ import annotations
 
-from pydantic import Field, field_validator
+from pydantic import Field, field_validator, model_validator
 
 from app.schemas.common import ContractModel, NonBlankString, OpaqueId, ensure_unique
 from app.schemas.request import ExtractionRequest
@@ -51,6 +51,49 @@ class ActionItemCandidate(_SourcedCandidate):
     context: NonBlankString | None
 
 
+class TemporalContextCandidate(_SourcedCandidate):
+    """Unverified date components with their own evidence."""
+
+    day: int | None = Field(ge=1, le=31)
+    month: int | None = Field(ge=1, le=12)
+    year: int | None = Field(ge=1, le=9999)
+
+    @model_validator(mode="after")
+    def has_component(self) -> TemporalContextCandidate:
+        if all(value is None for value in (self.day, self.month, self.year)):
+            raise ValueError("Temporal context requires a date component.")
+        return self
+
+
+class ActionItemCandidateV2(ActionItemCandidate):
+    """Candidate with claim-specific, still unverified temporal sources."""
+
+    temporal_source_segment_ids: list[OpaqueId]
+    temporal_context_candidate: TemporalContextCandidate | None
+
+    @model_validator(mode="after")
+    def temporal_sources_are_consistent(self) -> ActionItemCandidateV2:
+        ensure_unique(self.temporal_source_segment_ids, label="temporal_source_segment_ids")
+        if self.raw_due_expression is None:
+            if self.temporal_source_segment_ids or self.temporal_context_candidate is not None:
+                raise ValueError("Temporal evidence requires an expression.")
+        elif not self.temporal_source_segment_ids:
+            raise ValueError("Temporal expression requires evidence.")
+        sources = set(self.source_segment_ids)
+        if not set(self.temporal_source_segment_ids).issubset(sources):
+            raise ValueError("Temporal sources must be artifact sources.")
+        if self.temporal_context_candidate is not None and not set(
+            self.temporal_context_candidate.source_segment_ids
+        ).issubset(sources):
+            raise ValueError("Temporal context sources must be artifact sources.")
+        return self
+
+
+class SummaryActionsCandidateV2(ContractModel):
+    meeting_summary: MeetingSummaryCandidate | None
+    action_items: list[ActionItemCandidateV2] | None
+
+
 class SummaryActionsCandidate(ContractModel):
     """Candidate output for the currently supported summary/actions modules."""
 
@@ -59,9 +102,9 @@ class SummaryActionsCandidate(ContractModel):
 
 
 def validate_candidate_for_request(
-    candidate: SummaryActionsCandidate,
+    candidate: SummaryActionsCandidate | SummaryActionsCandidateV2,
     request: ExtractionRequest,
-) -> SummaryActionsCandidate:
+) -> SummaryActionsCandidate | SummaryActionsCandidateV2:
     """Ensure candidate module presence matches the request.
 
     This deliberately does not resolve source IDs against the transcript or

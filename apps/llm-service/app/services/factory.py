@@ -8,6 +8,8 @@ from app.providers.protocol import LLMProvider
 from app.providers.timeout import ProviderTimeoutBound
 from app.services.evidence import EvidenceVerifier
 from app.services.orchestration import CandidateExtractionOrchestrator
+from app.services.pipeline_profile import PipelineProfile, TEMPORAL_PROFILE
+from app.services.temporal_resolver import TemporalResolver
 from app.services.preflight import ExtractionPreflight
 from app.services.projection import ExtractionProjector
 from app.services.response_builder import ResponseBuilder
@@ -74,6 +76,7 @@ def create_verified_extraction_service(
     provider: LLMProvider | None = None,
     provider_name: str | None = None,
     preflight: ExtractionPreflight | None = None,
+    profile: PipelineProfile = TEMPORAL_PROFILE,
 ) -> VerifiedExtractionService:
     """Compose the complete fail-closed pipeline without performing I/O."""
 
@@ -84,21 +87,27 @@ def create_verified_extraction_service(
         selected_provider,
         timeout_seconds=settings.llm_service_provider_timeout_seconds,
     )
-    selected_preflight = preflight or ExtractionPreflight()
+    selected_preflight = preflight or ExtractionPreflight(prompt_version=profile.extraction)
+    if selected_preflight._prompt_version != profile.extraction:
+        raise ValueError("Preflight does not match pipeline profile.")
     orchestrator = CandidateExtractionOrchestrator(
         provider=bounded_provider,
         preflight=selected_preflight,
         provider_name=selected_name,
+        profile=profile,
     )
     verifier = EvidenceVerifier(
         provider=bounded_provider,
         provider_name=selected_name,
+        prompt_version=profile.evidence,
     )
+    processor = TemporalReviewProcessor(temporal_policy=profile.temporal_policy, resolver=TemporalResolver())
     return VerifiedExtractionService(
         orchestrator=orchestrator,
         projector=ExtractionProjector(),
         source_validator=SourceValidator(),
         verifier=verifier,
-        temporal_processor=TemporalReviewProcessor(),
-        response_builder=ResponseBuilder(),
+        temporal_processor=processor,
+        response_builder=ResponseBuilder(temporal_processor=processor),
+        profile=profile,
     )

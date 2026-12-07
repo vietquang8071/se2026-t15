@@ -38,6 +38,7 @@ from app.schemas.request import ExtractionRequest
 from app.schemas.response import ExtractionResponse
 from app.services.factory import create_verified_extraction_service
 from app.services.notification import CompletionEvent
+from app.services.pipeline_profile import LEGACY_PROFILE
 
 
 SERVICE_ROOT = Path(__file__).resolve().parents[2]
@@ -537,6 +538,7 @@ async def run_n17() -> dict[str, Any]:
         settings,
         provider=provider,
         provider_name="vt058-offline-fake-provider",
+        profile=LEGACY_PROFILE,
     )
     app = create_app(
         settings=settings,

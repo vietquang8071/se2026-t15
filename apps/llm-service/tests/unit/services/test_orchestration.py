@@ -350,3 +350,30 @@ def test_cancellation_propagates_without_retry_or_completed_result() -> None:
         assert provider.calls == 1
 
     asyncio.run(cancel_during_generation())
+
+
+def test_rendered_v2_metadata_propagates_through_orchestration_and_projection() -> None:
+    from app.prompts.registry import PromptRegistry
+    from app.prompts.renderer import PromptRenderer
+    from app.schemas.candidates import SummaryActionsCandidateV2
+    from app.services.models import PreparedRequest
+    from app.services.projection import ExtractionProjector
+
+    request = make_request(("action_items",))
+    action = action_item()
+    action.update(temporal_source_segment_ids=["seg-a1"], temporal_context_candidate=None)
+    provider = FakeProvider(result=provider_result(candidate_payload(actions=[action])))
+
+    class V2Preflight:
+        def prepare(self, request):
+            rendered = PromptRenderer().render(request, PromptRegistry().get("extract-v1.1"))
+            return PreparedRequest(request=request, rendered_prompt=rendered)
+
+    result = asyncio.run(CandidateExtractionOrchestrator(
+        provider=provider, preflight=V2Preflight(), provider_name="offline-test-provider"
+    ).run(request))
+    assert result.prompt_version == "extract-v1.1"
+    assert result.candidate_schema_version == "candidate-v2"
+    assert isinstance(result.candidate, SummaryActionsCandidateV2)
+    assert ExtractionProjector().project(result).action_items[0].temporal_source_segment_ids == ["seg-a1"]
+    assert len(provider.requests) == 1

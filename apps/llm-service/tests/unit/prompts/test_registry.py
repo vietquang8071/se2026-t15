@@ -77,3 +77,21 @@ def test_invalid_utf8_has_sanitized_error(tmp_path: Path) -> None:
 
     assert str(tmp_path) not in str(exc.value)
     assert "\\xff" not in str(exc.value)
+
+
+def test_extract_v11_uses_candidate_v2_without_changing_legacy():
+    registry = PromptRegistry()
+    assert registry.get("extract-v1.0").candidate_schema_version == "candidate-v1"
+    assert registry.get("extract-v1.1").candidate_schema_version == "candidate-v2"
+
+
+def test_v11_few_shot_candidates_match_v2_schema():
+    import json
+    import re
+    from app.schemas.candidates import SummaryActionsCandidateV2
+
+    prompt = PromptRegistry().get("extract-v1.1").extraction_template
+    examples = re.findall(r"Expected candidate:\s*```json\s*(.*?)\s*```", prompt, re.S)
+    assert len(examples) == 3
+    for example in examples:
+        SummaryActionsCandidateV2.model_validate(json.loads(example))

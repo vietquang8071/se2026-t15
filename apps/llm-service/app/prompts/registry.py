@@ -3,16 +3,17 @@
 from dataclasses import dataclass
 from pathlib import Path
 
-from app.schemas.candidates import CANDIDATE_SCHEMA_VERSION
 
-_PROMPT_FILES: dict[str, tuple[str, str]] = {
-    "extract-v1.0": ("v1/system.md", "v1/summary_actions.md"),
+_PROMPT_FILES: dict[str, tuple[str, str, str]] = {
+    "extract-v1.0": ("v1/system.md", "v1/summary_actions.md", "candidate-v1"),
+    "extract-v1.1": ("v1_1/system.md", "v1_1/summary_actions.md", "candidate-v2"),
 }
 _EVIDENCE_PROMPT_FILES: dict[str, tuple[str, str]] = {
     "evidence-v1.0": ("v1/evidence_system.md", "v1/evidence_verification.md"),
     "evidence-v1.1": ("v1_1/evidence_system.md", "v1_1/evidence_verification.md"),
     "evidence-v1.2": ("v1_2/evidence_system.md", "v1_2/evidence_verification.md"),
     "evidence-v1.3": ("v1_3/evidence_system.md", "v1_3/evidence_verification.md"),
+    "evidence-v1.4": ("v1_4/evidence_system.md", "v1_4/evidence_verification.md"),
 }
 
 
@@ -50,7 +51,7 @@ class PromptRegistry:
         """Return a cached bundle for an explicitly supported prompt version."""
 
         try:
-            system_path, extraction_path = _PROMPT_FILES[prompt_version]
+            system_path, extraction_path, schema_version = _PROMPT_FILES[prompt_version]
         except (KeyError, TypeError) as error:
             raise PromptRegistryError("Unsupported prompt version.") from error
 
@@ -62,7 +63,7 @@ class PromptRegistry:
         extraction_template = self._read_template(extraction_path)
         bundle = PromptBundle(
             prompt_version=prompt_version,
-            candidate_schema_version=CANDIDATE_SCHEMA_VERSION,
+            candidate_schema_version=schema_version,
             system_template=system_template,
             extraction_template=extraction_template,
         )

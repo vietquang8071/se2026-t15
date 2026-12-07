@@ -5,33 +5,41 @@ from __future__ import annotations
 from datetime import date
 
 from app.schemas.temporal import TemporalResolution
+from app.schemas.candidates import ActionItemCandidate
+from app.services.pipeline_profile import PROFILES
+from app.services.temporal_resolver import TemporalResolver
+from app.services.temporal_resolution_v2 import resolve_verified_deadline
 from app.services.validation_models import (
     EvidenceVerificationFailure,
     EvidenceVerifiedExtraction,
     TemporalSafeguardFailure,
     ValidatedExtraction,
     VerificationStatus,
-)
-
-_REVIEW_REASON_ORDER = (
-    "owner_unconfirmed",
-    "date_range_needs_confirmation",
-    "temporal_unresolved",
-    "evidence_unverified",
-    "conflicting_statements",
-    "speaker_unmapped",
-    "claim_uncertain",
+    REVIEW_REASON_ORDER,
 )
 
 
 def _ordered_reasons(reasons: set[str]) -> tuple[str, ...]:
-    return tuple(reason for reason in _REVIEW_REASON_ORDER if reason in reasons)
+    return tuple(reason for reason in REVIEW_REASON_ORDER if reason in reasons)
 
 
 class TemporalReviewProcessor:
     """Return only claims that remain truthful after deterministic safeguards."""
 
+    def __init__(self, *, temporal_policy: str = "legacy", resolver: TemporalResolver | None = None) -> None:
+        if temporal_policy not in ("legacy", "v2"):
+            raise ValueError("Unsupported temporal policy.")
+        self._temporal_policy = temporal_policy
+        self._resolver = resolver if resolver is not None else TemporalResolver()
+
     def process(self, extraction: EvidenceVerifiedExtraction) -> ValidatedExtraction:
+        try:
+            extraction.validate_invariants()
+            version = extraction.source_validated.projected.prepared_extraction.candidate_schema_version
+            if (version, self._temporal_policy) not in {(p.candidate, p.temporal_policy) for p in PROFILES}:
+                raise ValueError("Incompatible temporal policy.")
+        except (AttributeError, TypeError, ValueError):
+            raise TemporalSafeguardFailure("INTERNAL_ERROR", "Temporal verification state is invalid.") from None
         source = extraction.source_validated
         statuses = {item.claim_id: item.status for item in extraction.verdicts}
         summary = source.summary_candidate
@@ -70,6 +78,7 @@ class TemporalReviewProcessor:
         actions = source.action_candidates
         if actions is None:
             return ValidatedExtraction(
+                _resolver=self._resolver,
                 evidence_verified=extraction,
                 meeting_summary=summary,
                 summary_review_reasons=summary_review_reasons,
@@ -92,6 +101,7 @@ class TemporalReviewProcessor:
                     "The absence of qualifying Action Items was not verified.",
                 )
             return ValidatedExtraction(
+                _resolver=self._resolver,
                 evidence_verified=extraction,
                 meeting_summary=summary,
                 summary_review_reasons=summary_review_reasons,
@@ -162,61 +172,76 @@ class TemporalReviewProcessor:
             due_date: str | None = None
             due_resolution: TemporalResolution | None = None
             due_claim_id = f"actions[{original_index}].raw_due_expression"
-            if raw_due is not None:
-                due_status = statuses[due_claim_id]
-                if due_status == VerificationStatus.UNSUPPORTED:
-                    raw_due = None
-                    reasons.add("evidence_unverified")
-                else:
-                    if due_status == VerificationStatus.UNCERTAIN:
-                        reasons.add("claim_uncertain")
-                    exact_date: date | None = None
-                    try:
-                        parsed_date = date.fromisoformat(raw_due)
-                        if parsed_date.isoformat() == raw_due:
-                            exact_date = parsed_date
-                    except ValueError:
-                        pass
-                    source_ids = tuple(
-                        claim.source_segment_ids
-                        for claim in source.claims
-                        if claim.claim_id == due_claim_id
+            if self._temporal_policy == "v2":
+                try:
+                    raw_due, due_resolution, temporal_reasons = resolve_verified_deadline(
+                        extraction, original_index, self._resolver
                     )
-                    temporal_sources = source_ids[0] if source_ids else action.source_segment_ids
-                    if (
-                        exact_date is not None
-                        and due_status == VerificationStatus.SUPPORTED
-                    ):
-                        due_date = exact_date.isoformat()
-                        due_resolution = TemporalResolution(
-                            status="exact_date",
-                            resolved_date=due_date,
-                            start_date=None,
-                            end_date=None,
-                            needs_review=False,
-                            source_segment_ids=list(temporal_sources),
-                        )
+                    reasons.update(temporal_reasons)
+                    if due_resolution is not None and due_resolution.status == "exact_date":
+                        due_date = due_resolution.resolved_date.isoformat()
+                except (AttributeError, IndexError, KeyError, TypeError, ValueError):
+                    raise TemporalSafeguardFailure(
+                        "INTERNAL_ERROR", "Temporal verification state is invalid."
+                    ) from None
+            else:
+                if raw_due is not None:
+                    due_status = statuses[due_claim_id]
+                    if due_status == VerificationStatus.UNSUPPORTED:
+                        raw_due = None
+                        reasons.add("evidence_unverified")
                     else:
-                        reasons.add("temporal_unresolved")
-                        due_resolution = TemporalResolution(
-                            status="unresolved",
-                            resolved_date=None,
-                            start_date=None,
-                            end_date=None,
-                            needs_review=True,
-                            source_segment_ids=list(temporal_sources),
+                        if due_status == VerificationStatus.UNCERTAIN:
+                            reasons.add("claim_uncertain")
+                        exact_date: date | None = None
+                        try:
+                            parsed_date = date.fromisoformat(raw_due)
+                            if parsed_date.isoformat() == raw_due:
+                                exact_date = parsed_date
+                        except ValueError:
+                            pass
+                        source_ids = tuple(
+                            claim.source_segment_ids
+                            for claim in source.claims
+                            if claim.claim_id == due_claim_id
                         )
+                        temporal_sources = source_ids[0] if source_ids else action.source_segment_ids
+                        if (
+                            exact_date is not None
+                            and due_status == VerificationStatus.SUPPORTED
+                        ):
+                            due_date = exact_date.isoformat()
+                            due_resolution = TemporalResolution(
+                                status="exact_date",
+                                resolved_date=due_date,
+                                start_date=None,
+                                end_date=None,
+                                needs_review=False,
+                                source_segment_ids=list(temporal_sources),
+                            )
+                        else:
+                            reasons.add("temporal_unresolved")
+                            due_resolution = TemporalResolution(
+                                status="unresolved",
+                                resolved_date=None,
+                                start_date=None,
+                                end_date=None,
+                                needs_review=True,
+                                source_segment_ids=list(temporal_sources),
+                            )
 
-            retained_actions.append(
-                action.model_copy(
-                    update={
-                        "owner": owner,
-                        "raw_due_expression": raw_due,
-                        "priority": priority,
-                        "context": context,
-                    }
-                )
-            )
+            if self._temporal_policy == "v2":
+                retained = ActionItemCandidate.model_validate({
+                    "task": action.task, "owner": owner, "raw_due_expression": raw_due,
+                    "priority": priority, "context": context,
+                    "source_segment_ids": action.source_segment_ids,
+                })
+            else:
+                retained = action.model_copy(update={
+                    "owner": owner, "raw_due_expression": raw_due,
+                    "priority": priority, "context": context,
+                })
+            retained_actions.append(retained)
             due_dates.append(due_date)
             due_resolutions.append(due_resolution)
             review_reasons.append(_ordered_reasons(reasons))
@@ -228,6 +253,7 @@ class TemporalReviewProcessor:
             )
 
         return ValidatedExtraction(
+            _resolver=self._resolver,
             evidence_verified=extraction,
             meeting_summary=summary,
             summary_review_reasons=summary_review_reasons,

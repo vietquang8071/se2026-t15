@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from datetime import date
 
-from app.schemas.candidates import ActionItemCandidate, MeetingSummaryCandidate
+from app.schemas.candidates import ActionItemCandidate, ActionItemCandidateV2, MeetingSummaryCandidate
 from app.services.models import PreparedExtraction
 
 
@@ -26,7 +26,7 @@ class ProjectedExtraction:
 
     prepared_extraction: PreparedExtraction = field(repr=False)
     meeting_summary: ProjectedMeetingSummary | None = field(repr=False)
-    action_items: list[ActionItemCandidate] | None = field(repr=False)
+    action_items: list[ActionItemCandidate | ActionItemCandidateV2] | None = field(repr=False)
 
 
 class ExtractionProjector:

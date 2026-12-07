@@ -6,14 +6,40 @@ The public response builder is wired to accept only ``ValidatedExtraction``.
 
 from __future__ import annotations
 
+import json
+import re
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from enum import Enum
 
+from pydantic import ValidationError
+
 from app.providers.models import ProviderUsage
-from app.schemas.candidates import ActionItemCandidate, MeetingSummaryCandidate
+from app.schemas.candidates import (
+    ActionItemCandidate, ActionItemCandidateV2, MeetingSummaryCandidate,
+    TemporalContextCandidate, SummaryActionsCandidateV2,
+)
 from app.schemas.temporal import TemporalResolution
+from app.schemas.verification import VerificationCheckV14
 from app.services.projection import ProjectedExtraction
+from app.services.pipeline_profile import LEGACY_PROFILE, TEMPORAL_PROFILE
+
+
+def temporal_context_content(context: TemporalContextCandidate) -> str:
+    """Serialize only the proposed components, never their source IDs."""
+    return json.dumps({"day": context.day, "month": context.month, "year": context.year},
+                      sort_keys=True, separators=(",", ":"))
+
+
+def validate_action_candidate_v2(action: ActionItemCandidateV2) -> None:
+    """Revalidate mutable state without accepting an unvalidated nested object."""
+    context = action.temporal_context_candidate
+    if context is not None and type(context) is not TemporalContextCandidate:
+        raise ValueError("Candidate context state is invalid.")
+    try:
+        ActionItemCandidateV2.model_validate(action.model_dump(warnings=False))
+    except ValidationError:
+        raise ValueError("Candidate state is invalid.") from None
 
 
 class VerificationStatus(str, Enum):
@@ -71,7 +97,7 @@ class SourceValidatedExtraction:
     claims: tuple[ClaimIdentity, ...] = field(repr=False)
     source_segments: tuple[SourceSegmentReference, ...] = field(repr=False)
     summary_candidate: MeetingSummaryCandidate | None = field(default=None, repr=False)
-    action_candidates: tuple[ActionItemCandidate, ...] | None = field(default=None, repr=False)
+    action_candidates: tuple[ActionItemCandidate | ActionItemCandidateV2, ...] | None = field(default=None, repr=False)
     summary_topic_claim_ids: tuple[str, ...] = ()
     action_claim_indexes: tuple[int, ...] = ()
 
@@ -79,7 +105,12 @@ class SourceValidatedExtraction:
         self.validate_invariants()
 
     def validate_invariants(self) -> None:
-        request = self.projected.prepared_extraction.request
+        prepared = self.projected.prepared_extraction
+        prepared.__post_init__()
+        request = prepared.request
+        if isinstance(prepared.candidate, SummaryActionsCandidateV2):
+            if self.projected.action_items != prepared.candidate.action_items:
+                raise ValueError("Projected actions do not match the prepared candidate.")
         if any(
             claim.request_id != request.request_id
             or claim.transcript_revision_id != request.transcript.revision_id
@@ -125,6 +156,8 @@ class SourceValidatedExtraction:
             claim = claims_by_id[claim_id]
             if claim.content != content or claim.source_segment_ids != cited_ids:
                 raise ValueError("Claim content or sources do not match the projected candidate.")
+            if len(cited_ids) != len(set(cited_ids)):
+                raise ValueError("Claim sources are duplicated.")
             if claim_id != "actions.absence" and not cited_ids:
                 raise ValueError("A non-absence claim requires source references.")
             if any(source_id not in source_by_id for source_id in cited_ids):
@@ -213,7 +246,25 @@ class SourceValidatedExtraction:
             else:
                 for action, action_index in zip(actions, self.action_claim_indexes, strict=True):
                     raw_action = raw_actions[action_index]
-                    if action.model_dump(exclude={"source_segment_ids"}) != raw_action.model_dump(
+                    is_v2 = isinstance(self.projected.prepared_extraction.candidate, SummaryActionsCandidateV2)
+                    expected_type = ActionItemCandidateV2 if is_v2 else ActionItemCandidate
+                    if type(action) is not expected_type or type(raw_action) is not expected_type:
+                        raise ValueError("Candidate type does not match schema version.")
+                    if is_v2:
+                        # Revalidate mutable Pydantic state, including model_copy updates.
+                        validate_action_candidate_v2(action)
+                        validate_action_candidate_v2(raw_action)
+                        left = action.model_dump()
+                        right = raw_action.model_dump()
+                        for data in (left, right):
+                            data["source_segment_ids"] = sorted(data["source_segment_ids"])
+                            data["temporal_source_segment_ids"] = sorted(data["temporal_source_segment_ids"])
+                            if data["temporal_context_candidate"] is not None:
+                                context = data["temporal_context_candidate"]
+                                context["source_segment_ids"] = sorted(context["source_segment_ids"])
+                        if left != right:
+                            raise ValueError("Source-validated Action Item does not match its candidate.")
+                    elif action.model_dump(exclude={"source_segment_ids"}) != raw_action.model_dump(
                         exclude={"source_segment_ids"}
                     ) or set(action.source_segment_ids) != set(raw_action.source_segment_ids):
                         raise ValueError("Source-validated Action Item does not match its candidate.")
@@ -223,7 +274,11 @@ class SourceValidatedExtraction:
                     for field_name in ("owner", "raw_due_expression", "priority", "context"):
                         value = getattr(action, field_name)
                         if value is not None:
-                            append_claim(f"{prefix}.{field_name}", str(value), cited_ids)
+                            field_sources = tuple(action.temporal_source_segment_ids) if is_v2 and field_name == "raw_due_expression" else cited_ids
+                            append_claim(f"{prefix}.{field_name}", str(value), field_sources)
+                        if is_v2 and field_name == "raw_due_expression" and action.temporal_context_candidate is not None:
+                            context = action.temporal_context_candidate
+                            append_claim(f"{prefix}.temporal_context", temporal_context_content(context), tuple(context.source_segment_ids))
         elif self.action_claim_indexes:
             raise ValueError("Unrequested Action Items have claim-index metadata.")
 
@@ -245,14 +300,35 @@ class SourceValidatedExtraction:
 class VerificationVerdict:
     """A strict verdict tied to a single request and claim identity."""
 
-    request_id: str
-    transcript_revision_id: str
-    claim_id: str
+    request_id: str = field(repr=False)
+    transcript_revision_id: str = field(repr=False)
+    claim_id: str = field(repr=False)
     status: VerificationStatus
+    schema_version: str = "legacy"
+    reason: str | None = field(default=None, repr=False)
+    reference_kind: str | None = field(default=None, repr=False)
+    temporal_orientation: str | None = field(default=None, repr=False)
 
     def __post_init__(self) -> None:
         if not isinstance(self.status, VerificationStatus):
             raise ValueError("Verification status is not recognized.")
+        if self.schema_version == "legacy":
+            if any(value is not None for value in (self.reason, self.reference_kind, self.temporal_orientation)):
+                raise ValueError("Legacy verdict cannot carry semantic metadata.")
+        elif self.schema_version == "v1.4":
+            try:
+                VerificationCheckV14.model_validate({"claim_id": self.claim_id, "status": self.status.value,
+                    "reason": self.reason, "reference_kind": self.reference_kind,
+                    "temporal_orientation": self.temporal_orientation})
+            except ValidationError:
+                raise ValueError("Invalid semantic verdict.") from None
+            temporal = re.fullmatch(r"actions\[([0-9]+)\]\.raw_due_expression", self.claim_id) is not None
+            if temporal != (self.reference_kind is not None and self.temporal_orientation is not None):
+                raise ValueError("Semantic metadata does not match claim type.")
+            if not temporal and (self.reference_kind is not None or self.temporal_orientation is not None):
+                raise ValueError("Semantic metadata does not match claim type.")
+        else:
+            raise ValueError("Unknown verdict schema.")
 
 
 @dataclass(frozen=True, slots=True)
@@ -281,8 +357,26 @@ class EvidenceVerifiedExtraction:
     def validate_invariants(self) -> None:
         self.source_validated.validate_invariants()
         expected = {claim.claim_id for claim in self.source_validated.claims}
+        prepared = self.source_validated.projected.prepared_extraction
+        if self.metadata.prompt_version == TEMPORAL_PROFILE.evidence:
+            if (prepared.prompt_version, prepared.candidate_schema_version) != (TEMPORAL_PROFILE.extraction, TEMPORAL_PROFILE.candidate):
+                raise ValueError("Incompatible evidence version.")
+            if (not prepared.provider or not prepared.model_id
+                or self.metadata.provider != prepared.provider
+                or self.metadata.model_id != prepared.model_id):
+                raise ValueError("Evidence provider metadata is inconsistent.")
+            expected_schema = TEMPORAL_PROFILE.verdict
+        elif self.metadata.prompt_version in {"evidence-v1.0", "evidence-v1.1", "evidence-v1.2", "evidence-v1.3"}:
+            if (prepared.prompt_version, prepared.candidate_schema_version) != (LEGACY_PROFILE.extraction, LEGACY_PROFILE.candidate):
+                raise ValueError("Incompatible evidence version.")
+            expected_schema = LEGACY_PROFILE.verdict
+        else:
+            raise ValueError("Unsupported evidence version.")
         actual: set[str] = set()
         for verdict in self.verdicts:
+            verdict.__post_init__()
+            if verdict.schema_version != expected_schema:
+                raise ValueError("Verdict schema does not match evidence version.")
             if (
                 verdict.request_id != self.source_validated.request_id
                 or verdict.transcript_revision_id
@@ -310,6 +404,7 @@ class ValidatedExtraction:
     action_due_dates: tuple[str | None, ...] = field(repr=False)
     action_due_resolutions: tuple[TemporalResolution | None, ...] = field(repr=False)
     action_review_reasons: tuple[tuple[str, ...], ...] = field(repr=False)
+    _resolver: object = field(default=None, repr=False, compare=False)
 
     def __post_init__(self) -> None:
         self.validate_invariants()
@@ -413,9 +508,62 @@ class ValidatedExtraction:
                         candidate.source_segment_ids
                     ):
                         raise ValueError("Safeguarded Action Item changed verified task or sources.")
+                    if isinstance(candidate, ActionItemCandidateV2):
+                        from app.services.temporal_resolution_v2 import resolve_verified_deadline
+
+                        if type(action) is not ActionItemCandidate:
+                            raise ValueError("Safeguarded Action Item has invalid type.")
+                        try:
+                            ActionItemCandidate.model_validate(action.model_dump(warnings=False))
+                            if action.source_segment_ids != candidate.source_segment_ids:
+                                raise ValueError("Safeguarded Action Item sources are inconsistent.")
+                            expected_raw, expected_resolution, temporal_reasons = resolve_verified_deadline(
+                                self.evidence_verified, index, self._resolver
+                            )
+                        except (AttributeError, IndexError, KeyError, TypeError, ValueError):
+                            raise ValueError("Temporal state cannot be validated.") from None
+                        expected_date = (
+                            expected_resolution.resolved_date.isoformat()
+                            if expected_resolution is not None and expected_resolution.status == "exact_date"
+                            else None
+                        )
+                        if (action.raw_due_expression != expected_raw or due_date != expected_date
+                            or resolution != expected_resolution):
+                            raise ValueError("Safeguarded temporal state is inconsistent.")
+                        expected_reasons = set(temporal_reasons)
+                        owner_status = statuses.get(f"actions[{index}].owner")
+                        if action.owner is None:
+                            expected_reasons.add("owner_unconfirmed")
+                            if candidate.owner is not None and owner_status == VerificationStatus.UNCERTAIN:
+                                expected_reasons.add("claim_uncertain")
+                            mapped_speakers = {
+                                speaker for participant in request.meeting.participants
+                                for speaker in participant.speaker_ids
+                            }
+                            if not any(
+                                segment.id in action.source_segment_ids and segment.speaker_id in mapped_speakers
+                                for segment in request.transcript.segments
+                            ):
+                                expected_reasons.add("speaker_unmapped")
+                        for field in ("priority", "context"):
+                            status = statuses.get(f"actions[{index}].{field}")
+                            if getattr(candidate, field) is not None and status != VerificationStatus.SUPPORTED:
+                                expected_reasons.add(
+                                    "claim_uncertain" if status == VerificationStatus.UNCERTAIN
+                                    else "evidence_unverified"
+                                )
+                        if set(reasons) != expected_reasons:
+                            raise ValueError("Action Item review reasons are inconsistent.")
                     for field_name in ("owner", "priority", "context"):
                         value = getattr(action, field_name)
                         candidate_value = getattr(candidate, field_name)
+                        if isinstance(candidate, ActionItemCandidateV2):
+                            expected_value = (
+                                candidate_value if statuses.get(f"actions[{index}].{field_name}")
+                                == VerificationStatus.SUPPORTED else None
+                            )
+                            if value != expected_value:
+                                raise ValueError("Safeguarded field does not match verified candidate.")
                         if value is not None and (
                             value != candidate_value
                             or statuses.get(f"actions[{index}].{field_name}")

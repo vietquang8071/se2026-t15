@@ -1,6 +1,6 @@
 # Đặc tả Temporal Resolution v1
 
-> **Trạng thái:** LLM-04.1 đã merge vào develop; LLM-04.2 đã triển khai resolver độc lập trên PR, chờ tích hợp; LLM-04.3 chưa tích hợp pipeline; LLM-04.4 full testing và LLM-04.5 evaluation đang chờ.
+> **Trạng thái:** LLM-04.1 đã merge vào develop; LLM-04.2 đã merge resolver độc lập vào develop qua PR #38; LLM-04.3 đã tích hợp trên feature branch, chờ PR review/merge; LLM-04.4 full testing và LLM-04.5 evaluation đang chờ.
 > **Phạm vi contract:** Contract v1, contract_version 1.0.
 > **Tài liệu liên quan:** [LLM Service contract](../llm-service-contract.md), [LLM Service architecture](../llm-service-architecture.md).
 
@@ -8,7 +8,7 @@
 
 LLM-04 bổ sung một **TemporalResolver** deterministic để chuyển biểu thức ngày tiếng Việt/tiếng Anh thành ngày lịch hoặc khoảng ngày, theo **meeting.anchor_date** và timezone của cuộc họp. Mục tiêu LLM-04.1 là chốt chính sách và test trước khi viết resolver; deliverable của milestone này chỉ là tài liệu.
 
-LLM-03 hiện đã có Contract v1, pipeline extraction, source validation, semantic evidence verification và **TemporalReviewProcessor**. Model **TemporalResolution** đã validate ba trạng thái đầu ra. **TemporalResolver** đã tồn tại độc lập trên feature branch nhưng extraction pipeline chưa sử dụng: safeguard hiện chỉ parse được **raw_due_expression** khi cả chuỗi đúng dạng ISO **YYYY-MM-DD**; natural language và cụm có từ bao quanh còn unresolved. Vì vậy mô tả temporal trong architecture/contract là thiết kế, không phải bằng chứng rằng runtime đã hỗ trợ.
+LLM-03 hiện đã có Contract v1, pipeline extraction, source validation, semantic evidence verification và **TemporalReviewProcessor**. Model **TemporalResolution** đã validate ba trạng thái đầu ra. **TemporalResolver** đã merge độc lập vào develop; trên feature branch LLM-04.3, pipeline dùng semantic eligibility và resolver cho calendar grammar đã duyệt. Kết quả fake-provider chưa chứng minh chất lượng semantic của model thật.
 
 Ranh giới trách nhiệm:
 
@@ -87,7 +87,7 @@ R01–R18 là policy đã được phê duyệt cho thiết kế v1. Resolver đ
 - **Tính lịch:** parse token tuyệt đối theo R01.
 - **Output/review:** token hợp lệ và được hỗ trợ → exact_date, needs_review=false; unsupported → không resolve, xử lý theo R13/evidence safeguard.
 - **Biên:** giữ nguyên raw_expression="vào 2026-12-15"; không chấp nhận ngày trong câu được trích dẫn hoặc câu về một task khác.
-- **Nguồn/trạng thái:** mở rộng đã duyệt cho R01; case-008 là regression bắt buộc; pipeline chưa hỗ trợ wrapper vì safeguard hiện gọi date.fromisoformat(raw_due) trên cả chuỗi; resolver độc lập đã hỗ trợ.
+- **Nguồn/trạng thái:** mở rộng đã duyệt cho R01; case-008 là regression bắt buộc; trên feature branch, pipeline gọi resolver sau evidence gate và hỗ trợ wrapper đã duyệt.
 
 ### R03 — Ngày tự nhiên tiếng Việt đầy đủ
 
@@ -97,7 +97,7 @@ R01–R18 là policy đã được phê duyệt cho thiết kế v1. Resolver đ
 - **Tính lịch:** tạo date(year, month, day); ValueError đi R10.
 - **Output/review:** ngày hợp lệ → exact_date; ngày không hợp lệ → unresolved + temporal_unresolved.
 - **Biên:** không bổ sung năm từ server clock; không biến ngày thiếu năm thành exact theo anchor trừ R09 và context đã verify.
-- **Nguồn/trạng thái:** dạng ngày đầy đủ được nêu trong Contract v1 §6.2; grammar cụ thể và resolver còn thiếu trong runtime. Test hiện có dùng transcript natural language nhưng candidate đã canonical ISO, nên chỉ bao phủ từng phần.
+- **Nguồn/trạng thái:** dạng ngày đầy đủ được nêu trong Contract v1 §6.2; grammar và resolver được tích hợp trên feature branch. Test hiện có dùng transcript natural language nhưng candidate đã canonical ISO, nên chỉ bao phủ từng phần.
 
 ### R04 — Ngày tự nhiên tiếng Anh đầy đủ
 
@@ -159,7 +159,7 @@ Nhận đúng “cuối tháng”, “end of this month”, “cuối tháng sau
 - **Tính lịch:** sau khi đủ ngày/tháng/năm, kiểm tra bằng date(year, month, day) như R03.
 - **Output/review:** context duy nhất → exact date; context thiếu/nhiều khả năng → unresolved, review true, temporal_unresolved.
 - **Biên:** không lấy ngày từ artifact khác, topic khác hoặc unrelated segment; nếu context mâu thuẫn, R11.
-- **Nguồn/trạng thái:** Contract v1 §6.2 cho phép resolve “Ngày 12” chỉ khi transcript xác định duy nhất tháng/năm; extraction pipeline chưa sử dụng context resolver độc lập.
+- **Nguồn/trạng thái:** Contract v1 §6.2 cho phép resolve “Ngày 12” chỉ khi transcript xác định duy nhất tháng/năm; feature branch sử dụng verified context sau semantic evidence gate.
 
 ### R10 — Ngày lịch không hợp lệ
 
@@ -169,7 +169,7 @@ Nhận đúng “cuối tháng”, “end of this month”, “cuối tháng sau
 - **Tính lịch:** constructor datetime.date/date.fromisoformat; mọi ngày không tồn tại là parse failure.
 - **Output/review:** unresolved, các date fields null, review true, reason temporal_unresolved; request có anchor_date không hợp lệ vẫn bị request schema từ chối trước resolver.
 - **Biên:** 2024-02-29 hợp lệ; không nhuận 2026-02-29 invalid.
-- **Nguồn/trạng thái:** Contract v1 §6.2 cấm tự sửa và yêu cầu unresolved hoặc từ chối invalid generated output; schema đã validate ngày output, nhưng resolver rule còn thiếu.
+- **Nguồn/trạng thái:** Contract v1 §6.2 cấm tự sửa và yêu cầu unresolved hoặc từ chối invalid generated output; schema đã validate ngày output, resolver trả unresolved cho invalid date.
 
 ### R11 — Mơ hồ, nhiều lựa chọn hoặc mâu thuẫn
 
@@ -229,7 +229,7 @@ Nhận đúng “cuối tháng”, “end of this month”, “cuối tháng sau
 - **Tính lịch:** Python standard library datetime.date, date.weekday(), date.fromisocalendar(), calendar.monthrange() và date arithmetic. Không fixed month length, không thêm 24 giờ để thay calendar math.
 - **Output/review:** trạng thái lấy từ R01–R18; timezone sai/anchor thiếu là lỗi request ở boundary, không phải unresolved expression.
 - **Biên:** tuần ISO băng qua năm; tháng 12 sang tháng 1; leap day; không tạo giờ local hoặc DST policy khi output chỉ là date.
-- **Nguồn/trạng thái:** Contract v1 §6.1 và architecture §5.2; request đã validate IsoDate và ZoneInfo; resolver calendar arithmetic còn thiếu.
+- **Nguồn/trạng thái:** Contract v1 §6.1 và architecture §5.2; request đã validate IsoDate và ZoneInfo; resolver dùng civil date arithmetic trên feature branch.
 
 ### R17 — Offset ngày tương đối
 
@@ -317,9 +317,9 @@ Resolver độc lập tại app/services/temporal_resolver.py dùng pure determi
 Luồng hiện tại trong VerifiedExtractionService.extract là CandidateExtractionOrchestrator → ExtractionProjector → SourceValidator → EvidenceVerifier → TemporalReviewProcessor → ResponseBuilder.
 
 - TemporalReviewProcessor là nơi phù hợp để điều phối status gate và gọi resolver sau evidence verifier; chỉ exact SUPPORTED claim mới được đưa qua resolver. ValidatedExtraction hiện mang action due dates, resolutions và review-reason tuples; giữ Contract v1 null/exact/range semantics.
-- ResponseBuilder hiện gọi lại TemporalReviewProcessor().process(extraction.evidence_verified) và so sánh với ValidatedExtraction để chống state sai. Khi processor nhận resolver/configuration mới, factory và builder cần dùng cùng policy/instance (hoặc cấu hình immutable tương đương); nếu builder tạo processor mặc định khác, một kết quả hợp lệ có thể bị reject ở consistency check.
+- ResponseBuilder gọi lại shared TemporalReviewProcessor trên evidence và so sánh state để chống sai lệch; factory chia sẻ processor/resolver cho processing, invariants và recompute.
 - ResponseBuilder tiếp tục map due_date chỉ từ exact result, giữ resolution object cho range/unresolved và validate response theo request. Các ID phải vẫn là source IDs từ claim, không phải IDs do resolver đoán.
-- factory.py hiện tạo processor và builder riêng; chưa có resolver injection. Chốt wiring và dependency ownership trong LLM-04.3 trước khi sửa code.
+- factory.py inject cùng processor và resolver; profile mặc định là extract-v1.1 / candidate-v2 / evidence-v1.4 / v2.
 - LLM-05 cần gọi cùng resolver cho Follow-up và Timeline. Cùng raw expression + anchor/timezone + evidence phải cùng kết quả bất kể module; module nào không yêu cầu hoặc không có expression vẫn giữ semantics null/empty theo Contract v1.
 
 LLM-04.1 không thay TemporalReviewProcessor, ValidatedExtraction, VerifiedExtractionService, ResponseBuilder, factory hoặc schemas. Nếu implementation cần thay interface, đó là thay đổi LLM-04.2/04.3 và phải tiếp tục tương thích Contract v1.
@@ -328,16 +328,15 @@ LLM-04.1 không thay TemporalReviewProcessor, ValidatedExtraction, VerifiedExtra
 
 Input thật ở apps/llm-service/evaluation/datasets/llm-03.7-evaluation/cases/case-008/ có anchor_date=2026-11-23, timezone Asia/Ho_Chi_Minh; SEG-0002 ghi “Tôi sẽ gửi checklist bảo mật vào 2026-12-15.” và SEG-0003 nhắc “ghi rõ hạn 2026-12-15.” Gold yêu cầu Action Item “Gửi checklist bảo mật”, raw_due_expression 2026-12-15, due_date 2026-12-15 và status exact_date, với deadline evidence ở hai segment đó. Report LLM-03.7.2 ghi prediction là raw_due_expression “vào 2026-12-15”, due_date null, unresolved; report xác nhận khác biệt chính là raw expression có thêm từ “vào” so với gold. Theo yêu cầu bảo toàn raw candidate, regression phải giữ “vào 2026-12-15” nếu đó là giá trị resolver nhận; LLM-04.5 cần đánh giá chênh lệch raw phrase riêng, không sửa gold tại đây.
 
-Safeguard hiện gọi date.fromisoformat(raw_due) trên toàn chuỗi và chỉ chấp nhận round-trip khi parsed_date.isoformat() == raw_due. Chuỗi “vào 2026-12-15” không phải ISO token nguyên chuỗi nên thất bại dù có ngày hợp lệ bên trong. R02 đã duyệt nhận wrapper trung tính có một ISO token, giữ nguyên raw candidate, rồi parse riêng token sau khi deadline claim được semantic verifier SUPPORTED.
+Safeguard LLM-03 trước đây gọi date.fromisoformat(raw_due) trên toàn chuỗi và chỉ chấp nhận round-trip khi parsed_date.isoformat() == raw_due. Chuỗi “vào 2026-12-15” không phải ISO token nguyên chuỗi nên thất bại dù có ngày hợp lệ bên trong. R02 đã duyệt nhận wrapper trung tính có một ISO token, giữ nguyên raw candidate, rồi parse riêng token sau khi deadline claim được semantic verifier SUPPORTED.
 
 Để tránh false positive, resolver không quét cả transcript tìm ngày bất kỳ, không lấy token từ unrelated task, ngày bị phủ định, câu hỏi/proposal, conditional hoặc claim unsupported/uncertain. Source IDs phải thuộc request; verifier phải hỗ trợ đúng claim và target. Gold/source IDs không thay thế semantic entailment. Không sửa input/gold/report hiện có.
 
 **Regression LLM-04.4:** dùng case-008 làm extraction integration fixture; assert raw expression vẫn giữ “vào 2026-12-15”, exact due_date=2026-12-15, exact_date, temporal review false và deadline source IDs chỉ ra SEG-0002/SEG-0003 (hoặc tập con thật sự đủ chứng minh). Thêm unit parameter cho “vào 2026-12-15” và “by 2026-12-15”; counterpart unsupported/uncertain và expression có hai ngày phải không trả exact. Không chạy/ghi lại benchmark trong LLM-04.1.
 
-## Checkpoint LLM-04.2: resolver độc lập
+## LLM-04.2: resolver độc lập
 
-`TemporalResolver.resolve(TemporalInput)` là calendar logic nội bộ; extraction
-pipeline chưa gọi resolver. `TemporalInput` mang raw expression, civil anchor,
+`TemporalResolver.resolve(TemporalInput)` là calendar logic nội bộ; pipeline trên feature branch gọi resolver sau semantic gate. `TemporalInput` mang raw expression, civil anchor,
 timezone và temporal source IDs. Khi có `VerifiedTemporalContext`, caller phải
 cung cấp `request_id`, `transcript_revision_id`, `target_id`, `temporal_claim_id`,
 `context_claim_id` khớp context và `evidence_order` là hợp unique của expression
@@ -346,6 +345,11 @@ support, nguồn và thứ tự; resolver không đọc transcript. Context khô
 mâu thuẫn không được dùng để hoàn thiện ngày.
 
 D1 reference/orientation gate, D2 claim-specific verification, D3 active
-confirmed deadline và D4 prompt/schema versioning thuộc LLM-04.3. D5 bổ sung
+confirmed deadline và D4 prompt/schema versioning được triển khai trong LLM-04.3 trên feature branch. D5 bổ sung
 `không muộn hơn`, `chậm nhất`, `no later than` vào ISO wrapper whitelist;
 full-match và semantic gate vẫn cần thiết. Public Contract v1 không đổi.
+
+
+## Foundation LLM-04.3A trên feature branch
+
+Candidate-v2, claim-specific evidence, evidence-v1.4 và verified context được nối với shared grammar, semantic eligibility và resolver trong LLM-04.3B. Default factory trên feature branch dùng profile v2; legacy profile vẫn có tests riêng. Chưa merge vào develop; LLM-04.4 và 04.5 còn pending.

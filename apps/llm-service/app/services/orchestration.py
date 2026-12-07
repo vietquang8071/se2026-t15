@@ -8,7 +8,8 @@ from app.parsing.candidates import parse_candidate
 from app.providers.protocol import LLMProvider
 from app.schemas.request import ExtractionRequest
 from app.services.models import PreparedExtraction
-from app.services.preflight import ExtractionPreflight
+from app.services.pipeline_profile import PipelineProfile
+from app.services.preflight import ExtractionPreflight, PromptPreparationError
 
 
 class CandidateExtractionOrchestrator:
@@ -24,12 +25,14 @@ class CandidateExtractionOrchestrator:
         provider: LLMProvider,
         preflight: ExtractionPreflight,
         provider_name: str,
+        profile: PipelineProfile | None = None,
     ) -> None:
         if not provider_name or not provider_name.strip():
             raise ValueError("provider_name must be a non-empty identity.")
         if provider_name != provider_name.strip():
             raise ValueError("provider_name must be trimmed.")
 
+        self._profile = profile
         self._provider = provider
         self._preflight = preflight
         self._provider_name = provider_name
@@ -38,9 +41,14 @@ class CandidateExtractionOrchestrator:
         """Return one parsed candidate, preserving provider and prompt metadata."""
 
         prepared = self._preflight.prepare(request)
+        if self._profile is not None and (prepared.rendered_prompt.prompt_version, prepared.rendered_prompt.candidate_schema_version) != (self._profile.extraction, self._profile.candidate):
+            raise PromptPreparationError
         started_at = datetime.now(timezone.utc)
         result = await self._provider.generate(prepared.rendered_prompt.provider_request)
-        candidate = parse_candidate(result.content, prepared.request)
+        candidate = parse_candidate(
+            result.content, prepared.request,
+            schema_version=prepared.rendered_prompt.candidate_schema_version,
+        )
         completed_at = datetime.now(timezone.utc)
 
         # A system clock adjustment can move wall time backwards during a run.

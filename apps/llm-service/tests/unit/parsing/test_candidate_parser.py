@@ -185,3 +185,15 @@ def test_structurally_valid_candidate_may_reference_unknown_segment_and_owner_se
     assert parsed.action_items is not None
     assert parsed.action_items[0].source_segment_ids == ["not-in-transcript"]
     assert parsed.action_items[0].owner == "Unknown"
+
+
+def test_versioned_candidate_parsing_rejects_cross_version_outputs() -> None:
+    legacy = candidate_payload(("action_items",))
+    modern = deepcopy(legacy)
+    modern["action_items"][0].update(temporal_source_segment_ids=[], temporal_context_candidate=None)
+    request = make_request(("action_items",))
+    assert parse_candidate(encode(legacy), request, schema_version="candidate-v1")
+    assert parse_candidate(encode(modern), request, schema_version="candidate-v2")
+    for payload, version in ((legacy, "candidate-v2"), (modern, "candidate-v1"), (modern, "unknown")):
+        with pytest.raises(CandidateFormatError):
+            parse_candidate(encode(payload), request, schema_version=version)

@@ -133,12 +133,18 @@ class PromptRenderer:
                     "priority": action.priority,
                     "context": action.context,
                 }
+                if bundle.prompt_version == "evidence-v1.4":
+                    context_candidate = action.temporal_context_candidate
+                    action_context["temporal_context_candidate"] = (
+                        context_candidate.model_dump() if context_candidate is not None else None
+                    )
                 for field_name in (
                     "task",
                     "owner",
                     "raw_due_expression",
                     "priority",
                     "context",
+                    *(("temporal_context",) if bundle.prompt_version == "evidence-v1.4" else ()),
                 ):
                     action_context_by_claim_id[
                         f"actions[{original_index}].{field_name}"
@@ -154,6 +160,10 @@ class PromptRenderer:
             action_context = action_context_by_claim_id.get(claim.claim_id)
             if action_context is not None:
                 claim_payload["action_item_context"] = action_context
+                if bundle.prompt_version == "evidence-v1.4":
+                    target, claim_type = claim.claim_id.rsplit(".", 1)
+                    claim_payload["target_id"] = target
+                    claim_payload["claim_type"] = claim_type
             claims_payload.append(claim_payload)
 
         try:
