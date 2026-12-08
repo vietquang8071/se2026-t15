@@ -27,3 +27,30 @@ retention. A failed compensation also retains the reservation.
 Apply the App migrations and use the isolated test database setup in
 the [repository README](../README.md#run-app-api-http-integration-tests).
 The `test:http` command discovers the upload test in the existing CI job.
+
+## APP-06 processing
+
+The `ProcessingJob` table stores the App job ID, Audio job ID, attempt
+count, and pending dispatch condition. Start creates one row per meeting.
+Repeated starts return that row. Polling reconciles it with Audio, including
+after a restart or a lost POST response. An atomic version check wins
+each App retry transition and prevents older poll snapshots from
+overwriting newer persisted state.
+
+Deploy the Audio version that advertises `process_preconditions` before
+enabling App processing. The App sends `X-Audio-Process-If: new` for the
+initial job and the observed failed attempt number for a retry. Audio
+checks that condition under the same asset lock used to enqueue work.
+Existing Audio clients can omit the header and keep their original behavior.
+
+Queued, running and failed Audio jobs map to the equivalent App status.
+Audio progress is scaled to 0–59. Provider unavailability and local
+processing timeout permit retry while Audio has fewer than three attempts.
+Other worker failures are permanent in the App. Audio completion is
+persisted with the upstream ID, and App polling returns
+`running/transcription` at 59. APP-07 must persist a valid transcript
+revision before transitioning to extraction. APP-08 must persist valid
+minutes for that revision before returning completion at 100.
+
+After an upstream transport error, poll the existing App job to reconcile.
+No long database transaction spans an upstream request.
