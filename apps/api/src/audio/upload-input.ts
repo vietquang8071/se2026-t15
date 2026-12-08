@@ -8,11 +8,14 @@ import { AppError } from "../http/app-error.js";
 const fileLimit = 100_000_000;
 const requestLimit = 101_000_000;
 const formats = new Set([".wav", ".mp3", ".m4a", ".webm", ".mp4"]);
-const tooLarge = () => new AppError(413, "AUDIO_TOO_LARGE", "Tệp audio quá lớn.");
-const invalid = () => new AppError(400, "VALIDATION_ERROR", "Multipart không hợp lệ.");
+const tooLarge = () =>
+  new AppError(413, "AUDIO_TOO_LARGE", "Tệp audio quá lớn.");
+const invalid = () =>
+  new AppError(400, "VALIDATION_ERROR", "Multipart không hợp lệ.");
 
 export async function receiveUpload(request: Request, path: string) {
-  if (Number(request.headers["content-length"]) > requestLimit) throw tooLarge();
+  if (Number(request.headers["content-length"]) > requestLimit)
+    throw tooLarge();
   const contentType = request.headers["content-type"] ?? "";
   if (!/^multipart\/form-data(?:;|$)/i.test(contentType)) throw invalid();
 
@@ -42,10 +45,15 @@ export async function receiveUpload(request: Request, path: string) {
     await new Promise<void>((resolve, reject) => {
       parser.on("error", reject);
       parser.on("close", resolve);
-      parser.on("filesLimit", () => { failure = invalid(); });
-      parser.on("fieldsLimit", () => { failure = invalid(); });
+      parser.on("filesLimit", () => {
+        failure = invalid();
+      });
+      parser.on("fieldsLimit", () => {
+        failure = invalid();
+      });
       parser.on("field", (name, value, info) => {
-        if (name !== "retention_days" || info.valueTruncated) failure = invalid();
+        if (name !== "retention_days" || info.valueTruncated)
+          failure = invalid();
         retention = value;
       });
       parser.on("file", (name, stream, info) => {
@@ -55,11 +63,18 @@ export async function receiveUpload(request: Request, path: string) {
           return;
         }
         file = { name: info.filename, mime: info.mimeType };
-        stream.on("limit", () => { failure = tooLarge(); });
-        stream.on("data", (chunk: Buffer) => { fileBytes += chunk.length; });
-        write = pipeline(stream, createWriteStream(path, { mode: 0o600 })).catch(
-          () => { failure ??= invalid(); },
-        );
+        stream.on("limit", () => {
+          failure = tooLarge();
+        });
+        stream.on("data", (chunk: Buffer) => {
+          fileBytes += chunk.length;
+        });
+        write = pipeline(
+          stream,
+          createWriteStream(path, { mode: 0o600 }),
+        ).catch(() => {
+          failure ??= invalid();
+        });
       });
       request.on("aborted", abort);
       request.on("error", abort);
@@ -78,12 +93,20 @@ export async function receiveUpload(request: Request, path: string) {
 
   if (failure) throw failure;
   if (retention !== "30" && retention !== "60") {
-    throw new AppError(400, "INVALID_RETENTION_DAYS", "Retention phải là 30 hoặc 60.");
+    throw new AppError(
+      400,
+      "INVALID_RETENTION_DAYS",
+      "Retention phải là 30 hoặc 60.",
+    );
   }
   if (!file) throw new AppError(400, "FILE_REQUIRED", "Cần tệp audio.");
   if (!fileBytes) throw new AppError(400, "EMPTY_AUDIO", "Tệp audio rỗng.");
   if (!formats.has(extname(file.name).toLowerCase())) {
-    throw new AppError(415, "UNSUPPORTED_AUDIO_FORMAT", "Định dạng không được hỗ trợ.");
+    throw new AppError(
+      415,
+      "UNSUPPORTED_AUDIO_FORMAT",
+      "Định dạng không được hỗ trợ.",
+    );
   }
   return { ...file, retentionDays: Number(retention) };
 }

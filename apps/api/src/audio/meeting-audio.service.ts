@@ -21,7 +21,9 @@ export class MeetingAudioService {
 
   async activeAudio(ownerId: string, meetingId: string) {
     await this.meetings.detail(ownerId, meetingId);
-    const asset = await this.prisma.client.meetingAudio.findUnique({ where: { meetingId } });
+    const asset = await this.prisma.client.meetingAudio.findUnique({
+      where: { meetingId },
+    });
     if (!asset?.audioId || !asset.expiresAt) {
       throw new AppError(404, "AUDIO_NOT_FOUND", "Meeting chưa có tệp audio.");
     }
@@ -31,16 +33,23 @@ export class MeetingAudioService {
     return asset.audioId;
   }
 
-  async upload(ownerId: string, meetingId: string, request: Request) {
+  async upload(
+    ownerId: string,
+    meetingId: string,
+    request: Request,
+    signal: AbortSignal,
+  ) {
     await this.meetings.detail(ownerId, meetingId);
     const table = this.prisma.client.meetingAudio;
-    const duplicate = () => new AppError(409, "AUDIO_ALREADY_ATTACHED", "Meeting đã có tệp audio.");
+    const duplicate = () =>
+      new AppError(409, "AUDIO_ALREADY_ATTACHED", "Meeting đã có tệp audio.");
     if (await table.findUnique({ where: { meetingId } })) throw duplicate();
 
     const directory = await mkdtemp(join(tmpdir(), "meeting-upload-"));
     try {
       const path = join(directory, "upload");
       const file = await receiveUpload(request, path);
+      signal.throwIfAborted();
       const { count } = await table.createMany({
         data: { meetingId, retentionDays: file.retentionDays },
         skipDuplicates: true,
@@ -49,12 +58,20 @@ export class MeetingAudioService {
 
       let uploaded;
       try {
-        uploaded = await this.audio.upload(path, file.name, file.mime, file.retentionDays);
+        uploaded = await this.audio.upload(
+          path,
+          file.name,
+          file.mime,
+          file.retentionDays,
+          signal,
+        );
         await table.update({ where: { meetingId }, data: uploaded });
       } catch (error) {
         if (uploaded) {
           // The write may have committed before the connection failed.
-          const saved = await table.findUnique({ where: { meetingId } }).catch(() => undefined);
+          const saved = await table
+            .findUnique({ where: { meetingId } })
+            .catch(() => undefined);
           if (saved === undefined || saved?.audioId === uploaded.audioId) {
             if (saved?.audioId === uploaded.audioId) {
               return {
@@ -63,18 +80,28 @@ export class MeetingAudioService {
                 retention_days: file.retentionDays,
               };
             }
-            this.logger.warn("Could not establish whether audio attachment committed.");
+            this.logger.warn(
+              "Could not establish whether audio attachment committed.",
+            );
             throw unavailable();
           }
           try {
             await this.audio.delete(uploaded.audioId);
           } catch {
-            this.logger.warn("Could not compensate audio upload. Reservation retained.");
+            this.logger.warn(
+              "Could not compensate audio upload. Reservation retained.",
+            );
             throw unavailable();
           }
         }
-        if (!uploaded && error instanceof AppError && error.getStatus() === 503) {
-          this.logger.warn("Audio upload outcome unknown. Reservation retained.");
+        if (
+          !uploaded &&
+          error instanceof AppError &&
+          error.getStatus() === 503
+        ) {
+          this.logger.warn(
+            "Audio upload outcome unknown. Reservation retained.",
+          );
           throw error;
         }
         await table.deleteMany({ where: { meetingId, audioId: null } });

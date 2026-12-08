@@ -30,8 +30,21 @@ export class MeetingsController {
   ) {}
 
   @Post(":id/audio")
-  upload(@CurrentUser() user: AuthUser, @Param("id") id: string, @Req() request: Request) {
-    return this.audio.upload(user.id, id, request);
+  async upload(
+    @CurrentUser() user: AuthUser,
+    @Param("id") id: string,
+    @Req() request: Request,
+    @Res({ passthrough: true }) response: Response,
+  ) {
+    const controller = new AbortController();
+    const disconnect = () => controller.abort();
+    response.once("close", disconnect);
+    if (response.destroyed) disconnect();
+    try {
+      return await this.audio.upload(user.id, id, request, controller.signal);
+    } finally {
+      response.off("close", disconnect);
+    }
   }
 
   @Post(":id/processing")
