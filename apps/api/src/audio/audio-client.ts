@@ -83,7 +83,8 @@ export class AudioClient {
     const response = await this.request("/api/audio", { method: "POST", body });
     const data = await audioJson(response);
     if (!response.ok) {
-      const code = data?.code;
+      const error = data?.error;
+      const code = error && typeof error === "object" && "code" in error ? error.code : undefined;
       if (typeof code === "string" && uploadErrors[code] === response.status) {
         throw new AppError(response.status, code, "Tệp audio không hợp lệ.");
       }

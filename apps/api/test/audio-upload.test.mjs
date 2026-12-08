@@ -10,6 +10,7 @@ test("owned multipart upload persists once under concurrent requests", { timeout
   const uploadId = randomUUID();
   const expiry = "2027-01-08T00:00:00.000Z";
   const received = [];
+  let rejection;
   const upstream = createServer(async (req, res) => {
     const chunks = [];
     for await (const chunk of req) chunks.push(chunk);
@@ -21,6 +22,11 @@ test("owned multipart upload persists once under concurrent requests", { timeout
       retention: form.get("retention_days"),
       bytes: await form.get("file").text(),
     });
+    if (rejection) {
+      res.writeHead(422, { "Content-Type": "application/json" });
+      res.end(JSON.stringify({ error: { code: rejection } }));
+      return;
+    }
     res.writeHead(201, { "Content-Type": "application/json" });
     res.end(JSON.stringify({ audio_id: uploadId, retention_days: 60, expires_at: expiry }));
   });
@@ -80,6 +86,14 @@ test("owned multipart upload persists once under concurrent requests", { timeout
   await expectError(await upload(cookie, "60", { bytes: "" }), 400, "EMPTY_AUDIO");
   await expectError(await upload(cookie, "60", { filename: "sample.exe" }), 415, "UNSUPPORTED_AUDIO_FORMAT");
   assert.equal(received.length, 0);
+  for (const code of ["INVALID_AUDIO", "AUDIO_TOO_LONG"]) {
+    rejection = code;
+    await expectError(await upload(cookie, "30"), 422, code);
+    assert.equal(await db.meetingAudio.findUnique({ where: { meetingId: id } }), null);
+  }
+  assert.deepEqual(received.map(({ retention }) => retention), ["30", "30"]);
+  rejection = undefined;
+  received.length = 0;
   const responses = await Promise.all([upload(cookie), upload(cookie)]);
   const success = responses.find(({ status }) => status === 201);
   assert.ok(success);
