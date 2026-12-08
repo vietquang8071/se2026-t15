@@ -18,6 +18,7 @@ model Meeting {
   owner        User?    @relation(fields: [ownerId], references: [id], onDelete: SetNull)
 
   audio MeetingAudio?
+  processingJob ProcessingJob?
 
   @@index([ownerId, anchorDate, id])
 }
@@ -57,4 +58,20 @@ model MeetingAudio {
   expiresAt     DateTime?
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
+}
+
+model ProcessingJob {
+  id             String   @id @default(cuid())
+  meetingId      String   @unique
+  meeting        Meeting  @relation(fields: [meetingId], references: [id], onDelete: Cascade)
+  upstreamId     String?
+  status         String   @default("queued")
+  progress       Int      @default(0)
+  errorCode      String?
+  attempts       Int      @default(0)
+  pending        String?  @default("new")
+  audioCompleted Boolean  @default(false)
+  version        Int      @default(0)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
 }
