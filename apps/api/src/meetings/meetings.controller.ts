@@ -2,6 +2,7 @@ import {
   Body,
   Controller,
   Get,
+  HttpCode,
   Param,
   Post,
   Req,
@@ -10,6 +11,7 @@ import {
 } from "@nestjs/common";
 import type { Request, Response } from "express";
 import { MeetingAudioService } from "../audio/meeting-audio.service.js";
+import { ProcessingService } from "../audio/processing.service.js";
 import type { AuthUser } from "../auth/auth.service.js";
 import { CurrentUser, SessionGuard } from "../auth/session.guard.js";
 import { requireJson } from "../http/app-http.js";
@@ -22,11 +24,29 @@ export class MeetingsController {
   constructor(
     private readonly meetings: MeetingsService,
     private readonly audio: MeetingAudioService,
+    private readonly processing: ProcessingService,
   ) {}
 
   @Post(":id/audio")
   upload(@CurrentUser() user: AuthUser, @Param("id") id: string, @Req() request: Request) {
     return this.audio.upload(user.id, id, request);
+  }
+
+  @Post(":id/processing")
+  @HttpCode(202)
+  start(@CurrentUser() user: AuthUser, @Param("id") id: string) {
+    return this.processing.start(user.id, id);
+  }
+
+  @Get(":id/processing")
+  poll(@CurrentUser() user: AuthUser, @Param("id") id: string) {
+    return this.processing.poll(user.id, id);
+  }
+
+  @Post(":id/processing/retry")
+  @HttpCode(202)
+  retry(@CurrentUser() user: AuthUser, @Param("id") id: string) {
+    return this.processing.retry(user.id, id);
   }
 
   @Post()

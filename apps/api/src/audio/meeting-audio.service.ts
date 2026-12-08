@@ -19,6 +19,18 @@ export class MeetingAudioService {
     private readonly audio: AudioClient,
   ) {}
 
+  async activeAudio(ownerId: string, meetingId: string) {
+    await this.meetings.detail(ownerId, meetingId);
+    const asset = await this.prisma.client.meetingAudio.findUnique({ where: { meetingId } });
+    if (!asset?.audioId || !asset.expiresAt) {
+      throw new AppError(404, "AUDIO_NOT_FOUND", "Meeting chưa có tệp audio.");
+    }
+    if (asset.expiresAt <= new Date()) {
+      throw new AppError(410, "AUDIO_EXPIRED", "Tệp audio đã hết hạn.");
+    }
+    return asset.audioId;
+  }
+
   async upload(ownerId: string, meetingId: string, request: Request) {
     await this.meetings.detail(ownerId, meetingId);
     const table = this.prisma.client.meetingAudio;

@@ -45,6 +45,10 @@ export async function audioJson(response: Response): Promise<Record<string, unkn
   }
 }
 
+function isAudioId(value: unknown): value is string {
+  return typeof value === "string" && /^[a-zA-Z0-9_-]{1,128}$/.test(value);
+}
+
 @Injectable()
 export class AudioClient {
   async request(path: string, init: RequestInit = {}) {
@@ -94,8 +98,7 @@ export class AudioClient {
     const expiry = data?.expires_at;
     if (
       response.status !== 201 ||
-      typeof id !== "string" ||
-      !/^[a-zA-Z0-9_-]{1,128}$/.test(id) ||
+      !isAudioId(id) ||
       data?.retention_days !== days ||
       typeof expiry !== "string" ||
       !Number.isFinite(Date.parse(expiry))
@@ -103,6 +106,46 @@ export class AudioClient {
       throw unavailable();
     }
     return { audioId: id, expiresAt: new Date(expiry) };
+  }
+
+  async processingJobId(audioId: string) {
+    const response = await this.request(`/api/audio/${encodeURIComponent(audioId)}`);
+    const data = await audioJson(response);
+    if (!response.ok || data?.audio_id !== audioId || data.process_preconditions !== true ||
+        (data.job_id !== null && !isAudioId(data.job_id))) {
+      throw unavailable(response);
+    }
+    return data.job_id;
+  }
+
+  async process(audioId: string, condition: string) {
+    const response = await this.request(`/api/audio/${encodeURIComponent(audioId)}/process`, {
+      method: "POST",
+      headers: { "X-Audio-Process-If": condition },
+    });
+    const data = await audioJson(response);
+    if (response.status === 409 && data?.error && typeof data.error === "object" &&
+        "code" in data.error && data.error.code === "PROCESS_CONDITION_FAILED") return;
+    if (response.status !== 202 || data?.audio_id !== audioId ||
+        !isAudioId(data.job_id) || !["queued", "running", "completed"].includes(String(data.status))) {
+      throw unavailable(response);
+    }
+  }
+
+  async processingJob(audioId: string, jobId: string) {
+    const response = await this.request(`/api/audio/jobs/${encodeURIComponent(jobId)}`);
+    const data = await audioJson(response);
+    if (!response.ok || data?.job_id !== jobId || data.audio_id !== audioId) {
+      throw unavailable(response);
+    }
+    const { status, progress, attempts, error } = data;
+    if ((status !== "queued" && status !== "running" && status !== "failed" && status !== "completed") ||
+        typeof progress !== "number" || !Number.isInteger(progress) || progress < 0 || progress > 100 ||
+        typeof attempts !== "number" || !Number.isInteger(attempts) || attempts < 0 || attempts > 3 ||
+        (status === "failed" && (typeof error !== "string" || attempts === 0))) {
+      throw unavailable();
+    }
+    return { status, progress, attempts, error };
   }
 
   async delete(id: string) {
