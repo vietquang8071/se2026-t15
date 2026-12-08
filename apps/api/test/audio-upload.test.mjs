@@ -61,6 +61,14 @@ test(
         await db.meetingAudio.delete({
           where: { meetingId: failPersistenceFor },
         });
+      if (rejection === "UPLOAD_BUSY") {
+        res.writeHead(429, {
+          "Content-Type": "application/json",
+          "Retry-After": "2",
+        });
+        res.end(JSON.stringify({ error: { code: rejection } }));
+        return;
+      }
       if (rejection) {
         res.writeHead(422, { "Content-Type": "application/json" });
         res.end(JSON.stringify({ error: { code: rejection } }));
@@ -240,6 +248,16 @@ test(
     assert.equal(deletions, 1);
     failPersistenceFor = undefined;
     assert.deepEqual(await readdir(temporary), ["large.wav"]);
+    received.length = 0;
+    rejection = "UPLOAD_BUSY";
+    const busy = await upload(cookie);
+    assert.equal(busy.headers.get("Retry-After"), "2");
+    await expectError(busy, 503, "SERVICE_UNAVAILABLE");
+    assert.equal(
+      await db.meetingAudio.findUnique({ where: { meetingId: id } }),
+      null,
+    );
+    rejection = undefined;
     received.length = 0;
     const responses = await Promise.all([upload(cookie), upload(cookie)]);
     const success = responses.find(({ status }) => status === 201);

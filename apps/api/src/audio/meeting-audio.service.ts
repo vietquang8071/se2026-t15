@@ -6,7 +6,11 @@ import { join } from "node:path";
 import { AppError } from "../http/app-error.js";
 import { MeetingsService } from "../meetings/meetings.service.js";
 import { PrismaService } from "../prisma.service.js";
-import { AudioClient, unavailable } from "./audio-client.js";
+import {
+  AmbiguousUploadError,
+  AudioClient,
+  unavailable,
+} from "./audio-client.js";
 import { receiveUpload } from "./upload-input.js";
 
 @Injectable()
@@ -94,11 +98,7 @@ export class MeetingAudioService {
             throw unavailable();
           }
         }
-        if (
-          !uploaded &&
-          error instanceof AppError &&
-          error.getStatus() === 503
-        ) {
+        if (error instanceof AmbiguousUploadError) {
           this.logger.warn(
             "Audio upload outcome unknown. Reservation retained.",
           );

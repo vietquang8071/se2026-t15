@@ -13,6 +13,26 @@ const uploadErrors: Record<string, number> = {
   INVALID_SOURCE_TIMELINE: 422,
 };
 
+// Only explicit, documented errors emitted before asset creation qualify.
+const preCreationRejections = {
+  UPLOAD_BUSY: 429,
+  AUDIO_INSPECTION_TIMEOUT: 503,
+  AUDIO_TOOL_UNAVAILABLE: 503,
+} as const;
+
+export class AmbiguousUploadError extends AppError {
+  constructor(response?: Response) {
+    const error = unavailable(response);
+    super(
+      503,
+      "SERVICE_UNAVAILABLE",
+      "Dịch vụ audio chưa sẵn sàng.",
+      [],
+      error.retryAfter,
+    );
+  }
+}
+
 export function unavailable(response?: Response) {
   const value = response?.headers.get("retry-after");
   const seconds = value && /^\d{1,9}$/.test(value) ? Number(value) : undefined;
@@ -104,10 +124,13 @@ export class AudioClient {
     const body = new FormData();
     body.set("file", await openAsBlob(path, { type: mime }), name);
     body.set("retention_days", String(days));
+    if (signal.aborted) throw unavailable();
     const response = await this.request("/api/audio", {
       method: "POST",
       body,
       signal,
+    }).catch(() => {
+      throw new AmbiguousUploadError();
     });
     const data = await audioJson(response);
     if (!response.ok) {
@@ -119,7 +142,13 @@ export class AudioClient {
       if (typeof code === "string" && uploadErrors[code] === response.status) {
         throw new AppError(response.status, code, "Tệp audio không hợp lệ.");
       }
-      throw unavailable(response);
+      if (
+        Object.entries(preCreationRejections).some(
+          ([known, status]) => code === known && status === response.status,
+        )
+      )
+        throw unavailable(response);
+      throw new AmbiguousUploadError(response);
     }
     const id = data?.audio_id;
     const expiry = data?.expires_at;
@@ -130,7 +159,7 @@ export class AudioClient {
       typeof expiry !== "string" ||
       !Number.isFinite(Date.parse(expiry))
     ) {
-      throw unavailable();
+      throw new AmbiguousUploadError(response);
     }
     return { audioId: id, expiresAt: new Date(expiry) };
   }
