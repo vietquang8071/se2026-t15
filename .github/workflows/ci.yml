@@ -195,6 +195,59 @@ jobs:
       - name: Test Audio HTTP integration
         run: pnpm --filter @meeting-minutes/audio test:http
 
+  ci-app-integration:
+    name: ci-app-integration
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: meeting_minutes
+          POSTGRES_PASSWORD: meeting_minutes
+          POSTGRES_DB: meeting_minutes_integration_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U meeting_minutes -d meeting_minutes_integration_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      DATABASE_URL: postgresql://meeting_minutes:meeting_minutes@127.0.0.1:5432/meeting_minutes_integration_test?schema=public
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js 24 and pnpm 11.1.1
+        uses: pnpm/setup@703c52620218391530e48b9e8870d5c0082e1b9b # v2.1.0
+        with:
+          version: 11.1.1
+          runtime: node@24
+          cache: true
+          cache-dependency-path: pnpm-lock.yaml
+          install: false
+
+      - name: Install FFmpeg
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends ffmpeg
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Apply App migrations and build both services
+        run: |
+          pnpm --filter @meeting-minutes/database exec prisma migrate deploy --config prisma.config.ts
+          pnpm --filter @meeting-minutes/database build
+          pnpm --filter @meeting-minutes/api build
+          pnpm --filter @meeting-minutes/audio build
+
+      - name: Test offline App, Audio and Next.js integration
+        run: API_TEST_DATABASE_URL="$DATABASE_URL" pnpm --filter @meeting-minutes/audio test:app-integration
+
   ci-llm:
     name: ci-llm
     runs-on: ubuntu-24.04
