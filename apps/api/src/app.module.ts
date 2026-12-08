@@ -1,6 +1,7 @@
 import { Module } from "@nestjs/common";
 import { AudioClient } from "./audio/audio-client.js";
 import { MeetingAudioService } from "./audio/meeting-audio.service.js";
+import { MeetingMediaService } from "./audio/meeting-media.service.js";
 import { ProcessingService } from "./audio/processing.service.js";
 import { AppConfig } from "./app.config.js";
 import { AppController } from "./app.controller.js";
@@ -23,6 +24,7 @@ import { PrismaService } from "./prisma.service.js";
     MeetingsService,
     AudioClient,
     MeetingAudioService,
+    MeetingMediaService,
     ProcessingService,
   ],
 })

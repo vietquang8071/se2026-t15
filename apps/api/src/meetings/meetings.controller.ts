@@ -11,6 +11,7 @@ import {
 } from "@nestjs/common";
 import type { Request, Response } from "express";
 import { MeetingAudioService } from "../audio/meeting-audio.service.js";
+import { MeetingMediaService } from "../audio/meeting-media.service.js";
 import { ProcessingService } from "../audio/processing.service.js";
 import type { AuthUser } from "../auth/auth.service.js";
 import { CurrentUser, SessionGuard } from "../auth/session.guard.js";
@@ -25,6 +26,7 @@ export class MeetingsController {
     private readonly meetings: MeetingsService,
     private readonly audio: MeetingAudioService,
     private readonly processing: ProcessingService,
+    private readonly media: MeetingMediaService,
   ) {}
 
   @Post(":id/audio")
@@ -47,6 +49,16 @@ export class MeetingsController {
   @HttpCode(202)
   retry(@CurrentUser() user: AuthUser, @Param("id") id: string) {
     return this.processing.retry(user.id, id);
+  }
+
+  @Get(":id/media")
+  stream(
+    @CurrentUser() user: AuthUser,
+    @Param("id") id: string,
+    @Req() request: Request,
+    @Res() response: Response,
+  ) {
+    return this.media.stream(user.id, id, request, response);
   }
 
   @Post()

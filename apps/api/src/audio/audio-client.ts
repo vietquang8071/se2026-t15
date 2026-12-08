@@ -148,6 +148,18 @@ export class AudioClient {
     return { status, progress, attempts, error };
   }
 
+  media(audioId: string, range: string | undefined, signal: AbortSignal) {
+    return this.request(`/api/audio/${encodeURIComponent(audioId)}/media?variant=source`, {
+      headers: {
+        "Accept-Encoding": "identity",
+        ...(range !== undefined && {
+        Range: /^bytes=(?:\d+-\d*|-\d+)$/.test(range) ? range : "bytes=-",
+        }),
+      },
+      signal,
+    });
+  }
+
   async delete(id: string) {
     const response = await this.request(`/api/audio/${encodeURIComponent(id)}`, {
       method: "DELETE",
