@@ -536,6 +536,34 @@ test("job retry cap stops repeated paid processing", async () => {
   await request(`/api/audio/${uploaded.audio_id}`, { method: "DELETE" });
 });
 
+test("conditional process cannot replay an initial or retry attempt", async () => {
+  const uploaded = await (await upload()).json();
+  const audioId = uploaded.audio_id;
+  try {
+    const job = await service.db.audioJob.create({
+      data: { audioId, status: "failed", attempts: 2 },
+    });
+    const process = (condition) =>
+      request(`/api/audio/${audioId}/process`, {
+        method: "POST",
+        headers: { "X-Audio-Process-If": condition },
+      });
+    for (const condition of ["new", "1"]) {
+      const response = await process(condition);
+      assert.equal(response.status, 409);
+      assert.equal(
+        (await response.json()).error.code,
+        "PROCESS_CONDITION_FAILED",
+      );
+    }
+    const results = await Promise.all([process("2"), process("2")]);
+    assert.deepEqual(results.map(({ status }) => status).sort(), [202, 409]);
+    assert.equal((await poll(job.id)).attempts, 3);
+  } finally {
+    await request(`/api/audio/${audioId}`, { method: "DELETE" });
+  }
+});
+
 test("database session lock prevents two audio workers owning the same storage", async () => {
   const other = new pg.Client({
     connectionString: process.env.AUDIO_DATABASE_URL,
