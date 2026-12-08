@@ -54,3 +54,13 @@ minutes for that revision before returning completion at 100.
 
 After an upstream transport error, poll the existing App job to reconcile.
 No long database transaction spans an upstream request.
+
+## APP-09 playback
+
+The media route verifies session, meeting owner, attachment and expiration
+before opening the original source. It forwards valid single ranges and
+uses the upstream asset size for range errors. It streams the response
+with backpressure and a private no-store cache policy. Closing the client
+connection cancels the upstream body. A failure after response headers
+terminates the stream. The upstream request deadline also bounds the time
+allowed for a single media response.
