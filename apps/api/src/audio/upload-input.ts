@@ -13,7 +13,11 @@ const tooLarge = () =>
 const invalid = () =>
   new AppError(400, "VALIDATION_ERROR", "Multipart không hợp lệ.");
 
-export async function receiveUpload(request: Request, path: string) {
+export async function receiveUpload(
+  request: Request,
+  path: string,
+  signal: AbortSignal,
+) {
   if (Number(request.headers["content-length"]) > requestLimit)
     throw tooLarge();
   const contentType = request.headers["content-type"] ?? "";
@@ -76,6 +80,11 @@ export async function receiveUpload(request: Request, path: string) {
           failure ??= invalid();
         });
       });
+      signal.addEventListener("abort", abort, { once: true });
+      if (signal.aborted) {
+        abort();
+        return;
+      }
       request.on("aborted", abort);
       request.on("error", abort);
       request.on("data", count);
@@ -84,6 +93,7 @@ export async function receiveUpload(request: Request, path: string) {
   } catch (error) {
     throw error instanceof AppError ? error : invalid();
   } finally {
+    signal.removeEventListener("abort", abort);
     request.unpipe(parser);
     request.off("data", count);
     request.off("aborted", abort);

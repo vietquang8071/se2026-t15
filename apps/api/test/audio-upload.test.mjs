@@ -5,7 +5,8 @@ import { openAsBlob } from "node:fs";
 import { mkdtemp, readdir, rm, truncate, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createServer } from "node:http";
+import { createServer, request as httpRequest } from "node:http";
+import { setTimeout as delay } from "node:timers/promises";
 import { test } from "node:test";
 import {
   api,
@@ -249,6 +250,47 @@ test(
     failPersistenceFor = undefined;
     assert.deepEqual(await readdir(temporary), ["large.wav"]);
     received.length = 0;
+    const stagingDirectories = async () =>
+      (await readdir(temporary)).filter((name) =>
+        name.startsWith("meeting-upload-"),
+      );
+    async function waitForStaging(count) {
+      for (let attempt = 0; attempt < 100; attempt++) {
+        if ((await stagingDirectories()).length === count) return;
+        await delay(20);
+      }
+      assert.fail(`Expected ${count} staging directories`);
+    }
+    function beginMultipart(meetingId) {
+      const request = httpRequest(`${api}/api/meetings/${meetingId}/audio`, {
+        method: "POST",
+        headers: {
+          Cookie: cookie,
+          Origin: origin,
+          "Content-Type": "multipart/form-data; boundary=fixture",
+        },
+      });
+      request.on("error", () => undefined);
+      t.after(() => request.destroy());
+      request.write(
+        '--fixture\r\nContent-Disposition: form-data; name="file"; filename="sample.wav"\r\nContent-Type: audio/wav\r\n\r\npartial',
+      );
+      return request;
+    }
+    const disconnected = beginMultipart(await newMeeting());
+    const malformed = beginMultipart(await newMeeting());
+    await waitForStaging(2);
+    await expectError(await upload(cookie), 503, "SERVICE_UNAVAILABLE");
+    assert.equal(received.length, 0);
+    assert.equal((await stagingDirectories()).length, 2);
+    disconnected.destroy();
+    await waitForStaging(1);
+    const parserFailure = once(malformed, "response");
+    malformed.end();
+    const [badMultipart] = await parserFailure;
+    assert.equal(badMultipart.statusCode, 400);
+    badMultipart.resume();
+    await waitForStaging(0);
     rejection = "UPLOAD_BUSY";
     const busy = await upload(cookie);
     assert.equal(busy.headers.get("Retry-After"), "2");

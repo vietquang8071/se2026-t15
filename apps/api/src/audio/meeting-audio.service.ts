@@ -15,6 +15,7 @@ import { receiveUpload } from "./upload-input.js";
 
 @Injectable()
 export class MeetingAudioService {
+  private staging = 0;
   private readonly logger = new Logger(MeetingAudioService.name);
 
   constructor(
@@ -49,10 +50,14 @@ export class MeetingAudioService {
       new AppError(409, "AUDIO_ALREADY_ATTACHED", "Meeting đã có tệp audio.");
     if (await table.findUnique({ where: { meetingId } })) throw duplicate();
 
-    const directory = await mkdtemp(join(tmpdir(), "meeting-upload-"));
+    if (this.staging >= 2) throw unavailable();
+    this.staging++;
+    let directory: string | undefined;
     try {
+      signal.throwIfAborted();
+      directory = await mkdtemp(join(tmpdir(), "meeting-upload-"));
       const path = join(directory, "upload");
-      const file = await receiveUpload(request, path);
+      const file = await receiveUpload(request, path, signal);
       signal.throwIfAborted();
       const { count } = await table.createMany({
         data: { meetingId, retentionDays: file.retentionDays },
@@ -113,7 +118,11 @@ export class MeetingAudioService {
         retention_days: file.retentionDays,
       };
     } finally {
-      await rm(directory, { recursive: true, force: true });
+      try {
+        if (directory) await rm(directory, { recursive: true, force: true });
+      } finally {
+        this.staging--;
+      }
     }
   }
 }
