@@ -25,6 +25,8 @@ test(
     let accepted = 0;
     let requests = 0;
     let loseReply = true;
+    let rejectDispatch = false;
+    let dispatches = 0;
     const upstream = createServer((req, res) => {
       requests++;
       const send = (status, data) => {
@@ -42,6 +44,8 @@ test(
         return send(200, { audio_id: audioId, job_id: upstreamId, ...remote });
       }
       if (req.url === `/api/audio/${audioId}/process`) {
+        dispatches++;
+        if (rejectDispatch) return send(503, {});
         const condition = req.headers["x-audio-process-if"];
         if (
           remote
@@ -244,6 +248,73 @@ test(
         "RETRY_NOT_ALLOWED",
       );
       assert.equal(accepted, 2);
+    }
+    audioId = randomUUID();
+    upstreamId = randomUUID();
+    remote = undefined;
+    ({ id: meetingId } = await db.meeting.create({
+      data: {
+        ownerId,
+        title: "Pending processing",
+        anchorDate: new Date("2026-12-09"),
+        audio: {
+          create: {
+            audioId,
+            retentionDays: 30,
+            expiresAt: new Date(Date.now() + 600000),
+          },
+        },
+      },
+    }));
+    for (const [path, condition] of [
+      ["", "new"],
+      ["/retry", "1"],
+    ]) {
+      if (path) {
+        remote = {
+          status: "failed",
+          progress: 50,
+          attempts: 1,
+          error: "PROVIDER_UNAVAILABLE",
+        };
+        assert.equal((await (await request()).json()).error.retryable, true);
+      }
+      rejectDispatch = true;
+      await expectError(
+        await request("POST", path),
+        503,
+        "SERVICE_UNAVAILABLE",
+      );
+      const pending = await db.processingJob.findUniqueOrThrow({
+        where: { meetingId },
+      });
+      assert.equal(pending.pending, condition);
+      await stopApi();
+      await startApi(env);
+      rejectDispatch = false;
+      const count = dispatches;
+      for (let index = 0; index < 2; index++) {
+        const read = await request();
+        assert.equal(read.status, 200);
+        assert.equal((await read.json()).job_id, pending.id);
+      }
+      assert.equal(dispatches, count);
+      const denied = await fetch(
+        `${api}/api/meetings/${meetingId}/processing`,
+        {
+          method: "POST",
+          headers: { Cookie: cookie, Origin: "http://untrusted.test" },
+        },
+      );
+      await expectError(denied, 403, "CSRF_ORIGIN_MISMATCH");
+      assert.equal(dispatches, count);
+      const before = accepted;
+      const resumed = await request("POST");
+      assert.equal(resumed.status, 202);
+      assert.equal((await resumed.json()).job_id, pending.id);
+      assert.equal(accepted, before + 1);
+      assert.equal((await request("POST")).status, 202);
+      assert.equal(dispatches, count + 1);
     }
   },
 );

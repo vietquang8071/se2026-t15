@@ -1,7 +1,7 @@
 import { Injectable } from "@nestjs/common";
 import { AppError } from "../http/app-error.js";
 import { PrismaService } from "../prisma.service.js";
-import { AudioClient, unavailable } from "./audio-client.js";
+import { AudioClient } from "./audio-client.js";
 import { MeetingAudioService } from "./meeting-audio.service.js";
 
 const transient = new Set(["PROVIDER_UNAVAILABLE", "AUDIO_PROCESSING_TIMEOUT"]);
@@ -69,12 +69,12 @@ export class ProcessingService {
   async start(ownerId: string, meetingId: string) {
     const audioId = await this.attachments.activeAudio(ownerId, meetingId);
     const jobs = this.prisma.client.processingJob;
-    const { count } = await jobs.createMany({
+    await jobs.createMany({
       data: { meetingId },
       skipDuplicates: true,
     });
     const job = await jobs.findUniqueOrThrow({ where: { meetingId } });
-    return count ? this.reconcile(job, audioId) : view(job);
+    return job.pending ? this.dispatch(job, audioId) : view(job);
   }
 
   async poll(ownerId: string, meetingId: string) {
@@ -85,7 +85,7 @@ export class ProcessingService {
     if (!job)
       throw new AppError(404, "JOB_NOT_FOUND", "Không tìm thấy lượt xử lý.");
     if (job.status === "failed" || job.audioCompleted) return view(job);
-    return this.reconcile(job, audioId);
+    return this.observe(job, audioId);
   }
 
   async retry(ownerId: string, meetingId: string) {
@@ -109,37 +109,60 @@ export class ProcessingService {
       },
     });
     if (!count) throw denied();
-    return this.reconcile(
+    return this.dispatch(
       await jobs.findUniqueOrThrow({ where: { id: job.id } }),
       audioId,
     );
   }
 
-  private async reconcile(job: Job, audioId: string) {
-    const jobs = this.prisma.client.processingJob;
-    let id = job.upstreamId ?? (await this.audio.processingJobId(audioId));
-    let remote = id ? await this.audio.processingJob(audioId, id) : null;
-    if (
-      job.pending &&
-      ((!remote && job.pending === "new") ||
-        (remote?.status === "failed" &&
-          String(remote.attempts) === job.pending))
-    ) {
+  private async snapshot(job: Job, audioId: string) {
+    const id = job.upstreamId ?? (await this.audio.processingJobId(audioId));
+    return id
+      ? { id, remote: await this.audio.processingJob(audioId, id) }
+      : null;
+  }
+
+  private needsDispatch(
+    job: Job,
+    snapshot: Awaited<ReturnType<ProcessingService["snapshot"]>>,
+  ) {
+    return job.pending === "new"
+      ? snapshot === null
+      : job.pending !== null &&
+          snapshot?.remote.status === "failed" &&
+          String(snapshot.remote.attempts) === job.pending;
+  }
+
+  private async dispatch(job: Job, audioId: string) {
+    const snapshot = await this.snapshot(job, audioId);
+    if (job.pending && this.needsDispatch(job, snapshot)) {
       if (job.upstreamId) await this.audio.processingJobId(audioId);
       await this.audio.process(audioId, job.pending);
-      id ??= await this.audio.processingJobId(audioId);
-      remote = id ? await this.audio.processingJob(audioId, id) : null;
+      return this.observe(job, audioId);
     }
-    if (!remote || !id) throw unavailable();
-    await jobs.updateMany({
-      where: { id: job.id, version: job.version },
-      data: {
-        upstreamId: id,
-        ...processingState(remote),
-        pending: null,
-        version: { increment: 1 },
-      },
-    });
+    return this.persistObservation(job, snapshot);
+  }
+
+  private async observe(job: Job, audioId: string) {
+    return this.persistObservation(job, await this.snapshot(job, audioId));
+  }
+
+  private async persistObservation(
+    job: Job,
+    snapshot: Awaited<ReturnType<ProcessingService["snapshot"]>>,
+  ) {
+    const jobs = this.prisma.client.processingJob;
+    if (snapshot && !this.needsDispatch(job, snapshot)) {
+      await jobs.updateMany({
+        where: { id: job.id, version: job.version },
+        data: {
+          upstreamId: snapshot.id,
+          ...processingState(snapshot.remote),
+          pending: null,
+          version: { increment: 1 },
+        },
+      });
+    }
     return view(await jobs.findUniqueOrThrow({ where: { id: job.id } }));
   }
 }
