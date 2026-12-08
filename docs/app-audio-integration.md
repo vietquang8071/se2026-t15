@@ -64,3 +64,85 @@ with backpressure and a private no-store cache policy. Closing the client
 connection cancels the upstream body. A failure after response headers
 terminates the stream. The upstream request deadline also bounds the time
 allowed for a single media response.
+
+## Local verification and CI
+
+Use Node.js 24, pnpm 11.1.1, FFmpeg, FFprobe, and an isolated PostgreSQL
+database ending in `_test`. Set `DATABASE_URL` to that test database
+and export `API_TEST_DATABASE_URL="$DATABASE_URL"`. The PostgreSQL role
+needs permission to create a second database for the offline Audio worker.
+
+```sh
+pnpm install --frozen-lockfile
+pnpm --filter @meeting-minutes/database exec prisma validate --config prisma.config.ts
+pnpm --filter @meeting-minutes/database exec prisma migrate deploy --config prisma.config.ts
+pnpm --filter @meeting-minutes/database lint
+pnpm --filter @meeting-minutes/database build
+pnpm --filter @meeting-minutes/api lint
+pnpm --filter @meeting-minutes/api typecheck
+pnpm --filter @meeting-minutes/api build
+pnpm --filter @meeting-minutes/api test:http
+pnpm --filter @meeting-minutes/audio build
+pnpm --filter @meeting-minutes/audio test:app-integration
+```
+
+App migrations are `20261209090000_meeting_audio` and
+`20261209091000_processing_job`. The cross-service suite creates an Audio
+database with its own migrations and temporary storage, builds production
+Next.js with the local API rewrite, and replaces the external ASR call
+through the Audio Service's injectable provider. The suite compares the
+SHA-256 of an 11 MiB WAV through the rewrite, the stored source and full
+playback. It also verifies returned range bytes, Audio worker completion,
+App job state, ownership and expiry. Run suites sequentially when sharing
+the App test database.
+
+Existing `ci-api` discovers the native Node unit and HTTP tests. The
+`ci-app-integration` job provisions PostgreSQL and FFmpeg and runs the
+cross-service suite with synthetic credentials.
+
+## Live and staging acceptance
+
+Start the independent Audio Service using its [local setup](../apps/audio/README.md#chạy-local-từ-root-repo)
+and a valid provider key. Configure the App server's Audio origin and
+internal key, apply both App migrations, and follow the [App setup](../README.md#run-locally).
+Through the staging origin, use a disposable pilot account to upload a
+consented or synthetic speech file, start one job and poll it through
+the App API. Verify Audio finishes with valid transcript timestamps and
+speaker segments, the App remains at the transcript handoff, and the
+source and range responses match the original bytes. Verify a different
+account cannot read the asset and that expiry denies playback.
+
+Live ASR, staging ingress and the AUD-01 handoff are pending. Transcript
+revision persistence and minutes completion depend on APP-07 and APP-08.
+Browser seek against transcript timestamps, including MP4 offsets, remains
+part of AUD-03 and APP-10.
+
+## Recorded local results
+
+| Check | Command | Result |
+| --- | --- | --- |
+| App baseline on `4e605d5` | `pnpm --filter @meeting-minutes/api test:http` | 16 passed |
+| App final | `pnpm --filter @meeting-minutes/api test:http` | 23 passed, including 4 unit and 3 new HTTP scenarios |
+| Offline cross-service | `pnpm --filter @meeting-minutes/audio test:app-integration` | 1 passed |
+| Audio helpers and exports | `pnpm --filter @meeting-minutes/audio test:audio` | 43 passed |
+| Audio HTTP | `pnpm --filter @meeting-minutes/audio test:http` | 17 passed |
+| Web unit | `pnpm --filter @meeting-minutes/web test` | 11 passed |
+| Chromium workspace | `pnpm --filter @meeting-minutes/web test:e2e` | 6 passed |
+| Workflow | `actionlint .github/workflows/ci.yml` | Passed locally |
+
+Successful suites had zero failures and skips. The App schema validation,
+migration deployment, database lint/build, App lint/typecheck/build,
+Audio lint/typecheck/build, and Web lint/typecheck/production build also
+passed. Chromium used `APP_E2E_DATABASE_URL="$DATABASE_URL"`. Audio
+regression used `AUDIO_DATABASE_URL` with a PostgreSQL role that can
+create its isolated database and `AUDIO_PDF_FONT` pointing to a font
+installed locally. The initial Audio helper run failed PDF export tests
+because the system lacked the default DejaVu font. The rerun used
+`/usr/share/fonts/gnu-free/FreeSans.otf`. CI installs DejaVu via its
+existing Audio job.
+
+Hosted GitHub Actions has not run this branch. For live verification,
+run `pnpm audio:db:deploy`, `pnpm audio:build`, and
+`pnpm --filter @meeting-minutes/audio start` with a valid provider key
+in the Audio environment. Start the App and Web via the repository's
+`pnpm dev` workflow with the configured Audio origin and internal key.
