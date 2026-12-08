@@ -1,0 +1,80 @@
+import { Injectable, Logger } from "@nestjs/common";
+import type { Request } from "express";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { AppError } from "../http/app-error.js";
+import { MeetingsService } from "../meetings/meetings.service.js";
+import { PrismaService } from "../prisma.service.js";
+import { AudioClient, unavailable } from "./audio-client.js";
+import { receiveUpload } from "./upload-input.js";
+
+@Injectable()
+export class MeetingAudioService {
+  private readonly logger = new Logger(MeetingAudioService.name);
+
+  constructor(
+    private readonly meetings: MeetingsService,
+    private readonly prisma: PrismaService,
+    private readonly audio: AudioClient,
+  ) {}
+
+  async upload(ownerId: string, meetingId: string, request: Request) {
+    await this.meetings.detail(ownerId, meetingId);
+    const table = this.prisma.client.meetingAudio;
+    const duplicate = () => new AppError(409, "AUDIO_ALREADY_ATTACHED", "Meeting đã có tệp audio.");
+    if (await table.findUnique({ where: { meetingId } })) throw duplicate();
+
+    const directory = await mkdtemp(join(tmpdir(), "meeting-upload-"));
+    try {
+      const path = join(directory, "upload");
+      const file = await receiveUpload(request, path);
+      const { count } = await table.createMany({
+        data: { meetingId, retentionDays: file.retentionDays },
+        skipDuplicates: true,
+      });
+      if (!count) throw duplicate();
+
+      let uploaded;
+      try {
+        uploaded = await this.audio.upload(path, file.name, file.mime, file.retentionDays);
+        await table.update({ where: { meetingId }, data: uploaded });
+      } catch (error) {
+        if (uploaded) {
+          // The write may have committed before the connection failed.
+          const saved = await table.findUnique({ where: { meetingId } }).catch(() => undefined);
+          if (saved === undefined || saved?.audioId === uploaded.audioId) {
+            if (saved?.audioId === uploaded.audioId) {
+              return {
+                audio_id: uploaded.audioId,
+                expires_at: uploaded.expiresAt.toISOString(),
+                retention_days: file.retentionDays,
+              };
+            }
+            this.logger.warn("Could not establish whether audio attachment committed.");
+            throw unavailable();
+          }
+          try {
+            await this.audio.delete(uploaded.audioId);
+          } catch {
+            this.logger.warn("Could not compensate audio upload. Reservation retained.");
+            throw unavailable();
+          }
+        }
+        if (!uploaded && error instanceof AppError && error.getStatus() === 503) {
+          this.logger.warn("Audio upload outcome unknown. Reservation retained.");
+          throw error;
+        }
+        await table.deleteMany({ where: { meetingId, audioId: null } });
+        throw error;
+      }
+      return {
+        audio_id: uploaded.audioId,
+        expires_at: uploaded.expiresAt.toISOString(),
+        retention_days: file.retentionDays,
+      };
+    } finally {
+      await rm(directory, { recursive: true, force: true });
+    }
+  }
+}

@@ -1,4 +1,6 @@
 import { Module } from "@nestjs/common";
+import { AudioClient } from "./audio/audio-client.js";
+import { MeetingAudioService } from "./audio/meeting-audio.service.js";
 import { AppConfig } from "./app.config.js";
 import { AppController } from "./app.controller.js";
 import { AuthController } from "./auth/auth.controller.js";
@@ -18,6 +20,8 @@ import { PrismaService } from "./prisma.service.js";
     AuthThrottleService,
     SessionGuard,
     MeetingsService,
+    AudioClient,
+    MeetingAudioService,
   ],
 })
 export class AppModule {}

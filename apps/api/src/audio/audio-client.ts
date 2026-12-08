@@ -1,0 +1,114 @@
+import { Injectable } from "@nestjs/common";
+import { openAsBlob } from "node:fs";
+import { AppError } from "../http/app-error.js";
+
+const uploadErrors: Record<string, number> = {
+  FILE_REQUIRED: 400,
+  EMPTY_AUDIO: 400,
+  INVALID_RETENTION_DAYS: 400,
+  AUDIO_TOO_LARGE: 413,
+  UNSUPPORTED_AUDIO_FORMAT: 415,
+  INVALID_AUDIO: 422,
+  AUDIO_TOO_LONG: 422,
+  INVALID_SOURCE_TIMELINE: 422,
+};
+
+export function unavailable(response?: Response) {
+  const value = response?.headers.get("retry-after");
+  const seconds = value && /^\d{1,9}$/.test(value) ? Number(value) : undefined;
+  return new AppError(503, "SERVICE_UNAVAILABLE", "Dịch vụ audio chưa sẵn sàng.", [], seconds);
+}
+
+export async function audioJson(response: Response): Promise<Record<string, unknown> | null> {
+  if (!response.body) return null;
+  const reader = response.body.getReader();
+  try {
+    const decoder = new TextDecoder();
+    let bytes = 0;
+    let json = "";
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      bytes += value.byteLength;
+      if (bytes > 65536) return null;
+      json += decoder.decode(value, { stream: true });
+    }
+    const value: unknown = JSON.parse(json + decoder.decode());
+    return value && typeof value === "object" && !Array.isArray(value)
+      ? value as Record<string, unknown>
+      : null;
+  } catch {
+    return null;
+  } finally {
+    await reader.cancel().catch(() => undefined);
+    reader.releaseLock();
+  }
+}
+
+@Injectable()
+export class AudioClient {
+  async request(path: string, init: RequestInit = {}) {
+    try {
+      const origin = new URL(process.env.APP_AUDIO_ORIGIN ?? "");
+      const key = process.env.APP_AUDIO_API_KEY;
+      const timeout = Number(process.env.APP_AUDIO_TIMEOUT_MS ?? 120000);
+      if (
+        !["http:", "https:"].includes(origin.protocol) ||
+        origin.href !== origin.origin + "/" ||
+        !key ||
+        !Number.isInteger(timeout) ||
+        timeout < 1 ||
+        timeout > 600000
+      ) {
+        throw unavailable();
+      }
+      const headers = new Headers(init.headers);
+      headers.set("X-API-Key", key);
+      const deadline = AbortSignal.timeout(timeout);
+      return await fetch(new URL(path, origin), {
+        ...init,
+        headers,
+        redirect: "error",
+        signal: init.signal ? AbortSignal.any([deadline, init.signal]) : deadline,
+      });
+    } catch {
+      throw unavailable();
+    }
+  }
+
+  async upload(path: string, name: string, mime: string, days: number) {
+    const body = new FormData();
+    body.set("file", await openAsBlob(path, { type: mime }), name);
+    body.set("retention_days", String(days));
+    const response = await this.request("/api/audio", { method: "POST", body });
+    const data = await audioJson(response);
+    if (!response.ok) {
+      const code = data?.code;
+      if (typeof code === "string" && uploadErrors[code] === response.status) {
+        throw new AppError(response.status, code, "Tệp audio không hợp lệ.");
+      }
+      throw unavailable(response);
+    }
+    const id = data?.audio_id;
+    const expiry = data?.expires_at;
+    if (
+      response.status !== 201 ||
+      typeof id !== "string" ||
+      !/^[a-zA-Z0-9_-]{1,128}$/.test(id) ||
+      data?.retention_days !== days ||
+      typeof expiry !== "string" ||
+      !Number.isFinite(Date.parse(expiry))
+    ) {
+      throw unavailable();
+    }
+    return { audioId: id, expiresAt: new Date(expiry) };
+  }
+
+  async delete(id: string) {
+    const response = await this.request(`/api/audio/${encodeURIComponent(id)}`, {
+      method: "DELETE",
+    });
+    await response.body?.cancel();
+    if (response.status !== 204 && response.status !== 404) throw unavailable();
+  }
+}

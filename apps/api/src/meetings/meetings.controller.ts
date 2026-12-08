@@ -9,6 +9,7 @@ import {
   UseGuards,
 } from "@nestjs/common";
 import type { Request, Response } from "express";
+import { MeetingAudioService } from "../audio/meeting-audio.service.js";
 import type { AuthUser } from "../auth/auth.service.js";
 import { CurrentUser, SessionGuard } from "../auth/session.guard.js";
 import { requireJson } from "../http/app-http.js";
@@ -18,7 +19,15 @@ import { MeetingsService } from "./meetings.service.js";
 @Controller("api/meetings")
 @UseGuards(SessionGuard)
 export class MeetingsController {
-  constructor(private readonly meetings: MeetingsService) {}
+  constructor(
+    private readonly meetings: MeetingsService,
+    private readonly audio: MeetingAudioService,
+  ) {}
+
+  @Post(":id/audio")
+  upload(@CurrentUser() user: AuthUser, @Param("id") id: string, @Req() request: Request) {
+    return this.audio.upload(user.id, id, request);
+  }
 
   @Post()
   async create(
