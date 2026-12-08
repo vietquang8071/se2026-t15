@@ -9,6 +9,7 @@ import {
   ExecutionContext,
   Get,
   HttpCode,
+  Headers,
   Injectable,
   Param,
   Patch,
@@ -136,8 +137,11 @@ export class AudioController {
 
   @Post(":id/process")
   @HttpCode(202)
-  process(@Param("id") id: string) {
-    return this.audio.process(id);
+  process(@Param("id") id: string, @Headers("x-audio-process-if") condition?: string) {
+    if (condition !== undefined && !/^(new|[12])$/.test(condition)) {
+      throw new AudioServiceError("INVALID_PROCESS_CONDITION", 400);
+    }
+    return this.audio.process(id, condition);
   }
 
   @Get(":id/transcript")

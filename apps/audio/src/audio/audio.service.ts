@@ -187,10 +187,11 @@ export class AudioService implements OnModuleInit, OnModuleDestroy {
       created_at: asset.createdAt,
       expires_at: asset.expiresAt,
       job_id: job?.id ?? null,
+      process_preconditions: true,
     };
   }
 
-  async process(id: string) {
+  async process(id: string, condition?: string) {
     await this.get(id);
     if (!openAIKey()) throw new AudioServiceError("OPENAI_KEY_MISSING", 503);
     return this.db.$transaction(async (tx) => {
@@ -200,6 +201,13 @@ export class AudioService implements OnModuleInit, OnModuleDestroy {
       if (!asset || asset.status === "deleted" || asset.expiresAt <= new Date())
         throw new AudioServiceError("AUDIO_NOT_FOUND", 404);
       let job = await tx.audioJob.findUnique({ where: { audioId: id } });
+      if (condition !== undefined && (
+        condition === "new"
+          ? job !== null
+          : job?.status !== "failed" || job.attempts !== Number(condition)
+      )) {
+        throw new AudioServiceError("PROCESS_CONDITION_FAILED", 409);
+      }
       if (job?.status === "failed") {
         if (job.attempts >= 3)
           throw new AudioServiceError("JOB_RETRY_LIMIT", 409);

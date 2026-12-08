@@ -57,6 +57,10 @@ Response minh họa:
 Upload chưa gọi provider. POST process trả
 `{ "audio_id": "...", "job_id": "...", "status": "queued" }`.
 Mỗi audio có một job; các request đồng thời được serialize bằng row lock.
+Metadata có `process_preconditions: true` khi hỗ trợ header tùy chọn
+`X-Audio-Process-If`. Giá trị `new` yêu cầu asset chưa có job. Giá trị
+`1` hoặc `2` yêu cầu job đang failed sau đúng số attempt đó. Điều kiện
+được kiểm tra trong row lock. Sai điều kiện trả `409 PROCESS_CONDITION_FAILED`.
 
 ## Job và khôi phục
 
