@@ -9,7 +9,10 @@ environment.
 
 The App checks the session and meeting owner before parsing an upload.
 It counts multipart bytes and stages the file in a private temporary
-directory. The Audio Service still inspects the container, codec and
+directory. Each App process admits at most two staging operations and
+holds the slots until it removes the staged files. This caps staged file
+data at 200 MB per process. Admission is local to each replica.
+The Audio Service still inspects the container, codec and
 duration. The App removes the staging directory before finishing the request.
 
 The `MeetingAudio` row reserves the meeting before the App calls Audio.
@@ -18,7 +21,11 @@ fills in the unique upstream ID and expiration. When App persistence
 fails after Audio returns a valid ID, the App checks for a committed row
 before attempting to delete the upstream asset.
 
-A crash or lost response can leave a reservation with no upstream ID.
+A confirmed pre-creation rejection releases the reservation. This includes
+Audio's `UPLOAD_BUSY`, validated multipart and media errors, and explicit
+inspection timeouts or missing tools. App returns `503 SERVICE_UNAVAILABLE`
+for busy Audio and forwards a valid seconds-based `Retry-After`. A crash
+or lost response can leave a reservation with no upstream ID.
 An ambiguous upload is never replayed automatically. An operator must
 check the internal Audio inventory before clearing an unresolved
 reservation. Unattached upstream media is subject to its original
@@ -52,8 +59,13 @@ persisted with the upstream ID, and App polling returns
 revision before transitioning to extraction. APP-08 must persist valid
 minutes for that revision before returning completion at 100.
 
-After an upstream transport error, poll the existing App job to reconcile.
-No long database transaction spans an upstream request.
+After an upstream transport error, GET may observe and persist an attempt
+that Audio already accepted. An authenticated POST to the start endpoint
+with a valid Origin can dispatch a pending intent that Audio has yet to
+accept. It can resume an existing retry authorization. A new retry
+authorization still requires the retry endpoint. Clients must repeat the
+POST to recover an unsent intent because the App has no background
+dispatcher. No database transaction spans an upstream request.
 
 ## APP-09 playback
 
@@ -62,8 +74,13 @@ before opening the original source. It forwards valid single ranges and
 uses the upstream asset size for range errors. It streams the response
 with backpressure and a private no-store cache policy. Closing the client
 connection cancels the upstream body. A failure after response headers
-terminates the stream. The upstream request deadline also bounds the time
-allowed for a single media response.
+terminates the stream. `APP_AUDIO_TIMEOUT_MS` bounds the wait for upstream
+media headers. `APP_AUDIO_MEDIA_IDLE_TIMEOUT_MS` bounds each wait for the
+next upstream bytes and defaults to 30000 milliseconds. It accepts
+integers from 1 to 600000. The idle timer pauses while the App applies
+backpressure. Playback has no absolute stream deadline. Audio's explicit
+expiry and missing asset errors map to the corresponding App 410 and 404
+responses for processing and media.
 
 ## Local verification and CI
 
@@ -146,3 +163,40 @@ run `pnpm audio:db:deploy`, `pnpm audio:build`, and
 `pnpm --filter @meeting-minutes/audio start` with a valid provider key
 in the Audio environment. Start the App and Web via the repository's
 `pnpm dev` workflow with the configured Audio origin and internal key.
+
+## Pre-merge corrective review
+
+- `b7ebab8` releases reservations for confirmed pre-creation rejection.
+  The HTTP regression returns `UPLOAD_BUSY`, verifies App's 503 and
+  `Retry-After`, checks the absence of a reservation, and uploads to the
+  same meeting successfully. Ambiguous outcomes and compensation still
+  have coverage.
+- `3ae385d` confines upstream dispatch to authenticated POST operations.
+  The HTTP regression persists pending start and retry intents, restarts the
+  App for each, checks that repeated GET and a POST with an invalid Origin
+  never dispatch upstream, then recovers each intent through a valid POST.
+- `eec3c0d` holds two staging slots per App process through file cleanup.
+  The HTTP regression holds two incomplete uploads open, checks that the
+  third request cannot allocate staging space, and verifies slot recovery
+  after client disconnect and malformed multipart input.
+- `de42a7b` separates the media header deadline from the idle read timer
+  and maps Audio access errors. The HTTP regressions cover a healthy body
+  that lasts longer than the header deadline, a stalled body, cancellation,
+  and Audio's 410 and 404 while the App still has an unexpired attachment.
+
+The original App setup commands above were rerun. Prisma validation and
+migration deployment succeeded, with no pending migration. Database lint
+and build and App lint, typecheck and build passed. The full App HTTP command
+reported 23 passed, zero failed and zero skipped. Audio schema validation,
+lint, typecheck and build passed. With the same isolated Audio HTTP setup
+and local FreeSans font as above, `pnpm --filter @meeting-minutes/audio
+test:http` reported 17 passed, zero failed and zero skipped.
+
+The staging limit is per App process. Ambiguous upload reservations still
+require manual reconciliation. Recovery of an unsent processing intent
+requires a client POST. Live ASR and staging acceptance remain pending.
+
+The offline `pnpm --filter @meeting-minutes/audio test:app-integration`
+rerun reported 1 passed, zero failed and zero skipped. Local
+`actionlint .github/workflows/ci.yml` passed and the workflow stayed
+unchanged.

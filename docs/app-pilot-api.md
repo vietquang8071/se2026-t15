@@ -236,8 +236,12 @@ Retry chỉ áp dụng với job failed có lỗi tạm thời, còn ngân sách
 audio còn hạn. App đưa job về queued tại stage bị lỗi, xóa error và giữ
 `job_id`. Retry transcription tiếp tục theo giới hạn retry của Audio. Retry
 extraction dùng revision transcript đã lưu và request ID của cùng logical
-extraction. Start không kích hoạt retry. App ghi chuyển trạng thái nguyên tử
-để request retry đồng thời không tạo thêm lượt chạy.
+extraction. App ghi chuyển trạng thái nguyên tử để request retry đồng thời
+không tạo thêm lượt chạy. GET chỉ đối soát trạng thái từ Audio. Nếu lần
+gửi bị gián đoạn, client có thể gọi lại POST processing với session và
+Origin hợp lệ để tiếp tục ý định start hoặc retry đã lưu. POST processing
+không tạo ý định retry mới cho job failed. Audio kiểm tra điều kiện attempt
+trước khi nhận việc.
 
 Ngoài lỗi chung ở mục 1 và lỗi session/ownership, App dùng `404 AUDIO_NOT_FOUND`
 khi phiên chưa có file, `404 JOB_NOT_FOUND` khi chưa tạo lượt xử lý,
