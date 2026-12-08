@@ -198,8 +198,10 @@ export class AudioService implements OnModuleInit, OnModuleDestroy {
       // Lock the asset so DELETE and concurrent process requests serialize.
       await tx.$queryRaw`SELECT id FROM "AudioAsset" WHERE id = ${id}::uuid FOR UPDATE`;
       const asset = await tx.audioAsset.findUnique({ where: { id } });
-      if (!asset || asset.status === "deleted" || asset.expiresAt <= new Date())
+      if (!asset || asset.status === "deleted")
         throw new AudioServiceError("AUDIO_NOT_FOUND", 404);
+      if (asset.expiresAt <= new Date())
+        throw new AudioServiceError("AUDIO_EXPIRED", 410);
       let job = await tx.audioJob.findUnique({ where: { audioId: id } });
       if (condition !== undefined && (
         condition === "new"

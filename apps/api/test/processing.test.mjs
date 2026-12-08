@@ -27,12 +27,17 @@ test(
     let loseReply = true;
     let rejectDispatch = false;
     let dispatches = 0;
+    let accessFailure;
     const upstream = createServer((req, res) => {
       requests++;
       const send = (status, data) => {
         res.writeHead(status, { "Content-Type": "application/json" });
         res.end(JSON.stringify(data));
       };
+      if (accessFailure?.path === req.url)
+        return send(accessFailure.status, {
+          error: { code: accessFailure.code, detail: "internal" },
+        });
       if (req.url === `/api/audio/${audioId}`) {
         return send(200, {
           audio_id: audioId,
@@ -315,6 +320,14 @@ test(
       assert.equal(accepted, before + 1);
       assert.equal((await request("POST")).status, 202);
       assert.equal(dispatches, count + 1);
+    }
+    // The App expiration is still in the future while Audio rejects access.
+    for (const [status, code] of [
+      [410, "AUDIO_EXPIRED"],
+      [404, "AUDIO_NOT_FOUND"],
+    ]) {
+      accessFailure = { path: `/api/audio/jobs/${upstreamId}`, status, code };
+      await expectError(await request(), status, code);
     }
   },
 );

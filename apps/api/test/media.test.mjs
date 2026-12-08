@@ -31,18 +31,46 @@ test(
       assert.equal(req.url, `/api/audio/${id}/media?variant=source`);
       assert.equal(req.headers["x-api-key"], key);
       if (mode === "timeout") return;
+      if (mode === "expired" || mode === "missing") {
+        res.writeHead(mode === "expired" ? 410 : 404, {
+          "Content-Type": "application/json",
+        });
+        res.end(
+          JSON.stringify({
+            error: {
+              code: mode === "expired" ? "AUDIO_EXPIRED" : "AUDIO_NOT_FOUND",
+              detail: "internal",
+            },
+          }),
+        );
+        return;
+      }
+      if (mode === "slow") {
+        res.writeHead(200, {
+          "Content-Type": "audio/wav",
+          "Content-Length": bytes.length,
+        });
+        let offset = 0;
+        res.write(bytes.subarray(offset, ++offset));
+        const timer = setInterval(() => {
+          res.write(bytes.subarray(offset, ++offset));
+          if (offset === bytes.length) res.end();
+        }, 180);
+        res.once("close", () => clearInterval(timer));
+        return;
+      }
       if (mode === "unavailable") {
         req.socket.destroy();
         return;
       }
-      if (mode === "interrupt" || mode === "disconnect") {
+      if (mode === "interrupt" || mode === "disconnect" || mode === "stall") {
         res.writeHead(200, {
           "Content-Type": "video/mp4",
           "Content-Length": 40_000_000,
         });
         res.write(bytes);
         if (mode === "interrupt") interrupt = () => res.destroy();
-        if (mode === "disconnect") res.once("close", disconnected);
+        if (mode !== "interrupt") res.once("close", disconnected);
         return;
       }
       const range = req.headers.range;
@@ -86,6 +114,7 @@ test(
       APP_AUDIO_ORIGIN: `http://127.0.0.1:${upstream.address().port}`,
       APP_AUDIO_API_KEY: key,
       APP_AUDIO_TIMEOUT_MS: "1000",
+      APP_AUDIO_MEDIA_IDLE_TIMEOUT_MS: "750",
     });
     async function account(address) {
       const register = await fetch(`${api}/api/auth/register`, {
@@ -188,6 +217,24 @@ test(
     interrupt();
     await assert.rejects(interrupted.arrayBuffer());
 
+    mode = "slow";
+    const slow = await request(owner.cookie);
+    assert.equal(slow.status, 200);
+    assert.deepEqual(Buffer.from(await slow.arrayBuffer()), bytes);
+
+    mode = "stall";
+    const stalledClosed = new Promise((resolve) => {
+      disconnected = resolve;
+    });
+    const stalled = await request(owner.cookie);
+    assert.equal(stalled.status, 200);
+    await assert.rejects(stalled.arrayBuffer());
+    await stalledClosed;
+
+    mode = "expired";
+    await expectError(await request(owner.cookie), 410, "AUDIO_EXPIRED");
+    mode = "missing";
+    await expectError(await request(owner.cookie), 404, "AUDIO_NOT_FOUND");
     const previousCalls = calls;
     await db.meetingAudio.update({
       where: { meetingId: meeting.id },
