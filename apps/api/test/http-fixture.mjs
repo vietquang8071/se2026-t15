@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 import net from "node:net";
+import { fileURLToPath } from "node:url";
 import { setTimeout as delay } from "node:timers/promises";
 import { createPrismaClient } from "@meeting-minutes/database";
 
@@ -18,14 +19,20 @@ export const pilotCode = "synthetic-test-pilot-code";
 let server;
 export let api;
 
-export async function startApi(environment = {}) {
+export async function freePort() {
   const socket = net.createServer();
   socket.listen(0, "127.0.0.1");
   await once(socket, "listening");
   const { port } = socket.address();
   await new Promise((resolve) => socket.close(resolve));
+  return port;
+}
+
+export async function startApi(environment = {}) {
+  const port = await freePort();
   api = `http://127.0.0.1:${port}`;
   server = spawn(process.execPath, ["dist/main.js"], {
+    cwd: fileURLToPath(new URL("../", import.meta.url)),
     env: {
       ...process.env,
       NODE_ENV: "test",
@@ -37,7 +44,7 @@ export async function startApi(environment = {}) {
       TRUSTED_PROXY_CIDRS: "",
       ...environment,
     },
-    stdio: "ignore",
+    stdio: ["ignore", "ignore", "inherit"],
   });
   for (let attempt = 0; attempt < 100; attempt++) {
     assert.equal(server.exitCode, null, "API exited during startup");

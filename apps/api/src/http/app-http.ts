@@ -15,6 +15,7 @@ function sendError(response: Response, error: AppError) {
 class AppExceptionFilter implements ExceptionFilter {
   catch(error: unknown, host: ArgumentsHost) {
     const response = host.switchToHttp().getResponse<Response>();
+    if (response.destroyed || response.headersSent) return;
     if (error instanceof AppError) {
       if (error.retryAfter !== undefined) {
         response.setHeader("Retry-After", String(error.retryAfter));

@@ -1,0 +1,128 @@
+import { Injectable, Logger } from "@nestjs/common";
+import type { Request } from "express";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { AppError } from "../http/app-error.js";
+import { MeetingsService } from "../meetings/meetings.service.js";
+import { PrismaService } from "../prisma.service.js";
+import {
+  AmbiguousUploadError,
+  AudioClient,
+  unavailable,
+} from "./audio-client.js";
+import { receiveUpload } from "./upload-input.js";
+
+@Injectable()
+export class MeetingAudioService {
+  private staging = 0;
+  private readonly logger = new Logger(MeetingAudioService.name);
+
+  constructor(
+    private readonly meetings: MeetingsService,
+    private readonly prisma: PrismaService,
+    private readonly audio: AudioClient,
+  ) {}
+
+  async activeAudio(ownerId: string, meetingId: string) {
+    await this.meetings.detail(ownerId, meetingId);
+    const asset = await this.prisma.client.meetingAudio.findUnique({
+      where: { meetingId },
+    });
+    if (!asset?.audioId || !asset.expiresAt) {
+      throw new AppError(404, "AUDIO_NOT_FOUND", "Meeting chưa có tệp audio.");
+    }
+    if (asset.expiresAt <= new Date()) {
+      throw new AppError(410, "AUDIO_EXPIRED", "Tệp audio đã hết hạn.");
+    }
+    return asset.audioId;
+  }
+
+  async upload(
+    ownerId: string,
+    meetingId: string,
+    request: Request,
+    signal: AbortSignal,
+  ) {
+    await this.meetings.detail(ownerId, meetingId);
+    const table = this.prisma.client.meetingAudio;
+    const duplicate = () =>
+      new AppError(409, "AUDIO_ALREADY_ATTACHED", "Meeting đã có tệp audio.");
+    if (await table.findUnique({ where: { meetingId } })) throw duplicate();
+
+    if (this.staging >= 2) throw unavailable();
+    this.staging++;
+    let directory: string | undefined;
+    try {
+      signal.throwIfAborted();
+      directory = await mkdtemp(join(tmpdir(), "meeting-upload-"));
+      const path = join(directory, "upload");
+      const file = await receiveUpload(request, path, signal);
+      signal.throwIfAborted();
+      const { count } = await table.createMany({
+        data: { meetingId, retentionDays: file.retentionDays },
+        skipDuplicates: true,
+      });
+      if (!count) throw duplicate();
+
+      let uploaded;
+      try {
+        uploaded = await this.audio.upload(
+          path,
+          file.name,
+          file.mime,
+          file.retentionDays,
+          signal,
+        );
+        await table.update({ where: { meetingId }, data: uploaded });
+      } catch (error) {
+        if (uploaded) {
+          // The write may have committed before the connection failed.
+          const saved = await table
+            .findUnique({ where: { meetingId } })
+            .catch(() => undefined);
+          if (saved === undefined || saved?.audioId === uploaded.audioId) {
+            if (saved?.audioId === uploaded.audioId) {
+              return {
+                audio_id: uploaded.audioId,
+                expires_at: uploaded.expiresAt.toISOString(),
+                retention_days: file.retentionDays,
+              };
+            }
+            this.logger.warn(
+              "Could not establish whether audio attachment committed.",
+            );
+            throw unavailable();
+          }
+          try {
+            await this.audio.delete(uploaded.audioId);
+          } catch {
+            this.logger.warn(
+              "Could not compensate audio upload. Reservation retained.",
+            );
+            throw unavailable();
+          }
+        }
+        if (error instanceof AmbiguousUploadError) {
+          this.logger.warn(
+            "Audio upload outcome unknown. Reservation retained.",
+          );
+          throw error;
+        }
+        await table.deleteMany({ where: { meetingId, audioId: null } });
+        throw error;
+      }
+      return {
+        audio_id: uploaded.audioId,
+        expires_at: uploaded.expiresAt.toISOString(),
+        retention_days: file.retentionDays,
+      };
+    } finally {
+      try {
+        if (directory) await rm(directory, { recursive: true, force: true });
+      } finally {
+        this.staging--;
+      }
+    }
+  }
+}

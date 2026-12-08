@@ -2,6 +2,7 @@ import {
   Body,
   Controller,
   Get,
+  HttpCode,
   Param,
   Post,
   Req,
@@ -9,6 +10,9 @@ import {
   UseGuards,
 } from "@nestjs/common";
 import type { Request, Response } from "express";
+import { MeetingAudioService } from "../audio/meeting-audio.service.js";
+import { MeetingMediaService } from "../audio/meeting-media.service.js";
+import { ProcessingService } from "../audio/processing.service.js";
 import type { AuthUser } from "../auth/auth.service.js";
 import { CurrentUser, SessionGuard } from "../auth/session.guard.js";
 import { requireJson } from "../http/app-http.js";
@@ -18,7 +22,57 @@ import { MeetingsService } from "./meetings.service.js";
 @Controller("api/meetings")
 @UseGuards(SessionGuard)
 export class MeetingsController {
-  constructor(private readonly meetings: MeetingsService) {}
+  constructor(
+    private readonly meetings: MeetingsService,
+    private readonly audio: MeetingAudioService,
+    private readonly processing: ProcessingService,
+    private readonly media: MeetingMediaService,
+  ) {}
+
+  @Post(":id/audio")
+  async upload(
+    @CurrentUser() user: AuthUser,
+    @Param("id") id: string,
+    @Req() request: Request,
+    @Res({ passthrough: true }) response: Response,
+  ) {
+    const controller = new AbortController();
+    const disconnect = () => controller.abort();
+    response.once("close", disconnect);
+    if (response.destroyed) disconnect();
+    try {
+      return await this.audio.upload(user.id, id, request, controller.signal);
+    } finally {
+      response.off("close", disconnect);
+    }
+  }
+
+  @Post(":id/processing")
+  @HttpCode(202)
+  start(@CurrentUser() user: AuthUser, @Param("id") id: string) {
+    return this.processing.start(user.id, id);
+  }
+
+  @Get(":id/processing")
+  poll(@CurrentUser() user: AuthUser, @Param("id") id: string) {
+    return this.processing.poll(user.id, id);
+  }
+
+  @Post(":id/processing/retry")
+  @HttpCode(202)
+  retry(@CurrentUser() user: AuthUser, @Param("id") id: string) {
+    return this.processing.retry(user.id, id);
+  }
+
+  @Get(":id/media")
+  stream(
+    @CurrentUser() user: AuthUser,
+    @Param("id") id: string,
+    @Req() request: Request,
+    @Res() response: Response,
+  ) {
+    return this.media.stream(user.id, id, request, response);
+  }
 
   @Post()
   async create(
