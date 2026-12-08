@@ -17,6 +17,8 @@ model Meeting {
   ownerId      String?
   owner        User?    @relation(fields: [ownerId], references: [id], onDelete: SetNull)
 
+  audio MeetingAudio?
+
   @@index([ownerId, anchorDate, id])
 }
 
@@ -45,4 +47,14 @@ model AuthThrottle {
   attempts  Int
 
   @@index([windowAt])
+}
+
+model MeetingAudio {
+  meetingId     String    @id
+  meeting       Meeting   @relation(fields: [meetingId], references: [id], onDelete: Cascade)
+  audioId       String?   @unique
+  retentionDays Int
+  expiresAt     DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
 }
