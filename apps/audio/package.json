@@ -12,7 +12,8 @@
     "test:audio": "pnpm db:generate && tsc -p tsconfig.audio-test.json && node --test test/audio/*.test.mjs",
     "test:http": "tsc -p tsconfig.json && node --env-file=../../.env --test test/http/*.test.mjs",
     "db:generate": "prisma generate --config prisma.config.ts",
-    "db:deploy": "prisma migrate deploy --config prisma.config.ts"
+    "db:deploy": "prisma migrate deploy --config prisma.config.ts",
+    "test:app-integration": "node --test test/integration/*.test.mjs"
   },
   "dependencies": {
     "@nestjs/common": "^12.2.0",
