@@ -166,6 +166,12 @@ in the Audio environment. Start the App and Web via the repository's
 
 ## Pre-merge corrective review
 
+| Backlog task | Corrective commits | Verified behavior |
+| --- | --- | --- |
+| APP-05 | `b7ebab8`, `eec3c0d`, `de42a7b` | Releases rejected uploads, retains ambiguous reservations and bounds temporary staging. |
+| APP-06 | `3ae385d`, `de42a7b` | Polls without upstream dispatch, recovers pending intents through POST and maps asset expiry. |
+| APP-09 | `de42a7b` | Separates media header and idle deadlines, propagates cancellation and maps missing or expired source media. |
+
 - `b7ebab8` releases reservations for confirmed pre-creation rejection.
   The HTTP regression returns `UPLOAD_BUSY`, verifies App's 503 and
   `Retry-After`, checks the absence of a reservation, and uploads to the
