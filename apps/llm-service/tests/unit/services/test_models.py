@@ -120,3 +120,19 @@ def test_prepared_extraction_rejects_six_module():
     with pytest.raises(ValueError):
         PreparedExtraction(request=make_request(), candidate=candidate,
                            prompt_version="extract-v1.2", candidate_schema_version="candidate-v3", model_id="model")
+
+
+@pytest.mark.parametrize('candidate', [
+    pytest.param('a', id='group-a'),
+    pytest.param('b', id='group-b'),
+    pytest.param('aggregate', id='aggregate'),
+])
+def test_prepared_extraction_rejects_v3_objects(candidate):
+    from app.schemas.candidates import GroupACandidate, GroupBCandidate, SixModuleCandidate
+    models = {
+        'a': GroupACandidate(decision_log=[], open_issues=None, action_items=None),
+        'b': GroupBCandidate(follow_up_items=[], timeline_events=None, meeting_summary=None),
+        'aggregate': SixModuleCandidate(meeting_summary=None, action_items=None, decision_log=[], open_issues=None, follow_up_items=None, timeline_events=None),
+    }
+    with pytest.raises(ValueError):
+        PreparedExtraction(request=make_request(), candidate=models[candidate], prompt_version='extract-v1.2', candidate_schema_version='candidate-v3', model_id='model')
