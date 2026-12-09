@@ -16,7 +16,7 @@ from app.services.pipeline_profile import (
     TEMPORAL_PROFILE,
 )
 from app.services.temporal_resolver import TemporalResolver
-from app.services.preflight import ExtractionPreflight
+from app.services.preflight import ExtractionPreflight, SUPPORTED_MODULES
 from app.services.projection import ExtractionProjector
 from app.services.response_builder import ResponseBuilder
 from app.services.source_validation import SourceValidator
@@ -52,6 +52,11 @@ def _select_provider(
     return provider, provider_name
 
 
+def _validate_capabilities(preflight: ExtractionPreflight) -> None:
+    if not preflight._supported_modules <= SUPPORTED_MODULES:
+        raise ValueError("Preflight capabilities do not match the historical pipeline.")
+
+
 def create_candidate_orchestrator(
     settings: Settings,
     *,
@@ -65,13 +70,15 @@ def create_candidate_orchestrator(
     own identity so test or alternate providers cannot be mislabeled.
     """
 
+    selected_preflight = preflight if preflight is not None else ExtractionPreflight()
+    _validate_capabilities(selected_preflight)
     selected_provider, selected_name = _select_provider(
         settings, provider=provider, provider_name=provider_name
     )
 
     return CandidateExtractionOrchestrator(
         provider=selected_provider,
-        preflight=preflight if preflight is not None else ExtractionPreflight(),
+        preflight=selected_preflight,
         provider_name=selected_name,
     )
 
@@ -95,6 +102,10 @@ def create_verified_extraction_service(
     if profile not in HISTORICAL_PROFILES:
         raise ValueError("Requested pipeline composition is unavailable.")
 
+    selected_preflight = preflight if preflight is not None else ExtractionPreflight(prompt_version=profile.extraction)
+    if selected_preflight._prompt_version != profile.extraction:
+        raise ValueError("Preflight does not match pipeline profile.")
+    _validate_capabilities(selected_preflight)
     selected_provider, selected_name = _select_provider(
         settings, provider=provider, provider_name=provider_name
     )
@@ -102,9 +113,6 @@ def create_verified_extraction_service(
         selected_provider,
         timeout_seconds=settings.llm_service_provider_timeout_seconds,
     )
-    selected_preflight = preflight or ExtractionPreflight(prompt_version=profile.extraction)
-    if selected_preflight._prompt_version != profile.extraction:
-        raise ValueError("Preflight does not match pipeline profile.")
     orchestrator = CandidateExtractionOrchestrator(
         provider=bounded_provider,
         preflight=selected_preflight,

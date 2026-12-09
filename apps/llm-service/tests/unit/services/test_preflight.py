@@ -298,3 +298,15 @@ def test_empty_capability_set_rejects_before_prompt_lookup() -> None:
     assert preflight._supported_modules == frozenset()
     with pytest.raises(UnsupportedExtractionCapabilityError):
         preflight.prepare(make_request(('meeting_summary',)))
+
+
+@pytest.mark.parametrize(('allowed', 'requested'), [
+    ('action_items', 'meeting_summary'), ('meeting_summary', 'action_items'),
+])
+def test_restricted_capabilities_reject_other_historical_module(allowed, requested):
+    class RegistryMustNotRun:
+        def get(self, prompt_version):
+            raise AssertionError('Unexpected prompt lookup')
+    preflight = ExtractionPreflight(registry=RegistryMustNotRun(), supported_modules=frozenset({allowed}))
+    with pytest.raises(UnsupportedExtractionCapabilityError):
+        preflight.prepare(make_request((requested,)))
