@@ -1,6 +1,6 @@
 # Hợp đồng API của LLM Service
 
-**Phiên bản hợp đồng:** 1.0 · **Trạng thái:** Đề xuất thiết kế; chưa được triển khai trong repository · **Phạm vi:** Giao tiếp REST/JSON giữa Web Backend và LLM Service
+**Phiên bản hợp đồng:** 1.0 · **Trạng thái:** Models và API đã triển khai; runtime hiện hỗ trợ Summary và Action Items · **Phạm vi:** Giao tiếp REST/JSON giữa Web Backend và LLM Service
 
 ## Mục lục
 
@@ -20,7 +20,7 @@
 
 Tài liệu này định nghĩa request và response của LLM Service v1 để Web Backend, Audio Processing Service và LLM Service có thể phát triển độc lập. Request nhận transcript đã được chuẩn hóa; service không nhận audio, không chạy ASR/diarization và không truy cập PostgreSQL.
 
-Runtime hiện có LLM Service tại `apps/llm-service` với API Summary/Action Items, source validation và evidence verification. `apps/api` hiện có health endpoint, còn meeting contract tại `docs/api-contract.md` là mục tiêu tích hợp. TemporalResolver đầy đủ và bốn module LLM còn lại chưa được triển khai. Các ví dụ sáu module và policy lịch dưới đây là contract mục tiêu.
+Runtime tại `apps/llm-service` mặc định dùng `TEMPORAL_PROFILE`: Candidate-v2, Evidence Verification v1.4 và Temporal Policy v2 với TemporalResolver deterministic cho Action Items. Contract v1 định nghĩa sáu module slots; runtime phục vụ `meeting_summary` và `action_items`, từ chối request có bốn module còn lại. Các ví dụ sáu module minh họa Contract v1 cho mục tiêu [LLM-05](../llm-05/llm-05-overview.md). Candidate-v3, V15 claims, relationships và dispositions là hợp đồng nội bộ sẽ khóa trong [LLM-05.1A](../llm-05/llm-05-implementation-roadmap.md#051a--lock-technical-contracts).
 
 Tài liệu liên quan:
 
@@ -84,13 +84,13 @@ Authorization: Bearer <LLM_SERVICE_TOKEN>
 
 Token phải được cấp từ secret store/environment của deployment, so sánh an toàn, có quy trình rotate và không được ghi log. Production chỉ expose LLM Service trên network nội bộ có TLS tại boundary phù hợp; không public endpoint trích xuất trực tiếp. `GET /health` có thể không yêu cầu token nhưng chỉ mở trong network nội bộ/health-check path.
 
-`401` nghĩa token thiếu hoặc sai; `403` nghĩa caller đã xác thực nhưng chưa được phép gọi. Đây là đề xuất; repository hiện chưa có service-to-service auth convention.
+`401` nghĩa token thiếu hoặc sai; `403` nghĩa caller đã xác thực nhưng chưa được phép gọi. Runtime LLM kiểm tra Bearer token nội bộ tại boundary của service.
 
 ### 2.5 Timeout, retry và idempotency
 
 Web Backend sở hữu lifecycle, retry và deduplication của job. LLM Service không giữ trạng thái giữa các request.
 
-- Deployment phải cấu hình `provider_timeout_seconds` và `request_timeout_seconds`. Request budget bao gồm mọi provider call, evidence verification và một lần structured-output repair nếu có.
+- Deployment phải cấu hình `provider_timeout_seconds` và `request_timeout_seconds`. Request budget bao gồm mọi provider call, kể cả evidence verification. LLM-05 không tự retry hoặc repair structured output.
 - Giá trị khởi đầu đề xuất, chưa phải SLA được phê duyệt: provider call tối đa 60 giây; toàn request tối đa 180 giây; HTTP client của Web chờ ít nhất 190 giây. Điều chỉnh bằng benchmark P11.
 - Khi budget hết, trả `504 PROVIDER_TIMEOUT` hoặc `504 REQUEST_TIMEOUT`; không trả extraction một phần dưới dạng thành công.
 - Khi provider rate-limit, ánh xạ thành `503 PROVIDER_RATE_LIMIT`, kèm `Retry-After` nếu provider có thông tin an toàn để chuyển tiếp.
@@ -102,9 +102,9 @@ Web Backend sở hữu lifecycle, retry và deduplication của job. LLM Service
 ### 2.6 Giới hạn request và transcript dài
 
 - Giới hạn byte của body phải cấu hình theo deployment và được công bố trong mô tả OpenAPI. Vượt ngưỡng trả `413 PAYLOAD_TOO_LARGE`; client không retry nguyên payload.
-- Transcript được kiểm tra token budget trước khi gọi provider. Transcript vượt context window phải được chia theo segment boundaries và tổng hợp theo chiến lược ở [Architecture](./llm-service-architecture.md#16-chiến-lược-transcript-dài).
-- Nếu transcript vượt giới hạn body hoặc giới hạn xử lý đã cấu hình, hoặc không thể xử lý trong request budget sau khi chia cửa sổ, trả `413 TRANSCRIPT_TOO_LONG`. Không cắt bỏ transcript âm thầm và không retry payload nguyên trạng.
-- Không có giới hạn token cố định trong contract vì model/provider chưa được nhóm chọn. Provider adapter phải cung cấp context limit; deployment phải cấu hình hard limit trước khi nhận traffic.
+- LLM-05 dùng toàn bộ transcript trong giới hạn pilot theo D13. Model-aware token budgeting, windowing theo segment và tổng hợp xuyên cửa sổ thuộc [LLM-07](./llm-service-architecture.md#6-chiến-lược-transcript-dài).
+- `413 TRANSCRIPT_TOO_LONG` áp dụng cho giới hạn xử lý transcript theo contract. Giới hạn body dùng `PAYLOAD_TOO_LARGE`. LLM-05 không tự cắt transcript hoặc fallback sang windowing.
+- Contract v1 không đặt giới hạn token chung. Capacity phụ thuộc model, provider và cấu hình deployment.
 - Client không tự chia transcript thành các request độc lập để thay cho LLM Service: cách đó có thể làm mất deduplication, ngữ cảnh toàn cuộc họp và tính nhất quán temporal.
 
 ## 3. Request schema
@@ -329,10 +329,12 @@ Trong schema thực, object `meeting_summary` phải có đầy đủ field theo
 |---|---|
 | List `[]` | Module đã được yêu cầu, chạy thành công, nhưng không tìm thấy item phù hợp. Đây là kết quả rỗng hợp lệ. |
 | List có item | Module đã chạy; mỗi item phải thỏa schema và source-grounding rules. Item còn bất định có `needs_review: true`. |
-| `null` | Module chưa chạy hoặc không có kết quả dùng được. Trong response thành công, chỉ module không có trong `requested_modules` mới được null; nếu module được yêu cầu nhưng không có kết quả dùng được, toàn request phải trả non-2xx error envelope. `requested_modules` phân biệt module không chạy với processing failure. |
+| `null` | Trong response thành công, module không có trong `requested_modules` giữ `null`. |
 | Processing failure | Không trả HTTP 200. Trả error envelope; không biểu diễn module lỗi bằng `[]` hoặc coi `null` là extraction thành công. |
 
 Nếu module được yêu cầu nhưng không sinh được kết quả có thể dùng theo contract, toàn request thất bại bằng error code phù hợp. Không được trả `null` cho requested module trong response `status: "completed"`. `needs_review: true` dùng cho artifact có nội dung và evidence có thể dẫn tới nguồn nhưng cần người xác nhận; nó không thay thế processing failure khi output sai schema hoặc không có evidence hợp lệ.
+
+**Mục tiêu LLM-05 — Strict Absence (D10/D11, FTCR):** Chỉ list module được yêu cầu có candidate list rỗng từ đầu và absence được xác minh mới được phát hành `[]`. Nếu danh sách ban đầu có candidate nhưng tất cả bị loại, trả `502 UNVERIFIED_EVIDENCE`. Một module được yêu cầu thất bại làm cả request trả lỗi có cấu trúc. `needs_review` chỉ áp dụng khi các claim bắt buộc về core và lifecycle đã được evidence hỗ trợ. Runtime hiện đã kiểm chứng absence cho Action Items rỗng. LLM-05 áp dụng Strict Absence cho cả năm list modules và giữ semantics của historical profiles.
 
 ### 4.3 Processing IDs và thứ tự
 
@@ -344,7 +346,7 @@ Nếu module được yêu cầu nhưng không sinh được kết quả có th�
 
 ## 5. Quy tắc sáu business modules
 
-Các module giữ định nghĩa trong [Product Description](../product-description.md). Field được giữ từ schema gốc được đánh dấu **gốc**; field mới để hỗ trợ contract, nguồn hoặc trạng thái kiểm tra được đánh dấu **proposed extension**. Field nullable không có nghĩa model được phép đoán giá trị.
+Xem [Product Description](../product-description.md) và định nghĩa nghiệp vụ LLM-05 đã duyệt trong [D01–D07](../llm-05/llm-05-overview.md#3-approved-design-decisions). Field được giữ từ schema gốc được đánh dấu **gốc**; field mới để hỗ trợ contract, nguồn hoặc trạng thái kiểm tra được đánh dấu **proposed extension**. Field nullable không có nghĩa model được phép đoán giá trị.
 
 ### 5.1 Meeting Summary
 
@@ -393,7 +395,7 @@ Ví dụ:
 
 ### 5.2 Action Items
 
-**Định nghĩa:** Công việc cụ thể có deliverable, được cam kết trong cuộc họp. Chỉ đưa thành Action Item khi có bằng chứng cho task. Nếu task rõ nhưng owner chưa xác định, có thể trả candidate `owner: null` và `needs_review: true`; không coi đó là task đã phân công. Đây là cách mở rộng có thể review so với tiêu chí gốc yêu cầu owner nhận diện được.
+**Định nghĩa:** Công việc cụ thể có deliverable, được cam kết trong cuộc họp. Chỉ đưa thành Action Item khi có bằng chứng cho task. Nếu task rõ nhưng owner chưa xác định, có thể trả candidate `owner: null` và `needs_review: true`; không coi đó là task đã phân công. Giữ null cho owner chưa được xác nhận.
 
 | Field | Type | Bắt buộc | Quy tắc |
 |---|---|---:|---|
@@ -442,7 +444,7 @@ Ví dụ:
 
 ### 5.3 Decision Log
 
-**Định nghĩa:** Lựa chọn đã được chốt bởi người có thẩm quyền hoặc consensus rõ ràng. Đề xuất, giả định, ý kiến cá nhân hoặc tranh luận chưa kết luận không phải decision.
+**Định nghĩa:** Lựa chọn đã được chốt, còn hiệu lực trong phạm vi tương ứng, có bằng chứng về authority hoặc consensus. Giữ các điều kiện trọng yếu theo D02 và FTCR.
 
 | Field | Type | Bắt buộc | Quy tắc |
 |---|---|---:|---|
@@ -452,7 +454,7 @@ Ví dụ:
 | `alternatives_considered` | string hoặc null | Có | **Gốc**; các lựa chọn thực sự được nhắc; null nếu không có. |
 | `source_timestamp` | string | Có | **Gốc**; tính từ evidence. |
 | `source_segment_ids` | string array | Có | **Proposed extension**; phải chứng minh trạng thái đã chốt; chỉ trích segment đề xuất là không đủ. |
-| `needs_review` | boolean | Có | **Proposed extension**; true nếu consensus hoặc rationale chưa chắc. |
+| `needs_review` | boolean | Có | **Proposed extension**; Theo D02 và FTCR, thiếu xác minh trạng thái đã chốt/còn hiệu lực thì loại candidate. Chỉ review uncertainty an toàn sau mandatory gates. |
 | `review_reasons` | string array | Có | **Proposed extension**; mã lý do có kiểm soát. |
 
 Ví dụ:
@@ -474,14 +476,14 @@ Ví dụ:
 
 ### 5.4 Open Issues / Unresolved Questions
 
-**Định nghĩa:** Câu hỏi, blocker hoặc bất đồng chưa được giải quyết. Nếu một kế hoạch cụ thể được thống nhất để xử lý vấn đề, nội dung đó có thể đồng thời là Follow-up Item nhưng phải có ý nghĩa khác và evidence riêng.
+**Định nghĩa:** Câu hỏi, blocker hoặc bất đồng có ý nghĩa và còn chưa giải quyết ở cuối cuộc họp. Việc giao người xử lý không tự đóng issue. Nếu một kế hoạch cụ thể được thống nhất để xử lý vấn đề, nội dung đó có thể đồng thời là Follow-up Item nhưng phải có ý nghĩa khác và evidence riêng.
 
 | Field | Type | Bắt buộc | Quy tắc |
 |---|---|---:|---|
 | `id` | string | Có | **Gốc**; ID response-local `ISS-nnn`. |
 | `issue_or_question` | string | Có | **Gốc**; nêu rõ điều chưa biết/thiếu. |
 | `raised_by` | string hoặc null | Có | **Gốc**; participant/role chỉ khi mapping hoặc lời nói xác nhận; nếu không rõ là null. |
-| `blocker_severity` | `High`, `Medium`, `Low` hoặc null | Có | **Gốc**; null nếu không được nói rõ và chưa có rubric. |
+| `blocker_severity` | `High`, `Medium`, `Low` hoặc null | Có | **Gốc**; null nếu severity không có evidence rõ ràng. |
 | `status` | string | Có | **Gốc**; luôn `"Unresolved"` trong module này. |
 | `source_timestamp` | string | Có | **Gốc**; tính từ evidence. |
 | `source_segment_ids` | string array | Có | **Proposed extension**; hỗ trợ kiểm chứng câu hỏi/bất đồng. |
@@ -508,7 +510,7 @@ Ví dụ:
 
 ### 5.5 Follow-up Items
 
-**Định nghĩa:** Bước điều phối, kiểm tra lại, lịch sync hoặc phụ thuộc được lên lịch để xử lý sau. Follow-up không thay thế Action Item có owner và deliverable; Open Issue mô tả vấn đề, Follow-up mô tả bước tiếp theo.
+**Định nghĩa:** Bước điều phối, kiểm tra lại hoặc checkpoint đã được xác lập và còn hiệu lực. Follow-up theo dõi tiến độ hoặc phụ thuộc; Action Item là cam kết có deliverable. Hai artifact chỉ cùng xuất hiện khi mỗi bên đủ điều kiện riêng.
 
 | Field | Type | Bắt buộc | Quy tắc |
 |---|---|---:|---|
@@ -516,7 +518,7 @@ Ví dụ:
 | `item` | string | Có | **Gốc**; hành động theo dõi/điểm cần quay lại. |
 | `responsible_party` | string hoặc null | Có | **Gốc**; chỉ nếu được xác định; nếu không là null. |
 | `target_trigger_or_date` | string hoặc null | Có | **Gốc**; biểu thức/trigger gốc như “sau khi có bộ dữ liệu”; null nếu không nêu. |
-| `target_temporal_resolution` | TemporalResolution hoặc null | Có | **Proposed extension**; chỉ có khi target chứa biểu thức thời gian. |
+| `target_temporal_resolution` | TemporalResolution hoặc null | Có | **Proposed extension**; Với LLM-05, chỉ dùng cho expression thuộc chính checkpoint theo D06; target thiếu hoặc thuần dependency giữ resolution null. |
 | `source_timestamp` | string | Có | **Gốc**; tính từ evidence. |
 | `source_segment_ids` | string array | Có | **Proposed extension**. |
 | `needs_review` | boolean | Có | **Proposed extension**; true khi owner, trigger hoặc ngày còn cần xác nhận. |
@@ -561,7 +563,7 @@ Ví dụ:
 | `temporal_resolution` | TemporalResolution | Có | **Proposed extension**; trạng thái ngày exact/range/unresolved. |
 | `source_timestamp` | string | Có | **Gốc**; tính từ evidence. |
 | `source_segment_ids` | string array | Có | **Proposed extension**. |
-| `needs_review` | boolean | Có | **Proposed extension**; true với range, unresolved hoặc evidence chưa chắc. |
+| `needs_review` | boolean | Có | **Proposed extension**; true với range hoặc unresolved khi event và temporal evidence bắt buộc vẫn đủ điều kiện phát hành. |
 | `review_reasons` | string array | Có | **Proposed extension**. |
 
 Ví dụ:
@@ -634,7 +636,7 @@ Invariant:
 
 ### 6.2 Quy tắc resolve v1
 
-Policy mục tiêu đã duyệt nằm trong [đặc tả LLM-04.1](spec/temporal-resolution-v1.md). Runtime hiện chỉ xử lý canonical ISO trong safeguard, TemporalResolver đầy đủ chưa được triển khai.
+[Temporal Policy v2](spec/temporal-resolution-v1.md) quy định grammar, eligibility và verified context. Runtime dùng policy này cho Action Items; dùng chung resolver cho Follow-up và Timeline là mục tiêu LLM-05.
 
 | Biểu thức | Quy tắc |
 |---|---|
@@ -655,7 +657,7 @@ Policy mục tiêu đã duyệt nằm trong [đặc tả LLM-04.1](spec/temporal
 
 ### 6.3 Nhất quán giữa modules
 
-LLM chỉ trích raw phrase, event/task context và source segment IDs. Python `TemporalResolver` tính calendar result. Cùng một expression trong Action Item, Follow-up và Timeline phải dùng cùng hàm resolve và cùng anchor/timezone; không để mỗi prompt tự tính một ngày khác.
+LLM chỉ trích raw phrase, event/task context và source segment IDs. Python `TemporalResolver` tính calendar result. Trong LLM-05, Action Items, Follow-ups và Timeline dùng cùng resolver với anchor/timezone của request. Mỗi claim cần evidence và context thuộc đúng target; không sao chép resolution giữa targets.
 
 Với dữ liệu mẫu `anchor_date = 2026-10-05`, `timezone = Asia/Ho_Chi_Minh`:
 
@@ -681,7 +683,7 @@ Các test lịch phải có cuối tháng 2 ở năm nhuận/không nhuận, đ�
 - Mỗi source list không lặp ID; thứ tự theo `start` tăng dần. Temporal source IDs phải là subset evidence của artifact chứa nó.
 - `source_timestamp` được service tính bằng `min(segments[id].start)` rồi format `HH:MM:SS.mmm`; không chấp nhận timestamp do LLM tự tính.
 - ID tồn tại chỉ chứng minh reference hợp lệ về mặt cấu trúc, không chứng minh câu nói hỗ trợ claim về nghĩa.
-- Evidence verifier phải kiểm tra entailment giữa claim và text được trích dẫn. Nếu không hỗ trợ: loại claim, hoặc giữ item có `needs_review: true` và lý do `evidence_unverified` nếu phần còn lại vẫn hữu ích. Nếu module không còn output dùng được, trả `502 UNVERIFIED_EVIDENCE`, không trả empty list để giả như không tìm thấy item.
+- Evidence verifier kiểm tra entailment giữa claim và text được trích dẫn. Với LLM-05, áp dụng [D10](../llm-05/llm-05-overview.md#d10--evidence-verification), [D11](../llm-05/llm-05-overview.md#d11--failure-policy) và FTCR. Chỉ bỏ field tùy chọn khi core còn đủ ý nghĩa, bao gồm điều kiện và phạm vi trọng yếu. Không dùng review flag để phát hành core hoặc mandatory lifecycle thiếu evidence.
 - Speaker identity chỉ được đưa thành participant name khi participant-speaker mapping có trong request hoặc transcript nêu rõ; `speaker_id` đơn thuần là nhãn kỹ thuật.
 - Không suy luận owner, priority, deadline, rationale hoặc identity từ ngữ cảnh chung nếu source không nói.
 
@@ -718,11 +720,11 @@ Mọi lỗi dùng cùng envelope. `request_id` bằng ID đã parse được ho�
 | 401 | `AUTHENTICATION_REQUIRED` | Token thiếu/sai. | Không tự retry; sửa secret/config. |
 | 403 | `SERVICE_FORBIDDEN` | Caller hợp lệ nhưng không được phép. | Không retry. |
 | 413 | `PAYLOAD_TOO_LARGE` | Body vượt byte limit deployment. | Không retry payload nguyên; giảm/chia request theo hướng dẫn contract. |
-| 413 | `TRANSCRIPT_TOO_LONG` | Token/context/request budget vượt giới hạn sau chính sách windowing. | Không retry nguyên request; Web báo lỗi hoặc yêu cầu workflow xử lý lại theo policy. |
+| 413 | `TRANSCRIPT_TOO_LONG` | Token/context/request budget vượt giới hạn áp dụng. | Không retry nguyên request; Web báo lỗi hoặc yêu cầu workflow xử lý lại theo policy. |
 | 422 | `EMPTY_TRANSCRIPT` | Không có segment hoặc tất cả text rỗng/whitespace; bao gồm transcript không có speech text dùng được. | Không retry; yêu cầu transcript hợp lệ. |
 | 429 | `CAPACITY_LIMIT` | LLM Service đang giới hạn concurrency/rate nội bộ. | Có thể retry sau `Retry-After`; exponential backoff có jitter và giới hạn job. |
 | 502 | `PROVIDER_FAILURE` | Provider lỗi hoặc trả lỗi không dùng được. | Retry chỉ khi error được phân loại transient; tối đa theo Web job policy. |
-| 502 | `INVALID_STRUCTURED_OUTPUT` | Provider không tạo output đúng schema sau tối đa một lần repair có giới hạn. | Mặc định không tự retry; retry một lần chỉ khi job policy cho phép và chấp nhận chi phí lặp. |
+| 502 | `INVALID_STRUCTURED_OUTPUT` | Provider không tạo structured output hợp lệ. | Mặc định không tự retry; retry một lần chỉ khi job policy cho phép và chấp nhận chi phí lặp. |
 | 502 | `UNVERIFIED_EVIDENCE` | Module được yêu cầu không còn claim nào dùng được sau evidence verification. | Không retry tự động; cần human review hoặc thay đổi prompt/model. |
 | 503 | `PROVIDER_RATE_LIMIT` | Provider rate-limit; không expose quota detail/headers nhạy cảm. | Retry khi có `Retry-After`, tối đa theo Web job policy. |
 | 503 | `PROVIDER_CONFIGURATION_ERROR` | Provider credential/config không hợp lệ hoặc thiếu. | Không retry cho đến khi cấu hình được sửa. |
@@ -1201,15 +1203,15 @@ Contract tests không cần provider thật; dùng fixtures và fake provider đ
 
 - `GET /health` trả đúng service name/version và không gọi provider.
 - `GET /openapi.json` thể hiện request, response và error schemas hiện tại.
-- Request đủ sáu module trả đủ sáu key, đúng schema, echo request/revision IDs.
-- Request Summary + Actions chỉ chạy hai module; bốn module còn lại null; empty result cho list module là `[]`.
+- Mục tiêu LLM-05: request đủ sáu module trả đủ sáu key theo schema và echo request/revision IDs. Nghiệm thu thêm Strict Absence, mandatory evidence và fail-closed theo [D14/T01–T12](../llm-05/llm-05-implementation-roadmap.md#13-testing-and-definition-of-done) và [D15](../llm-05/llm-05-overview.md#d15--evaluation-strategy), với G01–G11 trước activation.
+- Request Summary + Actions chỉ trích xuất hai module; bốn module còn lại null; kết quả rỗng hợp lệ cho list module là `[]` (§4.2).
 - Output có module requested null, thiếu source hoặc field sai phải không được trả `status: completed`.
 - `contract_version` không hỗ trợ, module enum sai/trùng, required field thiếu, timezone sai và unknown field trả `400`.
 - `segments: []`, text trắng hoặc không có text speech dùng được trả `422 EMPTY_TRANSCRIPT`.
 - `segment.id` trùng, timestamp âm, `end <= start`, segment ngoài duration, hoặc start đảo thứ tự trả `400`.
 - Overlap hợp lệ giữa hai segment được nhận; `speaker_id: null` được nhận và không bị tự gán.
 - Participant-speaker mapping trùng một speaker sang hai người bị từ chối.
-- Byte limit trả `413 PAYLOAD_TOO_LARGE`; transcript vượt token budget sau windowing trả `413 TRANSCRIPT_TOO_LONG`.
+- Byte limit trả `413 PAYLOAD_TOO_LARGE`; transcript vượt token budget áp dụng trả `413 TRANSCRIPT_TOO_LONG`.
 - `anchor_date=2026-10-05`: “thứ Sáu này” → `2026-10-09`; “tuần sau” → `2026-10-12` đến `2026-10-18`; “cuối tháng” → `2026-10-27` đến `2026-10-31`.
 - Ngày tháng/năm, năm nhuận, timezone địa phương và biểu thức mơ hồ được test; không test nào phụ thuộc ngày hệ thống.
 - Exact temporal state có đúng một `resolved_date`; range có đủ hai đầu và không có `resolved_date`; unresolved không có ngày.
@@ -1225,13 +1227,12 @@ Acceptance cho contract v1: ba service có thể xây fixture tương thích; m�
 
 | Vấn đề | Quan sát từ repository/tài liệu | Cách xử lý đề xuất trong contract | Cần nhóm chốt |
 |---|---|---|---|
-| Meeting date examples | Product Description/Feature Overview có ví dụ `2026-10-05` → “Thứ 6” là `2026-10-08` hoặc `2026-10-09`; ngày 08/10/2026 thực tế là thứ Năm. Roadmap sửa thành `2026-10-09`. | Dùng quy tắc và ví dụ của Roadmap: `2026-10-09`; P00-06 nên đồng bộ tài liệu nguồn sau khi được giao riêng. | Có. |
+| Meeting date examples | Anchor `2026-10-05`, expression Thứ Sáu đủ điều kiện. | `2026-10-09`, theo Temporal Policy v2. | Đã chốt. |
 | “Tuần sau” | Feature Overview từng gợi ý ngày đầu tuần. | ISO week thứ Hai–Chủ nhật và giữ range. | Đã chốt. |
 | “Cuối tháng” | Tài liệu gốc minh họa ngày cuối tháng. | Năm ngày cuối tháng inclusive, cần review. | Đã chốt. |
-| Meeting anchor trong Timeline | Product Description có event tổng hợp “Meeting (Anchor)” kèm timestamp `00:00:00`, nhưng Timeline được định nghĩa là milestone dự án được nói và source grounding yêu cầu evidence. | Không tạo event tổng hợp trong `timeline_events`; meeting date đã có ở Summary/metadata. Muốn hiển thị anchor thì Web render từ meeting metadata. | Có; nếu chọn event tổng hợp cần quy định nguồn metadata thay vì source segment. |
-| Owner của Action Item | Product schema nói phải có owner; Roadmap cho phép field chưa rõ/null và item cần review. | Chỉ trả candidate có task/deliverable rõ; owner null thì `needs_review`, không coi là đã phân công. | Có; P03-04/P07-02. |
-| Error conventions | API Nest hiện chỉ có health route, chưa có `docs/api-contract.md` hoặc custom error envelope. | Dùng envelope có `statusCode`, `code`, `message`, `errors`; đây là đề xuất, cần đồng bộ với Nest trong contract riêng. | Có; P00-04. |
-| Metadata được lưu | Prisma hiện chỉ có `Meeting.title` và `anchorDate`; chưa có timezone, participants, duration, transcript revision hoặc artifacts. | Contract yêu cầu Web gửi đủ context; không giả định LLM Service lưu/persist các field này. | Có; Backend cần xác định persistence/default timezone trong task riêng. |
-| Provider, timeout và limits | LLM provider/model, token window, timeout SLA và byte limit chưa được chốt trong code. | Adapter configurable; các giá trị ví dụ được đánh dấu đề xuất/configurable, không phải benchmark hay SLA. | Có; P00-03 và P00-05. |
-| Service authentication và data retention | Chưa có service-to-service auth hoặc policy provider retention trong repository. | Bearer token nội bộ là baseline đề xuất; transcript không log/persist ở LLM Service. | Có; cần duyệt secret/retention/region trước provider thật. |
-| Repository guidance | Root `AGENTS.md` còn mô tả workspace chỉ có planning docs, trong khi README và tree hiện có web/API/Prisma source. | Tài liệu này phân biệt trạng thái theo file thực tế; không sửa AGENTS ngoài phạm vi task. | Có; cập nhật tài liệu hướng dẫn trong task riêng. |
+| Meeting anchor trong Timeline | Anchor thuộc meeting metadata. | D05 yêu cầu event có căn cứ trong transcript; UI có thể hiển thị anchor riêng từ metadata. | Đã chốt. |
+| Owner của Action Item | Task/deliverable phải có evidence. | Owner không xác nhận giữ `null` và `needs_review`. | Đã chốt. |
+| Error conventions | App API và LLM Service có contract riêng. | Giữ error envelope v1; mapping client thuộc [Meeting API](../api-contract.md) và tích hợp Backend. | Mapping tích hợp kiểm tra ở App. |
+| Metadata được lưu | Backend sở hữu meeting, transcript revision và persistence. | Backend cung cấp đầy đủ context trong request; LLM Service xử lý theo revision đã gửi. | Persistence sáu module thuộc Backend. |
+| Provider, timeout và limits | Provider/model và timeout có cấu hình ở runtime; D13 có giá trị ban đầu cho evaluation LLM-05. | Giữ giới hạn theo runtime/deployment; các giá trị evaluation không phải SLA. | Capacity và cấu hình staging cần xác minh riêng. |
+| Service authentication và data retention | LLM runtime kiểm tra Bearer token. | Giữ auth nội bộ; chính sách retention và region thuộc quyết định dữ liệu/deployment. | Xác nhận trước khi dùng transcript thật. |

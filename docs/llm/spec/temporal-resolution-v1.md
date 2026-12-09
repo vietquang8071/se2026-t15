@@ -1,6 +1,6 @@
 # Đặc tả Temporal Resolution v1
 
-> **Trạng thái:** LLM-04.1 đã merge vào develop; LLM-04.2 đã merge resolver độc lập vào develop qua PR #38; LLM-04.3 đã merge qua PR #40; LLM-04.4 đã merge qua PR #41 (develop `68c6b25`); LLM-04.5A infrastructure, 04.5B execution/review và [báo cáo 04.5C](../../llm-04/llm-04.5-temporal-evaluation-report.md) đã thực hiện; strict D19 chưa đạt và LLM-04 chưa hoàn thành.
+> **Trạng thái:** LLM-04.1–04.4 đã merge vào `develop` (resolver qua PR #38, pipeline qua PR #40, acceptance qua PR #41). Quang xác nhận hoàn thành LLM-04. [Benchmark v1](../../llm-04/llm-04.5-temporal-evaluation-report.md) không đạt strict D19. [Remediation 04.5D v2](../../llm-04/llm-04.5D-acceptance-remediation-report.md) đạt các tiêu chí D19 áp dụng sau adjudication đã duyệt trên responses đã quan sát. Không có lần live evaluation độc lập mới hoặc ca `date_range` live. N09/X13 phần Follow-up còn chờ [LLM-05.3](../../llm-05/llm-05-implementation-roadmap.md#7-llm-053--complete-group-b--shared-temporal-integration), nơi sẽ tích hợp dùng chung Temporal Policy v2.
 > **Phạm vi contract:** Contract v1, contract_version 1.0.
 > **Tài liệu liên quan:** [LLM Service contract](../llm-service-contract.md), [LLM Service architecture](../llm-service-architecture.md).
 
@@ -67,7 +67,7 @@ Temporal needs_review không phải overall artifact needs_review. Ví dụ dead
 
 ## 5.4 Temporal Resolution Rules v1
 
-R01–R18 là policy đã được phê duyệt cho thiết kế v1. Resolver độc lập triển khai calendar rules; extraction pipeline hiện chỉ resolve canonical ISO khi evidence được hỗ trợ.
+R01–R18 là policy đã phê duyệt cho thiết kế v1 và được giữ trong runtime Temporal Policy v2. Pipeline hiện gọi TemporalResolver cho Action Items sau evidence và eligibility checks. Các ghi chú nguồn/trạng thái nhắc đến feature branch bên dưới ghi lại bối cảnh triển khai ban đầu.
 
 ### R01 — Ngày ISO độc lập
 
@@ -336,7 +336,7 @@ Safeguard LLM-03 trước đây gọi date.fromisoformat(raw_due) trên toàn ch
 
 ## LLM-04.2: resolver độc lập
 
-`TemporalResolver.resolve(TemporalInput)` là calendar logic nội bộ; pipeline trên feature branch gọi resolver sau semantic gate. `TemporalInput` mang raw expression, civil anchor,
+`TemporalResolver.resolve(TemporalInput)` là calendar logic nội bộ; pipeline mặc định gọi resolver sau semantic gate. `TemporalInput` mang raw expression, civil anchor,
 timezone và temporal source IDs. Khi có `VerifiedTemporalContext`, caller phải
 cung cấp `request_id`, `transcript_revision_id`, `target_id`, `temporal_claim_id`,
 `context_claim_id` khớp context và `evidence_order` là hợp unique của expression
@@ -350,9 +350,9 @@ confirmed deadline và D4 prompt/schema versioning đã được triển khai v�
 full-match và semantic gate vẫn cần thiết. Public Contract v1 không đổi.
 
 
-## Foundation LLM-04.3A trên feature branch
+## Foundation LLM-04.3A (lịch sử triển khai)
 
-Candidate-v2, claim-specific evidence, evidence-v1.4 và verified context được nối với shared grammar, semantic eligibility và resolver trong LLM-04.3B. Default factory dùng profile v2; legacy profile vẫn có tests riêng. LLM-04.3 đã merge qua PR #40 và LLM-04.4 đã merge qua PR #41 (`68c6b25`). LLM-04.5A infrastructure, 04.5B execution/review và 04.5C report đã thực hiện; strict D19 chưa đạt.
+Candidate-v2, claim-specific evidence, evidence-v1.4 và verified context được nối với shared grammar, semantic eligibility và resolver trong LLM-04.3B. Default factory dùng `TEMPORAL_PROFILE` với Temporal Policy v2; legacy profile vẫn có tests riêng. LLM-04.3 đã merge qua PR #40 và LLM-04.4 đã merge qua PR #41 (`68c6b25`). Kết quả benchmark v1 và remediation v2 được phân biệt trong trạng thái đầu tài liệu.
 
 ### Orientation eligibility D12–D15 (LLM-04.4)
 

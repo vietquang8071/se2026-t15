@@ -189,29 +189,29 @@ Luồng chính: **Meeting + audio → kiểm tra/chuẩn hóa → transcription 
 
 ### P07 — Hoàn thiện trích xuất sáu module
 
-**Phụ thuộc:** P03; chạy lại với speaker sau P06. **Nhóm A:** schema/nội dung (01–03). **Nhóm B:** validation/bằng chứng (04–06).
+**Phụ thuộc:** P03; chạy lại với speaker sau P06. **Nhóm công việc A:** schema/nội dung (01–03). **Nhóm công việc B:** validation/bằng chứng (04–06). Đây là cách chia việc của P07. [Roadmap LLM-05](llm-05/llm-05-implementation-roadmap.md) định nghĩa riêng Group A/B của runtime.
 
 | Task   | Vai trò | Phần việc / đầu ra                                                                            | Commit gợi ý                                              |
 | ------ | ------- | --------------------------------------------------------------------------------------------- | --------------------------------------------------------- |
-| P07-01 | BE      | Hoàn thiện schema/persistence sáu module theo tài liệu gốc; API đọc artifacts                 | `feat(minutes): complete six module schemas`              |
-| P07-02 | AI      | Hoàn thiện Summary/Action Items: context, topics, owner, deadline, priority và nguồn          | `feat(extraction): refine summary and action items`       |
-| P07-03 | AI      | Decision Log/Open Issues: phân biệt đã chốt với đề xuất, giữ rationale và phần chưa rõ        | `feat(extraction): add decisions and open issues`         |
-| P07-04 | AI      | Follow-up/Timeline: phân biệt theo dõi với task; giữ raw temporal expression và nguồn         | `feat(extraction): add followups and timeline events`     |
-| P07-05 | BE      | Validate JSON/schema và evidence trong cùng meeting; retry/repair hữu hạn, không tự bịa field | `feat(minutes): validate extracted artifacts and sources` |
-| P07-06 | AI      | Đối chiếu gold artifacts, trường hợp không có quyết định/owner/deadline và nội dung mâu thuẫn | `test(extraction): verify six module business outputs`    |
+| P07-01 | BE      | Hoàn thiện schema/persistence Backend cho sáu module và API đọc artifacts theo Contract v1 | `feat(minutes): complete six module schemas`              |
+| P07-02 | AI      | LLM-05.1: nền tảng chung và vertical slice Summary/Action Items | `feat(extraction): refine summary and action items`       |
+| P07-03 | AI      | LLM-05.2: Decision Log và Open Issues, gồm kiểm chứng trạng thái đã chốt hoặc còn tồn đọng | `feat(extraction): add decisions and open issues`         |
+| P07-04 | AI      | LLM-05.3: Follow-ups và Timeline, giữ raw temporal expression và nguồn | `feat(extraction): add followups and timeline events`     |
+| P07-05 | BE      | Backend validate response Contract v1, ràng buộc meeting/revision và evidence refs trước khi lưu; semantic verification do LLM Service thực hiện | `feat(minutes): validate extracted artifacts and sources` |
+| P07-06 | AI      | LLM-05.4: gold evaluation và nghiệm thu nghiệp vụ sáu module theo D14/D15 | `test(extraction): verify six module business outputs`    |
 
-**Hoàn thành khi — M2:** API có đủ sáu module; module không có thông tin trả danh sách rỗng hợp lệ. Item thiếu bằng chứng phải được đánh dấu cần review, không coi là kết quả đã xác minh.
+**Hoàn thành khi — M2:** API có đủ sáu module sau các gate LLM-05. Claim bắt buộc phải có evidence hỗ trợ trước khi phát hành. `needs_review` chỉ áp dụng cho uncertainty an toàn. Module được yêu cầu mà không có kết quả hợp lệ làm cả request thất bại. Với Strict Absence, chỉ danh sách candidate rỗng từ đầu và có xác minh absence mới được trả `[]`.
 
 ### P08 — Chuẩn hóa ngày và timeline
 
-**Phụ thuộc:** P07. **Nhóm A:** quy tắc thời gian (01–03). **Nhóm B:** kiểm tra/tích hợp (04–06).
+**Phụ thuộc:** P07. **Nhóm A:** quy tắc thời gian (01–03). **Nhóm B:** kiểm tra/tích hợp (04–06). [Temporal Policy v2](llm/spec/temporal-resolution-v1.md) là nguồn quy tắc lịch; tích hợp LLM theo [roadmap LLM-05.3](llm-05/llm-05-implementation-roadmap.md#7-llm-053--complete-group-b--shared-temporal-integration).
 
 | Task   | Vai trò | Phần việc / đầu ra                                                                                     | Commit gợi ý                                               |
 | ------ | ------- | ------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------- |
 | P08-01 | AI      | Quy tắc anchor date/timezone, thứ trong tuần, tuần sau và cuối tháng; phân biệt ngày với khoảng ngày   | `feat(temporal): define relative date resolution rules`    |
-| P08-02 | AI      | Resolve ngày từ expression; lưu raw statement, ngày/khoảng ngày và needs_review khi mơ hồ              | `feat(temporal): resolve meeting relative dates`           |
+| P08-02 | AI      | LLM-05.3: tích hợp TemporalResolver dùng chung cho Action Items, Follow-ups và Timeline theo Temporal Policy v2 | `feat(temporal): resolve meeting relative dates`           |
 | P08-03 | BE      | Lưu kết quả temporal theo schema đã thống nhất cho timeline, action deadline và follow-up              | `feat(timeline): persist resolved event dates`             |
-| P08-04 | AI      | Test 05/10/2026 → thứ Sáu 09/10/2026, cuối tháng, năm nhuận, qua năm và câu không đủ ngày              | `test(temporal): cover calendar boundaries and ambiguity`  |
+| P08-04 | AI      | Giữ canonical temporal coverage theo Temporal Policy v2; kiểm tra shared integration và phần Follow-up N09/X13 | `test(temporal): cover calendar boundaries and ambiguity`  |
 | P08-05 | FE      | Timeline theo thứ tự ngày; tách rõ event chưa rõ ngày, không xếp thành ngày giả                        | `feat(timeline): display resolved meeting milestones`      |
 | P08-06 | BE      | Kiểm tra thay anchor date phải yêu cầu tính lại/kết quả cũ được đánh dấu; đồng bộ ngày giữa các module | `test(timeline): verify date consistency across artifacts` |
 

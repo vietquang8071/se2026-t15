@@ -3,16 +3,18 @@
 **Project:** SE2026-T15 — Meeting Minutes Assistant  
 **Component:** LLM Service  
 **Task ID:** LLM-05  
-**Priority / Complexity:** P1 / M (theo architecture roadmap; chưa ước lượng lại implementation)  
+**Priority / Complexity:** P1 / L (approved in roadmap R08; previous estimate P1/M)\
 **Roadmap Mapping:** P07-01, P07-03, P07-04  
 **Dependencies:** LLM-01, LLM-02, LLM-03, LLM-04 (shared temporal integration)  
 **Document revision:** v10  
-**Status:** Design Approved — D01–D15 Approved; Critical Resolutions Approved (7/7); Implementation Pending  
+**Status:** Design and Roadmap Approved — Merged via PR #44; Technical Contracts and Implementation Pending\
 **Design baseline:** `develop` @ `4e605d53da66b6dce8effdeee885fe377e308c21`  
 **Final review repository snapshot:** `develop` @ `844894e7c48fb900fc271f41a9af4678a7fbe81e` (HEAD tại lần Final Consistency Review, không phải xác nhận HEAD mới nhất tại lần cập nhật tài liệu)  
 **Decision record date:** 2026-12-09
 
-> Đây là bản đặc tả thiết kế tổng hợp toàn bộ D01–D15 đã được chủ dự án phê duyệt trong cuộc trò chuyện (15/15 decisions, 120 rules/sub-decisions). Không phải báo cáo implementation hoặc nghiệm thu LLM-05. Bản v10 bổ sung Final Technical Clarification Register (FTCR, 7/7 P0 resolutions đã duyệt) tại §5.5; D01–D15 và 120 approved rules/sub-decisions được giữ nguyên văn. FTCR làm rõ precedence và technical invariants, không tạo D16 hoặc thay đổi public Contract. 10 P1 findings và 8 P2 findings được ghi nhận tại §5.6, chưa triển khai/chưa phê duyệt cách xử lý chi tiết. Kế hoạch triển khai chi tiết và các internal schema/interface details còn mở cần review riêng. Việc duyệt thiết kế không đồng nghĩa cấp quyền sửa repository hoặc chạy live evaluation/chi tiêu API.
+R01–R08 were approved on December 9, 2026. PR #44 merged this design and the [approved implementation roadmap](llm-05-implementation-roadmap.md) into `develop`. The roadmap supersedes the earlier milestone and effort proposals in §§5.2 and 5.7. R04 adopts the P2-03 direction to defer optional cross-candidate evidence merging for LLM-05. The finding register remains a record of the original review.
+
+> Đây là bản đặc tả thiết kế tổng hợp toàn bộ D01–D15 đã được chủ dự án phê duyệt trong cuộc trò chuyện (15/15 decisions, 120 rules/sub-decisions). Không phải báo cáo implementation hoặc nghiệm thu LLM-05. Bản v10 bổ sung Final Technical Clarification Register (FTCR, 7/7 P0 resolutions đã duyệt) tại §5.5; D01–D15 và 120 approved rules/sub-decisions được giữ nguyên văn. FTCR làm rõ precedence và technical invariants, không tạo D16 hoặc thay đổi public Contract. 10 P1 findings và 8 P2 findings được ghi nhận tại §5.6, chưa triển khai; roadmap ghi nhận hướng R04 cho P2-03 và giữ các P1 mở. Roadmap đã duyệt xác định phạm vi và milestone; các internal schema/interface details còn mở tại 05.1A. Việc duyệt thiết kế không đồng nghĩa cấp quyền sửa repository hoặc chạy live evaluation/chi tiêu API.
 
 ---
 
@@ -1684,7 +1686,7 @@ Tại baseline review, các thành phần sau là điểm nối cho LLM-05 (đư
 
 D06 đã chốt shared function và thin adapters, tái sử dụng resolver/policy, verified context, evidence gate và recomputation. D07 đã chốt semantic consolidation, shared verification và deterministic safeguards trước sorting/ID assignment; không thêm provider call riêng cho temporal hoặc deduplication. D08 đã chốt fixed 3+3 grouping, tối đa hai extraction stages và một shared verifier, candidate hints chưa semantic verify, module independence và call budget 2–3 trên success. D09 đã chốt modular versioned prompts, two group roots + six-module candidate, minimal artifact types, compact hints, strict stage parsing và deterministic aggregation. D10 đã chốt one shared verifier, field-level/lifecycle/absence/temporal checks, sparse relationships và deterministic verdict application. Tên/signature chính xác của interfaces, exact hint/schema/relationship representations và reason compatibility matrix là chi tiết implementation còn mở; D11 đã chốt smallest-safe-boundary failure isolation, strict absence, fail-fast và existing public errors/recovery boundaries; D12 đã chốt version tuple, explicit profile composition, activation gate, stage metadata và evaluation reproducibility; D13 đã chốt DeepSeek snapshot, initial stage budgets, temperature, reasoning baseline, timeout, measurement và effective configuration provenance; D14 đã chốt layered testing, shared fixtures, 63 subsets, unified matrix, historical regression và mandatory offline gates; D15 đã chốt six-module pilot, independent gold/review, scoring, historical regression, verifier probes, paired comparison, workload, safety/quality thresholds và reproducible acceptance; live authorization vẫn riêng. Endpoint limits, actual `.env`, upstream compatibility và optimal budget chưa xác minh. Không coi các component dự kiến là code đã được triển khai.
 
-### 5.2. Proposed Milestone Breakdown (not yet approved)
+### 5.2. Proposed Milestone Breakdown (historical; superseded)
 
 | Task | Scope | Dependencies / note |
 |---|---|---|
@@ -1823,7 +1825,7 @@ The static review identified 7 P0, 10 P1 and 8 P2 findings (25 total). P0 direct
 
 Additional review validation note: strict duplicate JSON object-key rejection for candidate-v3 and verdict V15 must be specified/tested; `model_validate_json()` alone should not be presumed sufficient. Preserve historical parser semantics. Exact technical choices remain open under T03/T06.
 
-### 5.7. Roadmap and integration notes after final review (proposal, not approved)
+### 5.7. Roadmap and integration notes after final review (historical proposal; superseded)
 
 Keep §5.2 as the previous milestone proposal; revised vertical-slice approach below is a recommendation, not an authorized change to implementation scope, schedule or complexity. Original roadmap P1/M remains recorded. Whole-task L is proposed due to verification, diagnostics and evaluation scope; estimates are not time commitments.
 

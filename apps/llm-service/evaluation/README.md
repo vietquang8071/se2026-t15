@@ -4,6 +4,10 @@ This tool validates the immutable synthetic dataset and scores saved `Extraction
 
 Run commands from `apps/llm-service`.
 
+Quang, the project owner, confirmed LLM-04 completion. The [v1 benchmark](../../../docs/llm-04/llm-04.5-temporal-evaluation-report.md) failed strict D19. [Remediation v2](../../../docs/llm-04/llm-04.5D-acceptance-remediation-report.md) met the applicable D19 criteria after approved post-hoc adjudication and offline rescoring of previously observed responses. There was no new independent live evaluation and the live sample contained no date-range cases. Follow-up coverage in N09/X13 is deferred to LLM-05.
+
+The [approved D15 six-module evaluation design](../../../docs/llm-05/llm-05-overview.md#d15--evaluation-strategy) defines the pilot workload, metrics, safety thresholds and provenance. The [LLM-05 roadmap](../../../docs/llm-05/llm-05-implementation-roadmap.md#8-llm-054--evaluation-acceptance--activation) plans a separate six-module dataset and runner. Both are pending implementation. Paid evaluation requires explicit authorization.
+
 ## Validate the dataset
 
 ```bash

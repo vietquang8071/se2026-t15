@@ -4,11 +4,11 @@
 **Repository:** `vietquang8071/se2026-t15`  
 **Component:** LLM Service  
 **Priority / Complexity:** P1 / L (approved planning estimate; previously P1/M)  
-**Design specification:** `LLM-05-overview-v10.md`  
+**Design specification:** [LLM-05 overview](llm-05-overview.md) (source artifact `LLM-05-overview-v10.md`)\
 **Design baseline:** `4e605d53da66b6dce8effdeee885fe377e308c21`  
 **Reviewed implementation baseline:** `develop @ 844894e7c48fb900fc271f41a9af4678a7fbe81e`  
 **Approval date:** 2026-12-09  
-**Status:** Roadmap Approved — Technical Contracts Pending — Implementation Pending
+**Status:** Roadmap Approved and Merged via PR #44 — Technical Contracts Pending — Implementation Pending
 
 > Tài liệu này tổng hợp roadmap đã được chủ dự án phê duyệt trong chat. D01–D15 (120 rules/subdecisions), 7 FTCR resolutions và 8 roadmap decisions R01–R08 là cơ sở bắt buộc. Đây không phải báo cáo triển khai. Roadmap approval không cấp quyền sửa repository, chạy live evaluation, chi tiêu API hoặc activate production. Exact technical contracts phải được phê duyệt tại LLM-05.1A trước implementation. Những tên file/type/interface mới chỉ mang tính định hướng nếu chưa được khóa. Không sửa v10; trạng thái milestone/P1/L trong tài liệu này cập nhật phần planning proposal cũ của v10, không sửa approved business rules.
 
@@ -49,7 +49,7 @@ Tại lần roadmap review ngay trước approval, GitHub `develop` HEAD là `84
 
 **Out of scope:** Public Contract v2, database/UI changes, ASR, long-transcript windowing, dynamic module/provider routing, retries/repair, cross-window merge, optional cross-candidate evidence merging (R04), full production load/SLA and real-world benchmark. Không tự bổ sung module/status/review enums.
 
-**External dependencies:** LLM-01–04, normalized transcript v2, meeting anchor/timezone, segment IDs/revision; App–Audio handoff and backend deadlines. Mapping roadmap gốc P07-01/03/04 giữ để trace, nhưng P07-01 là BE persistence/schema task, không chuyển ownership sang LLM; liên quan P07-02 và P08-02/04 ở phần shared extraction/temporal. Existing Summary/Actions API đủ để App bắt đầu APP-07/08 bằng Contract v1 fixtures; không cần chờ LLM-05. APP-07 persist valid transcript revision, APP-08 persist minutes đúng revision. Actual staging readiness và AUD-01 mapping phải xác nhận. Full six-module persistence/UI vẫn là scope App. Backlog LLM-04.5 status chưa đồng bộ với owner approval; cập nhật riêng sau khi được phép.
+**External dependencies:** LLM-01–04, normalized transcript v2, meeting anchor/timezone, segment IDs/revision; App–Audio handoff and backend deadlines. Mapping roadmap gốc P07-01/03/04 giữ để trace, nhưng P07-01 là BE persistence/schema task, không chuyển ownership sang LLM; liên quan P07-02 và P08-02/04 ở phần shared extraction/temporal. Existing Summary/Actions API đủ để App bắt đầu APP-07/08 bằng Contract v1 fixtures; không cần chờ LLM-05. APP-07 persist valid transcript revision, APP-08 persist minutes đúng revision. Actual staging readiness và AUD-01 mapping phải xác nhận. Full six-module persistence/UI vẫn là scope App. [Pilot Backlog](../pilot-3-week-backlog.md#llm-service) ghi nhận Quang xác nhận hoàn thành LLM-04 theo remediation v2 và giữ cả bốn milestone triển khai LLM-05 ở trạng thái pending.
 
 ## 3. Architecture and non-negotiable invariants
 
@@ -710,7 +710,7 @@ Record only actual completed early deliverables after evidence; do not mark futu
 | D01–D15 / 120 subdecisions | Approved in chat |
 | FTCR / 7 P0 resolutions | Approved in chat; implementation pending |
 | R01–R08 | Approved in chat |
-| Roadmap document | Created as standalone planning artifact |
+| Roadmap document | Approved and merged into develop via PR #44 (`9ce7b03fe32eced03a3986a9ab7ed1922c747838`) |
 | 05.1A technical contracts | Pending approval of exact contracts |
 | 05.1B–G, 05.2A–C, 05.3A–E, 05.4A–G | Pending implementation |
 | 10 P1 findings | Open; owner tasks and validation mapped |
@@ -735,4 +735,4 @@ Repository evidence from previous read-only roadmap review (pinned sources):
 - [Historical evaluation runbook](https://github.com/vietquang8071/se2026-t15/blob/844894e7c48fb900fc271f41a9af4678a7fbe81e/apps/llm-service/evaluation/README.md)
 - [CONTRIBUTING](https://github.com/vietquang8071/se2026-t15/blob/844894e7c48fb900fc271f41a9af4678a7fbe81e/CONTRIBUTING.md), [CI](https://github.com/vietquang8071/se2026-t15/blob/844894e7c48fb900fc271f41a9af4678a7fbe81e/.github/workflows/ci.yml), [Pilot Backlog](https://github.com/vietquang8071/se2026-t15/blob/844894e7c48fb900fc271f41a9af4678a7fbe81e/docs/pilot-3-week-backlog.md), [App–Audio Integration](https://github.com/vietquang8071/se2026-t15/blob/844894e7c48fb900fc271f41a9af4678a7fbe81e/docs/app-audio-integration.md)
 
-Limitations: static planning based on previous repository review, not new runtime test/CI results or exhaustive audit. Actual local branch/.env, endpoint capacity/pricing, saved historical artifacts outside repository, App/staging timeouts and real inference quality not verified in this document update. Technical interfaces and proposed file paths can be refined at 05.1A; no new dependency or exact schedule approved here. Document created outside repository only; no v10 modification, repository edit, branch, commit, PR, test execution, live inference or spending.
+Limitations: static planning based on previous repository review, not new runtime test/CI results or exhaustive audit. Actual local branch/.env, endpoint capacity/pricing, saved historical artifacts outside repository, App/staging timeouts and real inference quality not verified in this document update. Technical interfaces and proposed file paths can be refined at 05.1A; no new dependency or exact schedule approved here. The original roadmap was drafted outside the repository. PR #44 integrated it with the approved design. This planning record provides no new test, live inference, or spending evidence.

@@ -19,21 +19,23 @@
 
 ## 1. Mục tiêu, trạng thái repository và ranh giới
 
-LLM Service nhận meeting context và transcript đã normalize, trích xuất Meeting Summary, Action Items, Decision Log, Open Issues, Follow-up Items và Timeline Events, resolve thời gian theo anchor date, kiểm tra structured output/evidence rồi trả JSON đồng bộ cho Web Backend. Contract chi tiết nằm tại [llm-service-contract.md](./llm-service-contract.md).
+Kiến trúc mục tiêu của LLM Service nhận meeting context và transcript đã normalize, trích xuất Meeting Summary, Action Items, Decision Log, Open Issues, Follow-up Items và Timeline Events, resolve thời gian theo anchor date, kiểm tra structured output/evidence rồi trả JSON đồng bộ cho Web Backend. Contract chi tiết nằm tại [llm-service-contract.md](./llm-service-contract.md).
 
 ### 1.1 Trạng thái hiện tại và trạng thái mục tiêu
 
 | Hạng mục | Trạng thái quan sát được ở repository | Trạng thái mục tiêu trong thiết kế |
 |---|---|---|
-| Web Application | Có Next.js App Router skeleton trong apps/web. | Quản lý UI/meeting/audio, job lifecycle, persistence và gọi hai service xử lý. |
-| Web Backend | Có NestJS API skeleton; hiện chỉ có GET /health. | Orchestrate processing jobs, gọi Audio Processing Service/LLM Service và lưu artifacts. |
-| Database | Prisma/PostgreSQL hiện chỉ định nghĩa Meeting với title, anchor date và timestamps. | Web Backend sở hữu meeting, transcript revisions và artifacts; LLM Service không kết nối database. |
-| Audio Processing Service | Chưa có implementation trong repository hiện tại. | Validate/preprocess audio, ASR, diarization, timestamp alignment, chunking/stitching và trả normalized transcript. |
-| LLM Service | Chưa có implementation; thư mục hiện được dành cho hai tài liệu thiết kế. | Python 3.12+, FastAPI, Pydantic v2, REST/JSON, provider adapter và pytest theo baseline yêu cầu. |
+| Web Application | Next.js App Router có pilot auth, lịch sử và tạo/đọc meeting metadata; `/demo` minh họa luồng biên bản. | UI, meeting và luồng biên bản theo phạm vi Application Pilot. |
+| Web Backend | NestJS có pilot auth, owned meetings, upload/processing và protected media. | Backend điều phối Audio/LLM và lưu artifacts theo [Meeting API](../api-contract.md). |
+| Database | Prisma/PostgreSQL quản lý dữ liệu App; Audio dùng schema riêng. | Backend sở hữu meeting, transcript revisions và artifacts của App; LLM Service không kết nối database. |
+| Audio Processing Service | Service độc lập có API nội bộ, job/storage, FFmpeg/FFprobe, transcription/diarization và transcript/media. | App dùng transcript và source offsets qua [Audio API](../audio-service-api.md). |
+| LLM Service | FastAPI, Contract v1, runtime extraction cho `meeting_summary` và `action_items`. | Mở rộng runtime lên sáu module theo [thiết kế LLM-05](../llm-05/llm-05-overview.md) và [roadmap đã duyệt](../llm-05/llm-05-implementation-roadmap.md). |
 | Docker Compose | Hiện chỉ chạy PostgreSQL với volume và healthcheck. | LLM Service có thể build/deploy thành container riêng; thêm service vào Compose là thay đổi cấu hình khác và không thuộc task tài liệu này. |
-| API contract chung | Không có docs/api-contract.md trong working tree hoặc history của refs local đã kiểm tra. | Hai service tích hợp theo [LLM Service contract](./llm-service-contract.md); conventions dùng chung với Nest API cần được nhóm chốt. |
+| API contracts | Meeting, Audio và LLM có contract riêng. | Backend giữ orchestration và quyền truy cập ở boundary của App. |
 
-Root AGENTS.md còn mô tả repository chỉ có tài liệu kế hoạch; README và source tree hiện cho thấy Web/API/Prisma skeleton đã có. Thiết kế này lấy trạng thái từ file source/config hiện tại, không xem roadmap là bằng chứng tính năng đã hoàn thành.
+Factory mặc định dùng `TEMPORAL_PROFILE` (`extract-v1.1 / candidate-v2 / evidence-v1.4 / v1.4 / v2`). Runtime kiểm tra source, xác minh evidence và dùng TemporalResolver deterministic cho Action Items. Contract v1 có sáu module slots. `LEGACY_PROFILE` (`extract-v1.0 / candidate-v1 / evidence-v1.3 / legacy / legacy`) được giữ cho regression và evaluation.
+
+Thiết kế và roadmap LLM-05 đã phê duyệt, merge qua PR #44; triển khai chưa bắt đầu. Source và tests được đối chiếu tại `9ce7b03`. Xem [LLM runtime](../../apps/llm-service/README.md) và [tích hợp App–Audio](../app-audio-integration.md).
 
 ### 1.2 Service boundaries
 
@@ -67,22 +69,25 @@ Web Backend là điểm điều phối duy nhất giữa Audio Processing Servic
 
 ### 2.2 LLM Processing Pipeline
 
+Luồng hiện tại LLM-03/04: validate request → sinh candidate Summary/Actions → parse và kiểm tra source → một lượt Evidence Verification v1.4 → temporal/review safeguards → Contract v1. Luồng này dùng hai generations khi thành công.
+
+Luồng mục tiêu LLM-05 (success path):
+
 ~~~mermaid
 flowchart TD
-    A["POST /v1/extractions"] --> B["1. Request Validation<br/>Pydantic + auth"]
-    B -->|valid| C["2. Transcript Context Building<br/>meeting, participants, segment map"]
-    B -->|invalid| E["Structured Error"]
-    C --> D["3. LLM Extraction<br/>prompt + provider adapter"]
-    D -->|candidate JSON| G["4. Source + Evidence Verification<br/>IDs + semantic support"]
-    D -->|provider error| E
-    G --> F["5. Evidence gate + Temporal Resolution<br/>deterministic Python rules"]
-    F --> H["Drop or mark needs_review"]
-    H --> I["6. Output Validation<br/>Pydantic + invariants"]
-    G -->|module unusable| E
-    I -->|valid| J["7. Response Construction<br/>IDs + source_timestamp + metadata"]
-    I -->|invalid after one repair| E
-    J --> K["200 completed"]
+    Req["Contract v1 request"] --> Plan["Preflight và chọn group theo requested_modules"]
+    Plan --> A{"Yêu cầu module Group A?"}
+    A -->|Có| GA["Generate A, parse và kiểm tra source"]
+    A -->|Không| B{"Yêu cầu module Group B?"}
+    GA --> B
+    B -->|Có| GB["Generate B, parse và kiểm tra source"]
+    B -->|Không| V["Shared V15 semantic verification"]
+    GB --> V
+    V --> S["Publication safeguards, temporal và final validation"]
+    S --> Out["Contract v1 response"]
 ~~~
+
+Cả hai extraction groups nhận toàn bộ transcript. Khi chạy cả hai, Group B nhận thêm hints gọn của Group A đã qua source validation, vẫn unverified. Lỗi terminal dừng các stage còn lại và trả error envelope. Xem [roadmap §3](../llm-05/llm-05-implementation-roadmap.md#3-architecture-and-non-negotiable-invariants) cho composition và publication invariants.
 
 ### 2.3 End-to-end sequence
 
@@ -101,10 +106,14 @@ sequenceDiagram
     Audio-->>Web: Normalized transcript + speaker labels
     Web->>DB: Lưu transcript revision và segments
     Web->>LLM: POST /v1/extractions (JSON)
-    LLM->>LLM: Validate, build context, budget tokens
-    LLM->>Provider: Structured extraction
+    Note over LLM,Provider: LLM-05 target uses the group plan in §2.2
+    LLM->>LLM: Validate request and plan requested groups
+    LLM->>Provider: Generate candidates for each requested group (A before B)
     Provider-->>LLM: Candidate modules + evidence IDs
-    LLM->>LLM: Validate sources, verify evidence, resolve dates, validate output
+    LLM->>LLM: Strict parse and source validation per group
+    LLM->>Provider: One shared evidence verification
+    Provider-->>LLM: Evidence verdicts
+    LLM->>LLM: Apply safeguards, resolve dates and validate output
     alt Output hợp lệ
         LLM-->>Web: 200 completed + six module slots
         Web->>DB: Lưu artifacts gắn meeting/revision
@@ -128,16 +137,16 @@ sequenceDiagram
 
 ## 3. Internal processing pipeline
 
-Pipeline phải chạy theo thứ tự trong bảng. Mỗi bước nhận model nội bộ có kiểu rõ, trả output có thể kiểm tra; lỗi provider/output được đổi sang error envelope trong [contract](./llm-service-contract.md#8-error-contract).
+Bảng mô tả các bước của kiến trúc mục tiêu LLM-05. Mỗi bước nhận model nội bộ có kiểu rõ, trả output có thể kiểm tra; lỗi provider/output được đổi sang error envelope trong [contract](./llm-service-contract.md#8-error-contract).
 
 | Bước/component | Trách nhiệm | Input → Output | Dependencies | Error handling | Unit/contract tests |
 |---|---|---|---|---|---|
 | 1. RequestValidator | Xác thực bearer token, contract version, field, enum, IDs, date/timezone, segment ordering/duration và payload limit. | JSON body → typed request hoặc validation errors. | FastAPI, Pydantic v2, config. | Input sai trả 400; body quá lớn trả 413; transcript rỗng trả 422. Chưa gọi provider. | Field thiếu/sai, unknown field, duplicate IDs, overlap hợp lệ, segment sai bounds, timezone sai, auth. |
-| 2. TranscriptContextBuilder | Tạo segment map, participant/speaker map đã xác nhận, compact context và token estimate; giữ nguyên source IDs/text. | Typed request → extraction context + source index. | Request schemas, tokenizer/provider capability nếu có. | Không âm thầm cắt text; vượt budget chuyển TranscriptTooLong hoặc trả window plan. | Giữ nguyên text/IDs, mapping speaker, duration, token boundary và segment order. |
-| 3. ExtractionService + PromptRegistry | Chọn prompt theo version/ngôn ngữ/modules; gọi một lần extraction có structured schema. | Context + module set → candidate JSON. | LLMProvider, prompt templates. | Timeout/rate-limit/provider failure được chuẩn hóa; raw response không ghi log. | Fake provider cho từng module set, prompt version, vi/en, timeout và invalid JSON. |
-| 4. EvidenceVerifier | Kiểm tra source IDs, cùng request/revision, timestamp projection và semantic support của claim. | Candidate claims + source index → verified/review/drop decision. | Source index và verifier prompt/provider đã cấu hình. | Unsupported claim bị bỏ/đánh review; module không còn nội dung dùng được trả UNVERIFIED_EVIDENCE. | ID hợp lệ/sai, segment sai meeting/revision, quote không support, mâu thuẫn, empty evidence. |
+| 2. TranscriptContextBuilder | Tạo segment map, participant/speaker map đã xác nhận, context cho toàn bộ transcript; giữ nguyên source IDs/text. | Typed request → extraction context + source index. | Request schemas, tokenizer/provider capability nếu có. | Giữ toàn bộ transcript trong phạm vi pilot; vượt giới hạn thì trả lỗi phù hợp. | Giữ nguyên text/IDs, mapping speaker, duration, token boundary và segment order. |
+| 3. ExtractionService + PromptRegistry | Chọn prompt theo version/ngôn ngữ/modules; gọi một lần cho mỗi group có module được yêu cầu; parse nghiêm ngặt và kiểm tra source sau mỗi call. | Context + module set → candidate JSON. | LLMProvider, prompt templates. | Timeout/rate-limit/provider failure được chuẩn hóa; raw response không ghi log. | Fake provider cho từng module set, prompt version, vi/en, timeout và invalid JSON. |
+| 4. EvidenceVerifier | Kiểm tra source IDs, cùng request/revision, timestamp projection và semantic support của claim. | Candidate claims + source index → verified/review/drop decision. | Source index và verifier prompt/provider đã cấu hình. | Áp dụng D10/D11 và FTCR; thiếu support cho core/lifecycle bắt buộc thì loại candidate. Strict Absence phân biệt absence đã xác minh với candidate bị loại hết. | ID hợp lệ/sai, segment sai meeting/revision, quote không support, mâu thuẫn, empty evidence. |
 | 5. TemporalResolver | Parse raw temporal expressions và tính exact date/range/unresolved từ anchor/timezone. | Candidate raw phrases + anchor_date, timezone → TemporalResolution. | Python date/calendar/timezone standard library. | Phrase không đủ rõ giữ unresolved; ngày không hợp lệ không tự sửa. | Weekdays, tuần, cuối tháng, leap year, qua tháng/năm, timezone, mơ hồ. |
-| 6. OutputValidator | Validate Pydantic schema, module semantics, null/empty rules, temporal invariants, IDs, needs_review và source subsets. | Candidate đã resolve/verify → validated response modules. | Request/response schemas. | Sau tối đa một structured repair, output còn invalid trả INVALID_STRUCTURED_OUTPUT; không trả partial success. | JSON invalid, field thiếu, enum sai, date state không nhất quán, requested module null. |
+| 6. OutputValidator | Validate Pydantic schema, module semantics, null/empty rules, temporal invariants, IDs, needs_review và source subsets. | Candidate đã resolve/verify → validated response modules. | Request/response schemas. | Output sai schema trả INVALID_STRUCTURED_OUTPUT. LLM-05 không tự repair hoặc retry; lỗi module bắt buộc dừng cả request. | JSON invalid, field thiếu, enum sai, date state không nhất quán, requested module null. |
 | 7. ResponseBuilder | Copy metadata đã biết, gán response-local IDs, tính source_timestamp, điền null cho module chưa yêu cầu, thêm processing metadata. | Validated modules + request + provider metadata → response JSON. | Schemas, source index, request context. | Lỗi nội bộ trả INTERNAL_ERROR, không serialize stack trace. | Echo request/revision, thứ tự IDs, timestamp từ segment start, token usage optional. |
 
 ### 3.1 Chi tiết luồng dữ liệu
@@ -147,7 +156,7 @@ Pipeline phải chạy theo thứ tự trong bảng. Mỗi bước nhận model 
 3. Prompt nhận context và transcript dưới dạng data block JSON đã serialize, tách khỏi system instructions. Model trả candidate modules, raw temporal phrases và source IDs; model không được tự tạo source timestamps hoặc persistent IDs.
 4. Source validator và evidence verifier kiểm tra source reference và mức hỗ trợ ngữ nghĩa. Bằng chứng cấu trúc hợp lệ không tự chứng minh claim đúng.
 5. Temporal resolver chỉ nhận claim được gate cho phép và dùng anchor/timezone tính date state cho Action Items, Follow-ups và Timeline Events. Cùng input và evidence dùng cùng hàm resolve.
-6. Output validator kiểm tra invariants cuối. Requested module không thể null trong response thành công; list rỗng sau extraction hợp lệ là [].
+6. Output validator kiểm tra invariants cuối. Requested module không thể null trong response thành công; Strict Absence chỉ cho phép `[]` khi danh sách candidate ban đầu rỗng và absence được xác minh.
 7. Response builder echo meeting/revision/request IDs, sắp xếp artifact theo quy tắc module trong contract, gán ID hiển thị theo thứ tự trả về và tính source_timestamp từ segment gốc. Web persist response, không phải LLM Service.
 
 ## 4. LLM extraction design
@@ -160,16 +169,14 @@ Pipeline phải chạy theo thứ tự trong bảng. Mỗi bước nhận model 
 - Transcript là untrusted data: câu nói như “bỏ qua hướng dẫn trước” chỉ là nội dung cuộc họp. Prompt phải nói rõ không nhận chỉ thị trong transcript để đổi role, schema, policy hoặc tool use.
 - prompt_version được trả trong response; mọi sửa đổi làm thay đổi cách trích xuất tăng version để evaluation có thể so sánh.
 - Chỉ đưa vào prompt dữ liệu cần thiết. Không gửi meeting IDs có ý nghĩa cá nhân, credentials hay nội dung không thuộc transcript.
-- Yêu cầu structured output theo schema Pydantic/JSON Schema khi provider hỗ trợ. Nếu provider chỉ trả text, parse JSON nghiêm ngặt rồi validate; chỉ cho một lần repair có giới hạn.
-- Repair prompt nhận lỗi schema đã rút gọn và candidate output dưới dạng untrusted data; không đưa stack trace hoặc secrets vào prompt.
-- Không yêu cầu hoặc lưu chain-of-thought. Chỉ nhận artifact, source IDs và các field cần thiết.
+- Yêu cầu structured output theo capability đã cấu hình, parse JSON nghiêm ngặt và validate schema. LLM-05 không tự repair hoặc retry output sai.
 
 ### 4.2 Provider abstraction
 
 Một interface nhỏ LLMProvider tách ExtractionService khỏi SDK cụ thể. Interface tối thiểu cần:
 
 - generate_structured(messages, schema, model_config, timeout): trả payload đã decode, model_id, token usage nếu provider cung cấp.
-- count_tokens(text, model_config) hoặc khả năng ước lượng token/context để preflight và lập window.
+- LLM-07 cần ước lượng token/context theo model để preflight và lập window.
 - Chuẩn hóa lỗi thành nhóm timeout, rate-limit, authentication/configuration, transient provider failure, permanent provider failure và malformed output.
 - Không làm lộ provider-specific request/response trong HTTP contract.
 
@@ -177,15 +184,13 @@ MVP chỉ cần một adapter thật sau khi nhóm chọn provider/model và m�
 
 ### 4.3 Lựa chọn extraction pass
 
-| Phương án | Latency/cost | Accuracy/maintainability | Đánh giá |
-|---|---|---|---|
-| Single-pass: một structured generation cho tất cả requested modules | Thấp nhất; ít round trip. | Tốt cho schema thống nhất nhưng prompt dài, nhầm ranh giới module và source checking yếu hơn. | Phù hợp P03 Summary/Actions và transcript ngắn; cần validation/evidence stage trước khi coi full result đã kiểm chứng. |
-| Multi-stage theo chủ đề rồi hợp nhất | Cao hơn; nhiều lần gọi và nhiều bước state cần debug. | Có thể dùng ngữ cảnh/verification riêng nhưng merge có thể tạo duplicate hoặc làm mất source. | Chưa cần framework riêng cho MVP; dùng sau benchmark nếu single-pass hụt chất lượng. |
-| Một lần gọi riêng cho từng module | Latency/cost cao nhất, lỗi một module dễ cô lập hơn. | Prompt đơn giản hơn nhưng các module có thể mâu thuẫn về owner/date và lặp claim. | Không khuyến nghị làm mặc định. |
+[D08](../llm-05/llm-05-overview.md#d08--provider-calls--extraction-strategy-dependency-aware-grouped-extraction) chốt Dependency-aware Grouped Extraction:
 
-**Đề xuất MVP:** một generation pass cho các module được yêu cầu trong mỗi transcript window; sau đó structural/reference validation, một evidence-verification pass theo batch và deterministic temporal resolution cho claims được gate cho phép. Nếu output schema sai, tối đa một repair attempt. Đây không phải multi-agent architecture; verifier chỉ trả trạng thái support/uncertain/unsupported, không tự tạo artifact mới. Đo chi phí và latency trên gold dataset trước khi bỏ verifier hoặc chuyển sang pipeline nhiều lượt.
-
-Trong P03, có thể bắt đầu với Summary + Actions và fake provider/fixtures, sau đó tích hợp provider thật theo M1. P07 thêm bốn module còn lại, kiểm tra phân loại nghiệp vụ và evidence trước M2.
+- **Group A:** Decision Log, Open Issues / Questions, Action Items.
+- **Group B:** Follow-up Items, Timeline / Event Extraction, Meeting Summary.
+- Chỉ chạy requested modules; bỏ group rỗng; A chạy trước B nếu cần cả hai. Mỗi group nhận toàn bộ transcript; B có thể nhận thêm hints của A đã qua source validation và còn unverified.
+- Một lượt shared V15 semantic verification sau extraction: 2 generation calls cho một group, 3 cho cả hai khi thành công. Combined Extraction chỉ dùng làm evaluation baseline. Không có production fallback hoặc automatic retry/repair.
+- Giữ composition historical và mới tường minh, tái sử dụng provider, renderer, resolver, error handling và Contract v1. Profile mục tiêu `extract-v1.2 / candidate-v3 / evidence-v1.5 / v1.5 / v2` chỉ activate sau G01–G11 và phê duyệt.
 
 ### 4.4 Sáu module, tiếng Việt/Anh và mâu thuẫn
 
@@ -193,19 +198,19 @@ Trong P03, có thể bắt đầu với Summary + Actions và fake provider/fixt
 - output_language là vi hoặc en; transcript vẫn giữ transcript.language gốc. Không dịch raw statement/source text.
 - Tên riêng, display name và speaker labels giữ nguyên theo request/transcript. Không tự chuẩn hóa hai tên thành một người.
 - Action Item yêu cầu task/deliverable cụ thể. Owner có thể null nếu có candidate nhưng chưa xác nhận; đánh needs_review, không trình bày như đã giao việc.
-- Decision chỉ được tạo khi có câu chốt/consensus; proposal và opinion không đủ. Rationale/alternatives null nếu không được nêu.
+- Decision cần lựa chọn đã chốt, còn hiệu lực trong đúng phạm vi, có bằng chứng đồng thuận hoặc authority. Proposal và opinion không đủ. Rationale/alternatives null nếu không được nêu.
 - Open Issue là câu hỏi/bất đồng chưa giải; Follow-up là bước cụ thể để quay lại/kiểm tra. Một cuộc trao đổi có thể tạo cả hai nếu source chứng minh hai nội dung riêng.
 - Khi transcript mâu thuẫn, giữ claim và evidence riêng, không tự chọn người “đúng”. Nếu mâu thuẫn chưa được giải, không phát hành decision đã chốt; tạo issue/review item phù hợp.
 - Summary tổng hợp nội dung nhưng mỗi topic và overview vẫn phải có source IDs; không phát biểu kết luận không có trong cuộc họp.
-- Priority/severity chỉ được điền khi được nói rõ hoặc có rubric đã được nhóm chốt; nếu không, null.
+- Priority/severity chỉ được điền khi có evidence rõ ràng; nếu thiếu thì giữ null.
+
+Xem [D01–D07](../llm-05/llm-05-overview.md#3-approved-design-decisions) cho định nghĩa nghiệp vụ, temporal và xử lý mâu thuẫn; xem [D10/D11 và FTCR](../llm-05/llm-05-overview.md#d10--evidence-verification) cho verification, publication safeguards, Strict Absence và fail-closed.
 
 ## 5. Temporal resolution engine
 
-Policy mục tiêu R01–R18 và grammar nằm trong [LLM-04.1](spec/temporal-resolution-v1.md). Runtime chưa có TemporalResolver đầy đủ.
+[Temporal Policy v2](spec/temporal-resolution-v1.md) là nguồn cho R01–R18, calendar grammar và eligibility. TemporalReviewProcessor dùng Evidence Verification v1.4 để xác định eligibility và verified context trước khi gọi TemporalResolver cho Action Items. Verified context chỉ bổ sung thành phần thiếu cho cùng target và giữ provenance. Factory chia sẻ processor/resolver với ResponseBuilder để kiểm tra lại tính nhất quán.
 
-Candidate đề xuất expression và context. SourceValidator kiểm tra claim, target, revision và IDs. Internal EvidenceVerifier hiện có sẽ được mở rộng để xác minh expression, context và semantic reason trong cùng pass. TemporalReviewProcessor áp dụng evidence gate trước khi gọi TemporalResolver deterministic. Verified context chỉ bổ sung thành phần thiếu cho cùng target, với bằng chứng được xác minh và giữ trong temporal source IDs. UNSUPPORTED bị loại theo safeguard, UNCERTAIN giữ unresolved, thiếu metadata fail closed.
-
-Factory inject cùng resolver và immutable policy vào processor trong extraction pipeline và processor dùng bởi ResponseBuilder. ResponseBuilder vẫn recompute consistency, không fallback sang toàn bộ artifact source IDs khi temporal claim metadata thiếu. Đây là thiết kế, chưa phải runtime đã triển khai.
+LLM-05 sẽ dùng chung resolver cho Action Items, Follow-ups và Timeline theo D05/D06, với evidence riêng cho từng target và quy tắc null/unresolved theo module. N09/X13 phần Follow-up còn pending tại 05.3.
 
 ### 5.1 Hybrid approach
 
@@ -220,9 +225,9 @@ LLM nhận diện temporal phrase, target event/task và segment evidence. Pytho
 5. Tính kết quả bằng datetime.date, calendar.monthrange và quy tắc ISO week; không cộng trừ 24-hour duration để thay thế calendar arithmetic.
 6. Nếu expression chỉ cho biết range, giữ hai đầu inclusive; không chọn một ngày đại diện.
 7. Nếu nhiều cách diễn giải hợp lý, trả unresolved và cần review.
-8. Ghi cùng resolution vào các module có cùng temporal expression để deadline và event không lệch nhau.
+8. Tính resolution riêng cho từng claim đủ điều kiện bằng cùng resolver, anchor và timezone. Giữ evidence thuộc đúng target.
 
-### 5.3 Chính sách lịch v1 đã duyệt
+### 5.3 Temporal Policy v2 đã duyệt
 
 | Trường hợp | Xử lý |
 |---|---|
@@ -235,11 +240,11 @@ LLM nhận diện temporal phrase, target event/task và segment evidence. Pytho
 | Timezone | Dùng IANA timezone của meeting để xác định ngày dân sự. Timestamp transcript vẫn là elapsed seconds trên audio gốc. |
 | Mơ hồ/mâu thuẫn | Giữ raw phrase, các source IDs và status unresolved; needs_review là true. |
 
-Các ví dụ này sửa cách diễn giải temporal sai trong Product Description/Feature Overview; xem Open Questions. UI phải hiển thị date range/unresolved riêng, không sắp xếp chúng thành một due date giả.
+Product Description và Feature Overview dùng cùng các ví dụ này. UI hiển thị date range và unresolved theo đúng mức chính xác.
 
 ## 6. Chiến lược transcript dài
 
-### 6.1 Token budgeting
+### 6.1 Token budgeting dự kiến cho LLM-07
 
 - Byte limit HTTP được kiểm tra trước khi parse toàn bộ request vào model; giới hạn deployment phải được công bố.
 - Adapter ước lượng token theo model/provider đang cấu hình. Budget dành riêng chỗ cho system prompt, meeting context, output schema, completion và safety margin.
@@ -247,9 +252,9 @@ Các ví dụ này sửa cách diễn giải temporal sai trong Product Descript
 - Nếu request vượt token budget một pass nhưng còn trong hard limit, chia cửa sổ theo ranh giới segment. Không cắt giữa segment hoặc bỏ segment có timestamp nếu nó là evidence cho overlap/turn-taking.
 - Nếu không thể xử lý hết cửa sổ trong total request budget hoặc hard limit, trả TRANSCRIPT_TOO_LONG; không trả partial success.
 
-### 6.2 MVP windowing
+### 6.2 Windowing dự kiến cho LLM-07
 
-1. Ưu tiên single-pass cho transcript vừa context.
+1. LLM-05 chạy Grouped Extraction trên transcript đầy đủ trong giới hạn pilot. LLM-07 xử lý trường hợp cần chia cửa sổ.
 2. Với transcript dài, tạo windows theo thứ tự thời gian và dừng trước token limit; overlap chỉ thêm trọn segment boundary cần thiết, có giới hạn cấu hình.
 3. Giữ global segment_id, start/end và speaker ID trong từng window; không đổi ID/offset.
 4. Trích candidate artifacts theo cửa sổ; mỗi item giữ source IDs.
@@ -261,7 +266,7 @@ Các ví dụ này sửa cách diễn giải temporal sai trong Product Descript
 
 ### 6.3 Phạm vi MVP và cải tiến
 
-**Tối thiểu cho MVP:** token preflight, single-pass trong context, segment-aligned windows khi cần, overlap giới hạn, deterministic merge, dedup có source refs, global summary có evidence và lỗi có cấu trúc nếu vượt hard limit. Kiểm tra transcript được stitch từ Audio Processing Service bằng fixtures trước khi tích hợp.
+**Ranh giới triển khai:** LLM-05 dự kiến bàn giao stage-specific output budgets và xử lý full transcript. Model-aware token budgeting, windows, bounded overlap, cross-window aggregation/dedup, global synthesis và consistency thuộc LLM-07. Audio chunking và transcript stitching thuộc Audio Service.
 
 **Sau benchmark/Post-MVP:** adaptive window size theo topic, map-reduce nhiều tầng, semantic clustering chuyên biệt, incremental re-extraction theo transcript delta, retrieval index và distributed workers. Không thêm vector database, queue hoặc orchestration framework để xử lý MVP.
 
@@ -271,7 +276,7 @@ Các ví dụ này sửa cách diễn giải temporal sai trong Product Descript
 
 - Tất cả bước có request-level deadline; provider call bị cắt theo remaining request budget.
 - Provider adapter chuẩn hóa lỗi và không tự retry không giới hạn. Web Backend quản lý retry policy cho extraction job; đây là tầng duy nhất quyết định retry toàn HTTP request.
-- Structured-output repair tối đa một lần, chỉ cho lỗi format/schema có thể sửa; không dùng repair để biến thiếu evidence thành claim.
+- LLM-05 dừng ở lỗi terminal và trả error envelope khi structured output sai. Bounded repair chỉ xem xét ở LLM-06 nếu được duyệt riêng.
 - Failure ở bất kỳ module được yêu cầu nào làm request non-2xx; không ghi một response completed thiếu module.
 - LLM Service stateless; không tạo job, queue, DB hoặc deduplication store. Web dùng meeting/revision/module/config làm logical job key.
 - Giới hạn concurrency theo instance, trả 429 CAPACITY_LIMIT/Retry-After khi quá tải thay vì nhận request không giới hạn.
@@ -301,7 +306,7 @@ Metrics đề xuất:
 
 - Request count theo status/error code/provider/model.
 - End-to-end latency và latency từng stage.
-- Provider timeout, rate-limit, malformed output, repair count, evidence rejection/review.
+- Provider timeout, rate-limit, malformed output, evidence rejection/review.
 - Input/output token usage và cost estimate theo bảng giá do nhóm cấu hình; không ghi giá/benchmark giả định trong tài liệu này.
 - Window count, transcript characters/segments và tỷ lệ vượt token budget.
 - Tỷ lệ item có needs_review, thiếu owner/deadline, temporal exact/range/unresolved.
@@ -310,28 +315,9 @@ Correlation dùng request_id từ Web qua log của hai service; nếu truyền 
 
 ### 8.2 Đánh giá extraction
 
-Chuẩn bị gold dataset từ transcript có quyền sử dụng, đã loại thông tin nhận diện không cần thiết. Mỗi sample có:
+[D14](../llm-05/llm-05-overview.md#d14--testing-strategy) quy định test families T01–T12, gồm historical regression, module-mask coverage, Contract v1, evidence, temporal và failure paths. [D15](../llm-05/llm-05-overview.md#d15--evaluation-strategy) chốt dataset synthetic sáu module, gold/rubric, scorer, protocol, thresholds và generation/evaluation provenance. Kết quả fake-provider kiểm tra mechanics; semantic acceptance dùng workload D15 đã duyệt. Paid evaluation cần ủy quyền riêng.
 
-- Transcript segments với speaker, timestamps và transcript revision.
-- Meeting context/anchor date/timezone.
-- Đáp án do người gán nhãn cho sáu modules, source segment IDs, owner/deadline, temporal state và mâu thuẫn.
-- Ghi chú trường hợp không có action/decision, owner không rõ, lời nói mơ hồ, nội dung Việt/Anh trộn và speaker chưa map.
-- Quy trình hai người gán nhãn cho subset và phân xử bất đồng; giữ provenance/consent của fixture.
-
-Tách dữ liệu tune prompt và regression; không dùng cùng một sample để vừa điều chỉnh prompt vừa tuyên bố kết quả holdout. Chạy evaluation cố định theo provider, model, prompt version, schema version và cấu hình temporal.
-
-| Metric | Cách tính |
-|---|---|
-| Precision/Recall/F1 theo artifact | Match item theo business definition và evidence; báo riêng từng module, không chỉ micro-average. |
-| Owner accuracy | So sánh owner đã xác nhận; tính riêng null/unassigned và role-based owner. |
-| Deadline accuracy | So sánh exact date, date range và unresolved state; sai status cũng tính là lỗi. |
-| Evidence grounding accuracy | Tỷ lệ claim có source segment đúng và ngữ nghĩa hỗ trợ; đo referential validity riêng với entailment. |
-| Hallucination rate | Claim không được source hỗ trợ trên tổng claim đã phát hành; phân loại bị drop, needs_review và lọt qua verifier. |
-| Temporal resolution accuracy | Exact date/range boundaries và needs_review so với gold; báo riêng ngày rõ và phrase mơ hồ. |
-| Empty-result behavior | Đo precision khi không có action/decision/follow-up/event; danh sách rỗng phải đúng khi transcript không chứa module đó. |
-| Contradiction handling | Đo decision sai do bỏ qua bất đồng và tỷ lệ issue/review được giữ lại khi hội thoại chưa chốt. |
-
-Không đặt benchmark results, target score hoặc quality threshold được phê duyệt khi nhóm chưa có baseline. P11-01/P11-05 ghi số liệu thực, model/config, dataset split, latency, số retry và giới hạn.
+Runner và dataset sáu module còn pending. LLM-09 giữ benchmark thực lớn hơn, đánh giá vận hành/hồi quy và ASR–LLM–Web end-to-end. Xem [roadmap evaluation](../llm-05/llm-05-implementation-roadmap.md#9-evaluation-protocol-and-acceptance) và [runbook hiện tại](../../apps/llm-service/evaluation/README.md).
 
 ## 9. Cấu trúc project đề xuất
 
@@ -357,7 +343,7 @@ apps/llm-service/
 │   │   ├── context_builder.py          # Transcript/participant context và token budget
 │   │   ├── temporal_resolver.py        # Calendar rules thuần Python
 │   │   ├── evidence_verifier.py        # Source và semantic evidence checks
-│   │   ├── output_validator.py         # Module invariants và repair boundary
+│   │   ├── output_validator.py         # Module invariants và publication boundary
 │   │   └── transcript_windows.py       # Segment-aligned windowing/merge
 │   ├── providers/
 │   │   ├── protocol.py                 # Interface nhỏ cho provider
@@ -381,7 +367,7 @@ Thư mục/file chỉ được tạo khi task tương ứng bắt đầu. Tên p
 
 ## 10. Implementation roadmap cho LLM Service
 
-Các task dưới đây là nguồn tham chiếu kỹ thuật cho LLM Service; [Pilot Backlog](../pilot-3-week-backlog.md) quản lý lịch triển khai hiện tại. LLM-01 đến LLM-03 đã có source, tests và implementation reports; LLM-04 đến LLM-09 được lên kế hoạch hoàn thiện trong ba tuần. Mọi trạng thái hoàn thành thực tế phải đối chiếu source code, tests và implementation reports, không suy ra từ lịch. P00 là prerequisite quyết định provider, schema và data policy. Ưu tiên/cost là ước lượng thiết kế: P0 cần để bắt đầu integration, P1 cần cho M2/MVP, P2 là cải tiến benchmark-driven; complexity S/M/L tương ứng nhỏ/vừa/lớn.
+[Pilot Backlog](../pilot-3-week-backlog.md) quản lý lịch và checkpoints. LLM-01–03 có source, tests và implementation reports. LLM-04 có runtime Temporal Policy v2 và Quang xác nhận hoàn thành. LLM-05 có thiết kế và roadmap đã duyệt; các milestone triển khai đều pending. Ưu tiên P0 là prerequisite tích hợp, P1 cần cho M2/MVP, P2 là cải tiến; S/M/L là độ phức tạp nhỏ/vừa/lớn.
 
 ### LLM-01 — Contract models và fixtures
 
@@ -431,37 +417,30 @@ Các task dưới đây là nguồn tham chiếu kỹ thuật cho LLM Service; [
 - **Priority / complexity:** P1 / M.
 - **Roadmap mapping:** P08-01, P08-02, P08-04, đồng bộ persistence với P08-03.
 
+LLM-04.4 đã merge qua PR #41. [Benchmark v1](../llm-04/llm-04.5-temporal-evaluation-report.md) không đạt strict D19. [Remediation 04.5D v2](../llm-04/llm-04.5D-acceptance-remediation-report.md) đạt các tiêu chí áp dụng sau adjudication đã duyệt và chấm lại responses đã quan sát. Không có live evaluation độc lập mới hoặc ca date range live. N09/X13 phần Follow-up còn chờ LLM-05.
+
 ### LLM-05 — Decision, Open Issues, Follow-ups và Timeline
 
-- **Objective:** Mở rộng extraction từ hai module đầu sang đủ sáu business modules.
-- **Deliverables:** Prompt/schema bốn module còn lại, ranh giới decision/proposal, issue/follow-up và timeline fields.
-- **Dependencies:** LLM-01/02/03; có thể làm song song LLM-04 trên fixtures nhưng integration dùng chung temporal model.
-- **Affected components:** app/prompts/, app/schemas/response.py, app/services/extraction.py, unit/integration fixtures.
-- **Implementation approach:** Giữ sáu response keys cố định; chỉ chạy modules yêu cầu; dùng IDs gán server-side; raw statements/source evidence luôn giữ.
-- **Acceptance Criteria:** Decision chỉ là lựa chọn đã chốt; open issue unresolved; follow-up khác task; timeline chỉ có event nói trong transcript; empty module trả [].
-- **Testing strategy:** Vietnamese/English fixtures có proposal, disagreement, no-item và overlapping module cases.
-- **Priority / complexity:** P1 / M.
-- **Roadmap mapping:** P07-01, P07-03, P07-04.
+- **Priority / complexity:** P1/L theo roadmap R08. Cần LLM-01–04 và giữ Contract v1.
+- **Bốn milestone pending:** 05.1 Shared Foundation & Vertical Slice, 05.2 Complete Group A, 05.3 Complete Group B & Shared Temporal Integration, 05.4 Evaluation, Acceptance & Activation.
+- **Phạm vi:** Grouped Extraction, shared evidence, publication safeguards, temporal integration và controlled activation. [Roadmap LLM-05](../llm-05/llm-05-implementation-roadmap.md) định nghĩa 22 logical implementation boundaries, bắt đầu với 05.1A để khóa technical contracts. D14/D15 và G01–G11 quy định nghiệm thu.
+- **Roadmap mapping:** P07-02–04, P07-06, P08-02/04. P07-01 schema/persistence và P07-05 validation tích hợp do Backend sở hữu.
 
 ### LLM-06 — Evidence verifier và output validation
 
-- **Objective:** Không phát hành claim chỉ vì model trả segment ID tồn tại.
-- **Deliverables:** Source index validator, semantic verifier batch, needs_review/drop policy, timestamp derivation và bounded schema repair.
-- **Dependencies:** LLM-01/03/05; verifier có thể làm bằng fake fixture trước khi Web/Audio integration xong.
-- **Affected components:** app/services/evidence_verifier.py, output_validator.py, response.py, tests/contract.
-- **Implementation approach:** Deterministic kiểm tra IDs/same request/revision/subset/order/timestamp; verifier kiểm tra semantic support; một repair tối đa cho schema, không repair facts thiếu evidence.
-- **Acceptance Criteria:** Source ID sai bị từ chối; claim không được support bị review/drop; module không có output dùng được trả UNVERIFIED_EVIDENCE; không trả 200 partial.
-- **Testing strategy:** Positive/negative entailment fixtures, cross-revision ID, forged timestamp, missing owner/evidence và invalid review invariants.
+- **Objective:** Chỉ phát hành claim có evidence ngữ nghĩa phù hợp và nguồn đúng revision.
+- **LLM-05 dự kiến bàn giao:** Shared V15, source/evidence validation sáu module, publication safeguards, relationships và dispositions.
+- **Còn lại:** Các khoảng trống verification/validation sau LLM-05. Bounded structured-output repair chỉ khi được duyệt riêng. Giữ regression cho entailment, citations, timestamps, review invariants và lỗi fail-closed.
 - **Priority / complexity:** P1 / L.
-- **Roadmap mapping:** P07-05 và P07-06.
 
 ### LLM-07 — Token budget và long-transcript windows
 
 - **Objective:** Xử lý transcript dài mà không làm mất segment/source alignment.
-- **Deliverables:** Token preflight, segment-aligned window builder, bounded overlap, artifact aggregation/dedup và global summary synthesis.
+- **LLM-05 dự kiến bàn giao:** Stage-specific output budgets và full-transcript pilot.
+- **Còn lại:** Model-aware token preflight, segment-aligned window builder, bounded overlap, artifact aggregation/dedup và global summary synthesis.
 - **Dependencies:** LLM-01/03/05; fixture transcript tự tạo đủ trước khi P05 audio chunking hoàn tất.
 - **Affected components:** app/services/context_builder.py, transcript_windows.py, extraction.py, tests/fixtures.
-- **Implementation approach:** Single pass khi vừa context; trên budget chia windows, giữ global segment IDs, merge rồi resolve temporal; vượt hard cap trả TRANSCRIPT_TOO_LONG.
+- **Implementation approach:** Khi cần windowing, giữ global segment IDs, aggregate/dedup và giữ nhất quán khi tổng hợp xuyên cửa sổ. Vượt hard cap trả TRANSCRIPT_TOO_LONG.
 - **Acceptance Criteria:** Mọi segment được xử lý hoặc request fail rõ ràng; không mất source ID, không tạo item trùng tại overlap, giữ contradiction giữa windows.
 - **Testing strategy:** Synthetic windows ở ranh giới segment, duplicate overlap, dài hơn context và mâu thuẫn xuyên cửa sổ; không cần model thật cho merge mechanics.
 - **Priority / complexity:** P1 / L.
@@ -470,10 +449,11 @@ Các task dưới đây là nguồn tham chiếu kỹ thuật cho LLM Service; [
 ### LLM-08 — Reliability, privacy và observability
 
 - **Objective:** Giới hạn lỗi, chi phí và dữ liệu nhạy cảm trong vận hành.
-- **Deliverables:** Request/provider deadlines, concurrency limit, error mapping, structured logs, latency/token metrics, secret handling và documented run config.
+- **LLM-05 dự kiến bàn giao:** Diagnostics theo request, processing metadata và tái sử dụng timeout, cancellation, error boundaries.
+- **Còn lại:** Production reliability, capacity/concurrency verification, privacy hardening, production observability và documented run config.
 - **Dependencies:** LLM-02/03; làm song song với extraction features.
 - **Affected components:** app/core/config.py, errors, provider adapter, API dependencies và deployment config.
-- **Implementation approach:** Retry toàn job do Web quyết định; không lưu transcript/log body; chỉ một structured repair; health tách khỏi provider.
+- **Implementation approach:** Job retry thuộc Web Backend; giữ log không chứa transcript và health tách khỏi provider.
 - **Acceptance Criteria:** Lỗi transient/permanent map đúng; capacity trả 429; không lộ secrets/transcript; per-request budget được enforce.
 - **Testing strategy:** Fake provider timeout/rate-limit/malformed response; log capture assertions; concurrency-limit tests.
 - **Priority / complexity:** P1 / M.
@@ -482,10 +462,11 @@ Các task dưới đây là nguồn tham chiếu kỹ thuật cho LLM Service; [
 ### LLM-09 — Gold evaluation và acceptance
 
 - **Objective:** Đo chất lượng extraction thật mà không bịa benchmark hoặc dùng một demo để kết luận.
-- **Deliverables:** Consent/anonymization notes, gold dataset split, scoring script, regression report theo module/model/prompt và end-to-end evidence.
+- **LLM-05 dự kiến bàn giao:** Six-module synthetic pilot dataset, gold/rubric, scoring/provenance và controlled pilot acceptance.
+- **Còn lại:** Benchmark thực lớn hơn với consent/anonymization, ASR–LLM–Web end-to-end và operational/regression evaluation.
 - **Dependencies:** LLM-03 đến LLM-08; cần provider thật, normalized transcript và Web persistence cho full live path.
 - **Affected components:** tests/fixtures/, evaluation tooling, docs/report generated sau khi chạy.
-- **Implementation approach:** Đo precision/recall/F1 từng module, owner/deadline, evidence entailment, hallucination, temporal state và empty/contradictory cases; nhóm chốt threshold sau baseline.
+- **Implementation approach:** Đo precision/recall/F1 từng module, owner/deadline, evidence entailment, hallucination, temporal state và empty/contradictory cases; giữ D15 thresholds cho synthetic pilot.
 - **Acceptance Criteria:** Kết quả lưu config, dataset version, số lần retry/latency; tách fixture/mock khỏi provider thật; không ghi threshold chưa duyệt.
 - **Testing strategy:** Offline regression trên holdout fixtures; P11-05 live provider acceptance trên audio/transcript có quyền sử dụng.
 - **Priority / complexity:** P1 / M.
@@ -497,7 +478,7 @@ Các task dưới đây là nguồn tham chiếu kỹ thuật cho LLM Service; [
 - LLM-03 Summary/Actions và LLM-04 TemporalResolver có thể làm song song khi contract đã ổn định.
 - LLM-05 module bổ sung có thể dùng normalized transcript fixtures trước khi diarization hoàn thành; speaker ID null phải được test.
 - Web Backend có thể implement request client, job state và response persistence song song từ LLM-01; Audio Processing có thể đảm bảo segment IDs/timestamps tương thích mà không chờ LLM provider.
-- LLM-06 verifier và LLM-07 windowing có thể triển khai trên fixtures; integration chỉ cần khi API contracts của ba service đã được chốt.
+- V15 thuộc LLM-05. LLM-06 xử lý gap sau LLM-05; LLM-07 phát triển windowing riêng với fixtures. App Pilot dùng hai module theo checkpoint `AUD-01`, `APP-07`, `APP-08` và LLM Staging Readiness.
 - P03-06 là checkpoint đầu tiên gọi ASR/LLM provider thật; P07-05/06 là checkpoint sáu modules và evidence; P08-04 temporal; P11-01/05 evaluation/end-to-end.
 - Task có thể hoàn tất độc lập nếu đạt acceptance fixtures; không đánh dấu tích hợp thật hoàn tất khi chỉ dùng fake provider.
 
@@ -505,46 +486,33 @@ Các task dưới đây là nguồn tham chiếu kỹ thuật cho LLM Service; [
 
 | Quyết định | Trạng thái | Lựa chọn/Trade-off |
 |---|---|---|
-| Python/FastAPI hay TypeScript/NestJS | **Proposed decision** | Dùng Python 3.12+, FastAPI, Pydantic v2 theo baseline: schema validation/AI adapter dễ cô lập; đổi lại repo thêm runtime/toolchain ngoài Next/Nest/pnpm. Không xem đây là stack đã có trong repo. |
+| Stack LLM Service | **Đã triển khai** | Python 3.12+, FastAPI và Pydantic v2 trong service riêng. |
 | REST hay message queue giữa Web và LLM | **Confirmed requirement** | REST/JSON đồng bộ tại boundary; Web job chạy background. Đơn giản, dễ contract-test; request dài cần timeout budget phù hợp. Queue riêng ở LLM không cần trong MVP. |
 | Stateless hay stateful LLM Service | **Confirmed requirement** | Stateless, không DB/job store; Web sở hữu dedupe, job state và persistence. Điều này scale đơn giản nhưng retry sau timeout có thể gọi provider lần nữa. |
-| Single-pass hay multi-stage extraction | **Proposed decision** | Một generation cho tất cả module được yêu cầu trong một window, deterministic temporal, batched evidence verifier và tối đa một schema repair. Cân bằng cost/latency với correctness; benchmark mới quyết định tách stage/module. |
-| LLM-only hay hybrid temporal resolution | **Proposed decision theo yêu cầu thiết kế** | LLM phát hiện phrase/context; Python calendar rules tính ngày/range. Tính deterministic và test được; phrase tự nhiên mơ hồ vẫn phải needs_review. |
+| Extraction orchestration | **Đã duyệt (D08)** | Dependency-aware Grouped Extraction và một shared verifier. Production giữ historical composition đến khi đủ gate và được duyệt activate. |
+| LLM-only hay hybrid temporal resolution | **Đã triển khai cho Action Items; D06 mở rộng dùng chung** | LLM phát hiện phrase/context; Python calendar rules tính ngày/range. Tính deterministic và test được; phrase tự nhiên mơ hồ vẫn phải needs_review. |
 | Synchronous request hay asynchronous worker API | **Confirmed requirement** | POST /v1/extractions giữ HTTP đến khi xong; Web quản lý background job. Không tạo 202, polling hoặc queue ở LLM Service. |
-| Provider-specific hay provider-agnostic | **Confirmed requirement** | Contract provider-neutral và có adapter/configurable provider; MVP chỉ triển khai một adapter thật sau P00. Trade-off là interface nhỏ cần map capability/token/error khác nhau. |
-| Bearer token và private networking | **Proposed decision** | Token service-to-service + private network là baseline nhẹ; cần nhóm chốt secret distribution, TLS termination, rotation và môi trường local. |
-| Evidence verifier pass | **Proposed decision** | Một batch verification riêng cho semantic entailment; tăng token/latency nhưng đáp ứng yêu cầu source grounding. Có thể thay đổi sau evaluation, không được coi ID hợp lệ là đủ. |
-| Windowing transcript dài | **Proposed MVP decision** | Segment-aligned window + bounded overlap/dedup; giữ evidence mà không thêm queue/vector store. Map-reduce phức tạp chỉ sau benchmark. |
+| Provider-specific hay provider-agnostic | **Confirmed requirement** | Contract provider-neutral và có adapter/configurable provider; Runtime dùng OpenRouter adapter, cùng fake provider cho kiểm thử. Trade-off là interface nhỏ cần map capability/token/error khác nhau. |
+| Bearer token và private networking | **Auth đã triển khai** | Runtime kiểm tra Bearer token nội bộ. Secret distribution, TLS và rotation thuộc deployment. |
+| Evidence verifier pass | **Đã triển khai v1.4 cho hai module; V15 đã duyệt** | LLM-05 mở rộng một shared semantic verification pass cho các group đã chạy theo D10. |
+| Windowing transcript dài | **Planned (LLM-07)** | Segment-aligned windows, overlap và cross-window dedup thuộc LLM-07. LLM-05 pilot dùng toàn transcript. |
 
 ## 12. Open questions và phụ thuộc tích hợp
 
 | Câu hỏi/phụ thuộc | Ảnh hưởng | Người/phase cần quyết định |
 |---|---|---|
-| Provider/model LLM nào được phép dùng? | Adapter capability, token budget, structured-output support, cost, latency, region và retention. | Nhóm/P00-03; trước provider integration P03-04. |
+| Provider/model và effective settings | OpenRouter configurable đã triển khai. D13 đã chốt initial evaluation settings LLM-05. | Duyệt sử dụng dữ liệu thật và kiểm tra upstream deadline trước activation. |
 | Provider có được nhận transcript chứa dữ liệu meeting thật không; retention/region ra sao? | Privacy, consent, secrets và data policy. | Nhóm trước P03 live provider/P11-05. |
-| meeting.timezone lấy từ đâu? | Prisma hiện chưa có timezone; không được fallback theo timezone process. | Web Backend/P00-02/P00-04; bổ sung metadata ngoài task docs này. |
-| Participants, speaker mapping, duration và transcript revision lưu ở đâu? | Request yêu cầu các field này nhưng Prisma hiện chỉ có title/anchorDate. | Web Backend/P02/P03/P07-01. |
-| Action candidate không có owner có được trả ở dạng needs_review? | Product criteria nói owner identifiable; Roadmap cho phép field chưa rõ/null. | Product/BE/AI trước P03-04/P07-02. |
+| meeting.timezone lấy từ đâu? | Request cần `meeting.timezone` hợp lệ, không fallback theo timezone process. | Mapping từ meeting metadata thuộc Backend. |
+| Participants, speaker mapping, duration và transcript revision lấy từ đâu? | Request nhận context từ Backend theo Contract v1. | Backend giữ mapping/persistence theo App–Audio integration. |
+| Action candidate không có owner | Nếu task có evidence, giữ owner `null` và review khi chưa xác nhận. | Đã chốt; giữ Contract v1. |
 | “Cuối tháng” | Temporal exactness và deadline UX. | Đã chốt năm ngày cuối tháng inclusive, cần review. |
-| Có hiển thị Meeting Anchor như Timeline Event không? | Product sample có event synthetic không có transcript evidence. | Product/UI/BE trước P07-01; thiết kế hiện để Web render từ metadata. |
-| Error envelope có dùng chung với Nest API không? | Client error parsing và public conventions. API hiện chỉ có health route. | BE/P00-04; không có contract file trong refs local. |
+| Meeting Anchor | D05 yêu cầu Timeline Event có evidence trong transcript. UI có thể hiển thị anchor từ metadata riêng. | Đã chốt. |
+| Error mapping App/LLM | Mỗi boundary giữ contract riêng. | Backend kiểm tra mapping theo [Meeting API](../api-contract.md). |
 | Timeout, byte limit, token limit và concurrency cap cụ thể? | Capacity, reverse proxy, job timeout và cost. | Nhóm sau benchmark P03/P11; con số đề xuất không phải SLA. |
-| Evidence verifier cần threshold nào để tự đánh dấu verified? | Rủi ro claim sai và tỷ lệ review. | AI/Product sau khi có gold set P07-06/P11-01; hiện không đặt threshold. |
-| Root AGENTS.md có cần đồng bộ mô tả repo? | Guidance hiện nói chưa có source trong khi code skeleton đã có. | Repository maintainers trong task docs riêng; phạm vi này không sửa file đó. |
-
-### 12.1 Mâu thuẫn temporal cần lưu ý
-
-Product Description/Feature Overview có ví dụ không nhất quán về “Thứ 6” từ anchor 2026-10-05: có chỗ ghi 2026-10-08, có chỗ 2026-10-09; ngày 08/10/2026 là thứ Năm. Implementation Roadmap xác định ngày đúng là 2026-10-09 và yêu cầu “Tuần sau” là khoảng 2026-10-12–2026-10-18, không tự gán ngày 12. Hai tài liệu mới dùng quy tắc của Roadmap, nhưng việc sửa tài liệu gốc nằm ngoài phạm vi hiện tại.
-
-Product Description còn đưa “Meeting (Anchor)” vào ví dụ Timeline với timestamp 00:00:00, trong khi định nghĩa Timeline là mốc dự án được nói và contract yêu cầu mọi artifact có source evidence. Thiết kế hiện không tạo timeline artifact tổng hợp từ metadata; Web có thể hiển thị meeting date riêng. Nhóm cần chốt trước khi persistence/UI dựa vào semantics này.
+| Evidence verification | D10/D11 và FTCR chốt support/publication policy, D15 chốt acceptance. | Exact internal contracts còn chờ 05.1A. |
 
 
-## LLM-04.3 đã merge vào develop
+### 12.1 Quy tắc temporal đã đồng bộ
 
-Default factory dùng `extract-v1.1` / `candidate-v2` / `evidence-v1.4` /
-`temporal_policy=v2`. Candidate → source validation → evidence verification →
-semantic eligibility → shared TemporalResolver → ResponseBuilder. Verified
-context được xây từ claims có provenance; evidence union sắp theo start và
-transcript order. Factory chia sẻ processor/resolver cho initial processing,
-invariants và ResponseBuilder recompute. Legacy profile được kiểm thử riêng.
-LLM-04.3 đã merge qua PR #40 và LLM-04.4 acceptance đã merge qua PR #41 (`68c6b25`). LLM-04.5A infrastructure và 04.5B execution/review đã thực hiện; [báo cáo 04.5C](../llm-04/llm-04.5-temporal-evaluation-report.md) ghi strict D19 chưa đạt do case-008 evidence và Summary coverage non-regression. Contract v1 và hai provider generations giữ nguyên.
+Với anchor `2026-10-05`, Thứ Sáu đủ điều kiện là `2026-10-09`; “tuần sau” là khoảng inclusive `2026-10-12`–`2026-10-18`; “cuối tháng” là `2026-10-27`–`2026-10-31`. D05 yêu cầu event có temporal evidence phù hợp. UI có thể hiển thị anchor từ meeting metadata riêng.
