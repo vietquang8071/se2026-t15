@@ -75,29 +75,30 @@ flowchart TD
 
 ## Feature Card 3: Business Extraction & Temporal Resolution Engine (Trích xuất 6 Nghiệp vụ & Xử lý Thời gian)
 
-- **Mục tiêu:** Sử dụng LLM để trích xuất chuẩn xác 6 module nghiệp vụ từ transcript và giải quyết thời gian tương đối thành ngày cụ thể.
+- **Mục tiêu:** Sử dụng LLM để trích xuất chuẩn xác 6 module nghiệp vụ từ transcript và chuẩn hóa mốc thời gian thành ngày cụ thể, khoảng ngày hoặc trạng thái chưa phân giải.
 - **User Story:** _"Là người dùng, tôi muốn tự động nhận được tóm tắt, việc cần làm, quyết định, vấn đề tồn đọng, việc theo dõi và lộ trình ngày tháng cụ thể từ cuộc họp."_
+
+Runtime hiện có Meeting Summary, Action Items và TemporalResolver cho Action Items. Phần còn lại của FC3 theo [thiết kế LLM-05](llm-05/llm-05-overview.md) và [roadmap đã duyệt](llm-05/llm-05-implementation-roadmap.md), đang chờ triển khai.
 
 ### Danh sách Tasks kỹ thuật:
 
 - [ ] **Task 3.1: Temporal Date Resolution Engine (Xử lý Ngày tháng Timeline)**
-  - Nhận `anchor_date` (ngày họp, ví dụ `05/10/2026`).
-  - Xây dựng prompt & rule trích xuất các câu thoại chỉ thời gian tương đối:
-    - _"Thứ 6 demo"_ -> tính ra ngày Thứ 6 gần nhất (`08/10/2026` hoặc `09/10/2026`).
-    - _"Tuần sau deploy"_ -> tính ra ngày đầu tuần sau (`12/10/2026`).
-    - _"Cuối tháng submit"_ -> tính ra ngày cuối tháng (`31/10/2026`).
-  - Chuẩn hóa đầu ra thành danh sách mốc sự kiện có ngày tháng tuyệt đối (`YYYY-MM-DD`).
-- [ ] **Task 3.2: LLM Extraction Prompts & Schemas (5 Modules còn lại)**
+  - Dùng ngày họp `anchor_date` và timezone theo [Temporal Policy v2](llm/spec/temporal-resolution-v1.md). Các ví dụ dùng anchor `2026-10-05` và giả định evidence, mốc tham chiếu, hướng thời gian và điều kiện phân giải đều hợp lệ:
+    - _"Thứ Sáu demo"_ → trích nguyên văn `Thứ Sáu` → `exact_date` là `2026-10-09`.
+    - _"Tuần sau deploy"_ → trích `Tuần sau` → khoảng inclusive `2026-10-12` đến `2026-10-18`.
+    - _"Cuối tháng submit"_ → trích `Cuối tháng` → khoảng inclusive `2026-10-27` đến `2026-10-31`.
+  - Giữ cụm từ gốc và nguồn. Cụm mơ hồ hoặc chưa đủ điều kiện resolve có thể giữ `unresolved` và yêu cầu review khi publication safeguards cho phép. Loại claim thiếu evidence bắt buộc.
+- [ ] **Task 3.2: LLM Extraction Prompts & Schemas (6 Modules)**
   - **Module 1: Meeting Summary:** Prompt trích xuất bối cảnh, đoạn tóm tắt điều hành, các trụ cột thảo luận.
   - **Module 2: Action Items:** Prompt trích xuất công việc, người phụ trách, deadline (kèm timestamp gốc).
   - **Module 3: Decision Log:** Prompt trích xuất quyết định chốt, lý do lựa chọn (rationale), phương án thay thế.
   - **Module 4: Open Issues / Questions:** Prompt trích xuất các khúc mắc, blocker chưa giải quyết được.
   - **Module 5: Follow-up Items:** Prompt trích xuất điểm cần kiểm tra lại, phụ thuộc bên thứ 3, lịch họp kế tiếp.
+  - **Module 6: Timeline / Event Extraction:** Trích xuất mốc dự án có biểu thức thời gian và evidence phù hợp.
 - [ ] **Task 3.3: Structured Output Parsing & Validation (JSON Schema / DTO theo stack service)**
-  - Đảm bảo output của LLM luôn trả về JSON hợp lệ theo đúng schema quy định.
-  - Thêm fallback / repair parser nếu LLM trả về format sai cú pháp.
+  - Parse JSON nghiêm ngặt, validate schema và xác minh ngữ nghĩa của evidence từ transcript. Trả lỗi khi module được yêu cầu không có kết quả hợp lệ. LLM-05 không tự retry hoặc repair structured output.
 - [ ] **Task 3.4: Audio Source Timestamp Linking**
-  - Gắn liên kết `source_timestamp` từ transcript vào từng Action Item, Decision, Issue, Event để phục vụ tính năng click-to-play.
+  - Giữ `source_segment_ids` và dẫn xuất `source_timestamp` cho các artifact có timestamp theo Contract v1 để phục vụ tính năng click-to-play.
 
 ---
 

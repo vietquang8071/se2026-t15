@@ -22,16 +22,18 @@ LLM Service hiện đã triển khai:
 | LLM-01 | Hoàn thành triển khai | Contract models, fixtures và contract tests cho sáu module; schema không đồng nghĩa runtime hỗ trợ đủ sáu module. |
 | LLM-02 | Hoàn thành triển khai | FastAPI runtime, auth, health, OpenAPI và runtime tests. |
 | LLM-03 | Hoàn thành triển khai; có evaluation ban đầu | Provider, pipeline Summary/Action Items, tests và [báo cáo LLM-03.7.2](../../docs/llm/report/llm-03/llm-03.7.2-deepseek-smoke-and-development-evaluation-report.md); còn lỗi `case-008`, `case-015`. |
-| LLM-04 | LLM-04.1 và LLM-04.2 đã merge; LLM-04.3 đã merge qua PR #40; LLM-04.4 acceptance trên feature branch, chờ review | [Đặc tả](../../docs/llm/spec/temporal-resolution-v1.md), [test matrix](../../docs/llm/spec/temporal-test-matrix-v1.md) và [báo cáo](../../docs/llm-04/llm-04.1-temporal-rules-and-test-design-report.md) mô tả policy mục tiêu. Runtime áp dụng evidence gate và deterministic TemporalResolver; LLM-04.5 evaluation còn pending. |
-| LLM-05 | Chưa triển khai | Bốn module còn lại có schema Contract v1, nhưng request chưa được runtime chấp nhận. |
-| LLM-06 | Triển khai một phần | Source validation và semantic evidence verification hiện phục vụ Summary/Action Items; chưa có validation/verifier đầy đủ cho sáu module. |
-| LLM-07 | Chưa triển khai | Chưa có token budget và long-transcript windowing đầy đủ. |
-| LLM-08 | Triển khai một phần | Đã có auth, timeout, provider error mapping; còn các mục reliability/privacy/observability trong roadmap. |
-| LLM-09 | Đã có evaluation ban đầu | Framework và benchmark LLM-03.7 cho hai module; chưa có gold evaluation/acceptance cho sáu module. |
+| LLM-04 | Quang xác nhận hoàn thành | TemporalResolver và pipeline đã merge (04.3 qua PR #40, 04.4 qua PR #41). [Benchmark v1](../../docs/llm-04/llm-04.5-temporal-evaluation-report.md) không đạt strict D19. [Remediation v2](../../docs/llm-04/llm-04.5D-acceptance-remediation-report.md) đạt tiêu chí D19 áp dụng sau adjudication đã duyệt và chấm lại responses đã quan sát. Không có live evaluation độc lập mới hoặc ca range live. N09/X13 phần Follow-up còn chờ LLM-05. |
+| LLM-05 | Thiết kế và roadmap đã duyệt, merge qua PR #44; triển khai pending | [Thiết kế](../../docs/llm-05/llm-05-overview.md) và [roadmap](../../docs/llm-05/llm-05-implementation-roadmap.md). Profile sáu module là mục tiêu; bước tiếp theo là khóa technical contracts tại 05.1A. |
+| LLM-06 | Có nền tảng cho hai module | LLM-05 dự kiến bàn giao V15, source/evidence validation, publication safeguards, relationships và dispositions cho sáu module. LLM-06 xử lý các khoảng trống còn lại; bounded repair cần phê duyệt riêng. |
+| LLM-07 | Chưa triển khai | LLM-05 dự kiến dùng ngân sách theo stage và transcript đầy đủ trong pilot. Token budgeting theo model, windowing, cross-window merge/dedup và tổng hợp toàn cục thuộc LLM-07. |
+| LLM-08 | Có nền tảng | Có auth, timeout và error mapping. LLM-05 dự kiến bổ sung diagnostics theo request và processing metadata; còn production reliability, capacity/concurrency, privacy hardening và observability. |
+| LLM-09 | Có evaluation lịch sử cho hai module | LLM-05 dự kiến có dataset synthetic, gold/rubric, scorer/provenance và nghiệm thu pilot có kiểm soát. Còn benchmark thực lớn hơn, ASR–LLM–Web end-to-end và operational/regression evaluation. |
 
 Lịch mục tiêu LLM-04 đến LLM-09 nằm trong [Pilot Backlog](../../docs/pilot-3-week-backlog.md); yêu cầu kỹ thuật và acceptance criteria lấy từ [LLM Service Architecture §10](../../docs/llm/llm-service-architecture.md#10-implementation-roadmap-cho-llm-service). Bảng này chỉ phản ánh bằng chứng trong repository, không xác nhận staging hoặc end-to-end Application Pilot.
 
 ### Pipeline trích xuất đã triển khai
+
+Factory mặc định dùng `TEMPORAL_PROFILE` (`extract-v1.1 / candidate-v2 / evidence-v1.4 / v1.4 / v2`). `LEGACY_PROFILE` là profile lịch sử giữ cho regression và evaluation. Profile sáu module `extract-v1.2 / candidate-v3 / evidence-v1.5 / v1.5 / v2` là mục tiêu LLM-05 và chỉ được kích hoạt sau các gate bắt buộc và phê duyệt.
 
 ```text
 POST /v1/extractions
@@ -54,9 +56,9 @@ Mọi `source_segment_id` được phát hành phải trỏ tới segment của 
 | Trạng thái | Module |
 |---|---|
 | Được hỗ trợ | `meeting_summary`, `action_items` |
-| Chưa được hỗ trợ trong LLM-03 | `decision_log`, `open_issues`, `follow_up_items`, `timeline_events` |
+| Chưa được hỗ trợ ở runtime hiện tại | `decision_log`, `open_issues`, `follow_up_items`, `timeline_events` |
 
-Yêu cầu trích xuất một module chưa hỗ trợ sẽ bị từ chối; service không trả kết quả thành công giả chỉ vì schema của module đó tồn tại. Bộ phân giải thời gian đầy đủ cho ngày tương đối thuộc LLM-04.
+Yêu cầu trích xuất một module chưa hỗ trợ sẽ bị từ chối; service không trả kết quả thành công giả chỉ vì schema của module đó tồn tại. Action Items sử dụng [Temporal Policy v2](../../docs/llm/spec/temporal-resolution-v1.md) và TemporalResolver deterministic sau evidence/eligibility checks. Các expression được hỗ trợ có thể trả exact date, inclusive range hoặc unresolved.
 
 ## 2. Yêu cầu môi trường
 
@@ -242,8 +244,8 @@ Benchmark dùng model `deepseek/deepseek-v4.1-flash-1017`. Tổng chi phí USD 0
 
 ## 6. Giới hạn đã biết
 
-- Chỉ `meeting_summary` và `action_items` được triển khai; bốn module còn lại chưa được hỗ trợ trong LLM-03.
-- Bộ phân giải đầy đủ cho ngày tương đối thuộc LLM-04. Có lỗi phân giải ngày ISO trong `case-008`.
+- Chỉ `meeting_summary` và `action_items` được triển khai; bốn module còn lại đang chờ LLM-05.
+- TemporalResolver cho Action Items tuân theo grammar và eligibility của Policy v2. Kết quả `case-008` trong LLM-03.7 là lịch sử; đối chiếu kết quả temporal mới hơn ở các báo cáo LLM-04.5.
 - `case-015` có một Action Item dự đoán thừa; một số cụm deadline chưa được giữ nguyên hoàn toàn so với transcript/gold.
 - Benchmark gồm 16 transcript synthetic ngắn; chưa chứng minh độ chính xác trên dữ liệu cuộc họp thực hoặc mức sẵn sàng production.
 - Audio Service, Backend và Frontend chưa được nối thành luồng end-to-end hoàn chỉnh.
@@ -288,4 +290,4 @@ curl http://127.0.0.1:8000/health
 - [Báo cáo đánh giá LLM-03.7.2](../../docs/llm/report/llm-03/llm-03.7.2-deepseek-smoke-and-development-evaluation-report.md)
 
 
-LLM-04.3 đã merge qua PR #40 và dùng `extract-v1.1` / `candidate-v2` / `evidence-v1.4` / temporal policy `v2`; xem [báo cáo integration](../../docs/llm-04/llm-04.3-pipeline-integration-report.md). Legacy profile giữ cho regression. LLM-04.4 acceptance trên feature branch chờ review/merge; 04.5 còn pending.
+- [Báo cáo tích hợp LLM-04.3](../../docs/llm-04/llm-04.3-pipeline-integration-report.md)
