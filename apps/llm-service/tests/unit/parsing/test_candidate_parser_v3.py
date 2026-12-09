@@ -260,3 +260,45 @@ def test_wrong_group_type_and_unexpected_group_are_rejected():
         aggregate_group_candidates(request_a, group_b, None)
     with pytest.raises(ValueError):
         aggregate_group_candidates(request_a, group_a, group_b)
+
+
+def test_vietnamese_raw_temporal_fields_preserve_exact_whitespace():
+    modules = ['action_items', 'follow_up_items', 'timeline_events']
+    request = request_for(modules)
+    action_due = '  thứ Sáu này  '
+    followup_target = '\tsau khi QA hoàn thành  '
+    followup_expression = '  tuần tới '
+    timeline_statement = '  Ngày mai nhóm sẽ demo MVP.  '
+    timeline_expression = ' Ngày mai '
+    group_a_raw = {
+        'decision_log': None,
+        'open_issues': None,
+        'action_items': [{
+            'task': 'Gửi bản ghi chú', 'owner': None, 'raw_due_expression': action_due,
+            'priority': None, 'context': None, 'source_segment_ids': ['action'],
+            'temporal_source_segment_ids': ['action'], 'temporal_context_candidate': None,
+        }],
+    }
+    group_b_raw = {
+        'follow_up_items': [{
+            'item': 'Kiểm tra tiến độ', 'responsible_party': None,
+            'target_trigger_or_date': followup_target,
+            'temporal_expression': followup_expression, 'source_segment_ids': ['follow'],
+            'temporal_source_segment_ids': ['follow'], 'temporal_context_candidate': None,
+        }],
+        'timeline_events': [{
+            'event': 'Demo MVP', 'event_type': 'demo', 'raw_statement': timeline_statement,
+            'temporal_expression': timeline_expression, 'source_segment_ids': ['timeline'],
+            'temporal_source_segment_ids': ['timeline'], 'temporal_context_candidate': None,
+        }],
+        'meeting_summary': None,
+    }
+    group_a = parse_group_candidate(json.dumps(group_a_raw, ensure_ascii=False), request, schema_version='candidate-v3', stage='group_a')
+    group_b = parse_group_candidate(json.dumps(group_b_raw, ensure_ascii=False), request, schema_version='candidate-v3', stage='group_b')
+    aggregate = aggregate_group_candidates(request, group_a, group_b)
+    assert group_a.action_items[0].raw_due_expression == action_due
+    assert aggregate.action_items[0].raw_due_expression == action_due
+    assert aggregate.follow_up_items[0].target_trigger_or_date == followup_target
+    assert aggregate.follow_up_items[0].temporal_expression == followup_expression
+    assert aggregate.timeline_events[0].raw_statement == timeline_statement
+    assert aggregate.timeline_events[0].temporal_expression == timeline_expression

@@ -34,6 +34,38 @@ def test_timeline_types_and_sources(event_type):
             TimelineEventCandidate.model_validate({**item, **change})
 
 
+TIMELINE_FIXTURE = {
+    'event': 'Demo', 'event_type': 'demo', 'raw_statement': 'Tuần sau sẽ demo',
+    'temporal_expression': 'Tuần sau', 'source_segment_ids': ['a'],
+    'temporal_source_segment_ids': ['a'], 'temporal_context_candidate': None,
+}
+
+
+def test_timeline_fixture_is_valid():
+    assert TimelineEventCandidate.model_validate(TIMELINE_FIXTURE)
+
+
+@pytest.mark.parametrize(('field', 'value', 'error_type'), [
+    ('event_type', 'Demo', 'literal_error'),
+    ('temporal_expression', '', 'string_too_short'),
+    ('temporal_expression', '   ', 'blank_string'),
+    ('resolved_date', '2027-01-01', 'extra_forbidden'),
+])
+def test_timeline_single_invalid_field(field, value, error_type):
+    with pytest.raises(ValidationError) as error:
+        TimelineEventCandidate.model_validate({**TIMELINE_FIXTURE, field: value})
+    assert any(item['loc'] == (field,) and item['type'] == error_type for item in error.value.errors())
+
+
+def test_unresolved_temporal_expression_is_structurally_valid():
+    candidate = TimelineEventCandidate.model_validate({
+        **TIMELINE_FIXTURE,
+        'raw_statement': 'Khi nhóm có thể sắp xếp, sẽ tiến hành buổi trình diễn',
+        'temporal_expression': 'khi nhóm có thể sắp xếp',
+    })
+    assert candidate.temporal_expression == 'khi nhóm có thể sắp xếp'
+
+
 @pytest.mark.parametrize('cls,data', [
     (DecisionCandidate, {'decision': 'D', 'rationale': None, 'alternatives_considered': None, 'source_segment_ids': ['a']}),
     (OpenIssueCandidate, {'issue_or_question': 'Q', 'raised_by': None, 'blocker_severity': None, 'source_segment_ids': ['a']}),
@@ -123,8 +155,6 @@ def test_context_invalid_details(context):
 def test_wrong_artifact_types_and_fields():
     with pytest.raises(ValidationError):
         DecisionCandidate.model_validate({'decision': 7, 'rationale': None, 'alternatives_considered': None, 'source_segment_ids': ['a']})
-    with pytest.raises(ValidationError):
-        TimelineEventCandidate.model_validate({'event': 'E', 'event_type': 'Demo', 'raw_statement': 'R', 'temporal_expression': ' ', 'source_segment_ids': ['a'], 'temporal_source_segment_ids': ['a'], 'temporal_context_candidate': None, 'resolved_date': '2026-01-01'})
 
 
 def test_timeline_context_evidence_must_be_an_artifact_source():
