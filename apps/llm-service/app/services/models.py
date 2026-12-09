@@ -7,7 +7,7 @@ from app.providers.models import ProviderUsage
 from app.prompts.renderer import RenderedPrompt
 from app.schemas.candidates import SummaryActionsCandidate, SummaryActionsCandidateV2
 from app.schemas.request import ExtractionRequest
-from app.services.pipeline_profile import PROFILES
+from app.services.pipeline_profile import HISTORICAL_PROFILES
 
 
 @dataclass(frozen=True, slots=True)
@@ -33,7 +33,7 @@ class PreparedExtraction:
     completed_at: datetime | None = None
 
     def __post_init__(self) -> None:
-        profile = next((p for p in PROFILES if p.extraction == self.prompt_version), None)
+        profile = next((p for p in HISTORICAL_PROFILES if p.extraction == self.prompt_version), None)
         model = {"candidate-v1": SummaryActionsCandidate, "candidate-v2": SummaryActionsCandidateV2}.get(self.candidate_schema_version)
         if (
             profile is None

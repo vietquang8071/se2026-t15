@@ -113,3 +113,10 @@ def test_prepared_extraction_rejects_incompatible_metadata(prompt, schema):
     with pytest.raises(ValueError):
         PreparedExtraction(request=make_request(), candidate=candidate, prompt_version=prompt,
                            candidate_schema_version=schema, model_id="model")
+
+
+def test_prepared_extraction_rejects_six_module():
+    candidate = SummaryActionsCandidate.model_validate({"meeting_summary": None, "action_items": []})
+    with pytest.raises(ValueError):
+        PreparedExtraction(request=make_request(), candidate=candidate,
+                           prompt_version="extract-v1.2", candidate_schema_version="candidate-v3", model_id="model")

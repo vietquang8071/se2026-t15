@@ -488,3 +488,12 @@ def test_provider_timeout_is_propagated_without_retry():
         )
 
     assert len(provider.requests) == 1
+
+
+def test_v15_verifier_is_rejected_before_generation():
+    source = make_source()
+    provider = FakeProvider(result=response_for(source, all_supported(source)))
+    verifier = EvidenceVerifier(provider=provider, provider_name="fake-provider", prompt_version="evidence-v1.5")
+    with pytest.raises(EvidenceVerificationFailure):
+        asyncio.run(verifier.verify(source))
+    assert provider.requests == []

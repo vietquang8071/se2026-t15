@@ -8,13 +8,14 @@ from fastapi import Depends
 
 from app.api.dependencies import require_service_token
 from app.core.config import Settings
-from app.main import create_app
+from app.application import create_app
+from app.services.pipeline_profile import TEMPORAL_PROFILE
 from evaluation.provenance import RUNTIME_IDENTITY_PATH, build_runtime_identity
 
 
 def create_evaluation_app(*, settings: Settings | None = None):
     runtime_settings = settings or Settings()
-    application = create_app(settings=runtime_settings)
+    application = create_app(settings=runtime_settings, profile=TEMPORAL_PROFILE)
     identity = build_runtime_identity(
         runtime_settings,
         service=application.state.extraction_service,

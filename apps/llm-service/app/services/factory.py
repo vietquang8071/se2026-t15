@@ -8,7 +8,13 @@ from app.providers.protocol import LLMProvider
 from app.providers.timeout import ProviderTimeoutBound
 from app.services.evidence import EvidenceVerifier
 from app.services.orchestration import CandidateExtractionOrchestrator
-from app.services.pipeline_profile import PipelineProfile, TEMPORAL_PROFILE
+from app.services.pipeline_profile import (
+    HISTORICAL_PROFILES,
+    LEGACY_PROFILE,
+    PipelineProfile,
+    SIX_MODULE_PROFILE,
+    TEMPORAL_PROFILE,
+)
 from app.services.temporal_resolver import TemporalResolver
 from app.services.preflight import ExtractionPreflight
 from app.services.projection import ExtractionProjector
@@ -76,9 +82,18 @@ def create_verified_extraction_service(
     provider: LLMProvider | None = None,
     provider_name: str | None = None,
     preflight: ExtractionPreflight | None = None,
-    profile: PipelineProfile = TEMPORAL_PROFILE,
+    profile: PipelineProfile | None = None,
 ) -> VerifiedExtractionService:
     """Compose the complete fail-closed pipeline without performing I/O."""
+
+    if profile is None:
+        profile = {
+            "legacy": LEGACY_PROFILE,
+            "temporal": TEMPORAL_PROFILE,
+            "six_module": SIX_MODULE_PROFILE,
+        }[settings.llm_service_pipeline_profile]
+    if profile not in HISTORICAL_PROFILES:
+        raise ValueError("Requested pipeline composition is unavailable.")
 
     selected_provider, selected_name = _select_provider(
         settings, provider=provider, provider_name=provider_name

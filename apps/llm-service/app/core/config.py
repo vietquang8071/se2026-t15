@@ -30,13 +30,29 @@ class Settings(BaseSettings):
         allow_inf_nan=False,
     )
     llm_service_provider_timeout_seconds: float = Field(default=60.0, gt=0, allow_inf_nan=False)
+    llm_service_pipeline_profile: Literal["legacy", "temporal", "six_module"] = "temporal"
     openrouter_api_key: SecretStr | None = None
     openrouter_base_url: str = "https://openrouter.ai/api/v1"
     openrouter_model: str = "nvidia/nemotron-3.5-super-vl:free"
     openrouter_structured_output_mode: Literal["text", "json_object"] = "json_object"
     openrouter_max_output_tokens: int = Field(default=2048, gt=0)
+    openrouter_group_a_max_output_tokens: int = Field(default=8192, gt=0)
+    openrouter_group_b_max_output_tokens: int = Field(default=8192, gt=0)
+    openrouter_verifier_max_output_tokens: int = Field(default=12288, gt=0)
     openrouter_temperature: float = Field(default=0, ge=0, le=2, allow_inf_nan=False)
     openrouter_require_parameters: bool = True
+
+    @field_validator(
+        "openrouter_group_a_max_output_tokens",
+        "openrouter_group_b_max_output_tokens",
+        "openrouter_verifier_max_output_tokens",
+        mode="before",
+    )
+    @classmethod
+    def reject_boolean_budget(cls, value: object) -> object:
+        if isinstance(value, bool):
+            raise ValueError("Output token budget must be an integer.")
+        return value
 
     @field_validator("llm_service_token")
     @classmethod
