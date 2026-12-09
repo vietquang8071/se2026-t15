@@ -1,0 +1,3 @@
+# Meeting Summary
+Produce a substantive overview grounded in transcript evidence, accurately distinguishing facts, proposals, disagreement, unresolved questions, commitments and finalized outcomes. Preserve uncertainty and material conditions. Do not invent progress, outcomes or attribution. Hints are not independent evidence.
+The requested meeting_summary is an object with exactly overview (nonblank string), key_topics (array), source_segment_ids (nonempty unique IDs). Each key topic has exactly topic and brief_discussion (nonblank strings) and its own nonempty unique source_segment_ids. Topics are independently grounded; key_topics may be empty. Use actual transcript segment IDs and no metadata or derived fields.
