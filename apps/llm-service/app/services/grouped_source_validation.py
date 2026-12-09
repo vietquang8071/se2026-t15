@@ -19,6 +19,28 @@ class SourceInvalidDisposition:
     representative_target_id: str | None = None
 
 
+def _valid_source_segments(value: object) -> bool:
+    return type(value) is tuple and all(
+        type(item) is SourceSegmentReference
+        and type(item.segment_id) is str
+        and type(item.start) in (int, float)
+        and type(item.transcript_order) is int
+        for item in value
+    )
+
+
+def _valid_dispositions(value: object) -> bool:
+    return type(value) is tuple and all(
+        type(item) is SourceInvalidDisposition
+        and type(item.target_id) is str
+        and type(item.kind) is str and type(item.cause) is str
+        and type(item.basis_claim_ids) is tuple
+        and all(type(claim) is str for claim in item.basis_claim_ids)
+        and item.representative_target_id is None
+        for item in value
+    )
+
+
 def _source_index(plan: GroupedExtractionPlan) -> tuple[SourceSegmentReference, ...]:
     index = tuple(SourceSegmentReference(s.id, s.start, i)
                   for i, s in enumerate(plan.request.transcript.segments))
@@ -115,6 +137,8 @@ class SourceValidatedGroup:
 
     def _read(self, raw: str):
         try:
+            if type(raw) is not str:
+                raise ValueError('Invalid snapshot.')
             model = {'group_a': GroupACandidate, 'group_b': GroupBCandidate}[self.stage]
             return model.model_validate_json(raw)
         except (ValueError, TypeError, KeyError):
@@ -130,6 +154,14 @@ class SourceValidatedGroup:
 
     def validate(self):
         try:
+            if (type(self._original_json) is not str or type(self._valid_json) is not str
+                    or type(self._plan_binding) is not bytes or type(self._original_binding) is not bytes
+                    or type(self.mask) is not tuple or any(type(item) is not str for item in self.mask)
+                    or type(self.action_indexes) is not tuple or any(type(item) is not int for item in self.action_indexes)
+                    or type(self.topic_indexes) is not tuple or any(type(item) is not int for item in self.topic_indexes)
+                    or not _valid_source_segments(self.source_segments)
+                    or not _valid_dispositions(self.dispositions)):
+                raise ValueError('Invalid storage types.')
             self.plan.validate()
             expected_original = sha256(self._plan_binding + self.stage.encode() + self._original_json.encode()).digest()
             if (self._plan_binding != _binding(self.plan) or self._original_binding != expected_original

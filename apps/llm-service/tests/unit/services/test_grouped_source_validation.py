@@ -202,3 +202,117 @@ def test_source_preparation_does_not_log_sensitive_text(caplog):
     candidate = group_a([action(['seg-a1'], 'PRIVATE_LOG_SENTINEL')])
     GroupedSourceValidator().validate(plan_for(['action_items']), 'group_a', candidate)
     assert 'PRIVATE_LOG_SENTINEL' not in caplog.text
+
+
+@pytest.mark.parametrize(('field', 'indexes'), [
+    ('action_indexes', (False, 1)), ('action_indexes', (0, True)),
+    ('action_indexes', (0.0, 1)), ('action_indexes', (0, 1.0)),
+    ('topic_indexes', (False, 1)), ('topic_indexes', (0, True)),
+    ('topic_indexes', (0.0, 1)), ('topic_indexes', (0, 1.0)),
+])
+def test_index_element_types_rejected_at_construction_and_consumption(field, indexes):
+    if field == 'action_indexes':
+        state = GroupedSourceValidator().validate(plan_for(['action_items']), 'group_a',
+            group_a([action(['seg-a1']), action(['seg-a2'])]))
+    else:
+        state = GroupedSourceValidator().validate(plan_for(['meeting_summary']), 'group_b',
+            group_b(['seg-a1'], [topic(['seg-a1']), topic(['seg-a2'])]))
+    with pytest.raises(ValueError):
+        replace(state, **{field: indexes})
+    object.__setattr__(state, field, indexes)
+    with pytest.raises(ValueError):
+        state.validate()
+
+
+@pytest.mark.parametrize('wrong', [False, 0.0, '0'])
+def test_source_index_type_corruption_rejected(wrong):
+    state = GroupedSourceValidator().validate(plan_for(['action_items']), 'group_a', group_a([action(['seg-a1'])]))
+    first = replace(state.source_segments[0], transcript_order=wrong)
+    with pytest.raises(ValueError):
+        replace(state, source_segments=(first, *state.source_segments[1:]))
+    with pytest.raises(ValueError):
+        replace(state, source_segments=(object(), *state.source_segments[1:]))
+    object.__setattr__(state, 'source_segments', (first, *state.source_segments[1:]))
+    with pytest.raises(ValueError):
+        state.validate()
+
+
+@pytest.mark.parametrize('field', ['_valid_json', '_original_json', '_plan_binding', '_original_binding', 'mask', 'action_indexes', 'source_segments', 'dispositions'])
+def test_mutable_or_incompatible_storage_rejected(field):
+    state = GroupedSourceValidator().validate(plan_for(['action_items']), 'group_a', group_a([action(['seg-a1'], 'PRIVATE_SENTINEL')]))
+    current = getattr(state, field)
+    invalid = bytearray(current.encode() if isinstance(current, str) else current) if isinstance(current, (str, bytes)) else list(current)
+    with pytest.raises(ValueError) as error:
+        replace(state, **{field: invalid})
+    assert 'PRIVATE_SENTINEL' not in str(error.value)
+    object.__setattr__(state, field, invalid)
+    with pytest.raises(ValueError):
+        state.validate()
+
+
+def test_bytes_snapshot_and_invalid_nested_disposition_rejected():
+    state = GroupedSourceValidator().validate(plan_for(['action_items']), 'group_a', group_a([action(['seg-a1']), action(['unknown'])]))
+    with pytest.raises(ValueError):
+        replace(state, _valid_json=state._valid_json.encode())
+    disposition = replace(state.dispositions[0], basis_claim_ids=[])
+    with pytest.raises(ValueError):
+        replace(state, dispositions=(disposition,))
+    with pytest.raises(ValueError):
+        replace(state, dispositions=({'target_id': 'actions[1]'},))
+
+
+def test_float_two_rejected_when_equal_to_original_index():
+    state = GroupedSourceValidator().validate(plan_for(['action_items']), 'group_a',
+        group_a([action(['seg-a1']), action(['unknown']), action(['seg-a2'])]))
+    with pytest.raises(ValueError):
+        replace(state, action_indexes=(False, 2.0))
+
+
+def test_temporal_sources_normalize_independently_and_claims_retain_evidence():
+    from app.services.grouped_aggregation import GroupedSourceAggregator
+    data = json.loads(FIXTURE.read_text())
+    data['extraction']['requested_modules'] = ['action_items']
+    data['transcript']['segments'][1]['start'] = data['transcript']['segments'][0]['start']
+    third = dict(data['transcript']['segments'][1], id='seg-a3', start=25.0, end=26.0)
+    data['transcript']['segments'].append(third)
+    plan = GroupedExtractionPlan.prepare(ExtractionRequest.model_validate(data))
+    candidate = group_a([action(['seg-a3', 'seg-a2', 'seg-a1'], raw_due_expression='  trước thứ Sáu ',
+        temporal_source_segment_ids=['seg-a3', 'seg-a1'],
+        temporal_context_candidate={'day': 12, 'month': None, 'year': 2026,
+                                    'source_segment_ids': ['seg-a3', 'seg-a2']})])
+    state = GroupedSourceValidator().validate(plan, 'group_a', candidate)
+    original = state.original_candidate.action_items[0]
+    valid = state.source_valid_candidate.action_items[0]
+    assert original.source_segment_ids == ['seg-a3', 'seg-a2', 'seg-a1']
+    assert original.temporal_source_segment_ids == ['seg-a3', 'seg-a1']
+    assert original.temporal_context_candidate.source_segment_ids == ['seg-a3', 'seg-a2']
+    assert valid.source_segment_ids == ['seg-a1', 'seg-a2', 'seg-a3']
+    assert valid.temporal_source_segment_ids == ['seg-a1', 'seg-a3']
+    assert valid.temporal_context_candidate.source_segment_ids == ['seg-a2', 'seg-a3']
+    assert valid.raw_due_expression == '  trước thứ Sáu '
+    assert (valid.temporal_context_candidate.day, valid.temporal_context_candidate.month, valid.temporal_context_candidate.year) == (12, None, 2026)
+    aggregate = GroupedSourceAggregator().aggregate(plan, state, None)
+    claims = {claim.claim_type: claim for claim in aggregate.claims}
+    assert claims['task'].source_segment_ids == ('seg-a1', 'seg-a2', 'seg-a3')
+    assert claims['raw_due_expression'].source_segment_ids == ('seg-a1', 'seg-a3')
+    assert claims['temporal_context'].source_segment_ids == ('seg-a2', 'seg-a3')
+
+
+def test_corrupt_group_rejected_by_renderer_and_aggregate():
+    from app.core.config import Settings
+    from app.prompts.grouped_renderer import GroupedPromptRenderer
+    from app.prompts.renderer import PromptRendererError
+    from app.services.grouped_aggregation import GroupedSourceAggregator
+    plan = plan_for(['action_items', 'meeting_summary'])
+    state = GroupedSourceValidator().validate(plan, 'group_a', group_a([action(['seg-a1'])]))
+    other = GroupedSourceValidator().validate(plan, 'group_b', group_b(['seg-a1'], []))
+    aggregate = GroupedSourceAggregator().aggregate(plan, state, other)
+    with pytest.raises(ValueError):
+        replace(aggregate, _binding=bytearray(aggregate._binding))
+    with pytest.raises(ValueError):
+        replace(aggregate, source_segments=(replace(aggregate.source_segments[0], transcript_order=False), *aggregate.source_segments[1:]))
+    object.__setattr__(state, 'action_indexes', (False,))
+    with pytest.raises(PromptRendererError):
+        GroupedPromptRenderer(Settings()).render(plan, plan.bundles[1], group_a=state)
+    with pytest.raises(ValueError):
+        aggregate.validate()

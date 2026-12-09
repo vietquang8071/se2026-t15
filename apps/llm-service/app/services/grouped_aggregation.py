@@ -6,7 +6,9 @@ from hashlib import sha256
 from app.schemas.candidates import aggregate_group_candidates
 from app.services.grouped_claims import ABSENCE_PROPOSITION, GroupedClaimIdentity
 from app.services.grouped_planning import GroupedExtractionPlan
-from app.services.grouped_source_validation import SourceValidatedGroup, _binding
+from app.services.grouped_source_validation import (
+    SourceValidatedGroup, _binding, _valid_dispositions, _valid_source_segments,
+)
 from app.services.validation_models import temporal_context_content
 
 
@@ -92,6 +94,13 @@ class GroupedSourceValidatedExtraction:
 
     def validate(self):
         try:
+            if (type(self._binding) is not bytes or not _valid_source_segments(self.source_segments)
+                    or not _valid_dispositions(self.dispositions)
+                    or type(self.original_targets) is not tuple
+                    or any(type(target) is not str for target in self.original_targets)
+                    or type(self.claims) is not tuple
+                    or any(type(claim) is not GroupedClaimIdentity for claim in self.claims)):
+                raise ValueError('Invalid storage types.')
             if self._binding != _fingerprint(self.plan, self.group_a, self.group_b):
                 raise ValueError('Invalid binding.')
             _, _, sources, targets, claims, dispositions = _derive(self.plan, self.group_a, self.group_b)
