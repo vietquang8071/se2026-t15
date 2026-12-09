@@ -83,10 +83,10 @@ Runtime hiện có Meeting Summary, Action Items và TemporalResolver cho Action
 ### Danh sách Tasks kỹ thuật:
 
 - [ ] **Task 3.1: Temporal Date Resolution Engine (Xử lý Ngày tháng Timeline)**
-  - Dùng ngày họp `anchor_date` và timezone theo [Temporal Policy v2](llm/spec/temporal-resolution-v1.md). Với anchor `2026-10-05` và expression đủ điều kiện, đã xác minh:
-    - _"Thứ 6 demo"_ → ngày `2026-10-09`.
-    - _"Tuần sau deploy"_ → khoảng inclusive `2026-10-12` đến `2026-10-18`.
-    - _"Cuối tháng submit"_ → khoảng inclusive `2026-10-27` đến `2026-10-31`.
+  - Dùng ngày họp `anchor_date` và timezone theo [Temporal Policy v2](llm/spec/temporal-resolution-v1.md). Các ví dụ dùng anchor `2026-10-05` và giả định evidence, mốc tham chiếu, hướng thời gian và điều kiện phân giải đều hợp lệ:
+    - _"Thứ Sáu demo"_ → trích nguyên văn `Thứ Sáu` → `exact_date` là `2026-10-09`.
+    - _"Tuần sau deploy"_ → trích `Tuần sau` → khoảng inclusive `2026-10-12` đến `2026-10-18`.
+    - _"Cuối tháng submit"_ → trích `Cuối tháng` → khoảng inclusive `2026-10-27` đến `2026-10-31`.
   - Giữ cụm từ gốc và nguồn. Cụm mơ hồ hoặc chưa đủ điều kiện resolve có thể giữ `unresolved` và yêu cầu review khi publication safeguards cho phép. Loại claim thiếu evidence bắt buộc.
 - [ ] **Task 3.2: LLM Extraction Prompts & Schemas (6 Modules)**
   - **Module 1: Meeting Summary:** Prompt trích xuất bối cảnh, đoạn tóm tắt điều hành, các trụ cột thảo luận.

@@ -170,6 +170,7 @@ Bảng mô tả các bước của kiến trúc mục tiêu LLM-05. Mỗi bướ
 - prompt_version được trả trong response; mọi sửa đổi làm thay đổi cách trích xuất tăng version để evaluation có thể so sánh.
 - Chỉ đưa vào prompt dữ liệu cần thiết. Không gửi meeting IDs có ý nghĩa cá nhân, credentials hay nội dung không thuộc transcript.
 - Yêu cầu structured output theo capability đã cấu hình, parse JSON nghiêm ngặt và validate schema. LLM-05 không tự repair hoặc retry output sai.
+- Không yêu cầu, công khai, ghi log hoặc lưu chain-of-thought. Chỉ nhận artifact, source IDs và các field cần thiết. Provider-side reasoning giữ hành vi đã duyệt theo D13.
 
 ### 4.2 Provider abstraction
 
@@ -321,7 +322,7 @@ Runner và dataset sáu module còn pending. LLM-09 giữ benchmark thực lớn
 
 ## 9. Cấu trúc project đề xuất
 
-Đây là cấu trúc mục tiêu để review trước khi code, không phải các file đã tạo. Task hiện tại chỉ tạo hai Markdown design docs.
+Cây thư mục dưới đây là đề xuất lịch sử từ giai đoạn thiết kế LLM Service ban đầu. Đối chiếu source tree và các báo cáo LLM-01–04 để xác định cấu trúc đã triển khai. Các đường dẫn và internal interfaces của LLM-05 vẫn chờ xác nhận tại 05.1A theo roadmap đã duyệt.
 
 ~~~text
 apps/llm-service/

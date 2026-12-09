@@ -206,10 +206,11 @@ To avoid ambiguity, ensure consistent extraction, and provide high utility, the 
   * The UI may show the meeting anchor separately from meeting metadata. A metadata-only anchor does not create an extracted event.
 * **Temporal Resolution Logic:**
   * Use the meeting `anchor_date`, timezone, and [Temporal Policy v2](llm/spec/temporal-resolution-v1.md). Preserve the raw statement and source references.
-  * For anchor `2026-10-05`, eligible, verified expressions resolve as follows:
-    * *"Thứ 6 demo"* → `exact_date`, `2026-10-09`.
-    * *"Tuần sau deploy"* → `date_range`, `2026-10-12` through `2026-10-18` inclusive.
-    * *"Cuối tháng submit report"* → `date_range`, `2026-10-27` through `2026-10-31` inclusive.
+  * For anchor `2026-10-05`, these examples assume verified evidence, the required meeting-anchor reference and temporal orientation, and an eligible event:
+    * *"Thứ Sáu demo"* → extract `Thứ Sáu` verbatim → `exact_date`, `2026-10-09`.
+    * *"Tuần sau deploy"* → extract `Tuần sau` → `date_range`, `2026-10-12` through `2026-10-18` inclusive.
+    * *"Cuối tháng submit report"* → extract `Cuối tháng` → `date_range`, `2026-10-27` through `2026-10-31` inclusive.
+  * The current grammar does not recognize numeric `Thứ 6`. Keep the verbatim expression and use `unresolved` when publication safeguards permit. Do not rewrite it as `Thứ Sáu` to obtain an exact date.
   * Preserve `unresolved` with review and null date fields when the event is eligible but the expression cannot be resolved. Apply the [approved publication safeguards](llm-05/llm-05-overview.md#d11--failure-policy) when mandatory event or temporal evidence is missing.
 * **Output Format:** Order dated events by exact date or range start, then source time. Show unresolved events after dated events.
 * **Output Example ([Contract v1](llm/llm-service-contract.md#56-timeline--event-extraction)):**
@@ -248,7 +249,7 @@ To avoid ambiguity, ensure consistent extraction, and provide high utility, the 
 | **3. Decision Log** | What was conclusively agreed upon and why? | *"Chốt dùng Whisper API vì tốc độ và độ chính xác..."* | Decided: Use Whisper API for MVP |
 | **4. Open Issues** | What is still blocked, unknown, or unanswered? | *"Vấn đề rate limit khi audio dài vẫn chưa có cách giải quyết..."* | Unresolved Whisper 25MB file limit handling |
 | **5. Follow-up Items** | What external dependency or review is queued? | *"Tuần sau kiểm tra lại sau khi team DevOps gửi config..."* | Review DevOps infrastructure updates next week |
-| **6. Timeline / Event Extraction** | What is the project schedule/milestone roadmap? | *"Thứ 6 demo", "Tuần sau deploy"* | `2026-10-09`: Demo<br/>`2026-10-12`–`2026-10-18`: Deployment |
+| **6. Timeline / Event Extraction** | What is the project schedule/milestone roadmap? | *"Thứ Sáu demo", "Tuần sau deploy"* | `2026-10-09`: Demo<br/>`2026-10-12`–`2026-10-18`: Deployment |
 
 ---
 

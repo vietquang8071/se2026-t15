@@ -197,7 +197,7 @@ Luồng chính: **Meeting + audio → kiểm tra/chuẩn hóa → transcription 
 | P07-02 | AI      | LLM-05.1: nền tảng chung và vertical slice Summary/Action Items | `feat(extraction): refine summary and action items`       |
 | P07-03 | AI      | LLM-05.2: Decision Log và Open Issues, gồm kiểm chứng trạng thái đã chốt hoặc còn tồn đọng | `feat(extraction): add decisions and open issues`         |
 | P07-04 | AI      | LLM-05.3: Follow-ups và Timeline, giữ raw temporal expression và nguồn | `feat(extraction): add followups and timeline events`     |
-| P07-05 | BE      | Backend validate response Contract v1, ràng buộc meeting/revision và evidence refs trước khi lưu; semantic verification do LLM Service thực hiện | `feat(minutes): validate extracted artifacts and sources` |
+| P07-05 | BE      | Backend validate response Contract v1, ràng buộc meeting/revision và evidence refs trước khi lưu, và thực hiện bounded job retry theo error/retryability policy của Contract v1. Semantic verification thuộc LLM Service. Backend không tự sửa artifact hoặc tạo dữ liệu thiếu căn cứ. | `feat(minutes): validate extracted artifacts and sources` |
 | P07-06 | AI      | LLM-05.4: gold evaluation và nghiệm thu nghiệp vụ sáu module theo D14/D15 | `test(extraction): verify six module business outputs`    |
 
 **Hoàn thành khi — M2:** API có đủ sáu module sau các gate LLM-05. Claim bắt buộc phải có evidence hỗ trợ trước khi phát hành. `needs_review` chỉ áp dụng cho uncertainty an toàn. Module được yêu cầu mà không có kết quả hợp lệ làm cả request thất bại. Với Strict Absence, chỉ danh sách candidate rỗng từ đầu và có xác minh absence mới được trả `[]`.
