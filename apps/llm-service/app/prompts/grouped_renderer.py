@@ -9,9 +9,9 @@ from app.core.config import Settings
 from app.prompts.registry import GroupedPromptBundle, PromptRegistryError
 from app.prompts.renderer import PromptRenderer, PromptRendererError
 from app.providers.models import ProviderMessage, ProviderRequest
-from app.schemas.candidates import _raw_candidate_data
 from app.schemas.common import ContractModel, NonBlankString, OpaqueId, ensure_unique
 from app.services.grouped_planning import GroupedExtractionPlan
+from app.services.grouped_source_validation import SourceValidatedGroup
 
 
 class _Hint(ContractModel):
@@ -44,6 +44,30 @@ class GroupAHints(ContractModel):
     actions: list[ActionHint] | None
 
 
+def project_group_a_hints(plan: GroupedExtractionPlan, group_a: SourceValidatedGroup) -> GroupAHints:
+    """Project only source-valid Group A data bound to this complete plan."""
+    try:
+        plan.validate()
+        if type(group_a) is not SourceValidatedGroup:
+            raise ValueError('Invalid group.')
+        group_a.validate()
+        stages = dict(plan.stages)
+        if (set(stages) != {'group_a', 'group_b'} or group_a.stage != 'group_a'
+                or group_a.mask != stages['group_a'] or group_a.plan != plan
+                or group_a.plan._request_json != plan._request_json
+                or group_a.plan.bundles != plan.bundles):
+            raise ValueError('Incompatible group.')
+        actions = group_a.source_valid_candidate.action_items
+        return GroupAHints(decisions=None, open_issues=None, actions=[
+            ActionHint(task=item.task, owner=item.owner,
+                       raw_due_expression=item.raw_due_expression,
+                       source_segment_ids=list(item.source_segment_ids))
+            for item in actions
+        ])
+    except (ValueError, TypeError, AttributeError, KeyError):
+        raise ValueError('Invalid grouped hint source.') from None
+
+
 @dataclass(frozen=True, slots=True)
 class RenderedGroupedPrompt:
     stage: str
@@ -57,7 +81,7 @@ class GroupedPromptRenderer:
     def __init__(self, settings: Settings) -> None:
         self._budgets = {'group_a': settings.openrouter_group_a_max_output_tokens, 'group_b': settings.openrouter_group_b_max_output_tokens}
 
-    def render(self, plan: GroupedExtractionPlan, bundle: GroupedPromptBundle, *, hints: GroupAHints | None = None) -> RenderedGroupedPrompt:
+    def render(self, plan: GroupedExtractionPlan, bundle: GroupedPromptBundle, *, group_a: SourceValidatedGroup | None = None) -> RenderedGroupedPrompt:
         try:
             plan.validate()
             stages = dict(plan.stages)
@@ -68,17 +92,11 @@ class GroupedPromptRenderer:
             if bundle != plan.bundles[list(stages).index(stage)]:
                 raise ValueError('Incompatible prompt resources.')
             if stage == 'group_a' or 'group_a' not in stages:
-                if hints is not None:
+                if group_a is not None:
                     raise ValueError('Unexpected hints.')
                 hint_data = None
             else:
-                if type(hints) is not GroupAHints:
-                    raise ValueError('Hints are required.')
-                checked = GroupAHints.model_validate(_raw_candidate_data(hints))
-                for name, module in [('decisions', 'decision_log'), ('open_issues', 'open_issues'), ('actions', 'action_items')]:
-                    if (getattr(checked, name) is not None) != (module in stages['group_a']):
-                        raise ValueError('Hint mask mismatch.')
-                hint_data = checked.model_dump()
+                hint_data = project_group_a_hints(plan, group_a).model_dump()
             template = Template(bundle.group_template)
             required = {'output_language', 'requested_modules_json', 'meeting_context_json', 'transcript_segments_json', 'module_instructions'}
             if stage == 'group_b':

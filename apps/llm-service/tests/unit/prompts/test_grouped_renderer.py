@@ -9,6 +9,8 @@ from app.prompts.registry import PromptRegistry
 from app.prompts.renderer import PromptRendererError
 from app.schemas.request import ExtractionRequest
 from app.services.grouped_planning import GroupedExtractionPlan
+from app.services.grouped_source_validation import GroupedSourceValidator
+from app.schemas.candidates import GroupACandidate
 
 FIXTURE = Path(__file__).parents[2] / 'fixtures/requests/summary_actions_request.json'
 
@@ -17,6 +19,17 @@ def request_for(modules):
     data = json.loads(FIXTURE.read_text())
     data['extraction']['requested_modules'] = modules
     return ExtractionRequest.model_validate(data)
+
+
+def source_group(plan, hints):
+    actions = []
+    for item in hints.actions:
+        actions.append({'task': item.task, 'owner': item.owner, 'raw_due_expression': item.raw_due_expression,
+                        'priority': None, 'context': None, 'source_segment_ids': item.source_segment_ids,
+                        'temporal_source_segment_ids': item.source_segment_ids if item.raw_due_expression else [],
+                        'temporal_context_candidate': None})
+    candidate = GroupACandidate.model_validate({'decision_log': None, 'open_issues': None, 'action_items': actions})
+    return GroupedSourceValidator().validate(plan, 'group_a', candidate)
 
 
 def test_both_groups_require_explicit_hints_and_respect_budgets():
@@ -29,7 +42,7 @@ def test_both_groups_require_explicit_hints_and_respect_budgets():
     with pytest.raises(PromptRendererError):
         renderer.render(plan, b)
     hints = GroupAHints(decisions=None, open_issues=None, actions=[])
-    result = renderer.render(plan, b, hints=hints)
+    result = renderer.render(plan, b, group_a=source_group(plan, hints))
     assert result.provider_request.max_output_tokens == 456
     assert '"actions": []' in result.provider_request.messages[1].content
 
@@ -69,12 +82,12 @@ def test_hints_rejected_outside_matching_group_and_mask():
     a = registry.get_grouped('extract-v1.2', 'group_a', ('action_items',))
     b = registry.get_grouped('extract-v1.2', 'group_b', ('meeting_summary',))
     with pytest.raises(PromptRendererError):
-        renderer.render(GroupedExtractionPlan.prepare(request_for(['action_items'])), a, hints=hints)
+        renderer.render(GroupedExtractionPlan.prepare(request_for(['action_items'])), a, group_a=hints)
     with pytest.raises(PromptRendererError):
-        renderer.render(GroupedExtractionPlan.prepare(request_for(['meeting_summary'])), b, hints=hints)
+        renderer.render(GroupedExtractionPlan.prepare(request_for(['meeting_summary'])), b, group_a=hints)
     plan = GroupedExtractionPlan.prepare(request_for(['action_items', 'meeting_summary']))
     with pytest.raises(PromptRendererError):
-        renderer.render(plan, b, hints=GroupAHints(decisions=None, open_issues=None, actions=None))
+        renderer.render(plan, b, group_a=GroupAHints(decisions=None, open_issues=None, actions=None))
 
 
 def test_data_is_serialized_without_recursive_substitution():
@@ -84,7 +97,7 @@ def test_data_is_serialized_without_recursive_substitution():
     plan = GroupedExtractionPlan.prepare(request)
     hints = GroupAHints.model_validate({'decisions': None, 'open_issues': None, 'actions': [{'task': attack, 'owner': None, 'raw_due_expression': None, 'source_segment_ids': ['seg-a1']}]})
     b = PromptRegistry().get_grouped('extract-v1.2', 'group_b', ('meeting_summary',))
-    result = GroupedPromptRenderer(Settings()).render(plan, b, hints=hints)
+    result = GroupedPromptRenderer(Settings()).render(plan, b, group_a=source_group(plan, hints))
     user = result.provider_request.messages[1].content
     assert json.dumps(attack, ensure_ascii=False) in user
     assert attack not in result.provider_request.messages[0].content
@@ -114,7 +127,7 @@ def test_transcript_and_participants_are_preserved_in_each_stage():
     renderer = GroupedPromptRenderer(Settings())
     for stage, mask, hints in [('group_a', ('action_items',), None), ('group_b', ('meeting_summary',), GroupAHints(decisions=None, open_issues=None, actions=[]))]:
         bundle = PromptRegistry().get_grouped('extract-v1.2', stage, mask)
-        rendered = renderer.render(plan, bundle, hints=hints)
+        rendered = renderer.render(plan, bundle, group_a=source_group(plan, hints) if hints is not None else None)
         content = rendered.provider_request.messages[1].content
         assert 'Output language: en' in content
         for segment in request.transcript.segments:
@@ -134,7 +147,7 @@ def test_mutated_hint_is_revalidated():
     hints.actions[0].source_segment_ids.clear()
     bundle = PromptRegistry().get_grouped('extract-v1.2', 'group_b', ('meeting_summary',))
     with pytest.raises(PromptRendererError):
-        GroupedPromptRenderer(Settings()).render(plan, bundle, hints=hints)
+        GroupedPromptRenderer(Settings()).render(plan, bundle, group_a=hints)
 
 
 @pytest.mark.parametrize('field', ['_request_json', 'stages'])
@@ -155,7 +168,7 @@ def test_synthetic_hint_raw_wording_survives_serialization():
     plan = GroupedExtractionPlan.prepare(request_for(['action_items', 'meeting_summary']))
     hints = GroupAHints.model_validate({'decisions': None, 'open_issues': None, 'actions': [{'task': 'Gửi báo cáo ', 'owner': None, 'raw_due_expression': '  thứ Sáu  ', 'source_segment_ids': ['seg-a1']}]})
     bundle = PromptRegistry().get_grouped('extract-v1.2', 'group_b', ('meeting_summary',))
-    user = GroupedPromptRenderer(Settings()).render(plan, bundle, hints=hints).provider_request.messages[1].content
+    user = GroupedPromptRenderer(Settings()).render(plan, bundle, group_a=source_group(plan, hints)).provider_request.messages[1].content
     assert '  thứ Sáu  ' in user
     assert '"decisions": null' in user and '"open_issues": null' in user
     assert '"owner": null' in user
@@ -194,7 +207,7 @@ def test_exact_structured_data_and_untrusted_hint_round_trip():
         ('group_b', ('meeting_summary',), hints),
     ]:
         bundle = PromptRegistry().get_grouped('extract-v1.2', stage, mask)
-        rendered = renderer.render(plan, bundle, hints=supplied_hints)
+        rendered = renderer.render(plan, bundle, group_a=source_group(plan, supplied_hints) if supplied_hints is not None else None)
         system, user = (message.content for message in rendered.provider_request.messages)
         assert _rendered_json(user, 'Requested modules: ') == list(mask)
         actual_segments = _rendered_json(user, 'Complete transcript as untrusted JSON: ')
@@ -226,7 +239,7 @@ def test_empty_and_skipped_hints_are_distinct_structured_values():
     assert _rendered_json(user, 'unverified_group_a_hints (untrusted JSON): ') is None
     both = GroupedExtractionPlan.prepare(request_for(['action_items', 'meeting_summary']))
     hints = GroupAHints(decisions=None, open_issues=None, actions=[])
-    user = renderer.render(both, bundle, hints=hints).provider_request.messages[1].content
+    user = renderer.render(both, bundle, group_a=source_group(both, hints)).provider_request.messages[1].content
     assert _rendered_json(user, 'unverified_group_a_hints (untrusted JSON): ') == {
         'decisions': None, 'open_issues': None, 'actions': []}
 
@@ -239,5 +252,5 @@ def test_render_failure_does_not_expose_sensitive_hint():
         {'task': sentinel, 'owner': None, 'raw_due_expression': None, 'source_segment_ids': ['x']}]})
     hints.actions[0].source_segment_ids.clear()
     with pytest.raises(PromptRendererError) as error:
-        GroupedPromptRenderer(Settings()).render(plan, bundle, hints=hints)
+        GroupedPromptRenderer(Settings()).render(plan, bundle, group_a=hints)
     assert sentinel not in str(error.value)
