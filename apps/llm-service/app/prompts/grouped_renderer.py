@@ -6,7 +6,7 @@ from string import Template
 from pydantic import Field, field_validator
 
 from app.core.config import Settings
-from app.prompts.registry import GroupedPromptBundle, PromptRegistry, PromptRegistryError
+from app.prompts.registry import GroupedPromptBundle, PromptRegistryError
 from app.prompts.renderer import PromptRenderer, PromptRendererError
 from app.providers.models import ProviderMessage, ProviderRequest
 from app.schemas.candidates import _raw_candidate_data
@@ -65,7 +65,7 @@ class GroupedPromptRenderer:
             mask = stages[stage]
             if bundle.prompt_version != plan.profile.extraction or bundle.candidate_schema_version != plan.profile.candidate or tuple(name for name, _ in bundle.module_templates) != mask:
                 raise ValueError('Incompatible bundle.')
-            if bundle != PromptRegistry().get_grouped(plan.profile.extraction, stage, mask):
+            if bundle != plan.bundles[list(stages).index(stage)]:
                 raise ValueError('Incompatible prompt resources.')
             if stage == 'group_a' or 'group_a' not in stages:
                 if hints is not None:

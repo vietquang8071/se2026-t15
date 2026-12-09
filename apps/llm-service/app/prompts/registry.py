@@ -7,6 +7,9 @@ from string import Template
 from app.schemas.candidates import GROUP_MODULES
 
 
+GROUPED_PROMPT_MODULES = frozenset({"action_items", "meeting_summary"})
+
+
 _PROMPT_FILES: dict[str, tuple[str, str, str]] = {
     "extract-v1.0": ("v1/system.md", "v1/summary_actions.md", "candidate-v1"),
     "extract-v1.1": ("v1_1/system.md", "v1_1/summary_actions.md", "candidate-v2"),
@@ -102,23 +105,16 @@ class PromptRegistry:
     def get_grouped(self, prompt_version: str, stage: str, modules: tuple[str, ...]) -> GroupedPromptBundle:
         if prompt_version != "extract-v1.2" or stage not in GROUP_MODULES:
             raise PromptRegistryError("Unsupported grouped prompt version or stage.")
-        supported = {"action_items", "meeting_summary"}
-        if not modules or len(modules) != len(set(modules)) or not set(modules) <= supported or not set(modules) <= set(GROUP_MODULES[stage]):
+        if not modules or len(modules) != len(set(modules)) or not set(modules) <= GROUPED_PROMPT_MODULES or not set(modules) <= set(GROUP_MODULES[stage]):
             raise PromptRegistryError("Unsupported grouped prompt modules.")
         ordered = tuple(name for name in GROUP_MODULES[stage] if name in modules)
         base = "extract_v1_2/"
         system = self._read_template(base + "system.md")
         group = self._read_template(base + stage + ".md")
         blocks = tuple((name, self._read_template(base + "modules/" + name + ".md")) for name in ordered)
-        placeholders = {"output_language", "requested_modules_json", "meeting_context_json", "transcript_segments_json", "module_instructions"}
-        if stage == "group_b":
-            placeholders.add("unverified_group_a_hints_json")
-        for text, expected in [(system, set()), (group, placeholders), *((block, set()) for _, block in blocks)]:
-            template = Template(text)
-            identifiers = [match.group('named') or match.group('braced') for match in template.pattern.finditer(text) if match.group('named') or match.group('braced')]
-            if not template.is_valid() or set(identifiers) != expected or len(identifiers) != len(expected):
-                raise PromptRegistryError("Grouped prompt placeholders are invalid.")
-        return GroupedPromptBundle(prompt_version, "candidate-v3", stage, system, group, blocks)
+        bundle = GroupedPromptBundle(prompt_version, "candidate-v3", stage, system, group, blocks)
+        validate_grouped_bundle(bundle, prompt_version, "candidate-v3", stage, ordered)
+        return bundle
 
     def _read_template(self, relative_path: str) -> str:
         try:
@@ -129,3 +125,25 @@ class PromptRegistry:
         if not template.strip():
             raise PromptRegistryError("Prompt template is empty.")
         return template
+
+
+def validate_grouped_bundle(bundle: GroupedPromptBundle, prompt_version: str, candidate_version: str, stage: str, modules: tuple[str, ...]) -> None:
+    """Validate a prepared bundle without consulting the filesystem."""
+    if (type(bundle) is not GroupedPromptBundle or bundle.prompt_version != prompt_version
+            or bundle.candidate_schema_version != candidate_version or bundle.stage != stage
+            or type(bundle.module_templates) is not tuple
+            or any(type(item) is not tuple or len(item) != 2 for item in bundle.module_templates)
+            or tuple(name for name, _ in bundle.module_templates) != modules):
+        raise PromptRegistryError("Incompatible grouped prompt bundle.")
+    placeholders = {"output_language", "requested_modules_json", "meeting_context_json", "transcript_segments_json", "module_instructions"}
+    if stage == "group_b":
+        placeholders.add("unverified_group_a_hints_json")
+    for text, expected in [(bundle.system_template, set()), (bundle.group_template, placeholders),
+                           *((block, set()) for _, block in bundle.module_templates)]:
+        if not isinstance(text, str) or not text.strip():
+            raise PromptRegistryError("Grouped prompt template is empty.")
+        template = Template(text)
+        identifiers = [match.group("named") or match.group("braced") for match in template.pattern.finditer(text)
+                       if match.group("named") or match.group("braced")]
+        if not template.is_valid() or set(identifiers) != expected or len(identifiers) != len(expected):
+            raise PromptRegistryError("Grouped prompt placeholders are invalid.")

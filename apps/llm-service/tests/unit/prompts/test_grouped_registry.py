@@ -77,3 +77,22 @@ def test_duplicate_placeholder_rejected(tmp_path):
     path.write_text(path.read_text() + '\n${output_language}')
     with pytest.raises(PromptRegistryError):
         PromptRegistry(template_root=tmp_path).get_grouped('extract-v1.2', 'group_a', ('action_items',))
+
+
+def test_grouped_prompt_policy_and_exact_enums():
+    registry = PromptRegistry()
+    action = registry.get_grouped('extract-v1.2', 'group_a', ('action_items',))
+    summary = registry.get_grouped('extract-v1.2', 'group_b', ('meeting_summary',))
+    system = action.system_template.lower()
+    action_text = action.module_templates[0][1].lower()
+    summary_text = summary.module_templates[0][1].lower()
+    for phrase in ('recognition errors', 'unclear speech', 'corrections',
+                   'contradictions', 'source ids', 'distinct artifacts'):
+        assert phrase in system
+    for phrase in ('participant-to-speaker mapping', 'seniority', 'broad aspirations',
+                   'future commitment', 'partial', 'consolidate repeated',
+                   'priority must be stated', 'meeting anchor', 'material negation'):
+        assert phrase in action_text
+    for phrase in ('uncertainty', 'disagreement', 'garbled speech', 'transcript takes precedence'):
+        assert phrase in summary_text
+    assert 'High, Medium, Low or null' in action.module_templates[0][1]
