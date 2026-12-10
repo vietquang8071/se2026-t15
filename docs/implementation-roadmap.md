@@ -289,10 +289,6 @@ flowchart LR
 
 ## 6. Issue → Branch → Commit → PR
 
-**Quy ước riêng của Sơn (đã chốt):** chỉ làm và commit/push trên `son_branch`;
-không tự tạo PR. Chỉ khi Sơn yêu cầu mới mở PR vào `main`, giữ nhánh sau merge; không tạo nhánh feature/docs
-mới. Workflow bên dưới là quy trình chung của nhóm, không áp dụng cho nhánh Sơn.
-
 Workflow thông thường theo `CONTRIBUTING.md`: tạo branch từ `develop`, PR về `develop`, áp dụng Code Review Rules và Squash and Merge. Release dùng PR `develop → main` theo đồng thuận của nhóm. Không push trực tiếp lên `main`/`develop`.
 
 Ví dụ task P02-04, nếu chưa có Issue:

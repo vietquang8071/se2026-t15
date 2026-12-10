@@ -147,13 +147,5 @@ Approval của thành viên khác là tùy chọn. Tác giả không được t�
 thể hỗ trợ review nhưng không tự approve hay thay trách nhiệm của tác giả.
 Giữ yêu cầu đồng thuận release khi đưa thay đổi vào `main`.
 
-### Ngoại lệ riêng của Son
-
-Theo yêu cầu của Son, mọi công việc cho Son phải dùng nhánh lâu dài `son_branch`
-và commit/push vào nhánh đó. Không tạo nhánh feature/docs/fix mới. Chỉ tạo PR khi
-Son yêu cầu rõ ràng. PR đó nhắm vào `main` và phải giữ lại `son_branch` sau merge.
-Ngoại lệ này ưu tiên hơn workflow chung chỉ đối với công việc cho Son. Không sửa
-nhánh của thành viên khác.
-
 Áp dụng [SECURITY.md](SECURITY.md) khi thiết kế, triển khai, review hoặc báo cáo
 vấn đề bảo mật.
