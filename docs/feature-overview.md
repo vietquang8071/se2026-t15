@@ -2,7 +2,7 @@
 
 > **Cập nhật kiến trúc audio:** Các mô tả Whisper, timestamp theo từ và chia chunk bên dưới là kế hoạch/lịch sử cũ. Pipeline hiện tại dùng một request `gpt-4o-transcribe-diarize`, transcript v2 theo segment; xem [audio service API](audio-service-api.md). Các phần App/LLM vẫn cần tích hợp và kiểm chứng riêng.
 
-- **Document Version:** 1.1
+- **Document Version:** 1.2
 - **Target Milestone:** Minimum Viable Product (MVP)
 - **Parent Document:** [docs/product-description.md](product-description.md)
 - **Repository:** `se2026-t15`
@@ -11,7 +11,9 @@
 
 ## Overview
 
-Dựa trên 6 nghiệp vụ kinh doanh đã thống nhất trong [Product Description](product-description.md), hệ thống MVP được phân chia thành **4 Feature Cards (Epic/Tính năng cốt lõi)** với các Task kỹ thuật cụ thể dưới đây:
+> **Quyết định phạm vi 2026-12-10:** Summary, Action Items, Decision Log và Open Issues thuộc MVP; Follow-up Items và Timeline Events chuyển Post-MVP. Public LLM Contract v1 giữ sáu slots. Thiết kế LLM-05 sáu module hiện hữu phải được cập nhật và review trong Phase B trước khi triển khai. Không thay đổi LLM-04, FC1/FC2, timeline nguồn hoặc timestamps.
+
+Dựa trên 4 nghiệp vụ MVP đã thống nhất trong [Product Description](product-description.md), hệ thống MVP được phân chia thành **4 Feature Cards (Epic/Tính năng cốt lõi)** với các Task kỹ thuật cụ thể dưới đây:
 
 ```mermaid
 flowchart TD
@@ -35,7 +37,7 @@ flowchart TD
 - [ ] **Task 1.2: Meeting Metadata Capture Form**
   - Thu thập thông tin bối cảnh cuộc họp:
     - Tiêu đề cuộc họp (`title`)
-    - Ngày họp (`anchor_date` - bắt buộc để tính toán Timeline)
+    - Ngày họp (`anchor_date` - bắt buộc để phân giải deadline của Action Items)
     - Danh sách người tham gia (`participants` - hỗ trợ gán nhãn người nói).
 - [ ] **Task 1.3: Audio Pre-processing**
   - Chuẩn hóa WAV và nén toàn bộ nguồn thành MP3; từ chối file provider từ 24 MB.
@@ -73,28 +75,27 @@ flowchart TD
 
 ---
 
-## Feature Card 3: Business Extraction & Temporal Resolution Engine (Trích xuất 6 Nghiệp vụ & Xử lý Thời gian)
+## Feature Card 3: Business Extraction & Temporal Resolution Engine (Trích xuất 4 Nghiệp vụ & Xử lý Thời gian)
 
-- **Mục tiêu:** Sử dụng LLM để trích xuất chuẩn xác 6 module nghiệp vụ từ transcript và chuẩn hóa mốc thời gian thành ngày cụ thể, khoảng ngày hoặc trạng thái chưa phân giải.
-- **User Story:** _"Là người dùng, tôi muốn tự động nhận được tóm tắt, việc cần làm, quyết định, vấn đề tồn đọng, việc theo dõi và lộ trình ngày tháng cụ thể từ cuộc họp."_
+- **Mục tiêu:** Sử dụng LLM để trích xuất chuẩn xác 4 module nghiệp vụ từ transcript và chuẩn hóa deadline của Action Items thành ngày cụ thể, khoảng ngày hoặc trạng thái chưa phân giải.
+- **User Story:** _"Là người dùng, tôi muốn tự động nhận được tóm tắt, việc cần làm, quyết định, vấn đề tồn đọng và deadline có căn cứ từ cuộc họp."_
 
-Runtime hiện có Meeting Summary, Action Items và TemporalResolver cho Action Items. Phần còn lại của FC3 theo [thiết kế LLM-05](llm-05/llm-05-overview.md) và [roadmap đã duyệt](llm-05/llm-05-implementation-roadmap.md), đang chờ triển khai.
+Runtime hiện có Meeting Summary, Action Items và TemporalResolver cho Action Items. Phần còn lại của FC3 là Decision Log và Open Issues. [Thiết kế LLM-05 sáu module](llm-05/llm-05-overview.md) và [roadmap cũ](llm-05/llm-05-implementation-roadmap.md) đang chờ cập nhật theo phạm vi mới; chưa triển khai runtime.
 
 ### Danh sách Tasks kỹ thuật:
 
-- [ ] **Task 3.1: Temporal Date Resolution Engine (Xử lý Ngày tháng Timeline)**
+- [ ] **Task 3.1: Temporal Date Resolution Engine (Xử lý deadline Action Items)**
   - Dùng ngày họp `anchor_date` và timezone theo [Temporal Policy v2](llm/spec/temporal-resolution-v1.md). Các ví dụ dùng anchor `2026-10-05` và giả định evidence, mốc tham chiếu, hướng thời gian và điều kiện phân giải đều hợp lệ:
     - _"Thứ Sáu demo"_ → trích nguyên văn `Thứ Sáu` → `exact_date` là `2026-10-09`.
     - _"Tuần sau deploy"_ → trích `Tuần sau` → khoảng inclusive `2026-10-12` đến `2026-10-18`.
     - _"Cuối tháng submit"_ → trích `Cuối tháng` → khoảng inclusive `2026-10-27` đến `2026-10-31`.
   - Giữ cụm từ gốc và nguồn. Cụm mơ hồ hoặc chưa đủ điều kiện resolve có thể giữ `unresolved` và yêu cầu review khi publication safeguards cho phép. Loại claim thiếu evidence bắt buộc.
-- [ ] **Task 3.2: LLM Extraction Prompts & Schemas (6 Modules)**
+- [ ] **Task 3.2: LLM Extraction Prompts & Schemas (4 Modules)**
   - **Module 1: Meeting Summary:** Prompt trích xuất bối cảnh, đoạn tóm tắt điều hành, các trụ cột thảo luận.
   - **Module 2: Action Items:** Prompt trích xuất công việc, người phụ trách, deadline (kèm timestamp gốc).
   - **Module 3: Decision Log:** Prompt trích xuất quyết định chốt, lý do lựa chọn (rationale), phương án thay thế.
   - **Module 4: Open Issues / Questions:** Prompt trích xuất các khúc mắc, blocker chưa giải quyết được.
-  - **Module 5: Follow-up Items:** Prompt trích xuất điểm cần kiểm tra lại, phụ thuộc bên thứ 3, lịch họp kế tiếp.
-  - **Module 6: Timeline / Event Extraction:** Trích xuất mốc dự án có biểu thức thời gian và evidence phù hợp.
+  - **Deferred — Post-MVP:** Module 5 (Follow-up Items) và Module 6 (Timeline / Event Extraction) giữ schema Contract v1 nhưng không thuộc runtime/acceptance MVP.
 - [ ] **Task 3.3: Structured Output Parsing & Validation (JSON Schema / DTO theo stack service)**
   - Parse JSON nghiêm ngặt, validate schema và xác minh ngữ nghĩa của evidence từ transcript. Trả lỗi khi module được yêu cầu không có kết quả hợp lệ. LLM-05 không tự retry hoặc repair structured output.
 - [ ] **Task 3.4: Audio Source Timestamp Linking**
@@ -110,18 +111,16 @@ Runtime hiện có Meeting Summary, Action Items và TemporalResolver cho Action
 ### Danh sách Tasks kỹ thuật:
 
 - [ ] **Task 4.1: Meeting Minutes Document View**
-  - Thiết kế layout hiển thị đầy đủ 6 block nghiệp vụ:
+  - Thiết kế layout hiển thị đầy đủ 4 block nghiệp vụ:
     - Block Summary (Executive Overview)
     - Block Action Items (Bảng to-do có checkbox, người phụ trách, deadline)
     - Block Decision Log (Thẻ quyết định + lý do)
     - Block Open Issues (Thẻ cảnh báo vấn đề còn tồn đọng)
-    - Block Follow-up Items (Danh sách việc cần kiểm tra tiếp)
-    - Block Project Timeline (Giao diện timeline trực quan hiển thị các mốc `05/10`, `08/10`, `12/10`...)
 - [ ] **Task 4.2: Interactive Audio Player with Click-to-Jump**
-  - Trình phát audio đồng bộ: Khi người dùng click vào timestamp của một Action Item, Decision, hoặc Timeline Event, audio player tự động nhảy tới đúng giây đó và phát.
+  - Trình phát audio đồng bộ: Khi người dùng click vào timestamp của một Action Item, Decision hoặc Open Issue, audio player tự động nhảy tới đúng giây đó và phát.
 - [ ] **Task 4.3: Interactive Transcript Inspector**
   - Hiển thị toàn bộ transcript có gắn nhãn Speaker và timestamp.
   - Cho phép người dùng search từ khóa trong transcript hoặc click vào từng câu để nghe.
 - [ ] **Task 4.4: Document Exporter (Markdown & Copy-to-Clipboard)**
-  - Xuất toàn bộ biên bản cuộc họp thành định dạng Markdown tiêu chuẩn (`.md`) để đưa vào Notion/GitHub/Obsidian.
+  - Xuất biên bản đủ bốn module MVP thành định dạng Markdown tiêu chuẩn (`.md`) để đưa vào Notion/GitHub/Obsidian.
   - Nút Copy Quick Summary để dán nhanh vào Slack/Email.
