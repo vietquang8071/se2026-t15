@@ -2,7 +2,11 @@
 
 from __future__ import annotations
 
+from copy import deepcopy
+
 from app.core.config import Settings
+from app.prompts.grouped_renderer import GroupedPromptRenderer
+from app.providers.errors import ProviderConfigurationError
 from app.providers.openrouter import OpenRouterAdapter
 from app.providers.protocol import LLMProvider
 from app.providers.timeout import ProviderTimeoutBound
@@ -22,6 +26,7 @@ from app.services.response_builder import ResponseBuilder
 from app.services.source_validation import SourceValidator
 from app.services.temporal_safeguards import TemporalReviewProcessor
 from app.services.verified_extraction import VerifiedExtractionService
+from app.services.grouped_orchestration import GroupedExtractionOrchestrator
 
 
 def _select_provider(
@@ -55,6 +60,60 @@ def _select_provider(
 def _validate_capabilities(preflight: ExtractionPreflight) -> None:
     if not preflight._supported_modules <= SUPPORTED_MODULES:
         raise ValueError("Preflight capabilities do not match the historical pipeline.")
+
+
+def _grouped_settings_snapshot(settings: Settings) -> Settings:
+    """Revalidate the full caller-owned configuration without coercing mutations."""
+    try:
+        if (type(settings) is not Settings or set(settings.__dict__) != set(Settings.model_fields)
+                or settings.__pydantic_extra__):
+            raise ValueError()
+        return Settings.model_validate(deepcopy(settings.__dict__), strict=True)
+    except (ValueError, TypeError, AttributeError):
+        raise ProviderConfigurationError() from None
+
+
+def create_grouped_extraction_orchestrator(
+    settings: Settings,
+    *,
+    provider: LLMProvider | None = None,
+    provider_name: str | None = None,
+    model_id: str | None = None,
+    registry=None,
+    renderer=None,
+    source_validator=None,
+    aggregator=None,
+    require_parameters: bool | None = None,
+    allow_fallbacks: bool | None = None,
+) -> GroupedExtractionOrchestrator:
+    """Compose the internal development pipeline without executing a request."""
+    snapshot = _grouped_settings_snapshot(settings)
+    if (snapshot.openrouter_structured_output_mode != 'json_object'
+            or snapshot.openrouter_temperature != 0):
+        raise ProviderConfigurationError()
+    if provider is not None and not isinstance(provider, OpenRouterAdapter) and model_id is None:
+        raise ProviderConfigurationError()
+    if provider_name is not None and type(provider_name) is not str:
+        raise ProviderConfigurationError()
+    configured_model = snapshot.openrouter_model
+    if model_id is not None and (type(model_id) is not str or model_id != configured_model):
+        raise ProviderConfigurationError()
+    selected, selected_name = _select_provider(snapshot, provider=provider, provider_name=provider_name)
+    if isinstance(selected, OpenRouterAdapter):
+        adapter_settings = _grouped_settings_snapshot(selected._settings)
+        if (adapter_settings.openrouter_model != configured_model
+                or adapter_settings.llm_service_provider_timeout_seconds != snapshot.llm_service_provider_timeout_seconds
+                or adapter_settings.openrouter_require_parameters is not True
+                or snapshot.openrouter_require_parameters is not True):
+            raise ProviderConfigurationError()
+        selected = OpenRouterAdapter(adapter_settings, transport_factory=selected._transport_factory)
+    selected_renderer = renderer if renderer is not None else GroupedPromptRenderer(snapshot)
+    return GroupedExtractionOrchestrator(
+        provider=selected, provider_name=selected_name, model_id=configured_model,
+        settings=snapshot, renderer=selected_renderer, registry=registry,
+        source_validator=source_validator, aggregator=aggregator,
+        require_parameters=require_parameters, allow_fallbacks=allow_fallbacks,
+    )
 
 
 def create_candidate_orchestrator(

@@ -1,0 +1,361 @@
+"""Internal finalized execution records for grouped extraction; no provider calls."""
+
+from dataclasses import dataclass, field
+from datetime import datetime, timedelta
+from hashlib import sha256
+from math import isfinite
+from secrets import token_bytes
+
+from app.providers.models import ProviderUsage
+from app.services.grouped_aggregation import GroupedSourceValidatedExtraction
+from app.services.grouped_planning import GroupedExtractionPlan
+from app.services.grouped_source_validation import SourceValidatedGroup, _binding
+from app.services.pipeline_profile import PipelineProfile, SIX_MODULE_PROFILE
+
+
+def _number(value, *, positive=False):
+    return type(value) in (int, float) and isfinite(value) and (value > 0 if positive else value >= 0)
+
+
+def _identity(value):
+    return type(value) is str and bool(value) and value == value.strip() and not any(c.isspace() or ord(c) < 32 for c in value)
+
+
+def _utc(value):
+    return type(value) is datetime and value.tzinfo is not None and value.utcoffset() == timedelta(0)
+
+
+@dataclass(frozen=True, slots=True)
+class EffectiveGenerationSettings:
+    max_output_tokens: int
+    temperature: float
+    structured_output_mode: str
+    provider_timeout_seconds: float
+    require_parameters: bool | None = None
+    allow_fallbacks: bool | None = None
+    application_fallback: bool = False
+
+    def __post_init__(self):
+        self.validate()
+
+    def validate(self):
+        if (type(self.max_output_tokens) is not int or self.max_output_tokens <= 0
+                or not _number(self.temperature) or self.temperature != 0
+                or type(self.structured_output_mode) is not str or self.structured_output_mode != 'json_object'
+                or not _number(self.provider_timeout_seconds, positive=True)
+                or (self.require_parameters is not None and type(self.require_parameters) is not bool)
+                or (self.allow_fallbacks is not None and type(self.allow_fallbacks) is not bool)
+                or self.allow_fallbacks is True or type(self.application_fallback) is not bool or self.application_fallback):
+            raise ValueError('Invalid effective generation settings.')
+
+
+@dataclass(frozen=True, slots=True)
+class UsageSnapshot:
+    input_tokens: int
+    output_tokens: int
+
+    def __post_init__(self):
+        self.validate()
+
+    def validate(self):
+        if any(type(v) is not int or v < 0 for v in (self.input_tokens, self.output_tokens)):
+            raise ValueError('Invalid token usage.')
+
+    @classmethod
+    def from_provider(cls, usage: ProviderUsage):
+        if type(usage) is not ProviderUsage or set(usage.__dict__) != {'input_tokens', 'output_tokens'} or usage.__pydantic_extra__:
+            raise ValueError('Invalid token usage.')
+        return cls(usage.input_tokens, usage.output_tokens)
+
+    def to_provider(self):
+        self.validate()
+        return ProviderUsage(input_tokens=self.input_tokens, output_tokens=self.output_tokens)
+
+
+_FAILURE_CODES = {
+    'configuration': {'PROVIDER_CONFIGURATION_ERROR'},
+    'provider_rate_limit': {'PROVIDER_RATE_LIMIT'},
+    'provider_timeout': {'PROVIDER_TIMEOUT'},
+    'request_timeout': {'REQUEST_TIMEOUT'},
+    'cancelled': {None},
+    'provider_failure': {'PROVIDER_FAILURE'},
+    'provider_truncated': {'PROVIDER_FAILURE', 'INVALID_STRUCTURED_OUTPUT'},
+    'candidate_schema_invalid': {'INVALID_STRUCTURED_OUTPUT'},
+    'source_validation_failed': {'UNVERIFIED_EVIDENCE'},
+    'internal_invariant': {'INTERNAL_ERROR'},
+}
+
+
+@dataclass(frozen=True, slots=True)
+class RequestExecutionContext:
+    plan: GroupedExtractionPlan = field(repr=False)
+    execution_id: bytes = field(default_factory=lambda: token_bytes(32), repr=False)
+
+    def __post_init__(self):
+        self.validate()
+
+    def validate(self):
+        try:
+            if (type(self.plan) is not GroupedExtractionPlan or type(self.plan._integrity) is not bytes
+                    or type(self.execution_id) is not bytes or len(self.execution_id) != 32):
+                raise ValueError()
+            self.plan.validate()
+        except (ValueError, TypeError, AttributeError):
+            raise ValueError('Invalid execution context.') from None
+
+
+@dataclass(frozen=True, slots=True)
+class GenerationStageMetadata:
+    context: RequestExecutionContext = field(repr=False)
+    plan: GroupedExtractionPlan = field(repr=False)
+    stage: str
+    requested_modules: tuple[str, ...]
+    profile: PipelineProfile
+    provider: str
+    requested_model_id: str
+    returned_model_id: str | None
+    started_at: datetime
+    completed_at: datetime
+    token_usage: UsageSnapshot | None
+    effective_settings: EffectiveGenerationSettings
+    outcome: str
+    error_code: str | None
+    finish_category: str | None = None
+    failure_category: str | None = None
+    elapsed_seconds: float | None = None
+    candidate_binding: bytes | None = field(default=None, repr=False)
+    plan_binding: bytes = field(default=b'', repr=False)
+    association_binding: bytes = field(default=b'', repr=False)
+
+    def __post_init__(self):
+        self.validate()
+
+    @classmethod
+    def create(cls, context, stage, *, source_validated=None, **kwargs):
+        try:
+            if type(context) is not RequestExecutionContext:
+                raise ValueError()
+            context.validate()
+            plan = context.plan
+            candidate_binding = None
+            if source_validated is not None:
+                if type(source_validated) is not SourceValidatedGroup:
+                    raise ValueError()
+                source_validated.validate()
+                if source_validated.plan != plan or source_validated.stage != stage:
+                    raise ValueError()
+                candidate_binding = source_validated._original_binding
+            plan_binding = _binding(plan)
+            association = sha256(context.execution_id + plan_binding + stage.encode() + (candidate_binding or b'')).digest()
+            return cls(context=context, plan=plan, stage=stage, requested_modules=dict(plan.stages)[stage],
+                       profile=plan.profile, candidate_binding=candidate_binding,
+                       plan_binding=plan_binding, association_binding=association, **kwargs)
+        except (ValueError, TypeError, KeyError, AttributeError):
+            raise ValueError('Invalid generation stage metadata.') from None
+
+    def validate(self):
+        try:
+            if type(self.context) is not RequestExecutionContext or type(self.plan) is not GroupedExtractionPlan:
+                raise ValueError()
+            self.context.validate()
+            self.plan.validate()
+            if (self.context.plan != self.plan or type(self.plan._integrity) is not bytes
+                    or type(self.plan_binding) is not bytes or self.plan_binding != _binding(self.plan)
+                    or type(self.stage) is not str or self.stage not in ('group_a', 'group_b')
+                    or type(self.requested_modules) is not tuple
+                    or any(type(m) is not str for m in self.requested_modules)
+                    or not self.requested_modules or self.requested_modules != dict(self.plan.stages)[self.stage]
+                    or type(self.profile) is not PipelineProfile or self.profile != SIX_MODULE_PROFILE
+                    or any(type(getattr(self.profile, name)) is not str for name in ('extraction', 'candidate', 'evidence', 'verdict', 'temporal_policy'))
+                    or not _identity(self.provider) or not _identity(self.requested_model_id)
+                    or (self.returned_model_id is not None and not _identity(self.returned_model_id))
+                    or not _utc(self.started_at) or not _utc(self.completed_at) or self.completed_at < self.started_at
+                    or (self.elapsed_seconds is not None and not _number(self.elapsed_seconds))
+                    or type(self.effective_settings) is not EffectiveGenerationSettings
+                    or (self.candidate_binding is not None and type(self.candidate_binding) is not bytes)
+                    or type(self.association_binding) is not bytes
+                    or self.association_binding != sha256(self.context.execution_id + self.plan_binding + self.stage.encode() + (self.candidate_binding or b'')).digest()):
+                raise ValueError()
+            self.effective_settings.validate()
+            if self.token_usage is not None:
+                if type(self.token_usage) is not UsageSnapshot:
+                    raise ValueError()
+                self.token_usage.validate()
+            if self.finish_category is not None and (type(self.finish_category) is not str or self.finish_category not in ('stop', 'length', 'other', 'unknown')):
+                raise ValueError()
+            if type(self.outcome) is not str:
+                raise ValueError()
+            if self.outcome == 'succeeded':
+                if (self.returned_model_id != self.requested_model_id or self.error_code is not None
+                        or self.failure_category is not None or self.finish_category != 'stop'
+                        or type(self.candidate_binding) is not bytes or len(self.candidate_binding) != 32):
+                    raise ValueError()
+            elif self.outcome == 'failed':
+                if (type(self.failure_category) is not str or self.failure_category not in _FAILURE_CODES
+                        or (self.error_code is not None and type(self.error_code) is not str)
+                        or self.error_code not in _FAILURE_CODES[self.failure_category] | {None}
+                        or (self.failure_category == 'cancelled' and self.error_code is not None)
+                        or (self.failure_category in ('candidate_schema_invalid', 'source_validation_failed')
+                            and self.finish_category not in (None, 'stop'))
+                        or (self.failure_category == 'provider_truncated'
+                            and self.finish_category not in (None, 'length'))):
+                    raise ValueError()
+            else:
+                raise ValueError()
+        except (ValueError, TypeError, KeyError, AttributeError, OverflowError):
+            raise ValueError('Invalid generation stage metadata.') from None
+
+
+@dataclass(frozen=True, slots=True)
+class ExecutedExtractionGroup:
+    source_validated: SourceValidatedGroup = field(repr=False)
+    metadata: GenerationStageMetadata
+
+    def __post_init__(self):
+        self.validate()
+
+    def validate(self):
+        try:
+            if type(self.source_validated) is not SourceValidatedGroup or type(self.metadata) is not GenerationStageMetadata:
+                raise ValueError()
+            self.source_validated.validate()
+            self.metadata.validate()
+            source, meta = self.source_validated, self.metadata
+            if (type(source.plan._integrity) is not bytes or meta.outcome != 'succeeded' or meta.stage != source.stage or meta.requested_modules != source.mask
+                    or meta.profile != source.plan.profile or meta.plan != source.plan
+                    or meta.plan_binding != source._plan_binding or meta.candidate_binding != source._original_binding):
+                raise ValueError()
+        except (ValueError, TypeError, AttributeError):
+            raise ValueError('Invalid executed extraction group.') from None
+
+
+@dataclass(frozen=True, slots=True)
+class GroupedExecutionResult:
+    source_validated: GroupedSourceValidatedExtraction = field(repr=False)
+    executed_groups: tuple[ExecutedExtractionGroup, ...]
+    extraction_completed_at: datetime
+
+    def __post_init__(self):
+        self.validate()
+
+    def validate(self):
+        try:
+            if type(self.source_validated) is not GroupedSourceValidatedExtraction or type(self.executed_groups) is not tuple:
+                raise ValueError()
+            self.source_validated.validate()
+            if not self.executed_groups or len(self.executed_groups) != len(self.source_validated.plan.stages):
+                raise ValueError()
+            previous = None
+            first = None
+            for group, (stage, mask) in zip(self.executed_groups, self.source_validated.plan.stages, strict=True):
+                if type(group) is not ExecutedExtractionGroup:
+                    raise ValueError()
+                group.validate()
+                meta = group.metadata
+                if (meta.stage != stage or meta.requested_modules != mask
+                        or group.source_validated != getattr(self.source_validated, stage)
+                        or (previous is not None and meta.started_at < previous.completed_at)):
+                    raise ValueError()
+                if first is None:
+                    first = meta
+                elif (meta.context.execution_id != first.context.execution_id
+                      or meta.provider != first.provider or meta.requested_model_id != first.requested_model_id
+                      or meta.returned_model_id != first.returned_model_id
+                      or meta.effective_settings.temperature != first.effective_settings.temperature
+                      or meta.effective_settings.structured_output_mode != first.effective_settings.structured_output_mode
+                      or meta.effective_settings.provider_timeout_seconds != first.effective_settings.provider_timeout_seconds
+                      or meta.effective_settings.require_parameters != first.effective_settings.require_parameters
+                      or meta.effective_settings.allow_fallbacks != first.effective_settings.allow_fallbacks
+                      or meta.effective_settings.application_fallback != first.effective_settings.application_fallback):
+                    raise ValueError()
+                previous = meta
+            if not _utc(self.extraction_completed_at) or self.extraction_completed_at < previous.completed_at:
+                raise ValueError()
+        except (ValueError, TypeError, AttributeError):
+            raise ValueError('Invalid grouped execution result.') from None
+
+    @property
+    def plan(self):
+        self.validate()
+        return self.source_validated.plan
+
+    @property
+    def stage_metadata(self):
+        self.validate()
+        return tuple(group.metadata for group in self.executed_groups)
+
+    @property
+    def provider(self):
+        return self.stage_metadata[0].provider
+
+    @property
+    def requested_model_id(self):
+        return self.stage_metadata[0].requested_model_id
+
+    @property
+    def returned_model_id(self):
+        return self.stage_metadata[0].returned_model_id
+
+    @property
+    def started_at(self):
+        return self.stage_metadata[0].started_at
+
+    @property
+    def extraction_usage(self):
+        records = self.stage_metadata
+        if any(record.token_usage is None for record in records):
+            return None
+        return UsageSnapshot(sum(record.token_usage.input_tokens for record in records),
+                             sum(record.token_usage.output_tokens for record in records))
+
+
+class RequestStageDiagnostics:
+    """A caller-owned collector for one execution attempt."""
+
+    __slots__ = ('_context', '_plan', '_plan_binding', '_records')
+
+    def __init__(self, context: RequestExecutionContext):
+        if type(context) is not RequestExecutionContext:
+            raise ValueError('Invalid diagnostic context.')
+        context.validate()
+        plan = context.plan
+        self._context = context
+        self._plan = plan
+        self._plan_binding = _binding(plan)
+        self._records = ()
+
+    def record(self, metadata: GenerationStageMetadata):
+        try:
+            if type(metadata) is not GenerationStageMetadata or type(self._records) is not tuple:
+                raise ValueError()
+            self._plan.validate()
+            self._context.validate()
+            metadata.validate()
+            if self._plan_binding != _binding(self._plan) or metadata.plan != self._plan or metadata.plan_binding != self._plan_binding or metadata.context.execution_id != self._context.execution_id:
+                raise ValueError()
+            for record in self._records:
+                record.validate()
+            expected = tuple(stage for stage, _ in self._plan.stages)
+            if (len(self._records) >= len(expected) or metadata.stage != expected[len(self._records)]
+                    or (self._records and (self._records[-1].outcome == 'failed' or metadata.started_at < self._records[-1].completed_at))):
+                raise ValueError()
+            self._records += (metadata,)
+        except (ValueError, TypeError, AttributeError):
+            raise ValueError('Invalid diagnostic record.') from None
+
+    @property
+    def records(self):
+        try:
+            if type(self._records) is not tuple:
+                raise ValueError()
+            self._plan.validate()
+            self._context.validate()
+            if self._plan_binding != _binding(self._plan):
+                raise ValueError()
+            for record in self._records:
+                if type(record) is not GenerationStageMetadata:
+                    raise ValueError()
+                record.validate()
+            return self._records
+        except (ValueError, TypeError, AttributeError):
+            raise ValueError('Invalid diagnostic context.') from None
