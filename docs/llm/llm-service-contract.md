@@ -1,6 +1,6 @@
 # Hợp đồng API của LLM Service
 
-**Phiên bản hợp đồng:** 1.0 · **Trạng thái:** Models và API đã triển khai; runtime hiện hỗ trợ Summary và Action Items · **Phạm vi:** Giao tiếp REST/JSON giữa Web Backend và LLM Service
+**Phiên bản hợp đồng:** 1.0 (không đổi) · **Trạng thái:** Models/API đã triển khai; runtime hiện tại Summary/Actions; mục tiêu LLM-05 bốn modules · **Phạm vi:** REST/JSON giữa Web Backend và LLM Service
 
 ## Mục lục
 
@@ -20,7 +20,18 @@
 
 Tài liệu này định nghĩa request và response của LLM Service v1 để Web Backend, Audio Processing Service và LLM Service có thể phát triển độc lập. Request nhận transcript đã được chuẩn hóa; service không nhận audio, không chạy ASR/diarization và không truy cập PostgreSQL.
 
-Runtime tại `apps/llm-service` mặc định dùng `TEMPORAL_PROFILE`: Candidate-v2, Evidence Verification v1.4 và Temporal Policy v2 với TemporalResolver deterministic cho Action Items. Contract v1 định nghĩa sáu module slots; runtime phục vụ `meeting_summary` và `action_items`, từ chối request có bốn module còn lại. Các ví dụ sáu module minh họa Contract v1 cho mục tiêu [LLM-05](../llm-05/llm-05-overview.md). Candidate-v3, V15 claims, relationships và dispositions là hợp đồng nội bộ sẽ khóa trong [LLM-05.1A](../llm-05/llm-05-implementation-roadmap.md#051a--lock-technical-contracts).
+Runtime tại `apps/llm-service` mặc định dùng `TEMPORAL_PROFILE`: Candidate-v2, Evidence Verification v1.4 và Temporal Policy v2 cho Action Items. `LEGACY_PROFILE` giữ explicit historical regression/evaluation. Contract v1 có sáu module slots; runtime tại `412d8c9` chỉ hỗ trợ `meeting_summary` và `action_items` và từ chối request chứa module khác trước generation. Product scope PR #47 và [redesign PR #48](https://github.com/vietquang8071/se2026-t15/pull/48) đã merge. [LLM-05](../llm-05/llm-05-overview.md) target `FOUR_MODULE_PROFILE` (chưa triển khai): bổ sung Decision/Open Issue; Follow-up/Timeline Post-MVP. Candidate-v3, V15, relationships/dispositions là internal contracts theo [TC/CR](../llm-05/llm-05-technical-contracts.md); §11.4 residual gaps còn mở. Public schema, error codes, endpoint và field definitions không đổi. Không có bằng chứng runtime bốn module hoặc activation từ các ví dụ tài liệu.
+
+| Module | Public Contract v1 | Current runtime | LLM-05 target |
+|---|---|---|---|
+| `meeting_summary` | Retained | Supported | Supported |
+| `action_items` | Retained | Supported | Supported |
+| `decision_log` | Retained | Unsupported | Supported |
+| `open_issues` | Retained | Unsupported | Supported |
+| `follow_up_items` | Retained | Unsupported | Deferred — Post-MVP |
+| `timeline_events` | Retained | Unsupported | Deferred — Post-MVP |
+
+Capability validation is separate from schema parsing. For an otherwise valid request containing any unsupported module, reject the whole request with `400 VALIDATION_ERROR`, non-retryable, before provider invocation; never silently drop that module. Successful target responses have six keys, deferred keys always null. No public version selector or automatic fallback.
 
 Tài liệu liên quan:
 
@@ -110,6 +121,8 @@ Web Backend sở hữu lifecycle, retry và deduplication của job. LLM Service
 ## 3. Request schema
 
 ### 3.1 Request mẫu đầy đủ
+
+> Historical six-module request shape for schema compatibility only. It is rejected by current runtime and by planned FOUR_MODULE capability validation. For a successful target example see §9.8.
 
 ~~~json
 {
@@ -253,7 +266,7 @@ Speaker thiếu được biểu diễn bằng `speaker_id: null`; không đượ
 | `extraction.output_language` | string | Có | MVP hỗ trợ `vi` hoặc `en`; field xác định ngôn ngữ văn bản artifact, không dịch transcript gốc. |
 | `extraction.requested_modules` | string array | Có | Từ 1 đến 6 giá trị duy nhất trong enum dưới đây; không cho phép mảng rỗng hoặc giá trị `all`. |
 
-Enum module: `meeting_summary`, `action_items`, `decision_log`, `open_issues`, `follow_up_items`, `timeline_events`.
+Enum module (public schema, không phải capability): `meeting_summary`, `action_items`, `decision_log`, `open_issues`, `follow_up_items`, `timeline_events`.
 
 ### 3.3 Quy tắc validation tổng quát
 
@@ -269,6 +282,8 @@ Enum module: `meeting_summary`, `action_items`, `decision_log`, `open_issues`, `
 ### 4.1 Response thành công
 
 `200 OK` chỉ được trả khi mọi module được yêu cầu đã chạy và response đã qua kiểm tra schema, temporal resolution và evidence checks.
+
+> Historical illustrative response shape below (schema layout only, not a valid full Summary or supported runtime response). Six public slots remain; in FOUR_MODULE Follow-up/Timeline are always null. See §9.8 for a complete target example.
 
 ~~~json
 {
@@ -334,7 +349,7 @@ Trong schema thực, object `meeting_summary` phải có đầy đủ field theo
 
 Nếu module được yêu cầu nhưng không sinh được kết quả có thể dùng theo contract, toàn request thất bại bằng error code phù hợp. Không được trả `null` cho requested module trong response `status: "completed"`. `needs_review: true` dùng cho artifact có nội dung và evidence có thể dẫn tới nguồn nhưng cần người xác nhận; nó không thay thế processing failure khi output sai schema hoặc không có evidence hợp lệ.
 
-**Mục tiêu LLM-05 — Strict Absence (D10/D11, FTCR):** Chỉ list module được yêu cầu có candidate list rỗng từ đầu và absence được xác minh mới được phát hành `[]`. Nếu danh sách ban đầu có candidate nhưng tất cả bị loại, trả `502 UNVERIFIED_EVIDENCE`. Một module được yêu cầu thất bại làm cả request trả lỗi có cấu trúc. `needs_review` chỉ áp dụng khi các claim bắt buộc về core và lifecycle đã được evidence hỗ trợ. Runtime hiện đã kiểm chứng absence cho Action Items rỗng. LLM-05 áp dụng Strict Absence cho cả năm list modules và giữ semantics của historical profiles.
+**Mục tiêu LLM-05 — Strict Absence (D10/D11, FTCR):** Chỉ requested list module có original candidate array rỗng và supported absence mới được phát hành `[]`. Nếu original nonempty list mất hết candidate, trả `502 UNVERIFIED_EVIDENCE`; một requested module failure làm cả request fail. `needs_review` không thay thế mandatory core/lifecycle support. Runtime hiện tại kiểm chứng Action absence; FOUR_MODULE mở rộng cho ba list modules (Actions, Decisions, Issues), không tạo deferred absence claims. Historical profiles giữ semantics.
 
 ### 4.3 Processing IDs và thứ tự
 
@@ -342,9 +357,11 @@ Nếu module được yêu cầu nhưng không sinh được kết quả có th�
 - ID được gán sau khi sort từng module và đánh số liên tục theo đúng thứ tự item được trả về; đây không phải durable database ID. Web Backend tạo/persist ID riêng.
 - `source_timestamp` là projection để hiển thị; được tính từ `start` nhỏ nhất trong `source_segment_ids` của item, format `HH:MM:SS.mmm`. Không dùng timestamp do model tự trả.
 - `source_segment_ids` là định danh evidence ổn định hơn timestamp; client nên dùng ID để tìm segment rồi seek audio bằng `segments[].start`.
-- Các list ngoài Timeline Events được xếp theo source time tăng dần. Timeline Events được xếp theo resolved date/range start, sau đó theo source time; item chưa resolve nằm sau item có ngày và được gắn review.
+- Supported list artifacts được sort theo earliest own numeric source start, sau đó original index (target TC-06/CR-22); ID gán sau validation. Timeline date/range sorting thuộc historical Post-MVP definition, không chạy trong MVP.
 
 ## 5. Quy tắc sáu business modules
+
+> Sections 5.1–5.4 describe supported MVP scope (Decision/Issue pending implementation); 5.5/5.6 are retained public schema/historical Post-MVP definitions only. Field tables and old examples do not imply runtime support. Internal rules TC/CR are normative for publication.
 
 Xem [Product Description](../product-description.md) và định nghĩa nghiệp vụ LLM-05 đã duyệt trong [D01–D07](../llm-05/llm-05-overview.md#3-approved-design-decisions). Field được giữ từ schema gốc được đánh dấu **gốc**; field mới để hỗ trợ contract, nguồn hoặc trạng thái kiểm tra được đánh dấu **proposed extension**. Field nullable không có nghĩa model được phép đoán giá trị.
 
@@ -395,6 +412,8 @@ Ví dụ:
 
 ### 5.2 Action Items
 
+
+FOUR_MODULE additionally requires pending-at-meeting-end commitment per TC-08/CR-06; completed/cancelled tasks and mere proposals excluded. Historical explicit profiles unchanged. Pure review/milestone is not automatically Action; independently qualifying commitment still eligible.
 **Định nghĩa:** Công việc cụ thể có deliverable, được cam kết trong cuộc họp. Chỉ đưa thành Action Item khi có bằng chứng cho task. Nếu task rõ nhưng owner chưa xác định, có thể trả candidate `owner: null` và `needs_review: true`; không coi đó là task đã phân công. Giữ null cho owner chưa được xác nhận.
 
 | Field | Type | Bắt buộc | Quy tắc |
@@ -476,7 +495,7 @@ Ví dụ:
 
 ### 5.4 Open Issues / Unresolved Questions
 
-**Định nghĩa:** Câu hỏi, blocker hoặc bất đồng có ý nghĩa và còn chưa giải quyết ở cuối cuộc họp. Việc giao người xử lý không tự đóng issue. Nếu một kế hoạch cụ thể được thống nhất để xử lý vấn đề, nội dung đó có thể đồng thời là Follow-up Item nhưng phải có ý nghĩa khác và evidence riêng.
+**Định nghĩa:** Câu hỏi, blocker hoặc bất đồng có ý nghĩa và còn chưa giải quyết ở cuối cuộc họp. Assignment không tự đóng issue; một Action có commitment độc lập để xử lý issue có thể cùng xuất hiện với issue còn mở, nếu từng artifact có evidence riêng. Follow-up artifact không thuộc MVP.
 
 | Field | Type | Bắt buộc | Quy tắc |
 |---|---|---:|---|
@@ -510,6 +529,8 @@ Ví dụ:
 
 ### 5.5 Follow-up Items
 
+> **Deferred — Post-MVP.** Public model and historical definition/example retained unchanged except scope labels. Not a requested/processed module in FOUR_MODULE.
+
 **Định nghĩa:** Bước điều phối, kiểm tra lại hoặc checkpoint đã được xác lập và còn hiệu lực. Follow-up theo dõi tiến độ hoặc phụ thuộc; Action Item là cam kết có deliverable. Hai artifact chỉ cùng xuất hiện khi mỗi bên đủ điều kiện riêng.
 
 | Field | Type | Bắt buộc | Quy tắc |
@@ -518,7 +539,7 @@ Ví dụ:
 | `item` | string | Có | **Gốc**; hành động theo dõi/điểm cần quay lại. |
 | `responsible_party` | string hoặc null | Có | **Gốc**; chỉ nếu được xác định; nếu không là null. |
 | `target_trigger_or_date` | string hoặc null | Có | **Gốc**; biểu thức/trigger gốc như “sau khi có bộ dữ liệu”; null nếu không nêu. |
-| `target_temporal_resolution` | TemporalResolution hoặc null | Có | **Proposed extension**; Với LLM-05, chỉ dùng cho expression thuộc chính checkpoint theo D06; target thiếu hoặc thuần dependency giữ resolution null. |
+| `target_temporal_resolution` | TemporalResolution hoặc null | Có | **Proposed extension**; Historical deferred definition: chỉ dùng cho expression thuộc chính checkpoint theo D06; target thiếu hoặc thuần dependency giữ resolution null. |
 | `source_timestamp` | string | Có | **Gốc**; tính từ evidence. |
 | `source_segment_ids` | string array | Có | **Proposed extension**. |
 | `needs_review` | boolean | Có | **Proposed extension**; true khi owner, trigger hoặc ngày còn cần xác nhận. |
@@ -550,6 +571,8 @@ Ví dụ:
 ~~~
 
 ### 5.6 Timeline / Event Extraction
+
+> **Deferred — Post-MVP.** Public model and historical definition/example retained. Project Timeline extraction and sorting deferred; source/transcript timeline and timestamps remain.
 
 **Định nghĩa:** Milestone, demo, release, deadline hoặc event dự án được nói trong cuộc họp. Không phải timeline playback/runtime của audio. Không tạo event chỉ từ metadata meeting; nội dung phải được nói và có source segment hợp lệ.
 
@@ -594,7 +617,7 @@ Ví dụ:
 
 ### 5.7 TemporalResolution dùng chung
 
-`TemporalResolution` là proposed extension dùng trong Action Items, Follow-ups và Timeline Events. Field raw được giữ ở module cha: `raw_due_expression`, `target_trigger_or_date` hoặc `raw_statement`.
+`TemporalResolution` là public schema dùng trong Action Items, Follow-ups và Timeline Events; raw fields tương ứng `raw_due_expression`, `target_trigger_or_date`, `raw_statement`. Runtime hiện tại và FOUR_MODULE chỉ xử lý Action temporal; deferred public models vẫn giữ nguyên.
 
 | Field | Type | Bắt buộc | Ý nghĩa |
 |---|---|---:|---|
@@ -618,10 +641,10 @@ Invariant:
 
 - Không tự bịa owner, due date, priority, rationale, alternatives, blocker severity hoặc danh tính speaker.
 - Không đổi proposal/opinion thành decision; không đổi Open Issue thành Action Item nếu không có commitment; không đổi Follow-up thành task chỉ vì có động từ.
-- Không đặt claim không có evidence vào field bình thường rồi chỉ dựa vào một confidence score. Nếu claim còn hữu ích nhưng chưa thể xác minh, gắn `needs_review: true`; nếu không có source ID hợp lệ thì bỏ claim hoặc trả processing error khi module không còn kết quả dùng được.
+- Không đặt unsupported claim vào field bình thường rồi chỉ dựa trên confidence score/review flag. FOUR_MODULE giữ mandatory core/lifecycle support, S1–S8 safe optional removal, strict absence và fail-closed theo TC-04/06/07/08 và D10/D11; không tự repair hoặc thêm facts.
 - `needs_review` phải bằng true khi `review_reasons` không rỗng; khi false, `review_reasons` phải là `[]`.
-- Với array module, không có item phù hợp là `[]`, không phải null. Summary vẫn là object nếu được yêu cầu; metadata đã biết được copy/tính từ request.
-- Các danh sách artifact ngoài Timeline Events được sort theo `source_timestamp` tăng dần. Timeline Events được sort theo ngày exact hoặc ngày bắt đầu của range, sau đó theo `source_timestamp`; item unresolved đứng sau item có ngày. ID do service gán tuần tự theo thứ tự trả về của từng module.
+- Với requested supported list module, chỉ verified genuine absence mới là `[]`, không phải null. Summary là object nếu requested. Deferred và unrequested keys null khi success; lỗi không biểu diễn bằng null hoặc [].
+- FOUR_MODULE sort từng supported list theo own numeric source start và original index; gán IDs sau validation. Historical Timeline date/range sorting deferred (schema giữ nguyên).
 - `review_reasons` chỉ nhận các mã: `owner_unconfirmed`, `date_range_needs_confirmation`, `temporal_unresolved`, `evidence_unverified`, `conflicting_statements`, `speaker_unmapped` và `claim_uncertain`. Dùng mảng rỗng khi không cần review; client nên xử lý mã chưa biết theo hướng tương thích khi contract được mở rộng.
 
 ## 6. Temporal resolution
@@ -636,7 +659,7 @@ Invariant:
 
 ### 6.2 Quy tắc resolve v1
 
-[Temporal Policy v2](spec/temporal-resolution-v1.md) quy định grammar, eligibility và verified context. Runtime dùng policy này cho Action Items; dùng chung resolver cho Follow-up và Timeline là mục tiêu LLM-05.
+[Temporal Policy v2](spec/temporal-resolution-v1.md) quy định grammar, eligibility và verified context. Runtime hiện tại dùng cho Action Items; LLM-05 tái sử dụng resolver với explicit V15 Action adapter theo D06/TC-09. Follow-up/Timeline adapters deferred. Canonical 100 matrix giữ nguyên; N09 Action mandatory, N09 Follow-up/X13 deferred, không tính passed.
 
 | Biểu thức | Quy tắc |
 |---|---|
@@ -657,7 +680,7 @@ Invariant:
 
 ### 6.3 Nhất quán giữa modules
 
-LLM chỉ trích raw phrase, event/task context và source segment IDs. Python `TemporalResolver` tính calendar result. Trong LLM-05, Action Items, Follow-ups và Timeline dùng cùng resolver với anchor/timezone của request. Mỗi claim cần evidence và context thuộc đúng target; không sao chép resolution giữa targets.
+LLM chỉ trích raw due expression, Action context và source segment IDs. Python `TemporalResolver` tính calendar result. FOUR_MODULE chỉ xử lý Action targets: evidence và verified context đúng target/role/occurrence, preserve condition/raw span và own sources, không sao chép resolution/context. Missing raw due → null; supported dependency-only raw có thể unresolved nếu CR-10 safeguards cho phép, không chế calendar date. Không đổi R01–R18 hay historical profiles.
 
 Với dữ liệu mẫu `anchor_date = 2026-10-05`, `timezone = Asia/Ho_Chi_Minh`:
 
@@ -738,9 +761,11 @@ Mọi lỗi dùng cùng envelope. `request_id` bằng ID đã parse được ho�
 
 ### 9.1 Request đầy đủ
 
-Request đầy đủ ở mục 3.1 là fixture cho cả sáu module. Timestamps đều nằm trong duration, speaker mapping được cung cấp, và thời gian là offset audio gốc.
+Request đầy đủ ở mục 3.1 là historical schema-compatibility example cho sáu module, không phải request được runtime hiện tại hoặc FOUR_MODULE chấp nhận. Timestamps đều nằm trong duration, speaker mapping được cung cấp, và thời gian là offset audio gốc.
 
 ### 9.2 Response thành công cho cả sáu module
+
+> Historical schema fixture, not a successful current or LLM-05 request. Values below preserved for six-slot compatibility and traceability, not new acceptance evidence.
 
 ~~~json
 {
@@ -1050,6 +1075,8 @@ Response:
 
 ### 9.4 Response có danh sách rỗng
 
+> Historical six-module empty-list example retained for schema compatibility only. Current/target capability preflight rejects this request; see §9.8 for target genuine-absence example with deferred slots null.
+
 Request:
 
 ~~~json
@@ -1197,13 +1224,288 @@ Với anchor `2026-10-05`, cụm “tuần sau deploy” giữ nguyên phạm vi
 }
 ~~~
 
+### 9.8 Target LLM-05 — four-module examples (not executed)
+
+These synthetic examples illustrate the planned public HTTP contract, assuming every mandatory evidence/qualification/temporal gate passes. They are not model outputs, test results or current runtime capability. Existing six-module examples remain historical schema fixtures.
+
+**A. Full four-module request and successful response**
+
+~~~json
+{
+  "contract_version": "1.0",
+  "request_id": "req-four-module-demo",
+  "meeting": {
+    "id": "meeting-four",
+    "title": "MVP planning",
+    "anchor_date": "2026-10-05",
+    "timezone": "Asia/Ho_Chi_Minh",
+    "duration_seconds": 60,
+    "participants": [
+      {
+        "id": "participant-alex",
+        "display_name": "Alex",
+        "speaker_ids": [
+          "speaker_1"
+        ]
+      },
+      {
+        "id": "participant-maria",
+        "display_name": "Maria",
+        "speaker_ids": [
+          "speaker_2"
+        ]
+      }
+    ]
+  },
+  "transcript": {
+    "revision_id": "transcript-r1",
+    "language": "vi-VN",
+    "segments": [
+      {
+        "id": "seg-001",
+        "start": 1,
+        "end": 9,
+        "speaker_id": "speaker_1",
+        "text": "Tôi cam kết hoàn thành bản OpenAPI vào thứ Sáu này."
+      },
+      {
+        "id": "seg-002",
+        "start": 10,
+        "end": 18,
+        "speaker_id": "speaker_2",
+        "text": "Cả nhóm thống nhất dùng PostgreSQL cho MVP."
+      },
+      {
+        "id": "seg-003",
+        "start": 20,
+        "end": 30,
+        "speaker_id": "speaker_1",
+        "text": "Nguyên nhân lỗi timeout vẫn chưa được xác định."
+      }
+    ]
+  },
+  "extraction": {
+    "output_language": "vi",
+    "requested_modules": [
+      "meeting_summary",
+      "action_items",
+      "decision_log",
+      "open_issues"
+    ]
+  }
+}
+~~~
+
+~~~json
+{
+  "contract_version": "1.0",
+  "request_id": "req-four-module-demo",
+  "status": "completed",
+  "meeting_id": "meeting-four",
+  "transcript_revision_id": "transcript-r1",
+  "requested_modules": [
+    "meeting_summary",
+    "action_items",
+    "decision_log",
+    "open_issues"
+  ],
+  "modules": {
+    "meeting_summary": {
+      "title": "MVP planning",
+      "date": "2026-10-05",
+      "duration_minutes": 1,
+      "participants": [
+        "Alex",
+        "Maria"
+      ],
+      "overview": "Alex cam kết hoàn thành bản OpenAPI vào thứ Sáu này. Nhóm thống nhất dùng PostgreSQL cho MVP; nguyên nhân lỗi timeout chưa được xác định.",
+      "key_topics": [],
+      "source_segment_ids": [
+        "seg-001",
+        "seg-002",
+        "seg-003"
+      ],
+      "needs_review": false,
+      "review_reasons": []
+    },
+    "action_items": [
+      {
+        "id": "ACT-001",
+        "task": "Hoàn thành bản OpenAPI",
+        "owner": "Alex",
+        "due_date": "2026-10-09",
+        "raw_due_expression": "thứ Sáu này",
+        "due_date_resolution": {
+          "status": "exact_date",
+          "resolved_date": "2026-10-09",
+          "start_date": null,
+          "end_date": null,
+          "needs_review": false,
+          "source_segment_ids": [
+            "seg-001"
+          ]
+        },
+        "priority": null,
+        "source_timestamp": "00:00:01.000",
+        "context": null,
+        "source_segment_ids": [
+          "seg-001"
+        ],
+        "needs_review": false,
+        "review_reasons": []
+      }
+    ],
+    "decision_log": [
+      {
+        "id": "DEC-001",
+        "decision": "Dùng PostgreSQL cho MVP",
+        "rationale": null,
+        "alternatives_considered": null,
+        "source_timestamp": "00:00:10.000",
+        "source_segment_ids": [
+          "seg-002"
+        ],
+        "needs_review": false,
+        "review_reasons": []
+      }
+    ],
+    "open_issues": [
+      {
+        "id": "ISS-001",
+        "issue_or_question": "Nguyên nhân lỗi timeout chưa được xác định.",
+        "raised_by": "Alex",
+        "blocker_severity": null,
+        "status": "Unresolved",
+        "source_timestamp": "00:00:20.000",
+        "source_segment_ids": [
+          "seg-003"
+        ],
+        "needs_review": false,
+        "review_reasons": []
+      }
+    ],
+    "follow_up_items": null,
+    "timeline_events": null
+  },
+  "processing": {
+    "provider": "example-provider",
+    "model_id": "example-model",
+    "prompt_version": "extract-v1.2",
+    "evidence_prompt_version": "evidence-v1.5",
+    "started_at": "2026-10-05T09:00:00Z",
+    "completed_at": "2026-10-05T09:00:03Z",
+    "token_usage": null
+  }
+}
+~~~
+
+**B. Genuine absence** — all three requested list modules were initially empty and each absence was independently supported; deferred slots null. This is not a recovery path for rejected nonempty candidates.
+
+~~~json
+{
+  "contract_version": "1.0",
+  "request_id": "req-four-empty",
+  "meeting": {
+    "id": "meeting-44",
+    "title": "Status review",
+    "anchor_date": "2026-10-05",
+    "timezone": "Asia/Ho_Chi_Minh",
+    "duration_seconds": 20,
+    "participants": []
+  },
+  "transcript": {
+    "revision_id": "transcript-r1",
+    "language": "vi",
+    "segments": [
+      {
+        "id": "seg-e1",
+        "start": 1,
+        "end": 7,
+        "speaker_id": null,
+        "text": "Hôm nay chỉ giới thiệu mục đích buổi gặp, không giao công việc, không chốt quyết định và không nêu vấn đề cần giải quyết."
+      }
+    ]
+  },
+  "extraction": {
+    "output_language": "vi",
+    "requested_modules": [
+      "meeting_summary",
+      "action_items",
+      "decision_log",
+      "open_issues"
+    ]
+  }
+}
+~~~
+
+~~~json
+{
+  "contract_version": "1.0",
+  "request_id": "req-four-empty",
+  "status": "completed",
+  "meeting_id": "meeting-44",
+  "transcript_revision_id": "transcript-r1",
+  "requested_modules": [
+    "meeting_summary",
+    "action_items",
+    "decision_log",
+    "open_issues"
+  ],
+  "modules": {
+    "meeting_summary": {
+      "title": "Status review",
+      "date": "2026-10-05",
+      "duration_minutes": 0.33,
+      "participants": [],
+      "overview": "Buổi gặp giới thiệu mục đích cuộc họp; không giao công việc, chốt quyết định hay nêu vấn đề cần giải quyết.",
+      "key_topics": [],
+      "source_segment_ids": [
+        "seg-e1"
+      ],
+      "needs_review": false,
+      "review_reasons": []
+    },
+    "action_items": [],
+    "decision_log": [],
+    "open_issues": [],
+    "follow_up_items": null,
+    "timeline_events": null
+  },
+  "processing": {
+    "provider": "example-provider",
+    "model_id": "example-model",
+    "prompt_version": "extract-v1.2",
+    "evidence_prompt_version": "evidence-v1.5",
+    "started_at": "2026-10-05T09:00:00Z",
+    "completed_at": "2026-10-05T09:00:03Z",
+    "token_usage": null
+  }
+}
+~~~
+
+**C. Unsupported capability** — use request A with `request_id` = `req-four-deferred` and `extraction.requested_modules` = `["meeting_summary", "follow_up_items"]`. Otherwise valid request must fail whole-request preflight with zero provider calls. Illustrative sanitized ErrorEnvelope:
+
+~~~json
+{
+  "statusCode": 400,
+  "code": "VALIDATION_ERROR",
+  "message": "Yêu cầu trích xuất không hợp lệ.",
+  "request_id": "req-four-deferred",
+  "retryable": false,
+  "retry_after_seconds": null,
+  "errors": []
+}
+~~~
+
+The same rejection applies to Timeline and every unsupported mixed mask. Current runtime also rejects Decision/Issue; target successful examples require actual FOUR_MODULE capability and acceptance. No public schema or runtime change in Phase C.
+
 ## 10. Contract test cases và acceptance criteria
 
 Contract tests không cần provider thật; dùng fixtures và fake provider để kiểm tra API/schema. Bộ integration với provider thật thuộc P11 và phải ghi rõ dữ liệu, model/config, chi phí và giới hạn.
 
 - `GET /health` trả đúng service name/version và không gọi provider.
 - `GET /openapi.json` thể hiện request, response và error schemas hiện tại.
-- Mục tiêu LLM-05: request đủ sáu module trả đủ sáu key theo schema và echo request/revision IDs. Nghiệm thu thêm Strict Absence, mandatory evidence và fail-closed theo [D14/T01–T12](../llm-05/llm-05-implementation-roadmap.md#13-testing-and-definition-of-done) và [D15](../llm-05/llm-05-overview.md#d15--evaluation-strategy), với G01–G11 trước activation.
+- Mục tiêu LLM-05: request bốn supported modules trả đủ sáu keys, hai deferred keys null; echo request/revision IDs. 15 supported subsets / 37 successful fake generations; 48 unsupported public masks reject 400 VALIDATION_ERROR trước generation, zero calls. Strict Absence, mandatory evidence và fail-closed theo [D14/T01–T12](../llm-05/llm-05-implementation-roadmap.md#13-testing-and-definition-of-done) và [D15](../llm-05/llm-05-overview.md#d15--evaluation-strategy), G01–G11 trước activation và separate approval. Schema-level six-module fixtures vẫn phải pass.
 - Request Summary + Actions chỉ trích xuất hai module; bốn module còn lại null; kết quả rỗng hợp lệ cho list module là `[]` (§4.2).
 - Output có module requested null, thiếu source hoặc field sai phải không được trả `status: completed`.
 - `contract_version` không hỗ trợ, module enum sai/trùng, required field thiếu, timezone sai và unknown field trả `400`.
@@ -1230,9 +1532,9 @@ Acceptance cho contract v1: ba service có thể xây fixture tương thích; m�
 | Meeting date examples | Anchor `2026-10-05`, expression Thứ Sáu đủ điều kiện. | `2026-10-09`, theo Temporal Policy v2. | Đã chốt. |
 | “Tuần sau” | Feature Overview từng gợi ý ngày đầu tuần. | ISO week thứ Hai–Chủ nhật và giữ range. | Đã chốt. |
 | “Cuối tháng” | Tài liệu gốc minh họa ngày cuối tháng. | Năm ngày cuối tháng inclusive, cần review. | Đã chốt. |
-| Meeting anchor trong Timeline | Anchor thuộc meeting metadata. | D05 yêu cầu event có căn cứ trong transcript; UI có thể hiển thị anchor riêng từ metadata. | Đã chốt. |
+| Meeting anchor trong Timeline | Anchor thuộc meeting metadata. | D05 historical Timeline definition deferred; không tạo artifact từ metadata. UI có thể hiển thị anchor riêng. | Post-MVP Timeline; source playback giữ nguyên. |
 | Owner của Action Item | Task/deliverable phải có evidence. | Owner không xác nhận giữ `null` và `needs_review`. | Đã chốt. |
 | Error conventions | App API và LLM Service có contract riêng. | Giữ error envelope v1; mapping client thuộc [Meeting API](../api-contract.md) và tích hợp Backend. | Mapping tích hợp kiểm tra ở App. |
-| Metadata được lưu | Backend sở hữu meeting, transcript revision và persistence. | Backend cung cấp đầy đủ context trong request; LLM Service xử lý theo revision đã gửi. | Persistence sáu module thuộc Backend. |
+| Metadata được lưu | Backend sở hữu meeting, transcript revision và persistence. | Backend cung cấp đầy đủ context; LLM xử lý revision đã gửi. | Persistence bốn module MVP thuộc Backend; App alignment Phase D. |
 | Provider, timeout và limits | Provider/model và timeout có cấu hình ở runtime; D13 có giá trị ban đầu cho evaluation LLM-05. | Giữ giới hạn theo runtime/deployment; các giá trị evaluation không phải SLA. | Capacity và cấu hình staging cần xác minh riêng. |
 | Service authentication và data retention | LLM runtime kiểm tra Bearer token. | Giữ auth nội bộ; chính sách retention và region thuộc quyết định dữ liệu/deployment. | Xác nhận trước khi dùng transcript thật. |
