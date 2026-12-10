@@ -210,3 +210,16 @@ def create_grouped_verification_orchestrator(
     extraction = create_grouped_extraction_orchestrator(snapshot, provider=provider, provider_name=provider_name,
         model_id=model_id, registry=resources, require_parameters=require_parameters, allow_fallbacks=allow_fallbacks)
     return GroupedVerificationOrchestrator(extraction, GroupedEvidenceVerifier(extraction, snapshot), resources)
+
+
+def create_grouped_extraction_service(settings: Settings, *, provider: LLMProvider | None = None,
+                                      provider_name: str | None = None, model_id: str | None = None):
+    """Explicit development/test composition; never selected by environment startup."""
+    from app.services.grouped_extraction_service import GroupedExtractionService
+    from app.services.grouped_publication import GroupedPublicationProcessor
+    from app.services.grouped_response_builder import GroupedResponseBuilder
+    orchestrator = create_grouped_verification_orchestrator(settings, provider=provider,
+        provider_name=provider_name, model_id=model_id)
+    return GroupedExtractionService(verification_orchestrator=orchestrator,
+        publication_processor=GroupedPublicationProcessor(resolver=TemporalResolver()),
+        response_builder=GroupedResponseBuilder(), timeout_seconds=settings.llm_service_request_timeout_seconds)

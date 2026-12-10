@@ -1,0 +1,304 @@
+from dataclasses import replace
+
+import pytest
+
+from app.services.grouped_conflicts import GroupedConflictProcessor
+from app.services.grouped_safeguards import GroupedPublicationSafeguardProcessor
+from app.services.temporal_resolver import TemporalResolver
+from app.services.validation_models import EvidenceVerificationFailure
+from test_grouped_execution import action
+from test_grouped_safeguards import dated, setup
+
+
+def verified_state(candidates, text, relationships, statuses=None):
+    provider, mandatory = setup(candidates, text, statuses, relationships)
+    return provider, GroupedPublicationSafeguardProcessor(resolver=TemporalResolver()).process(mandatory)
+
+
+def relation(kind, a, b):
+    return {'kind': kind, 'left_claim_id': a, 'right_claim_id': b}
+
+
+def test_conflicting_owners_are_both_cleared():
+    a, b = action('first'), action('second')
+    a['owner'], b['owner'] = 'Nam', 'Lan'
+    edge = relation('conflict', 'actions[0].owner', 'actions[1].owner')
+    provider, state = verified_state([a, b], 'meeting', [edge])
+    result = GroupedConflictProcessor().process(state)
+    assert [a.owner for a in result.actions] == [None, None]
+    assert all('owner_unconfirmed' in a.review_reasons and 'conflicting_statements' in a.review_reasons for a in result.actions)
+    assert state.actions[0].owner == 'Nam'
+    assert len(provider.calls) == 2
+    result.validate()
+
+
+def test_mandatory_conflict_is_terminal():
+    edge = relation('conflict', 'actions[0].task', 'actions[1].task')
+    _, state = verified_state([action('first'), action('second')], 'meeting', [edge])
+    with pytest.raises(EvidenceVerificationFailure) as error:
+        GroupedConflictProcessor().process(state)
+    assert error.value.code == 'UNVERIFIED_EVIDENCE'
+
+
+def test_three_independent_dates_downgrade_from_original_snapshot():
+    candidates = [dated('2026-12-11'), dated('2026-12-14'), dated('2026-12-14')]
+    edges = [relation('same_temporal_target', 'actions[0].raw_due_expression', 'actions[1].raw_due_expression'), relation('same_temporal_target', 'actions[0].raw_due_expression', 'actions[2].raw_due_expression')]
+    _, state = verified_state(candidates, '2026-12-11 and 2026-12-14', edges)
+    result = GroupedConflictProcessor().process(state)
+    assert [a.publication_resolution.status for a in result.actions] == ['unresolved'] * 3
+    assert [a.independent_temporal.resolution.resolved_date for a in result.actions] == ['2026-12-11', '2026-12-14', '2026-12-14']
+    assert all(a.publication_resolution.source_segment_ids == ('seg-a1',) for a in result.actions)
+    assert all('conflicting_statements' in a.review_reasons and 'temporal_unresolved' in a.review_reasons for a in result.actions)
+    assert len(result.relationships) == 2
+    with pytest.raises(EvidenceVerificationFailure) as error:
+        replace(result, actions=result.actions[:-1])
+    assert error.value.code == 'INTERNAL_ERROR'
+
+
+@pytest.mark.parametrize('field,values', [('priority', ('High', 'Low')), ('context', ('meeting online', 'meeting onsite'))])
+def test_optional_conflict_clears_both(field, values):
+    a, b = action('first'), action('second')
+    a[field], b[field] = values
+    edge = relation('conflict', f'actions[0].{field}', f'actions[1].{field}')
+    _, state = verified_state([a, b], 'meeting', [edge])
+    result = GroupedConflictProcessor().process(state)
+    assert all(getattr(item, field) is None for item in result.actions)
+    assert all('conflicting_statements' in item.review_reasons for item in result.actions)
+
+
+def test_owner_in_mandatory_core_is_not_cleared():
+    a, b = action('Nam completes work'), action('other')
+    a['owner'], b['owner'] = 'Nam', 'Lan'
+    edge = relation('conflict', 'actions[0].owner', 'actions[1].owner')
+    _, state = verified_state([a, b], 'meeting', [edge])
+    with pytest.raises(EvidenceVerificationFailure) as error:
+        GroupedConflictProcessor().process(state)
+    assert error.value.code == 'UNVERIFIED_EVIDENCE'
+
+
+def test_equal_dates_do_not_cause_downgrade():
+    candidates = [dated('2026-12-11'), dated('2026-12-11')]
+    edge = relation('same_temporal_target', 'actions[0].raw_due_expression', 'actions[1].raw_due_expression')
+    _, state = verified_state(candidates, '2026-12-11', [edge])
+    result = GroupedConflictProcessor().process(state)
+    assert [a.publication_resolution.resolved_date for a in result.actions] == ['2026-12-11', '2026-12-11']
+
+
+def test_explicit_conflict_equal_dates_does_not_disappear():
+    candidates = [dated('2026-12-11'), dated('2026-12-11')]
+    pair = ('actions[0].raw_due_expression', 'actions[1].raw_due_expression')
+    _, state = verified_state(candidates, '2026-12-11', [relation('same_temporal_target', *pair), relation('conflict', *pair)])
+    result = GroupedConflictProcessor().process(state)
+    assert all(item.raw_due_expression is None for item in result.actions)
+    assert all('conflicting_statements' in item.review_reasons for item in result.actions)
+
+
+def test_pending_invalid_raw_does_not_become_publication_evidence():
+    pair = ('actions[0].raw_due_expression', 'actions[1].raw_due_expression')
+    _, state = verified_state([dated('Friday'), dated('Thứ Sáu')], 'Thứ Sáu', [relation('conflict', *pair)])
+    result = GroupedConflictProcessor().process(state)
+    assert all(item.raw_due_expression is None for item in result.actions)
+    assert all(item.publication_resolution is None for item in result.actions)
+    assert state.actions[0].pending_relationships
+    assert result.actions[0].resolved_pending_relationships == state.actions[0].pending_relationships
+
+
+def test_original_empty_actions_remain_empty():
+    _, state = verified_state([], 'meeting', [])
+    result = GroupedConflictProcessor().process(state)
+    assert result.actions == result.eligible_target_ids == result.dispositions == ()
+    assert result.safeguarded.verified_empty_actions
+
+
+def test_rejected_candidate_cannot_authorize_pending_raw_removal():
+    candidates = [dated('Friday'), dated('Thứ Sáu'), action('other')]
+    edge = relation('conflict', 'actions[0].raw_due_expression', 'actions[1].raw_due_expression')
+    _, state = verified_state(candidates, 'Thứ Sáu', [edge], {'actions[1].task': {'status': 'unsupported', 'reason': None}})
+    result = GroupedConflictProcessor().process(state)
+    assert result.eligible_target_ids == ('actions[2]',)
+    assert [(d.target_id, d.cause) for d in result.dispositions] == [('actions[0]', 'raw_evidence_invalid'), ('actions[1]', 'mandatory_not_supported')]
+
+
+@pytest.mark.parametrize('left,right,expected', [
+    ('2026-12-11', 'từ 2026-12-10 đến 2026-12-13', ('exact_date', 'date_range')),
+    ('2026-12-08', 'từ 2026-12-10 đến 2026-12-13', ('unresolved', 'unresolved')),
+    ('từ 2026-12-10 đến 2026-12-13', 'từ 2026-12-12 đến 2026-12-15', ('date_range', 'date_range')),
+    ('từ 2026-12-01 đến 2026-12-03', 'từ 2026-12-12 đến 2026-12-15', ('unresolved', 'unresolved')),
+    ('Trước thứ Sáu', '2026-12-11', ('unresolved', 'exact_date')),
+])
+def test_closed_interval_consistency(left, right, expected):
+    pair = ('actions[0].raw_due_expression', 'actions[1].raw_due_expression')
+    _, state = verified_state([dated(left), dated(right)], left + ' / ' + right, [relation('same_temporal_target', *pair)])
+    result = GroupedConflictProcessor().process(state)
+    assert tuple(item.publication_resolution.status for item in result.actions) == expected
+    if expected == ('unresolved', 'unresolved'):
+        assert all('date_range_needs_confirmation' not in item.temporal_review_reasons for item in result.actions)
+        assert all('conflicting_statements' in item.temporal_review_reasons for item in result.actions)
+
+
+def test_edge_permutations_preserve_snapshot_outcomes():
+    candidates = [dated('2026-12-11'), dated('2026-12-14'), dated('2026-12-14')]
+    edges = [relation('same_temporal_target', 'actions[0].raw_due_expression', 'actions[1].raw_due_expression'), relation('same_temporal_target', 'actions[0].raw_due_expression', 'actions[2].raw_due_expression')]
+    results = []
+    for order in (edges, list(reversed(edges))):
+        _, state = verified_state(candidates, '2026-12-11 / 2026-12-14', order)
+        result = GroupedConflictProcessor().process(state)
+        results.append([(a.publication_resolution, a.review_reasons) for a in result.actions])
+    assert results[0] == results[1]
+    assert [item[0].status for item in results[0]] == ['unresolved'] * 3
+
+
+def test_downgrade_preserves_independent_context_union():
+    first = dated('Ngày 15')
+    first['source_segment_ids'] = ['seg-a1', 'seg-a2']
+    first['temporal_context_candidate'] = {'day': None, 'month': 12, 'year': 2026, 'source_segment_ids': ['seg-a2']}
+    second = dated('2026-12-11')
+    edge = relation('same_temporal_target', 'actions[0].raw_due_expression', 'actions[1].raw_due_expression')
+    _, state = verified_state([first, second], 'Ngày 15 / 2026-12-11', [edge])
+    result = GroupedConflictProcessor().process(state)
+    assert result.actions[0].independent_temporal.resolution.resolved_date == '2026-12-15'
+    assert result.actions[0].independent_temporal.resolution.source_segment_ids == ('seg-a1', 'seg-a2')
+    assert result.actions[0].publication_resolution.source_segment_ids == ('seg-a1',)
+    assert result.actions[0].publication_resolution.status == 'unresolved'
+
+
+def test_mutated_downgraded_sources_and_reasons_are_internal():
+    pair = ('actions[0].raw_due_expression', 'actions[1].raw_due_expression')
+    _, state = verified_state([dated('2026-12-11'), dated('2026-12-14')], '2026-12-11 / 2026-12-14', [relation('same_temporal_target', *pair)])
+    result = GroupedConflictProcessor().process(state)
+    wrong = replace(result.actions[0].publication_resolution, source_segment_ids=('seg-a2',))
+    for altered in (replace(result.actions[0], publication_resolution=wrong), replace(result.actions[0], review_reasons=())):
+        with pytest.raises(EvidenceVerificationFailure) as error:
+            replace(result, actions=(altered, *result.actions[1:]))
+        assert error.value.code == 'INTERNAL_ERROR'
+
+
+def test_pending_raw_rejection_cannot_leave_original_nonempty_actions_empty():
+    pair = ('actions[0].raw_due_expression', 'actions[1].raw_due_expression')
+    _, state = verified_state([dated('Friday'), dated('Thứ Sáu')], 'Thứ Sáu', [relation('conflict', *pair)], {'actions[1].task': {'status': 'unsupported', 'reason': None}})
+    with pytest.raises(EvidenceVerificationFailure) as error:
+        GroupedConflictProcessor().process(state)
+    assert error.value.code == 'UNVERIFIED_EVIDENCE'
+
+
+def test_conflict_output_is_not_public_response():
+    from app.services.response_builder import ResponseBuilder
+    from app.services.validation_models import ResponseConstructionFailure
+    _, state = verified_state([action('work')], 'meeting', [])
+    result = GroupedConflictProcessor().process(state)
+    with pytest.raises(ResponseConstructionFailure):
+        ResponseBuilder().build(result)
+
+
+def test_already_cleared_endpoint_does_not_clear_other_value():
+    a, b = action('first'), action('second')
+    a['owner'], b['owner'] = 'Nam', 'Lan'
+    edge = relation('conflict', 'actions[0].owner', 'actions[1].owner')
+    _, state = verified_state([a, b], 'meeting', [edge], {'actions[0].owner': {'status': 'unsupported', 'reason': None}})
+    result = GroupedConflictProcessor().process(state)
+    assert [item.owner for item in result.actions] == [None, 'Lan']
+
+
+def test_cross_attempt_substitution_is_internal():
+    _, first = verified_state([action('work')], 'meeting', [])
+    _, other = verified_state([action('work')], 'meeting', [])
+    result = GroupedConflictProcessor().process(first)
+    with pytest.raises(EvidenceVerificationFailure) as error:
+        replace(result, safeguarded=other)
+    assert error.value.code == 'INTERNAL_ERROR'
+
+
+def test_cleared_endpoint_still_present_in_other_core_fails_closed():
+    a, b = action('first'), action('Nam performs second task')
+    a['owner'], b['owner'] = 'Nam', 'Lan'
+    edge = relation('conflict', 'actions[0].owner', 'actions[1].owner')
+    _, state = verified_state([a, b], 'meeting', [edge], {'actions[0].owner': {'status': 'unsupported', 'reason': None}})
+    with pytest.raises(EvidenceVerificationFailure) as error:
+        GroupedConflictProcessor().process(state)
+    assert error.value.code == 'UNVERIFIED_EVIDENCE'
+
+
+def test_unsafe_multi_edge_plan_returns_no_partial_state():
+    candidates = [dated('2026-12-11'), dated('2026-12-14'), dated('2026-12-14')]
+    candidates[2]['task'] = 'Deadline is 2026-12-14'
+    edges = [relation('same_temporal_target', 'actions[0].raw_due_expression', 'actions[1].raw_due_expression'), relation('same_temporal_target', 'actions[0].raw_due_expression', 'actions[2].raw_due_expression')]
+    _, state = verified_state(candidates, '2026-12-11 / 2026-12-14', edges)
+    before = tuple(a.temporal.resolution for a in state.actions)
+    with pytest.raises(EvidenceVerificationFailure) as error:
+        GroupedConflictProcessor().process(state)
+    assert error.value.code == 'UNVERIFIED_EVIDENCE'
+    assert tuple(a.temporal.resolution for a in state.actions) == before
+    assert [item.status for item in before] == ['exact_date'] * 3
+
+
+def test_duplicate_edges_are_preserved_without_suppression():
+    edge = relation('duplicate', 'actions[0].task', 'actions[1].task')
+    _, state = verified_state([action('first'), action('second')], 'meeting', [edge])
+    result = GroupedConflictProcessor().process(state)
+    assert result.eligible_target_ids == ('actions[0]', 'actions[1]')
+    assert result.dispositions == ()
+    assert result.relationships == state.relationships
+
+
+def test_owner_conflict_clearing_adds_unmapped_speaker_review():
+    import asyncio
+    from app.core.config import Settings
+    from app.services.factory import create_grouped_verification_orchestrator
+    from app.services.grouped_publication import GroupedMandatoryPublicationProcessor
+    from test_grouped_execution import request
+    from test_grouped_safeguards import Scripted
+    a, b = action('first'), action('second')
+    a['owner'], b['owner'] = 'Nam', 'Lan'
+    edge = relation('conflict', 'actions[0].owner', 'actions[1].owner')
+    provider = Scripted([a, b], {}, [edge])
+    coordinator = create_grouped_verification_orchestrator(Settings(openrouter_model='model'), provider=provider, provider_name='fake', model_id='model')
+    req = request(['action_items'], 'meeting')
+    req.transcript.segments[0].speaker_id = 'speaker-unmapped'
+    verified = asyncio.run(coordinator.run(req))
+    mandatory = GroupedMandatoryPublicationProcessor().process(verified)
+    state = GroupedPublicationSafeguardProcessor(resolver=TemporalResolver()).process(mandatory)
+    result = GroupedConflictProcessor().process(state)
+    assert all(item.review_reasons == ('owner_unconfirmed', 'conflicting_statements', 'speaker_unmapped') for item in result.actions)
+
+
+def test_altered_pending_input_cannot_validate_processed_state():
+    pair = ('actions[0].raw_due_expression', 'actions[1].raw_due_expression')
+    _, state = verified_state([dated('Friday'), dated('Thứ Sáu')], 'Thứ Sáu', [relation('conflict', *pair)])
+    result = GroupedConflictProcessor().process(state)
+    object.__setattr__(state.actions[0], 'pending_relationships', ())
+    with pytest.raises(EvidenceVerificationFailure) as error:
+        result.validate()
+    assert error.value.code == 'INTERNAL_ERROR'
+
+
+@pytest.mark.parametrize('changed', ['request', 'revision'])
+def test_cross_request_and_revision_substitution_is_internal(changed):
+    import asyncio
+    from app.core.config import Settings
+    from app.services.factory import create_grouped_verification_orchestrator
+    from app.services.grouped_publication import GroupedMandatoryPublicationProcessor
+    from test_grouped_execution import request
+    from test_grouped_safeguards import Scripted
+    _, state = verified_state([action('work')], 'meeting', [])
+    result = GroupedConflictProcessor().process(state)
+    req = request(['action_items'], 'meeting', revision='different-revision' if changed == 'revision' else None)
+    if changed == 'request':
+        req.request_id = 'different-request'
+    provider = Scripted([action('work')], {})
+    coordinator = create_grouped_verification_orchestrator(Settings(openrouter_model='model'), provider=provider, provider_name='fake', model_id='model')
+    other = asyncio.run(coordinator.run(req))
+    other_state = GroupedPublicationSafeguardProcessor(resolver=TemporalResolver()).process(GroupedMandatoryPublicationProcessor().process(other))
+    with pytest.raises(EvidenceVerificationFailure) as error:
+        replace(result, safeguarded=other_state)
+    assert error.value.code == 'INTERNAL_ERROR'
+
+
+
+def test_cleared_assertion_surviving_in_other_optional_field_fails():
+    a, b = action('first'), action('second')
+    a['owner'] = b['owner'] = 'Nam'
+    edge = relation('conflict', 'actions[0].owner', 'actions[1].owner')
+    _, state = verified_state([a, b], 'meeting', [edge], {'actions[0].owner': {'status': 'unsupported', 'reason': None}})
+    with pytest.raises(EvidenceVerificationFailure) as error:
+        GroupedConflictProcessor().process(state)
+    assert error.value.code == 'UNVERIFIED_EVIDENCE'
