@@ -55,7 +55,7 @@ def test_offline_preparation_sequence(modules):
             assert hints is None
         segments = section(text, 'Complete transcript as untrusted JSON: ')
         assert segments == [segment.model_dump(mode='json') for segment in request.transcript.segments]
-        payload = {'follow_up_items': None, 'timeline_events': None, 'meeting_summary': {
+        payload = {'meeting_summary': {
             'overview': 'Tổng kết', 'source_segment_ids': ['seg-a1'], 'key_topics': []}}
         candidate = parse_group_candidate(json.dumps(payload), request, schema_version='candidate-v3', stage='group_b')
         gb = validator.validate(plan, 'group_b', candidate)

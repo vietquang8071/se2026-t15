@@ -14,7 +14,7 @@ from app.prompts.registry import (
 )
 from app.schemas.candidates import GROUP_MODULES, _raw_candidate_data
 from app.schemas.request import ExtractionRequest
-from app.services.pipeline_profile import PipelineProfile, SIX_MODULE_PROFILE
+from app.services.pipeline_profile import PipelineProfile, FOUR_MODULE_PROFILE
 from app.services.preflight import (
     PromptPreparationError,
     SummaryDurationNotRepresentableError,
@@ -80,9 +80,9 @@ class GroupedExtractionPlan:
         return sha256(repr((request_json, profile, stages, bundles)).encode('utf-8')).digest()
 
     @classmethod
-    def prepare(cls, request: ExtractionRequest, *, profile: PipelineProfile = SIX_MODULE_PROFILE, registry: PromptRegistry | None = None) -> 'GroupedExtractionPlan':
-        if profile != SIX_MODULE_PROFILE:
-            raise ValueError('Grouped extraction requires the six-module profile.')
+    def prepare(cls, request: ExtractionRequest, *, profile: PipelineProfile = FOUR_MODULE_PROFILE, registry: PromptRegistry | None = None) -> 'GroupedExtractionPlan':
+        if profile != FOUR_MODULE_PROFILE:
+            raise ValueError('Grouped extraction requires the four-module profile.')
         snapshot = _snapshot_request(request)
         _check_request(snapshot)
         stages = plan_group_masks(snapshot)
@@ -112,7 +112,7 @@ class GroupedExtractionPlan:
         request = self.request
         try:
             _check_request(request)
-            if (self._integrity != self._digest(self._request_json, self.profile, self.stages, self.bundles) or self.profile != SIX_MODULE_PROFILE
+            if (self._integrity != self._digest(self._request_json, self.profile, self.stages, self.bundles) or self.profile != FOUR_MODULE_PROFILE
                     or type(self.stages) is not tuple or self.stages != plan_group_masks(request)
                     or type(self.bundles) is not tuple or len(self.bundles) != len(self.stages)):
                 raise ValueError('Grouped plan is inconsistent.')

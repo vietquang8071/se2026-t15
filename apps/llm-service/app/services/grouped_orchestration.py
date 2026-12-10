@@ -25,7 +25,7 @@ from app.services.grouped_execution_models import (
 )
 from app.services.grouped_planning import GroupedExtractionPlan
 from app.services.grouped_source_validation import GroupedSourceValidator, SourceValidatedGroup, _binding
-from app.services.pipeline_profile import SIX_MODULE_PROFILE
+from app.services.pipeline_profile import FOUR_MODULE_PROFILE
 from app.services.preflight import (
     PromptPreparationError, SummaryDurationNotRepresentableError,
     UnsupportedExtractionCapabilityError,
@@ -162,7 +162,7 @@ class GroupedExtractionOrchestrator:
             async with scope:
                 _check_deadline(effective_deadline)
                 try:
-                    plan = GroupedExtractionPlan.prepare(request, profile=SIX_MODULE_PROFILE, registry=self._registry)
+                    plan = GroupedExtractionPlan.prepare(request, profile=FOUR_MODULE_PROFILE, registry=self._registry)
                 except (UnsupportedExtractionCapabilityError, SummaryDurationNotRepresentableError):
                     raise ExtractionServiceError(code='VALIDATION_ERROR') from None
                 except PromptPreparationError:

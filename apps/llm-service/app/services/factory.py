@@ -16,7 +16,7 @@ from app.services.pipeline_profile import (
     HISTORICAL_PROFILES,
     LEGACY_PROFILE,
     PipelineProfile,
-    SIX_MODULE_PROFILE,
+    FOUR_MODULE_PROFILE,
     TEMPORAL_PROFILE,
 )
 from app.services.temporal_resolver import TemporalResolver
@@ -156,7 +156,7 @@ def create_verified_extraction_service(
         profile = {
             "legacy": LEGACY_PROFILE,
             "temporal": TEMPORAL_PROFILE,
-            "six_module": SIX_MODULE_PROFILE,
+            "four_module": FOUR_MODULE_PROFILE,
         }[settings.llm_service_pipeline_profile]
     if profile not in HISTORICAL_PROFILES:
         raise ValueError("Requested pipeline composition is unavailable.")

@@ -201,10 +201,8 @@ def test_full_conflict_family_allowlist_independent_fixture():
     from app.services.grouped_verification_models import _relationship_rule
     members = {'N': ('meeting_summary','overview'), 'B': ('action_items','task'), 'R': ('action_items','owner'),
                'I': ('open_issues','raised_by'), 'P': ('action_items','priority'), 'S': ('open_issues','blocker_severity'),
-               'T': ('timeline_events','event_type'), 'E': ('action_items','raw_due_expression'),
-               'C': ('action_items','temporal_context'), 'G': ('follow_up_items','target_trigger_or_date'),
-               'A': ('follow_up_items','temporal_applicability')}
-    allowed = {'NN','NB','NR','NI','NP','NS','NT','NE','NC','NG','NA','BB','BG','RR','II','PP','SS','TT','EE','EC','EG','EA','CC','GG','GA'}
+               'E': ('action_items','raw_due_expression'), 'C': ('action_items','temporal_context')}
+    allowed = {'NN','NB','NR','NI','NP','NS','NE','NC','BB','RR','II','PP','SS','EE','EC','CC'}
     for family1, pair1 in members.items():
         for family2, pair2 in members.items():
             left = SimpleNamespace(module=pair1[0], claim_type=pair1[1], claim_id='left', target_id='same')
@@ -321,9 +319,9 @@ def test_future_lifecycle_pairs_are_exact():
         ('decision_log', 'active_state', 'not_qualified', True),
         ('decision_log', 'active_state', 'completed', False),
         ('open_issues', 'unresolved_state', 'resolved', True),
-        ('follow_up_items', 'active_state', 'completed', True),
+        ('follow_up_items', 'active_state', 'completed', False),
         ('timeline_events', 'event_state', 'completed', False),
-        ('timeline_events', 'event_state', 'cancelled', True),
+        ('timeline_events', 'event_state', 'cancelled', False),
     ]:
         candidate = SimpleNamespace(module=module, claim_type=kind)
         v = VerificationCheckV15.model_validate(check('x', 'unsupported', reason))
@@ -361,8 +359,7 @@ def test_summary_topic_duplicate_uses_original_topic_ids():
     from app.services.grouped_execution_models import ExecutedExtractionGroup, GroupedExecutionResult
     plan = prepare(('meeting_summary',))
     topics = [{'topic': name, 'brief_discussion': 'discussion', 'source_segment_ids': [sid]} for name, sid in [('first','seg-a1'), ('bad','missing'), ('third','seg-a2')]]
-    candidate = GroupBCandidate.model_validate({'follow_up_items': None, 'timeline_events': None,
-        'meeting_summary': {'overview': 'overview', 'source_segment_ids': ['seg-a1'], 'key_topics': topics}})
+    candidate = GroupBCandidate.model_validate({'meeting_summary': {'overview': 'overview', 'source_segment_ids': ['seg-a1'], 'key_topics': topics}})
     group = GroupedSourceValidator().validate(plan, 'group_b', candidate)
     extraction = GroupedExecutionResult(GroupedSourceAggregator().aggregate(plan, None, group),
                     (ExecutedExtractionGroup(group, metadata(plan, 'group_b', group)),), START + timedelta(seconds=4))

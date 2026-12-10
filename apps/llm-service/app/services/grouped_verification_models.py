@@ -21,14 +21,6 @@ _FAMILIES = {
     ('open_issues', 'issue_or_question'): 'business', ('open_issues', 'unresolved_state'): 'qualification',
     ('open_issues', 'raised_by'): 'optional', ('open_issues', 'blocker_severity'): 'optional',
     ('open_issues', 'absence'): 'absence',
-    ('follow_up_items', 'item'): 'business', ('follow_up_items', 'active_state'): 'qualification',
-    ('follow_up_items', 'responsible_party'): 'optional', ('follow_up_items', 'target_trigger_or_date'): 'raw_target',
-    ('follow_up_items', 'temporal_expression'): 'temporal', ('follow_up_items', 'temporal_context'): 'temporal_context',
-    ('follow_up_items', 'temporal_applicability'): 'applicability', ('follow_up_items', 'absence'): 'absence',
-    ('timeline_events', 'event'): 'business', ('timeline_events', 'event_state'): 'qualification',
-    ('timeline_events', 'event_type'): 'event_classification', ('timeline_events', 'raw_statement'): 'verbatim',
-    ('timeline_events', 'temporal_expression'): 'temporal', ('timeline_events', 'temporal_context'): 'temporal_context',
-    ('timeline_events', 'absence'): 'absence',
 }
 _REASON = {
     'narrative': ({'insufficient_context', 'conflicting_statements'}, {'negated', 'superseded'}),
@@ -38,17 +30,11 @@ _REASON = {
     'temporal_context': ({'insufficient_context', 'conflicting_deadlines'}, {'negated', 'superseded'}),
     'absence': ({'insufficient_context'}, set()),
     'business': ({'insufficient_context', 'conflicting_statements'}, {'negated', 'superseded'}),
-    'raw_target': ({'insufficient_context', 'conflicting_statements'}, {'negated', 'superseded'}),
-    'event_classification': ({'insufficient_context', 'conflicting_statements'}, {'negated', 'superseded'}),
-    'verbatim': ({'insufficient_context'}, set()),
-    'applicability': ({'insufficient_context'}, set()),
 }
 _LIFECYCLE = {
     ('action_items', 'task'): {'not_qualified', 'cancelled', 'completed'},
     ('decision_log', 'active_state'): {'not_qualified'},
     ('open_issues', 'unresolved_state'): {'not_qualified', 'resolved'},
-    ('follow_up_items', 'active_state'): {'not_qualified', 'cancelled', 'completed'},
-    ('timeline_events', 'event_state'): {'not_qualified', 'cancelled'},
 }
 _CONFLICT_FAMILIES = {
     ('meeting_summary', 'overview'): 'N', ('meeting_summary', 'key_topic'): 'N',
@@ -59,17 +45,10 @@ _CONFLICT_FAMILIES = {
     ('decision_log', 'rationale'): 'N', ('decision_log', 'alternatives_considered'): 'N',
     ('open_issues', 'issue_or_question'): 'B', ('open_issues', 'unresolved_state'): 'B',
     ('open_issues', 'raised_by'): 'I', ('open_issues', 'blocker_severity'): 'S',
-    ('follow_up_items', 'item'): 'B', ('follow_up_items', 'active_state'): 'B',
-    ('follow_up_items', 'responsible_party'): 'R', ('follow_up_items', 'target_trigger_or_date'): 'G',
-    ('follow_up_items', 'temporal_expression'): 'E', ('follow_up_items', 'temporal_context'): 'C',
-    ('follow_up_items', 'temporal_applicability'): 'A',
-    ('timeline_events', 'event'): 'B', ('timeline_events', 'event_state'): 'B',
-    ('timeline_events', 'event_type'): 'T', ('timeline_events', 'temporal_expression'): 'E',
-    ('timeline_events', 'temporal_context'): 'C',
 }
 _CONFLICT = {frozenset(pair.split('-')) for pair in (
-    'N-N', 'N-B', 'N-R', 'N-I', 'N-P', 'N-S', 'N-T', 'N-E', 'N-C', 'N-G', 'N-A',
-    'B-B', 'B-G', 'R-R', 'I-I', 'P-P', 'S-S', 'T-T', 'E-E', 'E-C', 'E-G', 'E-A', 'C-C', 'G-G', 'G-A')}
+    'N-N', 'N-B', 'N-R', 'N-I', 'N-P', 'N-S', 'N-E', 'N-C',
+    'B-B', 'R-R', 'I-I', 'P-P', 'S-S', 'E-E', 'E-C', 'C-C')}
 _ORDER = {'duplicate': 0, 'same_temporal_target': 1, 'conflict': 2}
 
 
@@ -96,12 +75,10 @@ def _relationship_rule(kind, left, right):
     a, b = (left.module, left.claim_type), (right.module, right.claim_type)
     if kind == 'duplicate':
         if a != b or a not in {('action_items', 'task'), ('meeting_summary', 'key_topic'),
-                                ('decision_log', 'decision'), ('open_issues', 'issue_or_question'),
-                                ('follow_up_items', 'item'), ('timeline_events', 'event')} or left.target_id == right.target_id:
+                                ('decision_log', 'decision'), ('open_issues', 'issue_or_question')} or left.target_id == right.target_id:
             raise ValueError()
     elif kind == 'same_temporal_target':
-        temporal = {('action_items', 'raw_due_expression'), ('follow_up_items', 'temporal_expression'),
-                    ('timeline_events', 'temporal_expression')}
+        temporal = {('action_items', 'raw_due_expression')}
         if a not in temporal or b not in temporal:
             raise ValueError()
     elif kind == 'conflict':

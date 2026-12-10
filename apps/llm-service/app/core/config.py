@@ -30,7 +30,7 @@ class Settings(BaseSettings):
         allow_inf_nan=False,
     )
     llm_service_provider_timeout_seconds: float = Field(default=60.0, gt=0, allow_inf_nan=False)
-    llm_service_pipeline_profile: Literal["legacy", "temporal", "six_module"] = "temporal"
+    llm_service_pipeline_profile: Literal["legacy", "temporal", "four_module"] = "temporal"
     openrouter_api_key: SecretStr | None = None
     openrouter_base_url: str = "https://openrouter.ai/api/v1"
     openrouter_model: str = "nvidia/nemotron-3.5-super-vl:free"

@@ -10,7 +10,7 @@ from app.providers.models import ProviderUsage
 from app.services.grouped_aggregation import GroupedSourceValidatedExtraction
 from app.services.grouped_planning import GroupedExtractionPlan
 from app.services.grouped_source_validation import SourceValidatedGroup, _binding
-from app.services.pipeline_profile import PipelineProfile, SIX_MODULE_PROFILE
+from app.services.pipeline_profile import PipelineProfile, FOUR_MODULE_PROFILE
 
 
 def _number(value, *, positive=False):
@@ -198,7 +198,7 @@ class GenerationStageMetadata:
                     or type(self.requested_modules) is not tuple
                     or any(type(m) is not str for m in self.requested_modules)
                     or not self.requested_modules or self.requested_modules != dict(self.context.execution_stages)[self.stage]
-                    or type(self.profile) is not PipelineProfile or self.profile != SIX_MODULE_PROFILE
+                    or type(self.profile) is not PipelineProfile or self.profile != FOUR_MODULE_PROFILE
                     or any(type(getattr(self.profile, name)) is not str for name in ('extraction', 'candidate', 'evidence', 'verdict', 'temporal_policy'))
                     or not _identity(self.provider) or not _identity(self.requested_model_id)
                     or (self.returned_model_id is not None and not _identity(self.returned_model_id))

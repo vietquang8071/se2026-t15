@@ -20,7 +20,7 @@ def response(stage):
     if stage == 'a':
         body = {'decision_log': None, 'open_issues': None, 'action_items': []}
     else:
-        body = {'follow_up_items': None, 'timeline_events': None, 'meeting_summary': {'overview': 'overview', 'source_segment_ids': ['seg-a1'], 'key_topics': []}}
+        body = {'meeting_summary': {'overview': 'overview', 'source_segment_ids': ['seg-a1'], 'key_topics': []}}
     return ProviderResult(content=json.dumps(body), model_id='model', finish_reason='stop', usage=ProviderUsage(input_tokens=2, output_tokens=3))
 
 
@@ -78,15 +78,20 @@ def test_group_selection_and_budgets(modules, stages):
 
 def test_every_unsupported_subset_fails_before_provider_call():
     modules = ['decision_log', 'open_issues', 'action_items', 'follow_up_items', 'timeline_events', 'meeting_summary']
+    counts = {'supported': 0, 'deferred': 0, 'pending': 0}
     for n in range(1, 7):
         for group in itertools.combinations(modules, n):
             if set(group) <= {'action_items', 'meeting_summary'}:
+                counts['supported'] += 1
                 continue
+            category = 'deferred' if set(group) & {'follow_up_items', 'timeline_events'} else 'pending'
+            counts[category] += 1
             provider = Provider()
             with pytest.raises(ExtractionServiceError) as error:
                 asyncio.run(make(provider).run(request(list(group))))
             assert error.value.code == 'VALIDATION_ERROR'
             assert provider.calls == []
+    assert counts == {'supported': 3, 'deferred': 48, 'pending': 12}
 
 
 @pytest.mark.parametrize('bad,error,category,code', [
@@ -135,7 +140,7 @@ def test_mutated_result_and_usage_fail_closed():
 
 def test_source_validation_failure_recorded():
     bad = response('b')
-    bad.content = json.dumps({'follow_up_items': None, 'timeline_events': None, 'meeting_summary': {'overview': 'private sentinel', 'source_segment_ids': ['missing'], 'key_topics': []}})
+    bad.content = json.dumps({'meeting_summary': {'overview': 'private sentinel', 'source_segment_ids': ['missing'], 'key_topics': []}})
     records = []
     with pytest.raises(ExtractionServiceError) as error:
         asyncio.run(make(Provider(bad)).run(request(['meeting_summary']), diagnostics_factory=collector_factory(records)))
@@ -400,7 +405,7 @@ def test_source_validator_must_return_original_parsed_candidate(mode):
                 return object()
             if mode == 'wrong_stage':
                 from app.schemas.candidates import GroupBCandidate
-                other = GroupBCandidate.model_validate({'follow_up_items': None, 'timeline_events': None, 'meeting_summary': {'overview': 'other', 'source_segment_ids': ['seg-a1'], 'key_topics': []}})
+                other = GroupBCandidate.model_validate({'meeting_summary': {'overview': 'other', 'source_segment_ids': ['seg-a1'], 'key_topics': []}})
                 return GroupedSourceValidator().validate(plan, 'group_b', other)
             if mode == 'wrong_request':
                 other_request = plan.request

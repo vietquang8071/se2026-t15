@@ -9,7 +9,7 @@ from app.prompts.renderer import PromptRenderer, PromptRendererError
 from app.providers.models import ProviderMessage, ProviderRequest
 from app.schemas.candidates import _raw_candidate_data
 from app.services.grouped_execution_models import GroupedExecutionResult
-from app.services.pipeline_profile import SIX_MODULE_PROFILE
+from app.services.pipeline_profile import FOUR_MODULE_PROFILE
 
 
 def project_grouped_evidence(extraction: GroupedExecutionResult) -> tuple[dict, list]:
@@ -18,7 +18,7 @@ def project_grouped_evidence(extraction: GroupedExecutionResult) -> tuple[dict, 
         if type(extraction) is not GroupedExecutionResult:
             raise ValueError()
         extraction.validate()
-        if extraction.plan.profile != SIX_MODULE_PROFILE:
+        if extraction.plan.profile != FOUR_MODULE_PROFILE:
             raise ValueError()
         state = extraction.source_validated
         contexts = {}
@@ -50,7 +50,7 @@ def _make_request(extraction, bundle, budget):
             raise ValueError()
         extraction.validate()
         validate_grouped_evidence_bundle(bundle)
-        if extraction.plan.profile != SIX_MODULE_PROFILE or type(budget) is not int or budget <= 0:
+        if extraction.plan.profile != FOUR_MODULE_PROFILE or type(budget) is not int or budget <= 0:
             raise ValueError()
         contexts, claims = project_grouped_evidence(extraction)
         request = extraction.plan.request

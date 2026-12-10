@@ -58,7 +58,7 @@ def test_settings_defaults_and_environment(monkeypatch):
 def test_explicit_selection_and_injection():
     from app.application import create_app
     from app.services.pipeline_profile import LEGACY_PROFILE, TEMPORAL_PROFILE
-    settings = Settings(llm_service_pipeline_profile='six_module')
+    settings = Settings(llm_service_pipeline_profile='four_module')
     assert create_app(settings=settings, profile=TEMPORAL_PROFILE).state.extraction_service._profile == TEMPORAL_PROFILE
     legacy = create_app(settings=settings, profile=LEGACY_PROFILE).state.extraction_service
     assert legacy._profile == LEGACY_PROFILE
@@ -70,29 +70,29 @@ def test_explicit_selection_and_injection():
 
 def test_historical_identity_rejects_new_profile():
     from types import SimpleNamespace
-    from app.services.pipeline_profile import SIX_MODULE_PROFILE
+    from app.services.pipeline_profile import FOUR_MODULE_PROFILE
     from evaluation.provenance import ProvenanceError, build_runtime_identity
     with pytest.raises(ProvenanceError, match='temporal profile'):
-        build_runtime_identity(Settings(), service=SimpleNamespace(_profile=SIX_MODULE_PROFILE))
+        build_runtime_identity(Settings(), service=SimpleNamespace(_profile=FOUR_MODULE_PROFILE))
 
 
 def test_import_evaluation_with_unavailable_production_selector():
     import os
     import subprocess
     import sys
-    env = {'PATH': os.environ.get('PATH', ''), 'LLM_SERVICE_PIPELINE_PROFILE': 'six_module'}
+    env = {'PATH': os.environ.get('PATH', ''), 'LLM_SERVICE_PIPELINE_PROFILE': 'four_module'}
     subprocess.run([sys.executable, '-c', 'import sys; import evaluation.runtime; assert "app.main" not in sys.modules'], env=env, check=True)
 
 
 def test_evaluation_explicit_temporal(monkeypatch):
     from evaluation.runtime import create_evaluation_app
     monkeypatch.setattr('evaluation.runtime.build_runtime_identity', lambda settings, *, service, require_clean: {'profile': service._profile.extraction})
-    app = create_evaluation_app(settings=Settings(llm_service_pipeline_profile='six_module'))
+    app = create_evaluation_app(settings=Settings(llm_service_pipeline_profile='four_module'))
     assert app.state.extraction_service._profile.extraction == 'extract-v1.1'
 
 
 def test_composition_never_generates():
-    from app.services.pipeline_profile import LEGACY_PROFILE, SIX_MODULE_PROFILE, TEMPORAL_PROFILE
+    from app.services.pipeline_profile import LEGACY_PROFILE, FOUR_MODULE_PROFILE, TEMPORAL_PROFILE
 
     class Provider:
         def __init__(self):
@@ -106,7 +106,7 @@ def test_composition_never_generates():
     for profile in (LEGACY_PROFILE, TEMPORAL_PROFILE):
         create_verified_extraction_service(Settings(), profile=profile, provider=provider, provider_name='fake')
     with pytest.raises(ValueError, match='unavailable'):
-        create_verified_extraction_service(Settings(), profile=SIX_MODULE_PROFILE, provider=provider, provider_name='fake')
+        create_verified_extraction_service(Settings(), profile=FOUR_MODULE_PROFILE, provider=provider, provider_name='fake')
     assert provider.calls == 0
 
 
@@ -159,3 +159,9 @@ def test_verified_factory_rejects_capabilities_before_provider_selection(monkeyp
     preflight = ExtractionPreflight(prompt_version='extract-v1.1', supported_modules=frozenset({'decision_log'}))
     with pytest.raises(ValueError, match='capabilit'):
         create_verified_extraction_service(Settings(), preflight=preflight)
+
+
+def test_four_module_selector_replaces_six_module():
+    assert Settings(_env_file=None, llm_service_pipeline_profile='four_module').llm_service_pipeline_profile == 'four_module'
+    with pytest.raises(ValidationError):
+        Settings(_env_file=None, llm_service_pipeline_profile='six_module')

@@ -9,7 +9,7 @@ from app.schemas.candidates import aggregate_group_candidates
 from app.schemas.request import ExtractionRequest
 
 A = ('decision_log', 'open_issues', 'action_items')
-B = ('follow_up_items', 'timeline_events', 'meeting_summary')
+B = ('meeting_summary',)
 SUMMARY = {'overview': 'Overview', 'key_topics': [], 'source_segment_ids': ['unknown']}
 DECISION = {'decision': 'Giữ nguyên ', 'rationale': None, 'alternatives_considered': None, 'source_segment_ids': ['unknown']}
 ITEMS = {
@@ -33,7 +33,7 @@ def payload_for(group, modules):
     return {name: ITEMS[name] if name in modules else None for name in group}
 
 
-@pytest.mark.parametrize('count,indices', [(n, subset) for n in range(1, 7) for subset in itertools.combinations(range(6), n)])
+@pytest.mark.parametrize('count,indices', [(n, subset) for n in range(1, 5) for subset in itertools.combinations(range(4), n)])
 def test_all_aggregate_masks(count, indices):
     modules = tuple((A + B)[i] for i in indices)
     request = request_for(modules)
@@ -50,8 +50,7 @@ def test_all_aggregate_masks(count, indices):
         assert aggregate.decision_log[0].decision == 'Giữ nguyên '
 
 
-@pytest.mark.parametrize('stage,keys', [('group_a', A), ('group_b', B)])
-@pytest.mark.parametrize('indices', [x for n in range(1, 4) for x in itertools.combinations(range(3), n)])
+@pytest.mark.parametrize('stage,keys,indices', [(stage, keys, subset) for stage, keys in [('group_a', A), ('group_b', B)] for n in range(1, len(keys) + 1) for subset in itertools.combinations(range(len(keys)), n)])
 def test_group_masks(stage, keys, indices):
     modules = tuple(keys[i] for i in indices)
     result = parse_group_candidate(json.dumps(payload_for(keys, modules)), request_for(modules), schema_version='candidate-v3', stage=stage)
@@ -131,12 +130,12 @@ def test_unavailable_dispatch_rejected(version, stage):
     'blank', 'duplicate', 'temporal_subset', 'context', 'mask', 'missing', 'wrong_type', 'extra',
 ])
 def test_aggregate_rejects_mutated_nested_models(mutation):
-    raw = {'follow_up_items': [{'item': 'Check', 'responsible_party': None, 'target_trigger_or_date': 'tomorrow', 'temporal_expression': 'tomorrow', 'source_segment_ids': ['a'], 'temporal_source_segment_ids': ['a'], 'temporal_context_candidate': {'day': 1, 'month': None, 'year': None, 'source_segment_ids': ['a']}}], 'timeline_events': None, 'meeting_summary': None}
-    request = request_for(['follow_up_items'])
-    group = parse_group_candidate(json.dumps(raw), request, schema_version='candidate-v3', stage='group_b')
-    item = group.follow_up_items[0]
+    raw = {'decision_log': None, 'open_issues': None, 'action_items': [{'task': 'Check', 'owner': None, 'raw_due_expression': 'tomorrow', 'priority': None, 'context': None, 'source_segment_ids': ['a'], 'temporal_source_segment_ids': ['a'], 'temporal_context_candidate': {'day': 1, 'month': None, 'year': None, 'source_segment_ids': ['a']}}]}
+    request = request_for(['action_items'])
+    group = parse_group_candidate(json.dumps(raw), request, schema_version='candidate-v3', stage='group_a')
+    item = group.action_items[0]
     if mutation == 'blank':
-        item.item = ' '
+        item.task = ' '
     elif mutation == 'duplicate':
         item.source_segment_ids.append('a')
     elif mutation == 'temporal_subset':
@@ -144,25 +143,25 @@ def test_aggregate_rejects_mutated_nested_models(mutation):
     elif mutation == 'context':
         item.temporal_context_candidate.day = 0
     elif mutation == 'mask':
-        group.follow_up_items = None
+        group.action_items = None
     elif mutation == 'missing':
-        del item.__dict__['responsible_party']
+        del item.__dict__['owner']
     elif mutation == 'wrong_type':
         item.temporal_context_candidate.day = '1'
-    else:
-        group.follow_up_items[0] = item.model_copy(update={'unexpected': 'secret'})
+    else: group.action_items[0] = item.model_copy(update={'unexpected':
+        'secret'})
     with pytest.raises(ValueError):
-        aggregate_group_candidates(request, None, group)
+        aggregate_group_candidates(request, group, None)
 
 
 @pytest.mark.parametrize('raw', [
-    '{"follow_up_items":[{"item":"x","responsible_party":null,"target_trigger_or_date":"t","temporal_expression":"t","source_segment_ids":["a"],"temporal_source_segment_ids":["a"],"temporal_context_candidate":{"day":1,"day":1,"month":null,"year":null,"source_segment_ids":["a"]}}],"timeline_events":null,"meeting_summary":null}',
-    '{"follow_up_items":null,"timeline_events":null,"meeting_summary":{"overview":"x","source_segment_ids":["a"],"key_topics":[{"topic":"x","topic":"x","brief_discussion":"x","source_segment_ids":["a"]}]}}',
+    '{"decision_log":null,"open_issues":null,"action_items":[{"task":"x","owner":null,"raw_due_expression":"t","priority":null,"context":null,"source_segment_ids":["a"],"temporal_source_segment_ids":["a"],"temporal_context_candidate":{"day":1,"day":1,"month":null,"year":null,"source_segment_ids":["a"]}}]}',
+    '{"meeting_summary":{"overview":"x","source_segment_ids":["a"],"key_topics":[{"topic":"x","topic":"x","brief_discussion":"x","source_segment_ids":["a"]}]}}',
 ])
 def test_duplicate_nested_keys_rejected(raw):
-    module = 'follow_up_items' if 'follow_up_items":[' in raw else 'meeting_summary'
+    stage, module = ('group_b', 'meeting_summary') if 'meeting_summary' in raw else ('group_a', 'action_items')
     with pytest.raises(CandidateFormatError):
-        parse_group_candidate(raw, request_for([module]), schema_version='candidate-v3', stage='group_b')
+        parse_group_candidate(raw, request_for([module]), schema_version='candidate-v3', stage=stage)
 
 
 @pytest.mark.parametrize('constant', ['NaN', 'Infinity', '-Infinity'])
@@ -193,11 +192,11 @@ def test_missing_unrequested_key_and_wrong_group_rejected():
 
 def test_group_b_summary_mask_and_type():
     for value in (None, []):
-        raw = {'follow_up_items': None, 'timeline_events': None, 'meeting_summary': value}
+        raw = {'meeting_summary': value}
         with pytest.raises((CandidateFormatError, CandidateRequestMismatchError)):
             parse_group_candidate(json.dumps(raw), request_for(['meeting_summary']), schema_version='candidate-v3', stage='group_b')
     raw = {'follow_up_items': [], 'timeline_events': None, 'meeting_summary': SUMMARY}
-    with pytest.raises(CandidateRequestMismatchError):
+    with pytest.raises(CandidateFormatError):
         parse_group_candidate(json.dumps(raw), request_for(['follow_up_items']), schema_version='candidate-v3', stage='group_b')
 
 
@@ -245,17 +244,17 @@ def test_empty_lists_accepted_when_requested():
 
 
 def test_requested_order_and_cross_group_intersection():
-    request = request_for(['timeline_events', 'action_items'])
+    request = request_for(['meeting_summary', 'action_items'])
     a = parse_group_candidate(json.dumps(payload_for(A, ['action_items'])), request, schema_version='candidate-v3', stage='group_a')
-    b = parse_group_candidate(json.dumps(payload_for(B, ['timeline_events'])), request, schema_version='candidate-v3', stage='group_b')
-    assert aggregate_group_candidates(request, a, b).timeline_events[0].temporal_expression == 'tuần sau'
+    b = parse_group_candidate(json.dumps(payload_for(B, ['meeting_summary'])), request, schema_version='candidate-v3', stage='group_b')
+    assert aggregate_group_candidates(request, a, b).meeting_summary.overview == 'Overview'
 
 
 def test_wrong_group_type_and_unexpected_group_are_rejected():
     request_a = request_for(['decision_log'])
-    request_b = request_for(['follow_up_items'])
+    request_b = request_for(['meeting_summary'])
     group_a = parse_group_candidate(json.dumps(payload_for(A, ['decision_log'])), request_a, schema_version='candidate-v3', stage='group_a')
-    group_b = parse_group_candidate(json.dumps(payload_for(B, ['follow_up_items'])), request_b, schema_version='candidate-v3', stage='group_b')
+    group_b = parse_group_candidate(json.dumps(payload_for(B, ['meeting_summary'])), request_b, schema_version='candidate-v3', stage='group_b')
     with pytest.raises(ValueError):
         aggregate_group_candidates(request_a, group_b, None)
     with pytest.raises(ValueError):
@@ -263,42 +262,9 @@ def test_wrong_group_type_and_unexpected_group_are_rejected():
 
 
 def test_vietnamese_raw_temporal_fields_preserve_exact_whitespace():
-    modules = ['action_items', 'follow_up_items', 'timeline_events']
-    request = request_for(modules)
-    action_due = '  thứ Sáu này  '
-    followup_target = '\tsau khi QA hoàn thành  '
-    followup_expression = '  tuần tới '
-    timeline_statement = '  Ngày mai nhóm sẽ demo MVP.  '
-    timeline_expression = ' Ngày mai '
-    group_a_raw = {
-        'decision_log': None,
-        'open_issues': None,
-        'action_items': [{
-            'task': 'Gửi bản ghi chú', 'owner': None, 'raw_due_expression': action_due,
-            'priority': None, 'context': None, 'source_segment_ids': ['action'],
-            'temporal_source_segment_ids': ['action'], 'temporal_context_candidate': None,
-        }],
-    }
-    group_b_raw = {
-        'follow_up_items': [{
-            'item': 'Kiểm tra tiến độ', 'responsible_party': None,
-            'target_trigger_or_date': followup_target,
-            'temporal_expression': followup_expression, 'source_segment_ids': ['follow'],
-            'temporal_source_segment_ids': ['follow'], 'temporal_context_candidate': None,
-        }],
-        'timeline_events': [{
-            'event': 'Demo MVP', 'event_type': 'demo', 'raw_statement': timeline_statement,
-            'temporal_expression': timeline_expression, 'source_segment_ids': ['timeline'],
-            'temporal_source_segment_ids': ['timeline'], 'temporal_context_candidate': None,
-        }],
-        'meeting_summary': None,
-    }
-    group_a = parse_group_candidate(json.dumps(group_a_raw, ensure_ascii=False), request, schema_version='candidate-v3', stage='group_a')
-    group_b = parse_group_candidate(json.dumps(group_b_raw, ensure_ascii=False), request, schema_version='candidate-v3', stage='group_b')
-    aggregate = aggregate_group_candidates(request, group_a, group_b)
-    assert group_a.action_items[0].raw_due_expression == action_due
-    assert aggregate.action_items[0].raw_due_expression == action_due
-    assert aggregate.follow_up_items[0].target_trigger_or_date == followup_target
-    assert aggregate.follow_up_items[0].temporal_expression == followup_expression
-    assert aggregate.timeline_events[0].raw_statement == timeline_statement
-    assert aggregate.timeline_events[0].temporal_expression == timeline_expression
+    request = request_for(['action_items'])
+    raw = json.loads(json.dumps(payload_for(A, ['action_items'])))
+    raw['action_items'][0]['raw_due_expression'] = '  thứ Sáu này  '
+    raw['action_items'][0]['temporal_source_segment_ids'] = ['unknown']
+    group = parse_group_candidate(json.dumps(raw, ensure_ascii=False), request, schema_version='candidate-v3', stage='group_a')
+    assert aggregate_group_candidates(request, group, None).action_items[0].raw_due_expression == '  thứ Sáu này  '

@@ -28,7 +28,7 @@ def action(task, segment='seg-a1'):
 
 def provider_result(stage, label='work', usage=True):
     payload = ({'decision_log': None, 'open_issues': None, 'action_items': [action(label), action('invalid', 'missing')]}
-               if stage == 'a' else {'follow_up_items': None, 'timeline_events': None, 'meeting_summary': {'overview': 'summary', 'source_segment_ids': ['seg-a1'], 'key_topics': []}})
+               if stage == 'a' else {'meeting_summary': {'overview': 'summary', 'source_segment_ids': ['seg-a1'], 'key_topics': []}})
     return ProviderResult(content=json.dumps(payload), model_id='model', finish_reason='stop', usage=ProviderUsage(input_tokens=0, output_tokens=2) if usage else None)
 
 
@@ -291,8 +291,7 @@ def test_group_b_model_mismatch_keeps_a_success_and_b_failure():
 
 def test_summary_only_topics_and_unrequested_actions_are_distinct():
     item = provider_result('b')
-    item.content = json.dumps({'follow_up_items': None, 'timeline_events': None,
-        'meeting_summary': {'overview': 'overview', 'source_segment_ids': ['seg-a1'], 'key_topics': [
+    item.content = json.dumps({'meeting_summary': {'overview': 'overview', 'source_segment_ids': ['seg-a1'], 'key_topics': [
             {'topic': 'topic', 'brief_discussion': 'discussion', 'source_segment_ids': ['seg-a2']}]}})
     provider = ScriptedProvider([item])
     result = asyncio.run(factory(provider).run(request(['meeting_summary'])))

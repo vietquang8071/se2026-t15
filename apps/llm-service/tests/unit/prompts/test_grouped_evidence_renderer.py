@@ -54,7 +54,7 @@ def build(modules, actions=None, topics=None, *, text='hello'):
         candidate = GroupACandidate.model_validate({'decision_log': None, 'open_issues': None, 'action_items': actions if actions is not None else []})
         groups['group_a'] = validator.validate(plan, 'group_a', candidate)
     if 'meeting_summary' in modules:
-        candidate = GroupBCandidate.model_validate({'follow_up_items': None, 'timeline_events': None, 'meeting_summary': {'overview': 'Tổng kết', 'source_segment_ids': ['seg-a1'], 'key_topics': topics or []}})
+        candidate = GroupBCandidate.model_validate({'meeting_summary': {'overview': 'Tổng kết', 'source_segment_ids': ['seg-a1'], 'key_topics': topics or []}})
         groups['group_b'] = validator.validate(plan, 'group_b', candidate)
     aggregate = GroupedSourceAggregator().aggregate(plan, groups.get('group_a'), groups.get('group_b'))
     context = RequestExecutionContext(plan)

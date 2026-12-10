@@ -10,7 +10,7 @@ from app.services.preflight import UnsupportedExtractionCapabilityError
 
 FIXTURE = Path(__file__).parents[2] / 'fixtures/requests/summary_actions_request.json'
 A = ('decision_log', 'open_issues', 'action_items')
-B = ('follow_up_items', 'timeline_events', 'meeting_summary')
+B = ('meeting_summary',)
 
 
 def request_for(modules):
@@ -127,7 +127,7 @@ def test_prepared_bundles_survive_template_changes_and_do_not_reload(tmp_path, m
 
 def test_plan_validates_resource_set_and_summary_duration_on_replacement():
     from dataclasses import replace
-    from app.services.pipeline_profile import SIX_MODULE_PROFILE
+    from app.services.pipeline_profile import FOUR_MODULE_PROFILE
 
     plan = GroupedExtractionPlan.prepare(request_for(['action_items', 'meeting_summary']))
     for bundles in ((), plan.bundles[:1], plan.bundles[::-1], plan.bundles + plan.bundles[:1]):
@@ -137,9 +137,9 @@ def test_plan_validates_resource_set_and_summary_duration_on_replacement():
     data['meeting']['duration_seconds'] = 0.1
     data['transcript']['segments'] = [dict(data['transcript']['segments'][0], start=0, end=0.1)]
     request_json = json.dumps(data)
-    digest = GroupedExtractionPlan._digest(request_json, SIX_MODULE_PROFILE, plan.stages, plan.bundles)
+    digest = GroupedExtractionPlan._digest(request_json, FOUR_MODULE_PROFILE, plan.stages, plan.bundles)
     with pytest.raises(ValueError):
-        GroupedExtractionPlan(request_json, SIX_MODULE_PROFILE, plan.stages, plan.bundles, digest)
+        GroupedExtractionPlan(request_json, FOUR_MODULE_PROFILE, plan.stages, plan.bundles, digest)
 
 
 def test_mutated_prepared_bundle_is_detected():

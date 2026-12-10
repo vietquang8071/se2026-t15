@@ -31,8 +31,7 @@ def group_a(actions):
 
 
 def group_b(overview_sources, topics):
-    return GroupBCandidate.model_validate({'follow_up_items': None, 'timeline_events': None,
-        'meeting_summary': {'overview': 'Overview', 'source_segment_ids': overview_sources, 'key_topics': topics}})
+    return GroupBCandidate.model_validate({'meeting_summary': {'overview': 'Overview', 'source_segment_ids': overview_sources, 'key_topics': topics}})
 
 
 def topic(sources, name='Topic'):

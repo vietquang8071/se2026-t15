@@ -46,7 +46,7 @@ def source(plan, stage, task='task'):
     if stage == 'group_a':
         candidate = GroupACandidate.model_validate({'decision_log': None, 'open_issues': None, 'action_items': [{'task': task, 'owner': None, 'raw_due_expression': None, 'priority': None, 'context': None, 'source_segment_ids': ['seg-a1'], 'temporal_source_segment_ids': [], 'temporal_context_candidate': None}]})
     else:
-        candidate = GroupBCandidate.model_validate({'follow_up_items': None, 'timeline_events': None, 'meeting_summary': {'overview': 'summary', 'source_segment_ids': ['seg-a1'], 'key_topics': []}})
+        candidate = GroupBCandidate.model_validate({'meeting_summary': {'overview': 'summary', 'source_segment_ids': ['seg-a1'], 'key_topics': []}})
     return GroupedSourceValidator().validate(plan, stage, candidate)
 
 

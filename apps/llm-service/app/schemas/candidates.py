@@ -10,7 +10,7 @@ from pydantic import Field, field_validator, model_validator
 
 from app.schemas.common import ContractModel, NonBlankString, OpaqueId, ensure_unique
 from app.schemas.request import ExtractionRequest
-from app.schemas.response import EventType, Priority
+from app.schemas.response import Priority
 
 CANDIDATE_SCHEMA_VERSION = "candidate-v1"
 
@@ -145,46 +145,6 @@ class OpenIssueCandidate(_SourcedCandidate):
     blocker_severity: Priority | None
 
 
-class FollowUpCandidate(_SourcedCandidate):
-    item: NonBlankString
-    responsible_party: NonBlankString | None
-    target_trigger_or_date: NonBlankString | None
-    temporal_expression: NonBlankString | None
-    temporal_source_segment_ids: list[OpaqueId]
-    temporal_context_candidate: TemporalContextCandidate | None
-
-    @model_validator(mode="after")
-    def temporal_sources_are_consistent(self) -> FollowUpCandidate:
-        ensure_unique(self.temporal_source_segment_ids, label="temporal_source_segment_ids")
-        if self.temporal_expression is None:
-            if self.temporal_source_segment_ids or self.temporal_context_candidate is not None:
-                raise ValueError("Temporal evidence requires an expression.")
-        elif self.target_trigger_or_date is None or not self.temporal_source_segment_ids:
-            raise ValueError("Temporal expression requires a target and evidence.")
-        _validate_temporal_sources(self.source_segment_ids, self.temporal_source_segment_ids, self.temporal_context_candidate)
-        return self
-
-
-class TimelineEventCandidate(_SourcedCandidate):
-    event: NonBlankString
-    event_type: EventType
-    raw_statement: NonBlankString
-    temporal_expression: NonBlankString
-    temporal_source_segment_ids: list[OpaqueId] = Field(min_length=1)
-    temporal_context_candidate: TemporalContextCandidate | None
-
-    @model_validator(mode="after")
-    def temporal_sources_are_consistent(self) -> TimelineEventCandidate:
-        ensure_unique(self.temporal_source_segment_ids, label="temporal_source_segment_ids")
-        _validate_temporal_sources(self.source_segment_ids, self.temporal_source_segment_ids, self.temporal_context_candidate)
-        return self
-
-
-def _validate_temporal_sources(sources: list[str], temporal: list[str], context: TemporalContextCandidate | None) -> None:
-    if not set(temporal).issubset(sources) or (context is not None and not set(context.source_segment_ids).issubset(sources)):
-        raise ValueError("Temporal sources must be artifact sources.")
-
-
 class GroupACandidate(ContractModel):
     decision_log: list[DecisionCandidate] | None
     open_issues: list[OpenIssueCandidate] | None
@@ -192,23 +152,19 @@ class GroupACandidate(ContractModel):
 
 
 class GroupBCandidate(ContractModel):
-    follow_up_items: list[FollowUpCandidate] | None
-    timeline_events: list[TimelineEventCandidate] | None
     meeting_summary: MeetingSummaryCandidate | None
 
 
-class SixModuleCandidate(ContractModel):
+class FourModuleCandidate(ContractModel):
     meeting_summary: MeetingSummaryCandidate | None
     action_items: list[ActionItemCandidateV2] | None
     decision_log: list[DecisionCandidate] | None
     open_issues: list[OpenIssueCandidate] | None
-    follow_up_items: list[FollowUpCandidate] | None
-    timeline_events: list[TimelineEventCandidate] | None
 
 
 GROUP_MODULES = {
     "group_a": ("decision_log", "open_issues", "action_items"),
-    "group_b": ("follow_up_items", "timeline_events", "meeting_summary"),
+    "group_b": ("meeting_summary",),
 }
 
 
@@ -236,9 +192,11 @@ def _raw_candidate_data(value: object) -> object:
     return value
 
 
-def aggregate_group_candidates(request: ExtractionRequest, group_a: GroupACandidate | None, group_b: GroupBCandidate | None) -> SixModuleCandidate:
+def aggregate_group_candidates(request: ExtractionRequest, group_a: GroupACandidate | None, group_b: GroupBCandidate | None) -> FourModuleCandidate:
     requested = set(request.extraction.requested_modules)
     values = {key: None for keys in GROUP_MODULES.values() for key in keys}
+    if not requested <= values.keys():
+        raise ValueError("Requested module is outside the grouped profile.")
     for stage, group, model in (("group_a", group_a, GroupACandidate), ("group_b", group_b, GroupBCandidate)):
         expected = bool(requested.intersection(GROUP_MODULES[stage]))
         if expected != (group is not None) or (group is not None and type(group) is not model):
@@ -248,7 +206,7 @@ def aggregate_group_candidates(request: ExtractionRequest, group_a: GroupACandid
             validate_group_mask(validated, request, stage)
             for key in GROUP_MODULES[stage]:
                 values[key] = _raw_candidate_data(getattr(validated, key))
-    result = SixModuleCandidate.model_validate(values)
+    result = FourModuleCandidate.model_validate(values)
     if any((getattr(result, key) is not None) != (key in requested) for key in values):
         raise ValueError("Aggregate modules do not match request.")
     return result

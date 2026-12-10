@@ -33,8 +33,7 @@ def a(plan, actions):
 
 
 def b(plan, topics=None):
-    candidate = GroupBCandidate.model_validate({'follow_up_items': None, 'timeline_events': None,
-        'meeting_summary': {'overview': 'Tổng kết', 'source_segment_ids': ['seg-a1'],
+    candidate = GroupBCandidate.model_validate({'meeting_summary': {'overview': 'Tổng kết', 'source_segment_ids': ['seg-a1'],
                             'key_topics': topics or []}})
     return GroupedSourceValidator().validate(plan, 'group_b', candidate)
 
@@ -185,8 +184,7 @@ def test_claim_order_independent_of_request_order(modules):
     assert plan.request.model_dump_json() == before
     assert state.original_candidate.decision_log is None
     assert state.original_candidate.open_issues is None
-    assert state.original_candidate.follow_up_items is None
-    assert state.original_candidate.timeline_events is None
+    assert set(state.original_candidate.model_fields_set) == {'meeting_summary', 'action_items', 'decision_log', 'open_issues'}
 
 
 def test_inconsistent_group_state_and_skipped_group_are_rejected():
