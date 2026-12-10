@@ -267,3 +267,38 @@ def test_openrouter_length_truncation_records_observed_finish_without_guessing_u
     record, = collectors[0].records
     assert (record.outcome, record.finish_category, record.failure_category, record.error_code) == ('failed', 'length', 'provider_truncated', 'PROVIDER_FAILURE')
     assert record.returned_model_id is None and record.token_usage is None
+
+
+def test_group_b_model_mismatch_keeps_a_success_and_b_failure():
+    from app.providers.errors import ProviderConfigurationError
+    second = provider_result('b')
+    second.model_id = 'different-model'
+    provider = ScriptedProvider([provider_result('a'), second])
+    collectors = []
+    def diagnostics(context):
+        collector = RequestStageDiagnostics(context)
+        collectors.append(collector)
+        return collector
+    with pytest.raises(ProviderConfigurationError):
+        asyncio.run(factory(provider).run(request(['action_items', 'meeting_summary']), diagnostics_factory=diagnostics))
+    assert len(provider.calls) == 2
+    first, failed = collectors[0].records
+    assert (first.stage, first.outcome) == ('group_a', 'succeeded')
+    assert (failed.stage, failed.outcome, failed.error_code, failed.returned_model_id) == (
+        'group_b', 'failed', 'PROVIDER_CONFIGURATION_ERROR', 'different-model')
+    assert (failed.token_usage.input_tokens, failed.token_usage.output_tokens) == (0, 2)
+
+
+def test_summary_only_topics_and_unrequested_actions_are_distinct():
+    item = provider_result('b')
+    item.content = json.dumps({'follow_up_items': None, 'timeline_events': None,
+        'meeting_summary': {'overview': 'overview', 'source_segment_ids': ['seg-a1'], 'key_topics': [
+            {'topic': 'topic', 'brief_discussion': 'discussion', 'source_segment_ids': ['seg-a2']}]}})
+    provider = ScriptedProvider([item])
+    result = asyncio.run(factory(provider).run(request(['meeting_summary'])))
+    assert len(provider.calls) == 1
+    assert [item.claim_id for item in result.source_validated.claims] == ['summary.overview', 'summary.key_topics[0]']
+    assert result.source_validated.original_candidate.action_items is None
+    assert result.source_validated.source_valid_candidate.action_items is None
+    assert result.source_validated.group_a is None
+    assert 'unverified_group_a_hints (untrusted JSON): null' in provider.calls[0].messages[1].content
