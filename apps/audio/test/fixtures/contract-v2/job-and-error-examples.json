@@ -1,0 +1,104 @@
+{
+  "retryable_worker_error_codes": [
+    "PROVIDER_UNAVAILABLE",
+    "AUDIO_PROCESSING_TIMEOUT"
+  ],
+  "jobs": {
+    "queued": {
+      "job_id": "00000000-0000-0000-0000-000000000111",
+      "audio_id": "00000000-0000-0000-0000-000000000011",
+      "status": "queued",
+      "stage": "queued",
+      "progress": 0,
+      "attempts": 0,
+      "provider_calls": 0,
+      "error": null,
+      "created_at": "2026-12-09T09:00:02.000Z",
+      "updated_at": "2026-12-09T09:00:02.000Z",
+      "transcript_url": null
+    },
+    "running": {
+      "job_id": "00000000-0000-0000-0000-000000000111",
+      "audio_id": "00000000-0000-0000-0000-000000000011",
+      "status": "running",
+      "stage": "transcribing_diarizing",
+      "progress": 30,
+      "attempts": 1,
+      "provider_calls": 1,
+      "error": null,
+      "created_at": "2026-12-09T09:00:02.000Z",
+      "updated_at": "2026-12-09T09:00:05.000Z",
+      "transcript_url": null
+    },
+    "completed": {
+      "job_id": "00000000-0000-0000-0000-000000000111",
+      "audio_id": "00000000-0000-0000-0000-000000000011",
+      "status": "completed",
+      "stage": "completed",
+      "progress": 100,
+      "attempts": 1,
+      "provider_calls": 1,
+      "error": null,
+      "created_at": "2026-12-09T09:00:02.000Z",
+      "updated_at": "2026-12-09T09:00:18.000Z",
+      "transcript_url": "/api/audio/00000000-0000-0000-0000-000000000011/transcript"
+    },
+    "failed_retryable": {
+      "job_id": "00000000-0000-0000-0000-000000000112",
+      "audio_id": "00000000-0000-0000-0000-000000000011",
+      "status": "failed",
+      "stage": "failed",
+      "progress": 30,
+      "attempts": 1,
+      "provider_calls": 3,
+      "error": "PROVIDER_UNAVAILABLE",
+      "created_at": "2026-12-09T09:00:02.000Z",
+      "updated_at": "2026-12-09T09:00:25.000Z",
+      "transcript_url": null
+    },
+    "failed_permanent": {
+      "job_id": "00000000-0000-0000-0000-000000000113",
+      "audio_id": "00000000-0000-0000-0000-000000000011",
+      "status": "failed",
+      "stage": "failed",
+      "progress": 30,
+      "attempts": 1,
+      "provider_calls": 1,
+      "error": "PROVIDER_INVALID_DIARIZATION",
+      "created_at": "2026-12-09T09:00:02.000Z",
+      "updated_at": "2026-12-09T09:00:09.000Z",
+      "transcript_url": null
+    }
+  },
+  "http_errors": {
+    "invalid_multipart": {
+      "status": 400,
+      "body": { "error": { "code": "INVALID_MULTIPART" } }
+    },
+    "process_condition_failed": {
+      "status": 409,
+      "body": { "error": { "code": "PROCESS_CONDITION_FAILED" } }
+    },
+    "transcript_not_ready": {
+      "status": 409,
+      "body": { "error": { "code": "TRANSCRIPT_NOT_READY" } }
+    },
+    "audio_expired": {
+      "status": 410,
+      "body": { "error": { "code": "AUDIO_EXPIRED" } }
+    },
+    "audio_too_large": {
+      "status": 413,
+      "body": { "error": { "code": "AUDIO_TOO_LARGE" } }
+    },
+    "audio_too_long": {
+      "status": 422,
+      "body": { "error": { "code": "AUDIO_TOO_LONG" } }
+    },
+    "upload_busy": {
+      "status": 429,
+      "headers": { "Retry-After": "2" },
+      "body": { "error": { "code": "UPLOAD_BUSY" } }
+    }
+  }
+}

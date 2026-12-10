@@ -1,0 +1,53 @@
+{
+  "schema_version": 2,
+  "audio_id": "00000000-0000-0000-0000-000000000011",
+  "language": "vi",
+  "timeline": "source",
+  "source_audio_start_sec": 0.25,
+  "duration_sec": 32.5,
+  "text": "Bản ghi MP4 này bắt đầu hình trước tiếng không phẩy hai mươi lăm giây.\nCó tiếng nói ngắn chưa rõ người phát biểu.\nTuần sau nhóm kiểm tra tua video về đúng mốc nguồn.",
+  "segments": [
+    {
+      "id": "SEG-0001",
+      "start": 0.75,
+      "end": 4.25,
+      "speaker": "speaker_1",
+      "text": "Bản ghi MP4 này bắt đầu hình trước tiếng không phẩy hai mươi lăm giây."
+    },
+    {
+      "id": "SEG-0002",
+      "start": 4.75,
+      "end": 7.5,
+      "speaker": "unknown",
+      "text": "Có tiếng nói ngắn chưa rõ người phát biểu."
+    },
+    {
+      "id": "SEG-0003",
+      "start": 8.25,
+      "end": 15,
+      "speaker": "speaker_2",
+      "text": "Tuần sau nhóm kiểm tra tua video về đúng mốc nguồn."
+    }
+  ],
+  "speakers": [
+    {
+      "id": "speaker_1",
+      "name": "speaker_1"
+    },
+    {
+      "id": "unknown",
+      "name": "Chưa xác định"
+    },
+    {
+      "id": "speaker_2",
+      "name": "speaker_2"
+    }
+  ],
+  "warnings": [
+    "Provider không xác định người nói cho một số đoạn.",
+    "Nhãn người nói do model suy luận, không phải danh tính đã xác thực."
+  ],
+  "models": {
+    "transcription_and_diarization": "gpt-4o-transcribe-diarize"
+  }
+}
