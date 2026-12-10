@@ -5,11 +5,11 @@
 **Task:** LLM-05.1A — Lock Technical Contracts  
 **Original approval date:** 2026-12-09 · **Scope revision:** 2026-12-10 (B1/B2; B3 authorized)  
 **Reviewed baseline:** `develop` @ `26d56f33382581996c8b198f7b1b53ebc5e9aec1` (PR #45)  
-**Status:** Four-module technical contract revision; original 73 TC and 24 CR approvals retained as history. B4/B5 pending; implementation and acceptance evidence not obtained.
+**Status:** Four-module technical contracts (B3; B5 consistency revision); original 73 TC/24 CR approvals retained; reviewed Phase B PR/merge pending; implementation and acceptance evidence not obtained.
 
-This revises the [original integrated six-module specification](https://github.com/vietquang8071/se2026-t15/blob/d276269905d0201ce9aca3d9356d670dd9d36ba5/docs/llm-05/llm-05-technical-contracts.md). [Product scope PR #47](https://github.com/vietquang8071/se2026-t15/pull/47), [Overview v11 / B2](https://github.com/vietquang8071/se2026-t15/blob/173a1691af07c8cb779e3769924b92e50b72e638/docs/llm-05/llm-05-overview.md) and B1-01–12 govern active scope. Preserve Public Contract v1, Temporal Policy v2 (R01–R18), unaffected TC/CR/FTCR safeguards, T01–T12, G01–G11, applicable numeric thresholds and workload. B4 aligns roadmap; B5 reconciles the three documents before implementation. If exact contracts require substantive new decisions, stop and seek approval; §11.4 remains.
+This revises the [original integrated six-module specification](https://github.com/vietquang8071/se2026-t15/blob/d276269905d0201ce9aca3d9356d670dd9d36ba5/docs/llm-05/llm-05-technical-contracts.md). [Product scope PR #47](https://github.com/vietquang8071/se2026-t15/pull/47), [Overview v11 / B2–B5](llm-05-overview.md) and B1-01–12 govern active scope. Preserve Public Contract v1, Temporal Policy v2 (R01–R18), unaffected TC/CR/FTCR safeguards, T01–T12, G01–G11, applicable numeric thresholds and workload. [B4–B5 Roadmap](llm-05-implementation-roadmap.md) aligns tasks/dependencies; B5 reconciles three documents; reviewed PR/merge pending before implementation. If exact contracts require substantive new decisions, stop and seek approval; §11.4 remains.
 
-B3 authorizes this document only. No runtime, tests, historical artifacts, paid inference, spending or activation. The v1–v4 approval-history files remain unchanged. No runtime tests, CI or endpoint checks performed.
+B3 authorized this document only; B5 authorized cross-document consistency revisions to the three design documents. No runtime, tests, historical artifacts, paid inference, spending or activation. v1–v4 approval-history files unchanged. No runtime tests, CI or endpoint checks performed.
 
 **Reading map:** §1 scope and TC register; §2–7 TC-01–06; §8 examples; §9 validation; §10 implementation mapping and source evidence; §11 approved CR register, traceability, residual ambiguities and provenance; §12–14 TC-07–09; §15 TC-10. Existing section numbering is intentionally retained so earlier cross-references remain usable. CR clauses are integrated at the referenced technical decisions; the register in §11 is an index, not a parallel policy.
 
@@ -17,8 +17,8 @@ B3 authorizes this document only. No runtime, tests, historical artifacts, paid 
 
 ### 1.1 Scope and authoritative references
 
-- [LLM-05 approved design specification](https://github.com/vietquang8071/se2026-t15/blob/26d56f33382581996c8b198f7b1b53ebc5e9aec1/docs/llm-05/llm-05-overview.md): D01–D15 (120 approved rules/subdecisions), FTCR (7 approved P0 resolution directions), 10 open P1 findings và 8 P2 recommendations.
-- [LLM-05 approved implementation roadmap](https://github.com/vietquang8071/se2026-t15/blob/26d56f33382581996c8b198f7b1b53ebc5e9aec1/docs/llm-05/llm-05-implementation-roadmap.md#051a--lock-technical-contracts): R01–R08, four milestones, 22 logical implementation boundaries, LLM-05.1A acceptance criteria.
+- [Current approved design / Overview v11](llm-05-overview.md): D01–D15 (120 original rules/subdecisions), D04/D05 deferred, FTCR (7 P0 directions), 9 applicable open P1 plus P1-03 deferred, 8 P2 recommendations. Original approval sources retained in historical records.
+- [Current implementation roadmap](llm-05-implementation-roadmap.md#051a--lock-technical-contracts): R01–R08, four milestones, 22 original IDs, 20 applicable including 05.1A; 05.3B/C deferred. 05.1A review/merge and §11.4 affected-boundary gaps remain prerequisites.
 - [Public Contract v1](https://github.com/vietquang8071/se2026-t15/blob/26d56f33382581996c8b198f7b1b53ebc5e9aec1/docs/llm/llm-service-contract.md) và [Temporal Policy v2](https://github.com/vietquang8071/se2026-t15/blob/26d56f33382581996c8b198f7b1b53ebc5e9aec1/docs/llm/spec/temporal-resolution-v1.md) (R01–R18).
 
 
@@ -31,7 +31,7 @@ B3 authorizes this document only. No runtime, tests, historical artifacts, paid 
 | 05 | Finite CR-01 projection; preserve safety |
 | 06 | 15 supported subsets / 37 successful fake calls; 48 unsupported / zero calls |
 | 07/08/09 | 28 meetings, 52 requests + 4 probes / 152 generations; applicable quality thresholds and historical regression unchanged |
-| 10/11 | Preserve IDs; defer 05.3B/C; initial settings unchanged; B4 aligns roadmap |
+| 10/11 | Preserve IDs; defer 05.3B/C; initial settings unchanged; B4 Roadmap aligned; B5 consistency review |
 
 Tuple reuse approved conditionally on absence of incompatible external six-module artifacts; only LEGACY/TEMPORAL exist in reviewed runtime. Verify before implementation/freeze; collision requires new approval.
 Public Contract v1, approved design và FTCR vẫn là các ràng buộc bắt buộc; roadmap R01–R08 chốt cách tổ chức triển khai, không thay đổi approved business rules. FTCR có precedence đối với explanatory prose cũ nếu có mâu thuẫn. Không nhầm R01–R08 của roadmap với R01–R18 của Temporal Policy. TC-01–10 và approved CR-01–24 cụ thể hóa các quyết định này, không tạo public Contract v2 hoặc mở rộng calendar grammar. T01–T12, G01–G11 và D15 workload/thresholds được bảo toàn.
@@ -2296,7 +2296,7 @@ Relative paths below refer to `apps/llm-service/app/` unless otherwise stated. N
 | `services/evidence.py` | Explicit V15 dispatch, shared verifier, snapshot, coverage and error boundaries | 05.1E |
 | `services/validation_models.py` or grouped-state module | Typed V15 binding, relationship validation, dispositions and invariants | 05.1E/F, 05.3D |
 | `services/temporal_safeguards.py` or grouped publication processor | Mandatory, optional, temporal publication gates | 05.1F, 05.2, 05.3 |
-| Module-specific safeguards | Decision, Issue qualification and review (05.3B/C deferred) | 05.2A/B, 05.3B/C |
+| Module-specific safeguards | Decision, Issue qualification and review (05.3B/C deferred) | 05.2A/B; 05.3B/C historical/deferred |
 | Relationship handling helpers | Direct duplicate representative and conflict operations | 05.1F, 05.3D |
 | `services/response_builder.py` | Grouped recomputation, sorting, IDs, Contract v1 construction | 05.1F, 05.3D |
 | Evaluation diagnostics | Lifecycle exclusion, dispositions, request-scoped partial-failure reporting | 05.3E, 05.4 |
@@ -2310,7 +2310,7 @@ All references below identify the static evidence reviewed in Round 3 at the sam
 | Source at reviewed SHA | Relevant evidence |
 |---|---|
 | [Temporal Policy v2](https://github.com/vietquang8071/se2026-t15/blob/26d56f3/docs/llm/spec/temporal-resolution-v1.md) | R01–R18 unchanged; context/eligibility and dependency semantics |
-| [Temporal test matrix](https://github.com/vietquang8071/se2026-t15/blob/26d56f3/docs/llm/spec/temporal-test-matrix-v1.md) | Canonical 100 cases; N09/X13 remaining integration |
+| [Temporal test matrix](https://github.com/vietquang8071/se2026-t15/blob/26d56f3/docs/llm/spec/temporal-test-matrix-v1.md) | Canonical 100 cases; N09 Action historically passed; N09 Follow-up/X13 deferred Post-MVP |
 | [temporal_grammar.py](https://github.com/vietquang8071/se2026-t15/blob/26d56f3/apps/llm-service/app/services/temporal_grammar.py) | Finite grammar with existing NFC/casefold/whitespace, full-expression match |
 | [temporal_resolver.py](https://github.com/vietquang8071/se2026-t15/blob/26d56f3/apps/llm-service/app/services/temporal_resolver.py) | Module-independent existing resolver, TemporalInput/verified context |
 | [temporal_context.py](https://github.com/vietquang8071/se2026-t15/blob/26d56f3/apps/llm-service/app/services/temporal_context.py) | Historical Action-v2/V14 context integration |
@@ -2342,7 +2342,7 @@ All task mappings refer to the integrated approved TC-01–10 and CR-01–24; im
 
 Static source review performed in Round 4 at pinned repository baseline `26d56f33382581996c8b198f7b1b53ebc5e9aec1`. Existing evaluation infrastructure is not the new four-module evaluation implementation. Source links from Round 4; not a fresh repository inspection during v4 consolidation.
 
-Task mappings retain original IDs. Revised dependencies/effort and roadmap wording belong to B4.
+Task mappings retain original IDs. Revised dependencies/effort and active roadmap wording are in B4–B5 Roadmap.
 
 | Existing source | Current evidence and reuse direction |
 |---|---|
@@ -2436,9 +2436,9 @@ TC applicability: original 73 IDs retained; TC-03.6 and TC-09.6 deferred, mixed 
 
 | Original FTCR P0 | Contract-level resolution | Required evidence |
 |---|---|---|
-| P0-01 mandatory lifecycle | CR-02/03/06/07 | Qualification fixtures and G03/G06 |
+| P0-01 mandatory lifecycle | CR-02/03/06; CR-07 deferred | Qualification fixtures and G03/G06 |
 | P0-02 accounting | CR-02/05/08/22 | Exact original dispositions and tampering fixtures |
-| P0-03 condition preservation | CR-03/07/09 | Safe-removal fixtures and D15 human review |
+| P0-03 condition preservation | CR-03/09; CR-07 deferred | Safe-removal fixtures and D15 human review |
 | P0-04 relationships | CR-01/04/05/17 | Pair matrices, direct reps, conflict permutation tests |
 | P0-05 activation | CR-11/24 | G02/G08/G11 and explicit owner approval |
 | P0-06 freeze | CR-11/12/15/19 | Run provenance, authorization, G08/G10e |
@@ -2457,7 +2457,7 @@ TC applicability: original 73 IDs retained; TC-03.6 and TC-09.6 deferred, mixed 
 | P1-09 Combined/probes | TC-10.13, CR-15 | Actual compatible composition |
 | P1-10 scope overlap | R08, §10 | LLM-06–09 handoff evidence |
 
-Seven P0 safeguards retained; P1-03 deferred, other applicable findings open; P2-05 Timeline sorting deferred, source-time retained. No implementation finding closed. Keep R01–R08 and 22 task IDs, 05.3B/C deferred, B4 revises roadmap. Relationship handling applies to enabled capabilities at 05.1F onward. Integrate fixtures into T01–T12 and G01–G11.
+Seven P0 safeguards retained; P1-03 deferred, other applicable findings open; P2-05 Timeline sorting deferred, source-time retained. No implementation finding closed. Keep R01–R08 and 22 task IDs, 05.3B/C deferred, B4 Roadmap aligned and B5 reconciled. Relationship handling applies to enabled capabilities at 05.1F onward. Integrate fixtures into T01–T12 and G01–G11.
 
 ### 11.3 Unchanged workload and gates
 
@@ -2508,7 +2508,7 @@ Source SHA-256 (actual mounted bytes):
 | `llm-05-technical-contract_v4.md` | `663395254c6d1bf207c1f254d813e348555f28c55631fce8c7cfe6c45a05e869` |
 
 
-Historical provenance above refers to the original consolidation. B3 authorizes this file revision on the shared B2–B5 branch; intended commit `docs(llm): align technical contracts with four-module design`. Preserve CONTRIBUTING workflow; no source, tests, historical artifacts, paid inference or activation. B4/B5 and implementation require separate authorization.
+Historical provenance above refers to original consolidation. B3 revised this specification (`6a4a59c`); B5 reconciles it with Overview and Roadmap; original B2–B4 commits and historical artifacts retained. Preserve CONTRIBUTING workflow; reviewed Phase B PR/merge pending. No source, tests, historical artifact, paid inference or activation changes; implementation requires separate authorization.
 
 ## 12. TC-07 — Material Condition & Raw-span Policy
 
@@ -4202,4 +4202,6 @@ All examples illustrative. No benchmark, capability, endpoint pricing, tests or 
 - JSON/fence checks are document-only, not schema conformance or runtime tests.
 - Workload 52 requests + 4 probes / 152 generations unchanged; 15 supported / 37 fake calls, 48 unsupported / zero calls.
 - Historical v1–v4 files unchanged by this revision. External artifacts/capability not inspected.
-- Residual gaps §11.4 retained; B4/B5 pending; no acceptance evidence.
+- Residual gaps §11.4 retained; B4/B5 document revisions complete; reviewed PR/merge pending; no acceptance evidence.
+
+B5 review record: cross-document reconciliation at parent `394df3016082c0ea8624210856ca5da293a30195` against PR #47 product baseline. CR-01 exact projection, CR-11/12/16/19/21/22/24 references, scope, milestone applicability, numeric thresholds and workload retained. Residual §11.4 unchanged; B5 is static document review, not runtime implementation or gate acceptance.

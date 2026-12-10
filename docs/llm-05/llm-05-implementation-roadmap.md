@@ -8,9 +8,9 @@
 **Design baseline:** `4e605d53da66b6dce8effdeee885fe377e308c21`  
 **Reviewed implementation baseline:** `develop @ 844894e7c48fb900fc271f41a9af4678a7fbe81e`  
 **Original approval date:** 2026-12-09 · **Scope revision:** 2026-12-10 (B1–B4)  
-**Status:** B4 roadmap revision; B2/B3 committed; B5 consistency review and reviewed PR pending; runtime implementation not authorized.
+**Status:** B4 Roadmap updated; B5 document consistency review complete; reviewed Phase B PR/merge pending; runtime implementation not authorized.
 
-> Original [roadmap / PR #44](https://github.com/vietquang8071/se2026-t15/blob/d276269905d0201ce9aca3d9356d670dd9d36ba5/docs/llm-05/llm-05-implementation-roadmap.md), [product scope PR #47](https://github.com/vietquang8071/se2026-t15/pull/47), [B2](https://github.com/vietquang8071/se2026-t15/commit/173a1691af07c8cb779e3769924b92e50b72e638) and [B3](https://github.com/vietquang8071/se2026-t15/commit/6a4a59c073fed7f2a791d38374faa20a5de7c736) preserve provenance. B1-01–12 govern four-module applicability; D01–D15/FTCR, TC/CR, R01–R08, Public Contract v1 and Temporal Policy v2 retain applicable force. Preserve all 22 task IDs, defer 05.3B/C, no runtime or live/spending/activation approval. B4 modifies this roadmap only. B5 must reconcile all three documents and the reviewed Phase B PR before implementation. Technical Contracts §11.4 residual gaps require review at affected boundaries; no invented semantics. All estimates are planning, not actual delivery or new deadline.
+> Original [roadmap / PR #44](https://github.com/vietquang8071/se2026-t15/blob/d276269905d0201ce9aca3d9356d670dd9d36ba5/docs/llm-05/llm-05-implementation-roadmap.md), [product scope PR #47](https://github.com/vietquang8071/se2026-t15/pull/47), [B2](https://github.com/vietquang8071/se2026-t15/commit/173a1691af07c8cb779e3769924b92e50b72e638) and [B3](https://github.com/vietquang8071/se2026-t15/commit/6a4a59c073fed7f2a791d38374faa20a5de7c736) preserve provenance. B1-01–12 govern four-module applicability; D01–D15/FTCR, TC/CR, R01–R08, Public Contract v1 and Temporal Policy v2 retain applicable force. Preserve all 22 task IDs, defer 05.3B/C, no runtime or live/spending/activation approval. B4 modified this Roadmap only; B5 reconciles the three documents. Reviewed Phase B PR/merge and separate authorization required before implementation. Technical Contracts §11.4 residual gaps require review at affected boundaries; no invented semantics. All estimates are planning, not actual delivery or new deadline.
 
 ## 1. Approved roadmap register
 
@@ -31,11 +31,11 @@
 |---|---|
 | R01 | Keep 05.1–05.4 and 22 IDs; 20 applicable including 05.1A; 05.3B/C deferred, not prerequisites. 05.2C reaches four supported modules; 05.3 hardens integration. |
 | R02 | FOUR_MODULE composition; fixed A=Decision/Issue/Action, B=Summary; reuse historical paths, no hidden modules. |
-| R03 | PR #46 original TC; B3 scope revision; B5 reviewed reconciliation before implementation; §11.4 remains boundary-specific blocker. |
+| R03 | PR #46 original TC; B3 scope revision; B5 document reconciliation complete; reviewed Phase B PR/merge before implementation; §11.4 remains boundary-specific blocker. |
 | R04 | Same direct representative and conflict safety; CR-01 projection 8 families / 16 pairs. |
 | R05 | TEMPORAL default until actual G01–G11 and separate activation approval; explicit historical composition. |
 | R06 | Same 28 meetings / 52 full requests + 4 probes / 152 generations; reduce annotation/scoring to four supported modules. |
-| R07 | Shared Phase B docs branch with B2/B3/B4 separate commits, one reviewed PR after B5; later implementation PRs per milestone/workstream. |
+| R07 | Shared Phase B docs branch with B2/B3/B4/B5 separate commits, one reviewed PR after B5; later implementation PRs per milestone/workstream. |
 | R08 | Retain P1/L overall; reduce 05.3 estimate to M–L (provisional); review actual effort later. No change to LLM-06–09 remaining scope except applicability. |
 
 ## 2. Current state and scope
@@ -109,7 +109,7 @@ Keep historical tuples/bundles/parser/validators/cardinality/error mapping. FOUR
 | Output limits | A 8192 / B 8192 / verifier 12288 |
 | Temperature / mode | 0 / `json_object`, strict validation; reasoning behavior compatible with baseline |
 | Provider params | `require_parameters=true`, `allow_fallbacks=false`, no application routing |
-| Deadline | 90s/provider call, 300s/whole request (initial eval only) |
+| Deadline | 90s/provider call, 300s/whole request; evaluation client 330s (initial eval only) |
 | Calls | A-only or B-only 2, both 3 on success; zero before invalid preflight |
 | Recovery | No automatic retry/repair/truncation fallback |
 
@@ -124,7 +124,7 @@ Global historical defaults and benchmark settings preserved. Output caps are not
 | LLM-05.3 — Four-module Integration & Action Temporal | A/D/E (3 active), B/C (2 deferred) | All four hardened, Action temporal, relationships and diagnostic evidence | M–L (provisional) |
 | LLM-05.4 — Evaluation, Acceptance & Activation | A–G (7) | G01–G11 evidence, controlled activation after approval | L |
 
-22 original logical boundaries retained, 20 applicable (05.1A documentation/review included), 2 deferred Post-MVP; 19 applicable after 05.1A, not fixed commit count. 05.1A B3 document revision exists; B5 review/merge and affected residual gates pending. All implementation/evaluation tasks pending; 05.4E corrective commits and 05.4G repository commit conditional. Tests accompany feature commits; default historical throughout. Paths relative to apps/llm-service unless specified. No milestone complete without evidence.
+22 original logical boundaries retained, 20 applicable (05.1A documentation/review included), 2 deferred Post-MVP; 19 applicable after 05.1A, not fixed commit count. 05.1A B3 document revision exists; B5 document reconciliation complete; PR review/merge and affected residual gates pending. All implementation/evaluation tasks pending; 05.4E corrective commits and 05.4G repository commit conditional. Tests accompany feature commits; default historical throughout. Paths relative to apps/llm-service unless specified. No milestone complete without evidence.
 
 ## 5. LLM-05.1 — Shared Foundation & Vertical Slice
 
@@ -136,9 +136,9 @@ Goal: deliver real internal pipeline + fake-provider HTTP path for Summary and A
 
 **Deliverables:** [Technical Contracts](llm-05-technical-contracts.md) already integrated historically through PR #46; revised B3 on shared branch. TC-01–10 / CR-01–24: roots 3+1, aggregate 4, retained typed claim inventories, V15 reason/metadata, CR-01 finite matrix, immutable disposition, condition/raw-span/Action lifecycle/temporal, attribution, errors, configuration and evaluation identity/gold/review/metrics contracts. Preserve independent fixtures and all applicable P0/P1 mappings; TC-03.6/09.6 and CR-07 deferred. No new public enums, cross-candidate merge or weakened safeguards.
 
-**Residual precision gaps (not locked by B3):** TC §11.4 controls: CR-22 exact absence context wire shape (before 05.1E), CR-02 combined Action negated boundary (05.1F), CR-14 exact nested evaluation types/constraints (05.1G/05.4A/B/C/F), CR-11 exact runtime digest material (05.4B), CR-12 guard/replay/unknown-cost mechanism (05.4B before live), CR-19 freshness attestation/access (05.1G/05.4A/F), CR-21 Combined safety adjudication (05.4C/F), endpoint/timeouts (05.4E/G). Resolve before implementing each affected boundary, seek approval for substantive new decisions; do not block independent planning unnecessarily. Semantic safety limitations measured in D15; no formal proof or extra calls. Verify no external tuple/identity collision before registration/freeze. B5 must reconcile all three docs before runtime.
+**Residual precision gaps (not locked by B3):** TC §11.4 controls: CR-22 exact absence context wire shape (before 05.1E), CR-02 combined Action negated boundary (05.1F), CR-14 exact nested evaluation types/constraints (05.1G/05.4A/B/C/F), CR-11 exact runtime digest material (05.4B), CR-12 guard/replay/unknown-cost mechanism (05.4B before live), CR-19 freshness attestation/access (05.1G/05.4A/F), CR-21 Combined safety adjudication (05.4C/F), endpoint/timeouts (05.4E/G). Resolve before implementing each affected boundary, seek approval for substantive new decisions; do not block independent planning unnecessarily. Semantic safety limitations measured in D15; no formal proof or extra calls. Verify no external tuple/identity collision before registration/freeze. B5 document reconciliation complete; reviewed PR/merge and affected-boundary residual resolution remain required before runtime implementation.
 
-**Acceptance / validation:** B5 cross-document consistency, reviewed Phase B PR; independent positive/negative examples, retained TC/CR/FTCR mappings and residual gaps explicitly owned; unchanged grammar/public schemas and thresholds. No runtime pass claim. **Affected:** three Phase B design docs, source read-only. **Commit history:** original `docs(llm): define six-module pipeline technical contracts` (PR #46); B3 `6a4a59c` `docs(llm): align technical contracts with four-module design`. Do not recreate original doc commit as runtime work. Implementation requires separate authorization.
+**Acceptance / validation:** B5 document consistency completed; reviewed Phase B PR/merge pending; independent positive/negative examples, retained TC/CR/FTCR mappings and residual gaps explicitly owned; unchanged grammar/public schemas and thresholds. No runtime pass claim. **Affected:** three Phase B design docs, source read-only. **Commit history:** original `docs(llm): define six-module pipeline technical contracts` (PR #46); B3 `6a4a59c` `docs(llm): align technical contracts with four-module design`. Do not recreate original doc commit as runtime work. Implementation requires separate authorization.
 
 ### 05.1B — Profile & Composition Foundation
 
@@ -572,11 +572,11 @@ Single-developer suggested order: B5/reviewed PR → separately authorize 05.1B�
 
 ## 11. Commit and PR register
 
-22 original IDs retained. 05.1A B3 documentation committed, B5 review/merge pending; 05.3B/C deferred; remaining applicable boundaries pending, 05.4E/G repository commits conditional. Feature commits include focused tests. Accurate commit type for actual diff.
+22 original IDs retained. 05.1A B3 documentation committed, B5 document review complete, PR review/merge pending; 05.3B/C deferred; remaining applicable boundaries pending, 05.4E/G repository commits conditional. Feature commits include focused tests. Accurate commit type for actual diff.
 
 | ID | Conventional commit |
 |---|---|
-| 05.1A | Original PR #46; B3 `6a4a59c` — `docs(llm): align technical contracts with four-module design`; B5 pending |
+| 05.1A | Original PR #46; B3 `6a4a59c` — `docs(llm): align technical contracts with four-module design`; B5 document review complete; PR review/merge pending |
 | 05.1B | `feat(llm): register four-module profile and explicit composition` |
 | 05.1C | `feat(llm): add strict grouped candidate schemas and parsing` |
 | 05.1D | `feat(llm): implement source-validated grouped extraction` |
@@ -599,7 +599,7 @@ Single-developer suggested order: B5/reviewed PR → separately authorize 05.1B�
 | 05.4F | `docs(llm): record four-module evaluation and acceptance results` |
 | 05.4G | `feat(llm): activate accepted four-module pipeline` — conditional |
 
-**Git workflow:** follow CONTRIBUTING.md. Phase B shared `docs/llm-05-four-module-redesign`, B2/B3/B4 separate commits; B5 review before one reviewed PR to develop, squash merge per policy; no direct main/develop push. Later implementation branches from updated develop, one reviewed PR per milestone/workstream where appropriate, tests in logical commits. Existing related Issue number required if present; never invent. Suggested names without existing issue: `feature/llm-05-grouped-foundation`, `feature/llm-05-group-a`, `feature/llm-05-four-module-integration`, `feature/llm-05-evaluation`, conditional `feature/llm-05-activation`. Gold/scorer branch possible with stable interfaces. Preserve actual evaluated SHA through squash/release; release PR develop→main. No implementation branch or PR created by B4.
+**Git workflow:** follow CONTRIBUTING.md. Phase B shared `docs/llm-05-four-module-redesign`, B2/B3/B4/B5 separate commits; B5 document review complete before one reviewed PR to develop, squash merge per policy; no direct main/develop push. Later implementation branches from updated develop, one reviewed PR per milestone/workstream where appropriate, tests in logical commits. Existing related Issue number required if present; never invent. Suggested names without existing issue: `feature/llm-05-grouped-foundation`, `feature/llm-05-group-a`, `feature/llm-05-four-module-integration`, `feature/llm-05-evaluation`, conditional `feature/llm-05-activation`. Gold/scorer branch possible with stable interfaces. Preserve actual evaluated SHA through squash/release; release PR develop→main. No implementation branch or PR created by B4.
 
 ## 12. Traceability: approved rules and open findings
 
@@ -649,7 +649,7 @@ Original FTCR wording above retained verbatim, including historical SIX_MODULE l
 | P0-06 | 05.1G, 05.4B/E/F | Compatible saved responses only, pre/post metadata, frozen final run; G08/G10e |
 | P0-07 | 05.1G, 05.4A/F | Predeclared outcomes, 28/28 completion, no retrospective exclusions; G06/G10a/c |
 
-### P1 closure register — all open, not implemented
+### P1 closure register — nine applicable open; P1-03 deferred; not implemented
 
 | ID | Finding / owner tasks | Required closure evidence |
 |---|---|---|
@@ -749,8 +749,8 @@ Record only actual completed early deliverables after evidence; do not mark futu
 | D01–D15 / 120 rules/subdecisions | Original approved; B2 revised applicability, D04/D05 deferred |
 | FTCR / 7 P0 resolutions | Approved in chat; implementation pending |
 | R01–R08 | Original approved; B4 scope application above |
-| Roadmap document | Original PR #44 merged; B4 revision on shared branch, B5 review/PR pending |
-| 05.1A technical contracts | Original PR #46 merged; B3 revised document committed; B5 review/merge pending, §11.4 residual boundaries open |
+| Roadmap document | Original PR #44 merged; B4/B5 revision on shared branch, reviewed Phase B PR/merge pending |
+| 05.1A technical contracts | Original PR #46 merged; B3 revised document committed; B5 document review complete, PR review/merge pending, §11.4 residual boundaries open |
 | 05.1B–G, 05.2A–C, 05.3A/D/E, 05.4A–G | Pending; implementation not authorized |
 | 05.3B/C | Deferred — Post-MVP |
 | P1 findings | 9 applicable open; P1-03 deferred; no closure from docs |
@@ -759,7 +759,9 @@ Record only actual completed early deliverables after evidence; do not mark futu
 | Live evaluation / spending | Not authorized, not executed |
 | Production activation | Not performed |
 
-**Next step:** B5 cross-document consistency review (Overview v11, Technical Contracts, Roadmap), verify B1 scope, exact active TC/CR and milestone dependencies, preserve historical anchors/IDs and test/quality/workload. Then reviewed Phase B PR to develop after approval; no code implementation until separately authorized. Resolve any substantive B5 findings or §11.4 affected residual decisions with explicit approval. First active implementation boundary after prerequisites is 05.1B, not new six-module 05.1A.
+**Next step:** review the Phase B PR (three documents only) to develop after explicit approval; no code implementation until separately authorized and prerequisites met. B5 document review reconciled scope, TC/CR, milestones and quality/evaluation workload; actual runtime evidence and TC §11.4 residual decisions remain pending. Continue cross-project documentation synchronization and application alignment under separate approved phases; first LLM-05 implementation boundary after prerequisites is 05.1B, not new six-module 05.1A.
+
+**B5 static consistency review record (2026-12-10):** Reviewed B4 parent `394df3016082c0ea8624210856ca5da293a30195` against `develop` `d276269905d0201ce9aca3d9356d670dd9d36ba5`; B2/B3/B4 changed only three LLM-05 documents. Rechecked B1, current two-module profile/preflight and six public slots, canonical matrix/report N09/X13, TC/CR, R01–R08, D01–D15/FTCR, task IDs/deferred dependencies, test/evaluation arithmetic, threshold tables and document structure. Corrected stale status/references, R04 direct representative and preservation wording, CR-01 finite endpoints, CR-11 generation vs evaluation identity, CR-12 per-stage guard, CR-16 non-null/correct-null, CR-19 freshness, CR-21 review coverage, TC-10.9 330s client deadline, active/deferred traceability. No new decision or acceptance result. Static review covers checked areas only; runtime/schema behavior, external artifacts, §11.4 residuals and gate evidence remain unverified. No PR created/merged; no source/test/historical files changed.
 
 ## 16. Sources and limitations
 
@@ -777,4 +779,4 @@ Repository evidence from previous read-only roadmap review (pinned sources):
 - [Historical evaluation runbook](https://github.com/vietquang8071/se2026-t15/blob/844894e7c48fb900fc271f41a9af4678a7fbe81e/apps/llm-service/evaluation/README.md)
 - [CONTRIBUTING](https://github.com/vietquang8071/se2026-t15/blob/844894e7c48fb900fc271f41a9af4678a7fbe81e/CONTRIBUTING.md), [CI](https://github.com/vietquang8071/se2026-t15/blob/844894e7c48fb900fc271f41a9af4678a7fbe81e/.github/workflows/ci.yml), [Pilot Backlog](https://github.com/vietquang8071/se2026-t15/blob/844894e7c48fb900fc271f41a9af4678a7fbe81e/docs/pilot-3-week-backlog.md), [App–Audio Integration](https://github.com/vietquang8071/se2026-t15/blob/844894e7c48fb900fc271f41a9af4678a7fbe81e/docs/app-audio-integration.md)
 
-Limitations: document-only B4, historical runtime baseline not freshly audited; actual source, local .env, endpoint capability/pricing, external tuple/identity collisions, App/staging deadlines and evaluation quality not verified. B5 consistency and affected residual contract gaps remain. Complexity estimates provisional; no actual time savings or schedule inferred. Legacy §7 heading kept for existing backlog anchor, active milestone title explicit. No tests/CI/live inference/spending or source changes; no implementation authorization, PR creation, merge or activation.
+Limitations: document-only B4, historical runtime baseline not freshly audited; actual source, local .env, endpoint capability/pricing, external tuple/identity collisions, App/staging deadlines and evaluation quality not verified. B5 document consistency review complete; reviewed PR/merge and affected residual contract gaps remain. Complexity estimates provisional; no actual time savings or schedule inferred. Legacy §7 heading kept for existing backlog anchor, active milestone title explicit. No tests/CI/live inference/spending or source changes; no implementation authorization, PR creation, merge or activation.
