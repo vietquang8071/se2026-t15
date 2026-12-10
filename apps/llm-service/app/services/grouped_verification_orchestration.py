@@ -7,6 +7,8 @@ from app.prompts.registry import PromptRegistryError, validate_grouped_evidence_
 from app.providers.errors import ProviderConfigurationError
 from app.services.grouped_execution_models import RequestStageDiagnostics
 from app.services.grouped_orchestration import _check_deadline
+from app.services.grouped_planning import preflight_grouped_request
+from app.services.preflight import PromptPreparationError, SummaryDurationNotRepresentableError, UnsupportedExtractionCapabilityError
 
 
 class GroupedVerificationOrchestrator:
@@ -25,6 +27,12 @@ class GroupedVerificationOrchestrator:
         local_deadline = loop.time() + timeout
         effective = min(local_deadline, deadline) if deadline is not None else local_deadline
         _check_deadline(effective)
+        try:
+            request = preflight_grouped_request(request)
+        except (UnsupportedExtractionCapabilityError, SummaryDurationNotRepresentableError):
+            raise ExtractionServiceError(code='VALIDATION_ERROR') from None
+        except PromptPreparationError:
+            raise ExtractionServiceError(code='PROVIDER_CONFIGURATION_ERROR') from None
         try:
             self._verifier.check_configuration(self._extraction)
             bundle = self._registry.get_grouped_evidence('evidence-v1.5')

@@ -65,7 +65,9 @@ def test_semantic_instructions_cover_key_approved_rules():
     for text in ('Only cited transcript segments', 'Uncited transcript segments', 'whole substantive meaning',
                  'pending at meeting end', 'completed during the meeting', 'cancelled', 'valid conditional commitment',
                  'not automatically the speaker', 'temporal_context', 'Strict Absence', 'conflicting_deadlines',
-                 'same_temporal_target', 'N-N, N-B', 'No transitive inference', 'publication transformations'):
+                 'same_temporal_target', 'N-N, N-B', 'No transitive inference', 'publication transformations',
+                 'combined topic and discussion claims must preserve each other',
+                 'If one topic adds a material fact or condition the other does not preserve, omit the duplicate edge'):
         assert text in system
 
 

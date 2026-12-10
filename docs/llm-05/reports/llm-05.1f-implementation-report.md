@@ -50,6 +50,14 @@ The final state binds its resolver instance and implementation within the proces
 
 Local review inspected the complete tracked and untracked 05.1F implementation, contracts, HTTP composition and relevant regression fixtures. No independent external review or live provider call is claimed. V15 is a semantic verifier rather than a formal proof: correlated extraction/verifier errors, implicit conditions, wrong-role favorable verdicts and prompt injection remain evaluation concerns. Duplicate and conflict behavior deliberately fails closed where preservation cannot be established. Defensive recomputation incurs repeated validation cost; offline test timings are not production latency measurements. The final state is process-local because it binds a resolver instance. The exceptional Action-negated lifecycle interpretation, N09 Follow-up and X13 remain deferred. Follow-up/Timeline, Decision/Open Issue runtime capabilities, live evaluation and production activation remain outside 05.1F; no 100/100 temporal acceptance is claimed.
 
+## Review Remediation
+
+The post-commit review found that grouped verification inspected verifier configuration and evidence resources before the later extraction plan rejected unsupported module masks. `preflight_grouped_request` now reuses the grouped planner's request snapshot and capability checks before either verifier check; unsupported capabilities map to `VALIDATION_ERROR`, with zero verifier-resource access and zero provider calls. A targeted integration regression forces verifier configuration to fail if inspected and counts evidence-resource/provider calls.
+
+The Summary duplicate path previously returned unconditional `True` from its representative predicate. It now requires the direct relationship between the two exact original topic claims, supported verdicts, request/revision/target/type identity, and exact canonical topic/discussion content plus own source binding against the source-valid topic snapshot. The V15 instruction now requires a Summary duplicate assessment to preserve material facts, scope, qualification and conditions; its exact verifier-bundle integrity binding was updated so FC-D01 remains bound to the prepared resources. Different generated wording remains eligible only under that direct semantic attestation; the retained response uses the representative's own topic, discussion and sources. Tests cover preservation, different wording under a scripted attestation, and rejection of an unsupported endpoint. The verifier's semantic assessment remains non-formal.
+
+Recomputation performance work is deferred to 05.3; this remediation did not change validation frequency or introduce caches.
+
 ## Offline Validation
 
 Run from `apps/llm-service` without production credentials or live providers:
@@ -59,7 +67,7 @@ UV_CACHE_DIR=/tmp/llm-uv-cache uv run --locked --extra test python -m pytest -q
 UV_CACHE_DIR=/tmp/llm-uv-cache uv run --locked --extra test python -m evaluation.runner validate-dataset
 ```
 
-Final F-B5 full regression: **2,659 passed in 277.56 seconds**. The dataset validator reported version 1.0.0 valid: 16 cases, comprising 10 development and 6 holdout cases. This is dataset integrity validation, not temporal acceptance or live evaluation.
+F-B5 before remediation: **2,659 passed in 277.56 seconds**. Remediation targeted tests: **4 passed in 3.69 seconds**; affected verifier and duplicate integration files: **95 passed in 53.54 seconds**. After updating the verifier resource, the expanded affected verification/duplicate/safeguard/prompt suite passed: **150 passed in 71.96 seconds**. The final post-remediation full offline regression passed: **2,662 passed in 282.01 seconds**. One earlier full run overlapped the prompt/digest edit and reported two failures; the affected tests passed against the stable resource and the final full run passed. The dataset validator previously reported version 1.0.0 valid: 16 cases, comprising 10 development and 6 holdout cases; it was not rerun for this remediation. Dataset validation is not temporal acceptance or live evaluation.
 
 F-B4 previously reported 18 grouped HTTP tests passing in 39.27 seconds and 2,215 focused tests passing in 287.17 seconds. The focused run preceded its last test-only additions; the later HTTP run included those additions. The focused regression was not repeated during F-B5 as requested.
 

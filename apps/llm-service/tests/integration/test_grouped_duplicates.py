@@ -130,6 +130,72 @@ def test_summary_topics_use_direct_claim_edges():
     assert len(provider.calls) == 2
 
 
+def test_summary_duplicate_requires_supported_bound_cores_and_keeps_representative_content():
+    import asyncio
+    import json
+    from app.core.config import Settings
+    from app.services.factory import create_grouped_verification_orchestrator
+    from app.services.grouped_publication import GroupedPublicationProcessor
+    from app.services.temporal_resolver import TemporalResolver
+    from test_grouped_execution import request
+    from test_grouped_publication import PublicationProvider, topic
+
+    class TopicProvider(PublicationProvider):
+        async def generate(self, value):
+            result = await super().generate(value)
+            if value.messages[1].content.startswith('Request context (untrusted JSON):'):
+                payload = json.loads(result.content)
+                payload['relationships'] = [relation('duplicate', 'summary.key_topics[0]', 'summary.key_topics[1]')]
+                result.content = json.dumps(payload)
+            return result
+
+    # The verifier's direct edge attests semantic core equivalence despite different wording.
+    provider = TopicProvider(topics=[topic('first wording', 'seg-a2'),
+        {'topic': 'Workstream', 'brief_discussion': 'Workstream continues under the approved scope.',
+         'source_segment_ids': ['seg-a1']}])
+    verified = asyncio.run(create_grouped_verification_orchestrator(Settings(openrouter_model='model'),
+        provider=provider, provider_name='fake', model_id='model').run(request(['meeting_summary'])))
+    final = GroupedPublicationProcessor(resolver=TemporalResolver()).process(verified)
+    assert final.retained_target_ids == ('summary', 'summary.key_topics[1]')
+    assert [(topic.topic, topic.brief_discussion, topic.source_segment_ids) for topic in final.topics] == [
+        ('Workstream', 'Workstream continues under the approved scope.', ('seg-a1',))]
+    assert verified.extraction.source_validated.original_candidate.meeting_summary.key_topics[1].brief_discussion == 'Workstream continues under the approved scope.'
+    assert len(provider.calls) == 2
+
+
+def test_unsupported_summary_topic_cannot_be_a_duplicate_representative_or_be_suppressed():
+    import asyncio
+    import json
+    from app.core.config import Settings
+    from app.services.factory import create_grouped_verification_orchestrator
+    from app.services.grouped_publication import GroupedPublicationProcessor
+    from app.services.temporal_resolver import TemporalResolver
+    from test_grouped_execution import request
+    from test_grouped_publication import PublicationProvider, topic
+
+    class TopicProvider(PublicationProvider):
+        async def generate(self, value):
+            result = await super().generate(value)
+            if value.messages[1].content.startswith('Request context (untrusted JSON):'):
+                payload = json.loads(result.content)
+                payload['relationships'] = [relation('duplicate', 'summary.key_topics[0]', 'summary.key_topics[1]')]
+                for check in payload['checks']:
+                    if check['claim_id'] == 'summary.key_topics[0]':
+                        check['status'], check['reason'] = 'unsupported', None
+                result.content = json.dumps(payload)
+            return result
+
+    provider = TopicProvider(topics=[topic('unsupported topic'), topic('supported topic')])
+    verified = asyncio.run(create_grouped_verification_orchestrator(Settings(openrouter_model='model'),
+        provider=provider, provider_name='fake', model_id='model').run(request(['meeting_summary'])))
+    final = GroupedPublicationProcessor(resolver=TemporalResolver()).process(verified)
+    assert final.retained_target_ids == ('summary', 'summary.key_topics[1]')
+    assert [(item.target_id, item.kind, item.basis_claim_ids) for item in final.dispositions] == [
+        ('summary', 'retained', ('summary.overview',)),
+        ('summary.key_topics[0]', 'rejected', ('summary.key_topics[0]',)),
+        ('summary.key_topics[1]', 'retained', ('summary.key_topics[1]',))]
+
+
 def test_numeric_source_timestamp_breaks_tie_before_index():
     a, b = action('first', 'seg-a2'), action('second', 'seg-a1')
     _, state = processed([a, b], [duplicate(0, 1)])

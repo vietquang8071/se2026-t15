@@ -30,6 +30,7 @@ def _derive(processed):
     verified = state.mandatory.verified
     source = verified.extraction.source_validated
     original = source.original_candidate
+    source_valid = source.source_valid_candidate
     targets = source.original_targets
     eligible = set(processed.eligible_target_ids)
     verdicts = {v.claim.claim_id: v for v in verified.verdicts}
@@ -67,13 +68,37 @@ def _derive(processed):
     def candidate(target):
         return original.action_items[int(target[8:-1])]
 
+    def summary_core_is_bound(target):
+        try:
+            index = int(target.removeprefix('summary.key_topics[').removesuffix(']'))
+            group = source.group_b
+            position = group.topic_indexes.index(index)
+            topic = group.source_valid_candidate.meeting_summary.key_topics[position]
+            verdict = verdicts[target]
+            claim = verdict.claim
+            request = verified.extraction.plan.request
+            return (verdict.status == 'supported' and claim.module == 'meeting_summary'
+                    and claim.claim_type == 'key_topic' and claim.target_id == target
+                    and claim.request_id == request.request_id
+                    and claim.transcript_revision_id == request.transcript.revision_id
+                    and claim.content == f'Topic: {topic.topic}\nDiscussion: {topic.brief_discussion}'
+                    and claim.source_segment_ids == tuple(topic.source_segment_ids))
+        except (AttributeError, IndexError, KeyError, ValueError, TypeError):
+            return False
+
     def status(target, name):
         verdict = verdicts.get(f'{target}.{name}')
         return verdict.status if verdict is not None else None
 
     def covers(rep, current):
         if not rep.startswith('actions['):
-            return True
+            pair = frozenset((rep, current))
+            relationship = edges.get(pair)
+            if relationship is None:
+                return False
+            direct_claims = {relationship.left_claim_id, relationship.right_claim_id}
+            return (direct_claims == {rep, current}
+                    and summary_core_is_bound(rep) and summary_core_is_bound(current))
         r, c = actions[rep], actions[current]
         ro, co = candidate(rep), candidate(current)
         for name in ('owner', 'priority', 'context', 'raw_due_expression'):

@@ -64,6 +64,13 @@ def _check_request(request: ExtractionRequest) -> None:
         raise PromptPreparationError
 
 
+def preflight_grouped_request(request: ExtractionRequest) -> ExtractionRequest:
+    """Snapshot and reject unsupported grouped capabilities before later setup."""
+    snapshot = _snapshot_request(request)
+    _check_request(snapshot)
+    return snapshot
+
+
 @dataclass(frozen=True, slots=True)
 class GroupedExtractionPlan:
     _request_json: str = field(repr=False)
@@ -83,8 +90,7 @@ class GroupedExtractionPlan:
     def prepare(cls, request: ExtractionRequest, *, profile: PipelineProfile = FOUR_MODULE_PROFILE, registry: PromptRegistry | None = None) -> 'GroupedExtractionPlan':
         if profile != FOUR_MODULE_PROFILE:
             raise ValueError('Grouped extraction requires the four-module profile.')
-        snapshot = _snapshot_request(request)
-        _check_request(snapshot)
+        snapshot = preflight_grouped_request(request)
         stages = plan_group_masks(snapshot)
         prompt_registry = registry if registry is not None else PromptRegistry()
         try:

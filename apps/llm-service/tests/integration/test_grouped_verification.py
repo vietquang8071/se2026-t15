@@ -106,6 +106,32 @@ def test_missing_verifier_resources_fail_before_any_generation(tmp_path):
     assert error.value.code == 'PROVIDER_CONFIGURATION_ERROR' and provider.calls == []
 
 
+def test_unsupported_capability_preflights_before_verifier_or_resource_checks(monkeypatch):
+    from app.core.errors import ExtractionServiceError
+    from app.prompts.registry import PromptRegistry
+    provider = Provider()
+    registry = PromptRegistry()
+    registry.evidence_calls = []
+    original = registry.get_grouped_evidence
+    def evidence(version='evidence-v1.5'):
+        registry.evidence_calls.append(version)
+        return original(version)
+    monkeypatch.setattr(registry, 'get_grouped_evidence', evidence)
+    coordinator = create_grouped_verification_orchestrator(Settings(openrouter_model='model'),
+        provider=provider, provider_name='fake', model_id='model', registry=registry)
+    checks = []
+    def fail_verifier_config(_):
+        checks.append('verifier')
+        raise AssertionError('verifier configuration must not be inspected')
+    monkeypatch.setattr(coordinator._verifier, 'check_configuration', fail_verifier_config)
+    with pytest.raises(ExtractionServiceError) as error:
+        asyncio.run(coordinator.run(request(['decision_log'])))
+    assert error.value.code == 'VALIDATION_ERROR'
+    assert checks == []
+    assert registry.evidence_calls == []
+    assert provider.calls == []
+
+
 def test_verifier_invalid_json_preserves_extraction_diagnostics():
     from app.services.validation_models import EvidenceVerificationFailure
     class Bad(Provider):
