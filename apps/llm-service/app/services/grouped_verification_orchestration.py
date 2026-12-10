@@ -4,6 +4,7 @@ import math
 
 from app.core.errors import ExtractionServiceError
 from app.prompts.registry import PromptRegistryError, validate_grouped_evidence_bundle
+from app.providers.errors import ProviderConfigurationError
 from app.services.grouped_execution_models import RequestStageDiagnostics
 from app.services.grouped_orchestration import _check_deadline
 
@@ -18,18 +19,17 @@ class GroupedVerificationOrchestrator:
         loop = asyncio.get_running_loop()
         if deadline is not None and (type(deadline) not in (int, float) or not math.isfinite(deadline)):
             raise ValueError('Invalid request deadline.')
-        local_deadline = loop.time() + self._extraction._request_timeout
+        timeout = self._extraction._request_timeout
+        if type(timeout) not in (int, float) or not math.isfinite(timeout) or timeout <= 0:
+            raise ExtractionServiceError(code='PROVIDER_CONFIGURATION_ERROR') from None
+        local_deadline = loop.time() + timeout
         effective = min(local_deadline, deadline) if deadline is not None else local_deadline
         _check_deadline(effective)
         try:
-            self._extraction._check_provider_configuration()
-            self._verifier._settings.validate()
-            budget = self._verifier._renderer._budget
-            if type(budget) is not int or budget != self._verifier._settings.max_output_tokens:
-                raise ValueError()
+            self._verifier.check_configuration(self._extraction)
             bundle = self._registry.get_grouped_evidence('evidence-v1.5')
             validate_grouped_evidence_bundle(bundle)
-        except (PromptRegistryError, ValueError, TypeError, AttributeError):
+        except (PromptRegistryError, ProviderConfigurationError, ValueError, TypeError, AttributeError):
             raise ExtractionServiceError(code='PROVIDER_CONFIGURATION_ERROR') from None
         _check_deadline(effective)
         collectors = []

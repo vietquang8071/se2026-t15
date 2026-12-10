@@ -83,11 +83,13 @@ def test_state_detects_replacement_and_mutation():
 
 
 def test_state_rejects_changed_extraction_provider_with_same_attempt():
+    from test_grouped_execution_models import metadata
     extraction = result(('action_items',))
     output = EvidenceVerificationOutputV15.model_validate({'checks': [check(c.claim_id) for c in extraction.source_validated.claims], 'relationships': []})
     state = validate_v15_output(extraction, output)
     group, = extraction.executed_groups
-    altered = replace(extraction, executed_groups=(replace(group, metadata=replace(group.metadata, provider='other')),))
+    other = metadata(extraction.plan, 'group_a', group.source_validated, context=group.metadata.context, provider='other')
+    altered = replace(extraction, executed_groups=(replace(group, metadata=other),))
     with pytest.raises(EvidenceVerificationFailure) as error:
         replace(state, extraction=altered)
     assert error.value.code == 'INTERNAL_ERROR'

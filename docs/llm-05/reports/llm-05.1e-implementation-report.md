@@ -44,11 +44,11 @@ flowchart LR
 
 ## Execution and Reliability
 
-The coordinator prepares verifier resources before extraction and passes one absolute deadline to sequential extraction and verification timeout scopes. A-only and B-only require two generations; A+B requires three. The same execution context binds all stage metadata; model identity is checked against actual results. Independent request, resource and extraction snapshots are checked around generation and after verdict validation. Diagnostics keep actual stage prefixes where recording succeeds; if recording itself fails, an unavailable record cannot be claimed retained, and cancellation propagates. All-stage token usage is null if any executed stage has no usage; zero is retained. Synchronous validation is deadline-checked but cannot be preempted while running.
+The coordinator prepares verifier resources before extraction and passes one absolute deadline to sequential extraction and verification timeout scopes. A-only and B-only require two generations; A+B requires three. The same execution context binds all stage metadata; model identity is checked against actual results. The verifier requires the exact rendered-state type and independently compares the actual typed provider request to the request reconstructed from the pre-render extraction and resource snapshots. It rechecks input material after generation and verdict validation. A finalized observation binding covers stage identity, configuration, timestamps, usage and outcomes across extraction and verification; it detects inconsistent state, not malicious Python. Complete preflight compares fixed cross-stage settings and the shared orchestrator while allowing distinct output caps. Diagnostics keep actual stage prefixes where recording succeeds; if recording itself fails, an unavailable record cannot be claimed retained, and cancellation propagates. All-stage token usage is null if any executed stage has no usage; zero is retained. Synchronous validation is deadline-checked but cannot be preempted while running.
 
 ## Requirement Traceability Matrix
 
-Identifiers are local acceptance labels. File prefixes: S `apps/llm-service/app/schemas/verification.py` (tests: `tests/unit/schemas/test_verification_v15.py`); P `app/parsing/verification.py` (tests: `tests/unit/parsing/test_verification_parser_v15.py`); V `app/services/grouped_verification_models.py` (tests: `tests/unit/services/test_grouped_verification_v15.py`); R `app/prompts/registry.py` (tests: `tests/unit/prompts/test_evidence_registry_v15.py`); G `app/prompts/grouped_evidence_renderer.py` (tests: `tests/unit/prompts/test_grouped_evidence_renderer.py`); T `app/prompts/v1_5/`; O `app/services/grouped_verification_orchestration.py`; E `app/services/grouped_evidence.py`; M `app/services/grouped_execution_models.py`; H `app/services/evidence.py`; F `app/services/factory.py` (tests: `tests/unit/services/test_foundation_05_1b.py`); I tests `tests/integration/test_grouped_verification.py`; X tests `tests/unit/services/test_grouped_orchestration.py`. All paths following the initial prefix are relative to `apps/llm-service/`. These tests establish deterministic behavior, not semantic model quality.
+Identifiers are local acceptance labels. File prefixes: S `apps/llm-service/app/schemas/verification.py` (tests: `tests/unit/schemas/test_verification_v15.py`); P `app/parsing/verification.py` (tests: `tests/unit/parsing/test_verification_parser_v15.py`); V `app/services/grouped_verification_models.py` (tests: `tests/unit/services/test_grouped_verification_v15.py`); R `app/prompts/registry.py` (tests: `tests/unit/prompts/test_evidence_registry_v15.py`); G `app/prompts/grouped_evidence_renderer.py` (tests: `tests/unit/prompts/test_grouped_evidence_renderer.py`); T `app/prompts/v1_5/`; O `app/services/grouped_verification_orchestration.py`; E `app/services/grouped_evidence.py`; M `app/services/grouped_execution_models.py`; H `app/services/evidence.py`; F `app/services/factory.py` (tests: `tests/unit/services/test_foundation_05_1b.py`); I tests `tests/integration/test_grouped_verification.py`; U tests `tests/unit/services/test_grouped_execution_models.py`; X tests `tests/unit/services/test_grouped_orchestration.py`. All paths following the initial prefix are relative to `apps/llm-service/`. These tests establish deterministic behavior, not semantic model quality.
 
 | ID | Requirement | Contract | Implementation | Test | Evidence | Status |
 |---|---|---|---|---|---|---|
@@ -68,7 +68,7 @@ Identifiers are local acceptance labels. File prefixes: S `apps/llm-service/app/
 | E-14 | Exact verdict coverage | TC-04.8 | `V:validate_v15_output` | `V:test_exact_coverage_for_each_supported_composition` | all requested claims required | PASS |
 | E-15 | Missing, duplicate and unknown verdicts | TC-04.8 | `V:validate_v15_output` | `V:test_inventory_coverage_failures_are_invalid_output` | coverage violations rejected | PASS |
 | E-16 | Canonical claim order | TC-03.8; CR-22 | `V:validate_v15_output` | `V:test_coverage_canonicalizes_checks_and_rejects_duplicates` | input order canonicalized | PASS |
-| E-17 | Strict Absence | TC-04.5; TC-06 | `V:_verdict_rule` | `V:test_absence_verdict_is_valid_structurally_without_publication_decision` | non-supported absence retained | PASS |
+| E-17 | Strict Absence | TC-04.5; TC-06 | `V:_verdict_rule` | `I:test_empty_actions_verification_preserves_absence` | complete coordinator preserves three absence verdicts | PASS |
 | E-18 | Trusted endpoint binding | TC-05.1 | `V:_relationship_rule` | `V:test_wrong_relationship_and_unknown_inputs_do_not_leak_private_content` | unknown endpoints rejected | PASS |
 | E-19 | Duplicate core pairs | TC-05.2 | `V:_relationship_rule` | `V:test_summary_topic_duplicate_uses_original_topic_ids` | topic original IDs validated | PASS |
 | E-20 | Same temporal target | TC-05.2 | `V:_relationship_rule` | `V:test_invalid_relationships_fail_closed` | endpoint compatibility enforced | PASS |
@@ -89,26 +89,26 @@ Identifiers are local acceptance labels. File prefixes: S `apps/llm-service/app/
 | E-35 | Context is not evidence | TC-03.7 | `T:evidence_system.md` | `R:test_semantic_instructions_cover_key_approved_rules` | prompt states grounding boundary | PASS |
 | E-36 | Grounding and relationship instructions | TC-04; TC-05; TC-07 | `T:evidence_system.md` | `R:test_semantic_instructions_cover_key_approved_rules` | critical instructions present | PASS |
 | E-37 | Single-pass serialization | TC-01.4 | `G:_make_request` | `G:test_render_preserves_request_transcript_and_literal_injection` | placeholder data remains literal | PASS |
-| E-38 | Verifier configuration | TC-01.3 | `G:GroupedEvidenceRenderer.render` | `I:test_three_stage_usage_and_distinct_output_caps` | actual caps and usage asserted | PASS |
+| E-38 | Verifier configuration | TC-01.3 | `G:GroupedEvidenceRenderer.render` | `I:test_incompatible_complete_configuration_has_zero_calls` | preflight checks verifier and extraction fixed settings | PASS |
 | E-39 | One mandatory verifier | TC-01.1 | `O:GroupedVerificationOrchestrator.run` | `I:test_complete_pipeline_executes_one_shared_verifier` | one verifier per request | PASS |
 | E-40 | Two/three calls | TC-01.1 | `O:GroupedVerificationOrchestrator.run` | `I:test_complete_pipeline_executes_one_shared_verifier` | A/V, B/V and A/B/V counted | PASS |
-| E-41 | Preflight before extraction | TC-01.4 | `O:GroupedVerificationOrchestrator.run` | `I:test_incompatible_verifier_render_budget_is_rejected_before_extraction` | budget mismatch gives zero calls | PASS |
-| E-42 | Extraction failure stops verifier | TC-01.1 | `O:GroupedVerificationOrchestrator.run` | `X:test_group_a_failures_are_recorded_and_stop` | terminal extraction fails before verification | PASS |
+| E-41 | Preflight before extraction | TC-01.4 | `O:GroupedVerificationOrchestrator.run` | `I:test_missing_verifier_resource_with_valid_extraction_resources` | valid extraction resources and missing V15 yield zero calls | PASS |
+| E-42 | Extraction failure stops verifier | TC-01.1 | `O:GroupedVerificationOrchestrator.run` | `I:test_complete_pipeline_stops_after_extraction_failure` | A/B terminal failures stop verifier | PASS |
 | E-43 | Strict provider result | TC-01.2 | `E:GroupedEvidenceVerifier._verify` | `I:test_verifier_failure_categories_are_terminal` | bad provider results fail | PASS |
 | E-44 | Provider model consistency | TC-01.2 | `E:GroupedEvidenceVerifier._verify` | `I:test_verifier_failure_categories_are_terminal` | model mismatch fails | PASS |
 | E-45 | Shared attempt | TC-01.2 | `M:RequestExecutionContext` | `I:test_complete_pipeline_executes_one_shared_verifier` | all records share identity | PASS |
-| E-46 | Extraction to input binding | TC-03.7 | `G:RenderedGroupedEvidencePrompt.validate` | `G:test_same_identifiers_with_different_content_reject_render_replacement` | content substitution rejected | PASS |
+| E-46 | Extraction to input binding | TC-03.7 | `E:GroupedEvidenceVerifier._verify` | `I:test_forged_renderer_cannot_send_different_prompt` | forged renderer cannot invoke verifier | PASS |
 | E-47 | Parsed output provenance | TC-04.8 | `E:GroupedEvidenceVerifier._verify` | `I:test_validator_cannot_replace_parsed_verdict` | both verdict substitutions rejected | PASS |
-| E-48 | Metadata output binding | TC-10.10; CR-20 | `E:GroupedEvidenceVerifiedExtraction.validate` | `I:test_validated_verdict_replacement_rejected` | alternate verdict set rejected | PASS |
-| E-49 | Immutable envelope | TC-01.2 | `E:GroupedEvidenceVerifiedExtraction.validate` | `I:test_validator_cannot_mutate_extraction_usage` | changed extraction metadata rejected | PASS |
+| E-48 | Metadata output binding | TC-10.10; CR-20 | `E:GroupedEvidenceVerifiedExtraction.validate` | `I:test_validated_verdict_replacement_rejected`, `I:test_verification_metadata_usage_substitution_is_rejected` | alternate verdict and observation rejected | PASS |
+| E-49 | Immutable envelope | TC-01.2 | `E:GroupedEvidenceVerifiedExtraction.validate` | `I:test_verified_usage_property_revalidates_nested_observations` | verified usage rejects mutated nested observations | PASS |
 | E-50 | Cross-request/attempt isolation | TC-01.2 | `V:ValidatedV15Output.validate` | `V:test_changed_request_cannot_replace_bound_execution_even_with_same_attempt` | changed request rejected | PASS |
-| E-51 | Shared deadline | TC-01.3 | `O:GroupedVerificationOrchestrator.run` | `I:test_verification_timeout_and_cancellation_keep_partial_records` | request timeout classified | PASS |
+| E-51 | Shared deadline | TC-01.3 | `O:GroupedVerificationOrchestrator.run` | `I:test_deadline_exhausted_between_extraction_and_verification` | controlled deadline boundary retains extraction record | PASS |
 | E-52 | Provider/request timeout distinction | TC-01.3 | `E:GroupedEvidenceVerifier.verify` | `I:test_verification_timeout_and_cancellation_keep_partial_records` | separate classifications checked | PASS |
 | E-53 | External cancellation | TC-01.3 | `E:GroupedEvidenceVerifier._verify` | `I:test_diagnostic_record_failure_does_not_swallow_cancellation` | cancellation propagates | PASS |
-| E-54 | Actual stage metadata | TC-10.10; CR-20 | `M:GenerationStageMetadata` | `I:test_verifier_invalid_json_preserves_extraction_diagnostics` | failure retains observations | PASS |
-| E-55 | Request diagnostics | TC-10.10 | `M:RequestStageDiagnostics` | `I:test_final_envelope_failure_preserves_failed_verifier_record` | failed finalization recorded | PASS |
-| E-56 | All-stage usage | TC-01.3 | `E:GroupedEvidenceVerifiedExtraction.token_usage` | `I:test_three_stage_usage_and_distinct_output_caps` | all three summed | PASS |
-| E-57 | Missing versus zero usage | TC-01.3 | `E:GroupedEvidenceVerifiedExtraction.token_usage` | `I:test_missing_usage_is_unknown_across_all_stages` | missing yields null; zero retained | PASS |
+| E-54 | Actual stage metadata | TC-10.10; CR-20 | `M:GenerationStageMetadata` | `U:test_final_observation_replacement_rejected` | observation substitution rejected | PASS |
+| E-55 | Request diagnostics | TC-10.10 | `M:RequestStageDiagnostics` | `U:test_diagnostics_detect_in_place_usage_mutation` | collection read detects nested mutation | PASS |
+| E-56 | All-stage usage | TC-01.3 | `E:GroupedEvidenceVerifiedExtraction.token_usage` | `I:test_three_stage_missing_b_and_zero_verifier_usage` | three-stage missing B yields null | PASS |
+| E-57 | Missing versus zero usage | TC-01.3 | `E:GroupedEvidenceVerifiedExtraction.token_usage` | `I:test_three_stage_missing_b_and_zero_verifier_usage` | zero verification usage remains present | PASS |
 | E-58 | No retry or repair | TC-01.1 | `E:GroupedEvidenceVerifier._verify` | `I:test_verifier_failure_categories_are_terminal` | terminal failure call count | PASS |
 | E-59 | Concurrent isolation | TC-01.2 | `O:GroupedVerificationOrchestrator.run` | `I:test_concurrent_complete_executions_are_isolated` | independent request outcomes | PASS |
 | E-60 | Privacy | TC-10.10 | `P:parse_evidence_v15` | `P:test_strict_json_rejects_duplicate_keys_and_hides_input` | raw input absent from errors | PASS |
@@ -132,11 +132,36 @@ UV_CACHE_DIR=/tmp/llm-uv-cache uv run --locked --extra test python -m pytest -q
 # 2516 passed in 16.87s
 ```
 
+The following remediation runs were performed after the independent review; the E-B4 runs above remain historical evidence:
+
+```bash
+UV_CACHE_DIR=/tmp/llm-uv-cache uv run --locked --extra test python -m pytest -q \
+  tests/unit/prompts tests/unit/schemas/test_verification*.py tests/unit/parsing \
+  tests/unit/services/test_grouped_*.py tests/unit/services/test_validation_models.py \
+  tests/unit/services/test_evidence*.py tests/unit/services/test_foundation_05_1b.py \
+  tests/unit/providers tests/integration/test_grouped_*.py \
+  tests/integration/test_candidate_orchestration.py
+# 1327 passed in 9.84s
+UV_CACHE_DIR=/tmp/llm-uv-cache uv run --locked --extra test python -m pytest -q
+# 2549 passed in 18.33s
+```
+
 Offline scripted providers and mock transports cover A/V, B/V, A/B/V, error classifications, model mismatches, truncation, cancellation, request and provider timeouts, provenance mutation, usage and concurrency. Historical tests and production guards ran in the full suite. Prompt assertions test instructions only.
 
 ## Review and Remediation History
 
 Earlier local E-B3 self-review reported fixes for incompatible execution modes sharing an ID, late verifier-budget detection, diagnostic preservation under corrupted source state and failed final-envelope construction. E-B4 reproduced a successful return after a faulty verdict validator mutated extraction usage. The verifier now revalidates and compares the independent extraction snapshot, prompt and provider configuration after that boundary; a focused regression reproduces the failure before the fix. Both unsupported-to-supported and supported-to-unsupported verdict substitutions, and removal of a returned relationship, are tested. No external independent review is claimed.
+
+### Independent Review Remediation
+
+Reviewed commit: `d155b65dcef27405aac19bd3059ae2bd2b2fe6c0`.
+
+- **P1-01 — Resolved:** An injected renderer could return a duck-typed wrapper with forged request content and a copied binding. `GroupedEvidenceVerifier._verify` requires the exact render type, validates nested provider models and independently reconstructs and compares the actual request from pinned snapshots. `test_forged_renderer_cannot_send_different_prompt` and `test_untrusted_rendered_state_is_rejected_before_verifier` assert INTERNAL_ERROR and extraction-only diagnostic prefixes.
+- **P2-01 — Resolved:** Final observations were not included in stage integrity. `GenerationStageMetadata` now stores a separate immutable observation binding, validated during construction and consumption. `test_final_observation_replacement_rejected`, `test_zero_usage_cannot_replace_missing_observation`, `test_diagnostics_detect_in_place_usage_mutation`, and `test_verification_metadata_usage_substitution_is_rejected` cover substitution and mutation. The existing association binding remains the provenance binding.
+- **P2-02 — Resolved:** Independently valid stage configurations could disagree until after generation. `GroupedEvidenceVerifier.check_configuration` checks the shared orchestrator and fixed settings at complete preflight and subsequent verification boundaries. `test_incompatible_complete_configuration_has_zero_calls` covers timeout, policies, orchestrator, request timeout and budget mismatches. Different stage caps remain supported.
+- **P2-03 — Resolved evidence gaps:** Complete coordinator tests `test_complete_pipeline_stops_after_extraction_failure`, `test_deadline_exhausted_between_extraction_and_verification`, `test_empty_actions_verification_preserves_absence`, `test_three_stage_missing_b_and_zero_verifier_usage` and `test_missing_verifier_resource_with_valid_extraction_resources` directly cover acceptance boundaries. These are test-evidence additions, not publication changes.
+
+The first three code-level regressions failed on the reviewed baseline and passed with the fixes. Self-review did not use external reviewers or subagents.
 
 ## Security and Limitations
 
@@ -154,10 +179,10 @@ verified = await coordinator.run(request, deadline=deadline, diagnostics_factory
 verified = await verifier.verify(extraction, bundle, deadline=deadline, diagnostics=diagnostics)
 ```
 
-`GroupedEvidenceVerifiedExtraction(extraction, validated_output, verification_metadata, bundle, verification_completed_at)` validates at construction and through `.validate()`. Its `extraction` is `GroupedExecutionResult`; `extraction.plan.request` supplies the original request, module order and transcript, while `extraction.source_validated` supplies `original_candidate`, `source_valid_candidate`, `claims`, `original_targets`, `source_segments`, `dispositions`, and group index mappings. `verified.verdicts`, `.relationships`, `.stage_metadata`, `.token_usage`, `.started_at` and `.verification_completed_at` provide validated results and actual execution observations. `ValidatedV15Output.validate()`, `GroupedExecutionResult.validate()`, `GenerationStageMetadata.validate()`, `RequestExecutionContext.validate()` and `RequestStageDiagnostics.records` are consumption boundaries; `UsageSnapshot` is immutable and supports provider conversion. Diagnostics factories must construct `RequestStageDiagnostics(context)` for the same attempt.
+`GroupedEvidenceVerifiedExtraction(extraction, validated_output, verification_metadata, bundle, verification_completed_at)` validates at construction and through `.validate()`. Its `extraction` is `GroupedExecutionResult`; `extraction.plan.request` supplies the original request, module order and transcript, while `extraction.source_validated` supplies `original_candidate`, `source_valid_candidate`, `claims`, `original_targets`, `source_segments`, `dispositions`, and group index mappings. `verified.verdicts`, `.relationships`, `.stage_metadata`, `.token_usage`, `.started_at` and `.verification_completed_at` provide validated results and actual execution observations. `ValidatedV15Output.validate()`, `GroupedExecutionResult.validate()`, `GenerationStageMetadata.validate()` (including observation integrity), `RequestExecutionContext.validate()` and `RequestStageDiagnostics.records` are consumption boundaries; `UsageSnapshot` is immutable and supports provider conversion. Diagnostics factories must construct `RequestStageDiagnostics(context)` for the same attempt.
 
 05.1F must retain the original absolute deadline through all remaining work; verification completion is not public-response completion. It must implement mandatory overview and task/lifecycle gates, optional-field and Strict Absence decisions, material-condition and raw-span safeguards, temporal eligibility/resolution and context evidence binding, semantic relationship applicability, deduplication and conflict handling, complete original-target dispositions, immutable publishable state, public IDs/sources/timestamps and processing metadata, six-key response construction, HTTP integration and existing notification behavior. None is supplied by this envelope.
 
 ## Final Acceptance
 
-E-01–E-63 are assessed PASS for their in-scope deterministic behavior in the matrix, subject to the stated semantic and live-integration limitations. The implementation is ready for independent 05.1E review, not externally approved or production activated.
+E-01–E-63 are assessed PASS for their in-scope deterministic behavior in the matrix, subject to the stated semantic and live-integration limitations. Independent review findings have been addressed and validated locally. The milestone is ready for independent re-review, not externally approved or production activated.

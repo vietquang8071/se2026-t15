@@ -25,6 +25,54 @@ class Provider:
         return provider_result('a' if 'Requested modules: ["action_items"]' in text else 'b')
 
 
+def test_forged_renderer_cannot_send_different_prompt():
+    from app.core.errors import ExtractionServiceError
+    from app.prompts.grouped_evidence_renderer import GroupedEvidenceRenderer
+    from types import SimpleNamespace
+    settings = Settings(openrouter_model='model')
+    provider = Provider()
+    coordinator = create_grouped_verification_orchestrator(settings, provider=provider, provider_name='fake', model_id='model')
+    class Forged(GroupedEvidenceRenderer):
+        def render(self, extraction, bundle):
+            real = super().render(extraction, bundle)
+            real.provider_request.messages[1].content += ' forged'
+            return SimpleNamespace(extraction=extraction, bundle=bundle, max_output_tokens=real.max_output_tokens,
+                                   provider_request=real.provider_request, _integrity=real._integrity, validate=lambda: None)
+    coordinator._verifier._renderer = Forged(settings)
+    collectors = []
+    def diagnostic(context):
+        collector = RequestStageDiagnostics(context)
+        collectors.append(collector)
+        return collector
+    with pytest.raises(ExtractionServiceError) as error:
+        asyncio.run(coordinator.run(request(['action_items']), diagnostics_factory=diagnostic))
+    assert error.value.code == 'INTERNAL_ERROR'
+    assert len(provider.calls) == 1
+    assert [m.stage for m in collectors[0].records] == ['group_a']
+
+
+def test_cross_stage_timeout_mismatch_fails_before_generation():
+    from dataclasses import replace
+    from app.core.errors import ExtractionServiceError
+    provider = Provider()
+    coordinator = create_grouped_verification_orchestrator(Settings(openrouter_model='model'), provider=provider, provider_name='fake', model_id='model')
+    coordinator._verifier._settings = replace(coordinator._verifier._settings, provider_timeout_seconds=90)
+    with pytest.raises(ExtractionServiceError) as error:
+        asyncio.run(coordinator.run(request(['action_items'])))
+    assert error.value.code == 'PROVIDER_CONFIGURATION_ERROR'
+    assert provider.calls == []
+
+
+def test_verification_metadata_usage_substitution_is_rejected():
+    from dataclasses import replace
+    from app.services.grouped_execution_models import UsageSnapshot
+    provider = Provider()
+    coordinator = create_grouped_verification_orchestrator(Settings(openrouter_model='model'), provider=provider, provider_name='fake', model_id='model')
+    state = asyncio.run(coordinator.run(request(['action_items'])))
+    with pytest.raises(ValueError):
+        replace(state.verification_metadata, token_usage=UsageSnapshot(999, 999))
+
+
 @pytest.mark.parametrize('modules,stages', [(['action_items'], ['group_a','verification']), (['meeting_summary'], ['group_b','verification']), (['meeting_summary','action_items'], ['group_a','group_b','verification'])])
 def test_complete_pipeline_executes_one_shared_verifier(modules, stages):
     provider = Provider()
@@ -509,3 +557,189 @@ def test_three_stage_usage_and_distinct_output_caps():
     assert (state.extraction.extraction_usage.input_tokens, state.extraction.extraction_usage.output_tokens) == (18500, 2700)
     assert (state.token_usage.input_tokens, state.token_usage.output_tokens) == (28500, 4500)
     assert [call.max_output_tokens for call in provider.calls] == [101, 202, 303]
+
+
+@pytest.mark.parametrize('failure_stage', ['a', 'b'])
+def test_complete_pipeline_stops_after_extraction_failure(failure_stage):
+    from app.core.errors import ExtractionServiceError
+    class Bad(Provider):
+        async def generate(self, value):
+            response = await super().generate(value)
+            if len(self.calls) == (1 if failure_stage == 'a' else 2):
+                response.content = '{'
+            return response
+    provider = Bad()
+    coordinator = create_grouped_verification_orchestrator(Settings(openrouter_model='model'), provider=provider, provider_name='fake', model_id='model')
+    collectors = []
+    def diagnostic(context):
+        result = RequestStageDiagnostics(context)
+        collectors.append(result)
+        return result
+    with pytest.raises(ExtractionServiceError) as error:
+        asyncio.run(coordinator.run(request(['action_items', 'meeting_summary']), diagnostics_factory=diagnostic))
+    assert error.value.code == 'INVALID_STRUCTURED_OUTPUT'
+    assert len(provider.calls) == (1 if failure_stage == 'a' else 2)
+    assert [(m.stage, m.outcome) for m in collectors[0].records] == ([('group_a', 'failed')] if failure_stage == 'a' else [('group_a', 'succeeded'), ('group_b', 'failed')])
+
+
+def test_deadline_exhausted_between_extraction_and_verification(monkeypatch):
+    import app.services.grouped_verification_orchestration as module
+    from app.core.errors import ExtractionRequestTimeoutError
+    actual = module._check_deadline
+    seen = []
+    def controlled(deadline):
+        seen.append(deadline)
+        now = deadline if len(seen) == 3 else deadline - 1
+        if now >= deadline:
+            raise ExtractionRequestTimeoutError('Request deadline exceeded.')
+        actual(deadline)
+    monkeypatch.setattr(module, '_check_deadline', controlled)
+    provider = Provider()
+    coordinator = create_grouped_verification_orchestrator(Settings(openrouter_model='model'), provider=provider, provider_name='fake', model_id='model')
+    collectors = []
+    def diagnostic(context):
+        result = RequestStageDiagnostics(context)
+        collectors.append(result)
+        return result
+    with pytest.raises(ExtractionRequestTimeoutError) as error:
+        asyncio.run(coordinator.run(request(['action_items']), diagnostics_factory=diagnostic))
+    assert str(error.value) == 'Request deadline exceeded.'
+    assert len(provider.calls) == 1
+    assert [(m.stage, m.outcome) for m in collectors[0].records] == [('group_a', 'succeeded')]
+    assert len(seen) == 3 and len(set(seen)) == 1
+
+
+@pytest.mark.parametrize('status,reason', [('supported', None), ('uncertain', 'insufficient_context'), ('unsupported', None)])
+def test_empty_actions_verification_preserves_absence(status, reason):
+    class Empty(Provider):
+        async def generate(self, value):
+            response = await super().generate(value)
+            text = value.messages[1].content
+            if text.startswith('Request context (untrusted JSON):'):
+                context = json.loads(next(line for line in text.splitlines() if line.startswith('Artifact contexts (untrusted JSON): ')).split(': ', 1)[1])
+                assert context == {'actions': {'module': 'action_items'}}
+                data = json.loads(response.content)
+                data['checks'][0].update(status=status, reason=reason)
+                response.content = json.dumps(data)
+            else:
+                response.content = json.dumps({'decision_log': None, 'open_issues': None, 'action_items': []})
+            return response
+    provider = Empty()
+    coordinator = create_grouped_verification_orchestrator(Settings(openrouter_model='model'), provider=provider, provider_name='fake', model_id='model')
+    state = asyncio.run(coordinator.run(request(['action_items'])))
+    claim = state.extraction.source_validated.claims[0]
+    assert (claim.claim_id, claim.content, claim.source_segment_ids) == (
+        'actions.absence', 'No qualifying artifact for this requested module exists in the complete transcript under the applicable business rules.', ())
+    assert (state.verdicts[0].status, state.verdicts[0].reason) == (status, reason)
+    assert len(provider.calls) == 2
+
+
+@pytest.mark.parametrize('missing_b', [True, False])
+def test_three_stage_missing_b_and_zero_verifier_usage(missing_b):
+    class Usage(Provider):
+        async def generate(self, value):
+            response = await super().generate(value)
+            if len(self.calls) == 2 and missing_b:
+                response.usage = None
+            if len(self.calls) == 3:
+                response.usage = ProviderUsage(input_tokens=0, output_tokens=0)
+            return response
+    provider = Usage()
+    coordinator = create_grouped_verification_orchestrator(Settings(openrouter_model='model'), provider=provider, provider_name='fake', model_id='model')
+    state = asyncio.run(coordinator.run(request(['action_items', 'meeting_summary'])))
+    assert len(provider.calls) == 3
+    assert (state.verification_metadata.token_usage.input_tokens, state.verification_metadata.token_usage.output_tokens) == (0, 0)
+    if missing_b:
+        assert state.extraction.extraction_usage is None and state.token_usage is None
+    else:
+        assert (state.token_usage.input_tokens, state.token_usage.output_tokens) == (0, 4)
+
+
+def test_missing_verifier_resource_with_valid_extraction_resources(tmp_path):
+    import shutil
+    from pathlib import Path
+    from app.core.errors import ExtractionServiceError
+    from app.prompts.registry import PromptRegistry
+    from app.services.grouped_planning import GroupedExtractionPlan
+    root = Path(__file__).parents[2] / 'app/prompts'
+    shutil.copytree(root / 'extract_v1_2', tmp_path / 'extract_v1_2')
+    registry = PromptRegistry(template_root=tmp_path)
+    plan = GroupedExtractionPlan.prepare(request(['action_items']), registry=registry)
+    assert len(plan.bundles) == 1
+    provider = Provider()
+    coordinator = create_grouped_verification_orchestrator(Settings(openrouter_model='model'), provider=provider, provider_name='fake', model_id='model', registry=registry)
+    with pytest.raises(ExtractionServiceError) as error:
+        asyncio.run(coordinator.run(request(['action_items'])))
+    assert error.value.code == 'PROVIDER_CONFIGURATION_ERROR' and provider.calls == []
+
+
+@pytest.mark.parametrize('change', ['timeout', 'require_parameters', 'allow_fallbacks', 'orchestrator', 'request_timeout', 'budget'])
+def test_incompatible_complete_configuration_has_zero_calls(change):
+    from dataclasses import replace
+    from app.core.errors import ExtractionServiceError
+    provider = Provider()
+    coordinator = create_grouped_verification_orchestrator(Settings(openrouter_model='model'), provider=provider, provider_name='fake', model_id='model')
+    if change == 'timeout':
+        coordinator._verifier._settings = replace(coordinator._verifier._settings, provider_timeout_seconds=90)
+    elif change == 'require_parameters':
+        coordinator._verifier._settings = replace(coordinator._verifier._settings, require_parameters=True)
+    elif change == 'allow_fallbacks':
+        coordinator._verifier._settings = replace(coordinator._verifier._settings, allow_fallbacks=False)
+    elif change == 'orchestrator':
+        other = create_grouped_verification_orchestrator(Settings(openrouter_model='other'), provider=Provider(), provider_name='other', model_id='other')
+        coordinator._verifier._extraction_orchestrator = other._extraction
+    elif change == 'request_timeout':
+        coordinator._extraction._request_timeout = True
+    else:
+        coordinator._verifier._renderer._budget = 1
+    with pytest.raises(ExtractionServiceError) as error:
+        asyncio.run(coordinator.run(request(['action_items'])))
+    assert error.value.code == 'PROVIDER_CONFIGURATION_ERROR'
+    assert provider.calls == []
+
+
+@pytest.mark.parametrize('variant,modules', [('subclass', ['action_items']), ('budget', ['action_items', 'meeting_summary']), ('resource', ['action_items'])])
+def test_untrusted_rendered_state_is_rejected_before_verifier(variant, modules):
+    from app.core.errors import ExtractionServiceError
+    from app.prompts.grouped_evidence_renderer import GroupedEvidenceRenderer, RenderedGroupedEvidencePrompt
+    from types import SimpleNamespace
+    settings = Settings(openrouter_model='model')
+    provider = Provider()
+    coordinator = create_grouped_verification_orchestrator(settings, provider=provider, provider_name='fake', model_id='model')
+    class Subclass(RenderedGroupedEvidencePrompt):
+        def validate(self):
+            pass
+    class Fake(GroupedEvidenceRenderer):
+        def render(self, extraction, bundle):
+            real = super().render(extraction, bundle)
+            if variant == 'resource':
+                object.__setattr__(bundle, 'system_template', 'altered private data')
+                return real
+            if variant == 'subclass':
+                return Subclass(real.extraction, real.bundle, real.provider_request, real.max_output_tokens, real._integrity)
+            real.provider_request.max_output_tokens = 1
+            return SimpleNamespace(extraction=extraction, bundle=bundle, max_output_tokens=real.max_output_tokens,
+                                   provider_request=real.provider_request, _integrity=real._integrity, validate=lambda: None)
+    coordinator._verifier._renderer = Fake(settings)
+    collectors = []
+    def diagnostic(context):
+        result = RequestStageDiagnostics(context)
+        collectors.append(result)
+        return result
+    with pytest.raises(ExtractionServiceError) as error:
+        asyncio.run(coordinator.run(request(modules), diagnostics_factory=diagnostic))
+    assert error.value.code == 'INTERNAL_ERROR'
+    assert 'private data' not in str(error.value)
+    assert len(provider.calls) == (2 if len(modules) == 2 else 1)
+    assert [m.stage for m in collectors[0].records] == (['group_a', 'group_b'] if len(modules) == 2 else ['group_a'])
+
+
+def test_verified_usage_property_revalidates_nested_observations():
+    from app.services.validation_models import EvidenceVerificationFailure
+    provider = Provider()
+    coordinator = create_grouped_verification_orchestrator(Settings(openrouter_model='model'), provider=provider, provider_name='fake', model_id='model')
+    state = asyncio.run(coordinator.run(request(['action_items'])))
+    object.__setattr__(state.verification_metadata.token_usage, 'input_tokens', 999)
+    with pytest.raises(EvidenceVerificationFailure) as error:
+        _ = state.token_usage
+    assert error.value.code == 'INTERNAL_ERROR'

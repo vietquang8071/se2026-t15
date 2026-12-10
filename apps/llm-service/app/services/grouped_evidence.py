@@ -8,15 +8,16 @@ from datetime import datetime, timezone
 
 from app.core.errors import ExtractionRequestTimeoutError, ExtractionServiceError
 from app.parsing.verification import parse_evidence_v15
-from app.prompts.grouped_evidence_renderer import GroupedEvidenceRenderer, _binding as prompt_binding, _make_request
+from app.prompts.grouped_evidence_renderer import GroupedEvidenceRenderer, RenderedGroupedEvidencePrompt, _binding as prompt_binding, _make_request
 from app.prompts.registry import GroupedEvidencePromptBundle, validate_grouped_evidence_bundle
 from app.providers.errors import (ProviderError, ProviderConfigurationError, ProviderRateLimitError,
     ProviderTimeoutError, ProviderTruncatedResponseError)
 from app.providers.timeout import ProviderTimeoutBound
+from app.providers.models import ProviderMessage, ProviderRequest
 from app.schemas.candidates import _raw_candidate_data
 from app.services.grouped_execution_models import (GroupedExecutionResult, GenerationStageMetadata,
     RequestStageDiagnostics, EffectiveGenerationSettings, UsageSnapshot, _utc)
-from app.services.grouped_orchestration import _check_deadline, _observe_result, _validate_result
+from app.services.grouped_orchestration import _check_deadline, _clean_model, _observe_result, _validate_result
 from app.services.grouped_verification_models import ValidatedV15Output, validate_v15_output
 from app.services.validation_models import EvidenceVerificationFailure
 
@@ -119,6 +120,24 @@ class GroupedEvidenceVerifier:
         first = extraction_orchestrator._stage_settings['group_a']
         self._settings = EffectiveGenerationSettings(settings.openrouter_verifier_max_output_tokens, 0, 'json_object', first.provider_timeout_seconds, first.require_parameters, first.allow_fallbacks)
 
+    def check_configuration(self, extraction_orchestrator):
+        if self._extraction_orchestrator is not extraction_orchestrator or type(self._settings) is not EffectiveGenerationSettings:
+            raise ProviderConfigurationError()
+        try:
+            extraction_orchestrator._check_provider_configuration()
+            self._settings.validate()
+            names = ('temperature', 'structured_output_mode', 'provider_timeout_seconds', 'require_parameters', 'allow_fallbacks', 'application_fallback')
+            for settings in extraction_orchestrator._stage_settings.values():
+                if type(settings) is not EffectiveGenerationSettings:
+                    raise ValueError()
+                settings.validate()
+                if tuple(getattr(settings, name) for name in names) != tuple(getattr(self._settings, name) for name in names):
+                    raise ValueError()
+            if type(self._renderer._budget) is not int or self._renderer._budget != self._settings.max_output_tokens:
+                raise ValueError()
+        except (ValueError, TypeError, AttributeError):
+            raise ProviderConfigurationError() from None
+
     async def verify(self, extraction, bundle, *, deadline, diagnostics):
         scope = asyncio.timeout_at(deadline)
         try:
@@ -142,14 +161,29 @@ class GroupedEvidenceVerifier:
                 raise ProviderConfigurationError()
             provider_name = extraction.provider
             model_id = extraction.requested_model_id
-            self._extraction_orchestrator._check_provider_configuration()
-            self._settings.validate()
+            self.check_configuration(self._extraction_orchestrator)
             validate_grouped_evidence_bundle(bundle)
             snapshot = deepcopy(extraction)
             saved_bundle = deepcopy(bundle)
             rendered = self._renderer.render(extraction, bundle)
+            if type(rendered) is not RenderedGroupedEvidencePrompt:
+                raise ValueError()
             rendered.validate()
-            if rendered.extraction != extraction or rendered.bundle != bundle or rendered.max_output_tokens != self._settings.max_output_tokens or extraction != snapshot:
+            self.check_configuration(self._extraction_orchestrator)
+            expected_request = _make_request(snapshot, saved_bundle, self._settings.max_output_tokens)
+            actual_request = rendered.provider_request
+            if (type(actual_request) is not ProviderRequest
+                    or not _clean_model(actual_request, ('messages', 'structured_output_mode', 'max_output_tokens', 'temperature'))
+                    or type(actual_request.messages) is not list or len(actual_request.messages) != 2
+                    or any(type(m) is not ProviderMessage or not _clean_model(m, ('role', 'content'))
+                           or type(m.role) is not str or type(m.content) is not str for m in actual_request.messages)
+                    or type(actual_request.max_output_tokens) is not int
+                    or type(actual_request.temperature) not in (int, float)
+                    or type(actual_request.structured_output_mode) is not str):
+                raise ValueError()
+            if (rendered.extraction != extraction or rendered.bundle != bundle or bundle != saved_bundle
+                    or rendered.max_output_tokens != self._settings.max_output_tokens or extraction != snapshot
+                    or _raw_candidate_data(rendered.provider_request) != _raw_candidate_data(expected_request)):
                 raise ValueError()
             request_snapshot = json.dumps(_raw_candidate_data(rendered.provider_request), ensure_ascii=False, allow_nan=False, sort_keys=True)
         except ProviderConfigurationError:
@@ -170,7 +204,7 @@ class GroupedEvidenceVerifier:
             _check_deadline(deadline)
             extraction.validate()
             rendered.validate()
-            self._extraction_orchestrator._check_provider_configuration()
+            self.check_configuration(self._extraction_orchestrator)
             if (extraction != snapshot or bundle != saved_bundle or request_snapshot != json.dumps(_raw_candidate_data(rendered.provider_request), ensure_ascii=False, allow_nan=False, sort_keys=True)):
                 raise ValueError()
             try:
@@ -184,7 +218,7 @@ class GroupedEvidenceVerifier:
                 raise
             extraction.validate()
             rendered.validate()
-            self._extraction_orchestrator._check_provider_configuration()
+            self.check_configuration(self._extraction_orchestrator)
             if (extraction != snapshot or bundle != saved_bundle
                     or request_snapshot != json.dumps(_raw_candidate_data(rendered.provider_request), ensure_ascii=False, allow_nan=False, sort_keys=True)
                     or validated.extraction != extraction

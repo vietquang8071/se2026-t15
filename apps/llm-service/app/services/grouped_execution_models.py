@@ -87,6 +87,21 @@ _FAILURE_CODES = {
 }
 
 
+def _observations(values):
+    settings = values['effective_settings']
+    usage = values['token_usage']
+    profile = values['profile']
+    material = (values['association_binding'], values['requested_modules'],
+                tuple(getattr(profile, name) for name in ('extraction', 'candidate', 'evidence', 'verdict', 'temporal_policy')),
+                values['provider'], values['requested_model_id'], values['returned_model_id'],
+                values['started_at'].isoformat(), values['completed_at'].isoformat(), values.get('elapsed_seconds'),
+                None if usage is None else (usage.input_tokens, usage.output_tokens),
+                tuple(getattr(settings, name) for name in ('max_output_tokens', 'temperature', 'structured_output_mode',
+                      'provider_timeout_seconds', 'require_parameters', 'allow_fallbacks', 'application_fallback')),
+                values['outcome'], values['error_code'], values.get('finish_category'), values.get('failure_category'))
+    return sha256(repr(material).encode('utf-8')).digest()
+
+
 @dataclass(frozen=True, slots=True)
 class RequestExecutionContext:
     plan: GroupedExtractionPlan = field(repr=False)
@@ -140,6 +155,7 @@ class GenerationStageMetadata:
     association_binding: bytes = field(default=b'', repr=False)
     verification_binding: bytes | None = field(default=None, repr=False)
     prompt_binding: bytes | None = field(default=None, repr=False)
+    observation_binding: bytes = field(default=b'', repr=False)
 
     def __post_init__(self):
         self.validate()
@@ -162,10 +178,11 @@ class GenerationStageMetadata:
             plan_binding = _binding(plan)
             stages = dict(context.execution_stages)
             association = sha256(context.execution_id + bytes([context.verification_required]) + plan_binding + stage.encode() + (candidate_binding or b'') + (verification_binding or b'') + (prompt_binding or b'')).digest()
+            observations = _observations(dict(kwargs, requested_modules=stages[stage], profile=plan.profile, association_binding=association))
             return cls(context=context, plan=plan, stage=stage, requested_modules=stages[stage],
                        profile=plan.profile, candidate_binding=candidate_binding,
                        plan_binding=plan_binding, association_binding=association,
-                       verification_binding=verification_binding, prompt_binding=prompt_binding, **kwargs)
+                       verification_binding=verification_binding, prompt_binding=prompt_binding, observation_binding=observations, **kwargs)
         except (ValueError, TypeError, KeyError, AttributeError):
             raise ValueError('Invalid generation stage metadata.') from None
 
@@ -199,6 +216,9 @@ class GenerationStageMetadata:
                 if type(self.token_usage) is not UsageSnapshot:
                     raise ValueError()
                 self.token_usage.validate()
+            if (type(self.observation_binding) is not bytes or self.observation_binding !=
+                    _observations({name: getattr(self, name) for name in self.__dataclass_fields__})):
+                raise ValueError()
             if self.finish_category is not None and (type(self.finish_category) is not str or self.finish_category not in ('stop', 'length', 'other', 'unknown')):
                 raise ValueError()
             if type(self.outcome) is not str:

@@ -141,7 +141,7 @@ def test_result_rejects_inconsistent_records_and_times():
     with pytest.raises(ValueError):
         replace(state, extraction_completed_at=START)
     group = state.executed_groups[1]
-    bad = replace(group.metadata, provider='other')
+    bad = metadata(state.plan, 'group_b', group.source_validated, context=group.metadata.context, provider='other')
     with pytest.raises(ValueError):
         replace(state, executed_groups=(state.executed_groups[0], replace(group, metadata=bad)))
 
@@ -210,7 +210,7 @@ def test_different_budgets_are_valid_and_not_coerced():
     state = result()
     group = state.executed_groups[1]
     settings = replace(group.metadata.effective_settings, max_output_tokens=12345)
-    updated = replace(group, metadata=replace(group.metadata, effective_settings=settings))
+    updated = replace(group, metadata=metadata(state.plan, 'group_b', group.source_validated, context=group.metadata.context, effective_settings=settings))
     assert replace(state, executed_groups=(state.executed_groups[0], updated)).stage_metadata[1].effective_settings.max_output_tokens == 12345
 
 
@@ -268,7 +268,7 @@ def test_missing_and_zero_usage_for_single_stage():
     state = result(('meeting_summary',), usages=(False, False))
     assert state.extraction_usage is None
     group = state.executed_groups[0]
-    record = replace(group.metadata, token_usage=UsageSnapshot(0, 0))
+    record = metadata(state.plan, 'group_b', group.source_validated, context=group.metadata.context, token_usage=UsageSnapshot(0, 0))
     state = replace(state, executed_groups=(replace(group, metadata=record),))
     assert state.extraction_usage == UsageSnapshot(0, 0)
 
@@ -276,10 +276,10 @@ def test_missing_and_zero_usage_for_single_stage():
 def test_model_mismatch_and_overlapping_stages_rejected():
     state = result()
     second = state.executed_groups[1]
-    different = replace(second.metadata, requested_model_id='other', returned_model_id='other')
+    different = metadata(state.plan, 'group_b', second.source_validated, context=second.metadata.context, requested_model_id='other', returned_model_id='other')
     with pytest.raises(ValueError):
         replace(state, executed_groups=(state.executed_groups[0], replace(second, metadata=different)))
-    overlapping = replace(second.metadata, started_at=START)
+    overlapping = metadata(state.plan, 'group_b', second.source_validated, context=second.metadata.context, started_at=START)
     with pytest.raises(ValueError):
         replace(state, executed_groups=(state.executed_groups[0], replace(second, metadata=overlapping)))
 
@@ -317,13 +317,13 @@ def test_diagnostics_revalidate_whole_collection(corruption):
     elif corruption == 'duplicate':
         values = (first, first)
     elif corruption == 'overlap':
-        values = (first, replace(second, started_at=START))
+        values = (first, metadata(plan, 'group_b', gb, context=context, started_at=START))
     elif corruption == 'provider':
-        values = (first, replace(second, provider='other'))
+        values = (first, metadata(plan, 'group_b', gb, context=context, provider='other'))
     elif corruption == 'model':
-        values = (first, replace(second, requested_model_id='other', returned_model_id='other'))
+        values = (first, metadata(plan, 'group_b', gb, context=context, requested_model_id='other', returned_model_id='other'))
     elif corruption == 'settings':
-        values = (first, replace(second, effective_settings=replace(second.effective_settings, provider_timeout_seconds=99)))
+        values = (first, metadata(plan, 'group_b', gb, context=context, effective_settings=replace(second.effective_settings, provider_timeout_seconds=99)))
     elif corruption == 'list':
         values = [first]
     elif corruption == 'binding':
@@ -390,3 +390,43 @@ def test_known_failed_categories_reject_missing_and_wrong_codes(category, code):
     valid = metadata(plan, 'group_a', outcome='failed', failure_category=category, error_code=code,
                      returned_model_id=None, token_usage=None, finish_category=None)
     assert valid.error_code == code
+
+
+@pytest.mark.parametrize('change', [
+    {'token_usage': UsageSnapshot(999, 999)}, {'token_usage': None},
+    {'started_at': START + timedelta(milliseconds=10)},
+    {'completed_at': START + timedelta(seconds=2)}, {'elapsed_seconds': 4.5},
+    {'effective_settings': EffectiveGenerationSettings(1234, 0, 'json_object', 60, True, False)},
+    {'finish_category': 'other'}, {'provider': 'another'},
+])
+def test_final_observation_replacement_rejected(change):
+    plan = prepare(('action_items',))
+    record = metadata(plan, 'group_a', source(plan, 'group_a'))
+    with pytest.raises(ValueError):
+        replace(record, **change)
+
+
+def test_zero_usage_cannot_replace_missing_observation():
+    plan = prepare(('action_items',))
+    record = metadata(plan, 'group_a', source(plan, 'group_a'), token_usage=None)
+    with pytest.raises(ValueError):
+        replace(record, token_usage=UsageSnapshot(0, 0))
+
+
+def test_diagnostics_detect_in_place_usage_mutation():
+    plan = prepare(('action_items',))
+    context = RequestExecutionContext(plan)
+    record = metadata(plan, 'group_a', source(plan, 'group_a'), context=context)
+    diagnostics = RequestStageDiagnostics(context)
+    diagnostics.record(record)
+    object.__setattr__(record.token_usage, 'input_tokens', 999)
+    with pytest.raises(ValueError):
+        _ = diagnostics.records
+
+
+def test_final_failed_observations_cannot_be_reclassified():
+    plan = prepare(('action_items',))
+    record = metadata(plan, 'group_a', outcome='failed', returned_model_id=None, token_usage=None,
+                      error_code='PROVIDER_TIMEOUT', finish_category=None, failure_category='provider_timeout')
+    with pytest.raises(ValueError):
+        replace(record, error_code='REQUEST_TIMEOUT', failure_category='request_timeout')
