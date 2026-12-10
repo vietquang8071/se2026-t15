@@ -13,6 +13,12 @@ export const exportTypes: Record<string, string> = {
   pdf: "application/pdf",
 };
 
+export function isExportFormat(
+  format: unknown,
+): format is keyof typeof exportTypes {
+  return typeof format === "string" && Object.hasOwn(exportTypes, format);
+}
+
 export function timestamp(seconds: number, srt = false) {
   const ms = Math.round(seconds * 1000);
   return `${String(Math.floor(ms / 3600000)).padStart(2, "0")}:${String(Math.floor(ms / 60000) % 60).padStart(2, "0")}:${String(Math.floor(ms / 1000) % 60).padStart(2, "0")}${srt ? "," : "."}${String(ms % 1000).padStart(3, "0")}`;
@@ -57,9 +63,9 @@ export function markdown(transcript: AudioTranscript) {
 
 export async function exportTranscript(
   transcript: AudioTranscript,
-  format: string,
+  format: unknown,
 ): Promise<Buffer> {
-  if (!exportTypes[format])
+  if (!isExportFormat(format))
     throw new AudioServiceError("INVALID_EXPORT_FORMAT", 400);
   if (format === "json")
     return Buffer.from(JSON.stringify(transcript, null, 2));

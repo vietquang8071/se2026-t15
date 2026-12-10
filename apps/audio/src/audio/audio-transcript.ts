@@ -31,7 +31,7 @@ export function validateDiarization(
       !Number.isFinite(turn.start) ||
       !Number.isFinite(turn.end) ||
       turn.start < 0 ||
-      turn.end < turn.start ||
+      turn.end <= turn.start ||
       turn.end > duration + TIME_TOLERANCE_SECONDS ||
       typeof turn.speaker !== "string" ||
       !turn.speaker.trim() ||
@@ -56,15 +56,21 @@ export function buildTranscript(
     sourceOffset > sourceDuration
   )
     throw new AudioServiceError("INVALID_SOURCE_TIMELINE", 422);
-  const turns = [...diarization.segments].sort((a, b) => a.start - b.start);
+  const turns = [...diarization.segments]
+    .filter((turn) => turn.text.trim().length > 0)
+    .sort((a, b) => a.start - b.start);
   const labels = new Map<string, string>();
   const segments = turns.map((turn, index) => {
-    const start = turn.start + sourceOffset;
-    const end = turn.end + sourceOffset;
+    const rawStart = turn.start + sourceOffset;
+    const rawEnd = turn.end + sourceOffset;
     if (
-      start > sourceDuration + TIME_TOLERANCE_SECONDS ||
-      end > sourceDuration + TIME_TOLERANCE_SECONDS
+      rawStart > sourceDuration + TIME_TOLERANCE_SECONDS ||
+      rawEnd > sourceDuration + TIME_TOLERANCE_SECONDS
     )
+      throw new AudioServiceError("PROVIDER_INVALID_DIARIZATION", 502);
+    const start = Math.min(sourceDuration, rawStart);
+    const end = Math.min(sourceDuration, rawEnd);
+    if (end <= start)
       throw new AudioServiceError("PROVIDER_INVALID_DIARIZATION", 502);
     const providerSpeaker = turn.speaker.trim();
     const isUnknown = ["unknown", "unassigned"].includes(
@@ -74,8 +80,8 @@ export function buildTranscript(
       labels.set(providerSpeaker, `speaker_${labels.size + 1}`);
     return {
       id: `SEG-${String(index + 1).padStart(4, "0")}`,
-      start: Math.min(sourceDuration, start),
-      end: Math.min(sourceDuration, end),
+      start,
+      end,
       speaker: isUnknown ? "unknown" : labels.get(providerSpeaker)!,
       text: turn.text,
     };

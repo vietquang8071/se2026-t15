@@ -9,6 +9,7 @@ import {
   exportTranscript,
   markdown,
 } from "../../dist/audio-test/audio/audio-export.js";
+import { positiveNumber } from "../../dist/audio-test/audio/audio-types.js";
 
 const turns = [
   { start: 3, end: 5, speaker: "speaker_9", text: "Vâng, em báo cáo." },
@@ -201,4 +202,100 @@ test("Excel stores untrusted transcript text as a string, not a formula", async 
     typeof workbook.getWorksheet("Transcript").getRow(2).getCell(5).value,
     "string",
   );
+});
+
+test("rejects zero-duration segments and tolerance clamping that collapses start onto end", () => {
+  assert.throws(
+    () =>
+      validateDiarization(
+        { segments: [{ start: 1, end: 1, speaker: "A", text: "x" }] },
+        10,
+      ),
+    { code: "PROVIDER_INVALID_DIARIZATION" },
+  );
+  assert.throws(
+    () =>
+      buildTranscript(
+        "a",
+        10,
+        0,
+        validateDiarization(
+          { segments: [{ start: 10.01, end: 10.04, speaker: "A", text: "x" }] },
+          10,
+        ),
+      ),
+    { code: "PROVIDER_INVALID_DIARIZATION" },
+  );
+});
+
+test("filters whitespace-only provider turns so v2 segments always contain speech text", () => {
+  const data = validateDiarization(
+    {
+      segments: [
+        { start: 0, end: 0.5, speaker: "speaker_9", text: "   \n  " },
+        { start: 1, end: 2, speaker: "speaker_4", text: "Báo cáo tiến độ." },
+      ],
+    },
+    5,
+  );
+  const transcript = buildTranscript("a", 5, 0, data);
+  assert.equal(transcript.segments.length, 1);
+  assert.equal(transcript.segments[0].id, "SEG-0001");
+  assert.equal(transcript.segments[0].speaker, "speaker_1");
+  assert.equal(transcript.segments[0].text, "Báo cáo tiến độ.");
+
+  const blankOnly = buildTranscript(
+    "b",
+    5,
+    0,
+    validateDiarization(
+      { segments: [{ start: 0, end: 0.5, speaker: "A", text: "  " }] },
+      5,
+    ),
+  );
+  assert.deepEqual(blankOnly.segments, []);
+  assert.deepEqual(blankOnly.speakers, []);
+  assert.ok(
+    blankOnly.warnings.some((warning) =>
+      warning.includes("Không phát hiện lời nói"),
+    ),
+  );
+});
+
+test("rejects prototype keys and non-string export formats", async () => {
+  const transcript = fixture();
+  for (const invalid of [
+    "",
+    "toString",
+    "constructor",
+    "__proto__",
+    "valueOf",
+    ["json"],
+    ["pdf"],
+    null,
+    undefined,
+  ]) {
+    await assert.rejects(exportTranscript(transcript, invalid), {
+      code: "INVALID_EXPORT_FORMAT",
+    });
+  }
+});
+
+test("positiveNumber falls back on blank env values and rejects invalid bounds", () => {
+  const key = "AUDIO_TEST_NUMERIC_CONFIG";
+  try {
+    process.env[key] = "   ";
+    assert.equal(positiveNumber(key, 3002, 65535), 3002);
+    process.env[key] = "4500";
+    assert.equal(positiveNumber(key, 3002, 65535), 4500);
+    for (const invalid of ["0", "-10", "70000", "abc"]) {
+      process.env[key] = invalid;
+      assert.throws(
+        () => positiveNumber(key, 3002, 65535),
+        /Invalid configuration/,
+      );
+    }
+  } finally {
+    delete process.env[key];
+  }
 });
