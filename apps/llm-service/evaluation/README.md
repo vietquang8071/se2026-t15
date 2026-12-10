@@ -4,9 +4,23 @@ This tool validates the immutable synthetic dataset and scores saved `Extraction
 
 Run commands from `apps/llm-service`.
 
-Quang, the project owner, confirmed LLM-04 completion. The [v1 benchmark](../../../docs/llm-04/llm-04.5-temporal-evaluation-report.md) failed strict D19. [Remediation v2](../../../docs/llm-04/llm-04.5D-acceptance-remediation-report.md) met the applicable D19 criteria after approved post-hoc adjudication and offline rescoring of previously observed responses. There was no new independent live evaluation and the live sample contained no date-range cases. Follow-up coverage in N09/X13 is deferred to LLM-05.
+Quang, the project owner, confirmed LLM-04 completion. The [v1 benchmark](../../../docs/llm-04/llm-04.5-temporal-evaluation-report.md) failed strict D19. [Remediation v2](../../../docs/llm-04/llm-04.5D-acceptance-remediation-report.md) met the applicable D19 criteria after approved post-hoc adjudication and offline rescoring of previously observed responses. There was no new independent live evaluation and the live sample contained no date-range cases. N09 Action subcase has historical passing evidence; N09 Follow-up subcase and X13 are deferred to Post-MVP. Preserve the canonical 100-case matrix; no new run or 100/100 claim.
 
-The [approved D15 six-module evaluation design](../../../docs/llm-05/llm-05-overview.md#d15--evaluation-strategy) defines the pilot workload, metrics, safety thresholds and provenance. The [LLM-05 roadmap](../../../docs/llm-05/llm-05-implementation-roadmap.md#8-llm-054--evaluation-acceptance--activation) plans a separate six-module dataset and runner. Both are pending implementation. Paid evaluation requires explicit authorization.
+The [approved four-module D15 design](../../../docs/llm-05/llm-05-overview.md#d15--evaluation-strategy), [TC-10/CR contracts](../../../docs/llm-05/llm-05-technical-contracts.md) and [LLM-05 roadmap](../../../docs/llm-05/llm-05-implementation-roadmap.md#8-llm-054--evaluation-acceptance--activation) were merged in [PR #48](https://github.com/vietquang8071/se2026-t15/pull/48). The separate four-module dataset, scorer and runner are pending implementation. Current commands below remain historical LLM-03/04 commands; no FOUR_MODULE command is available yet.
+
+### Planned LLM-05 evaluation (not executed)
+
+| Item | Approved plan |
+|---|---:|
+| Unique meetings | 28 |
+| Historical / new development / fresh holdout | 16 / 6 / 6 |
+| Full extraction requests | 52 |
+| Standalone verifier probes | 4 |
+| Planned generations | 152 |
+
+The primary all-four run covers Summary/Actions/Decisions/Issues. Three list-module F1 and recall gates ≥90% each, macro F1 ≥90%, Summary coverage ≥95% and faithfulness ≥4.5/5, applicable non-null and correct-null accuracy ≥90% separately, genuine absence and mandatory temporal correctness 100%, clean completion 28/28 and fresh 6/6, zero applicable safety violations and no pending adjudication. The full exact D15/TC-10 gates and historical regression requirements remain authoritative. Deferred artifact gold/scoring excluded; six-key evaluation/public envelopes retain deferred keys null. Independent fresh holdout isolation and documented unseen status required; unknown or exposed does not qualify. Historical 16 original Summary/Actions requests retain historical-compatible scoring, not fresh holdout. Combined is evaluation-only, separate comparison/probe scopes; no automatic production fallback.
+
+Offline plan: 15 supported masks (37 successful fake generations), 48 unsupported masks rejected preflight with zero provider calls; preserve canonical temporal 100 cases and require applicable Action/historical evidence. Separate runtime/generation/evaluation identities (CR-11), per-invocation spending authorization and budget guard (CR-12), review coverage and freshness (CR-19/21), evaluated runtime equivalence (CR-24). Initial settings remain D13/TC-10.9 (A/B output 8192 each, V15 12288; provider 90s, service 300s, evaluation client 330s; temperature 0). Unknown cost is not zero. No paid run, dataset creation, scoring, new artifact, activation, or spending authorization follows from this document. Actual endpoint capacity, external tuple identity, §11.4 residual precision gaps and G01–G11 evidence remain pending.
 
 ## Validate the dataset
 

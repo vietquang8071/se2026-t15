@@ -2,12 +2,14 @@
 
 > **Cập nhật kiến trúc audio:** Các mô tả Whisper, timestamp theo từ và chia chunk bên dưới là kế hoạch/lịch sử cũ. Pipeline hiện tại dùng một request `gpt-4o-transcribe-diarize`, transcript v2 theo segment; xem [audio service API](audio-service-api.md). Các phần App/LLM vẫn cần tích hợp và kiểm chứng riêng.
 
-- **Document Version:** 1.2
+- **Document Version:** 1.3
 - **Status:** Approved / In Progress
 - **Target Milestone:** Minimum Viable Product (MVP)
 - **Repository:** `se2026-t15`
 
 ---
+
+> **Scope decision (2026-12-10):** The approved MVP now requires four business modules: Meeting Summary, Action Items, Decision Log and Open Issues / Unresolved Questions. Follow-up Items and Timeline Events are deferred to Post-MVP. Public LLM Contract v1 retains all six schema slots; runtime support is a separate capability. The former six-module LLM-05 design, roadmap and technical contracts require a reviewed revision in Phase B before implementation. LLM-04 and its historical evidence remain unchanged.
 
 ## 1. Product Overview & Vision
 
@@ -26,13 +28,11 @@ By leveraging a single OpenAI transcription and diarization model and LLM-driven
 ### 1.3 Value Proposition
 * **Audio Upload:** Submit existing meeting audio files for transcription and structured minutes.
 * **Verifiable Transcript:** Speaker-labeled transcripts with timestamps allow users to inspect the exact spoken source.
-* **High-Signal Business Artifacts:** Automated extraction of 6 core business modules:
+* **High-Signal Business Artifacts:** Automated extraction of 4 core business modules:
   1. Meeting Summary
   2. Action Items
   3. Decision Log
   4. Open Issues / Unresolved Questions
-  5. Follow-up Items
-  6. Timeline / Event Extraction (Temporal Resolution)
 
 ---
 
@@ -47,8 +47,8 @@ By leveraging a single OpenAI transcription and diarization model and LLM-driven
    * Speaker labeling (Speaker 1, Speaker 2, or participant tags).
    * Segment-level timestamps on the source timeline.
 3. **Structured Business Output Generation:**
-   * Extraction and formatting of all 6 defined business modules.
-   * Temporal date resolution from the meeting anchor date and timezone, with exact dates, inclusive ranges, or unresolved expressions as evidence permits.
+   * Extraction and formatting of the four MVP business modules, with source evidence and structured validation.
+   * Temporal resolution of Action Item deadlines from the meeting anchor date and timezone, with exact dates, inclusive ranges, or unresolved expressions as evidence permits.
    * Exportable meeting documentation (Markdown / structured JSON / formatted view).
 
 ### 2.2 Out-of-Scope (Post-MVP Considerations)
@@ -57,6 +57,7 @@ By leveraging a single OpenAI transcription and diarization model and LLM-driven
 * Direct integration with calendar platforms (Google Calendar, Outlook) and video conferencing bots (Zoom/Meet/Teams bot joins).
 * Automated direct integration with project management tools (e.g., auto-creating Jira tickets or Trello cards).
 * Complex biometric voice-print training.
+* Follow-up Items and Timeline / Event Extraction as independent business modules. Their Contract v1 schemas remain reserved; the source timeline and Action Item temporal resolution remain in MVP.
 
 ---
 
@@ -71,21 +72,19 @@ flowchart LR
     D --> E2["2. Action Items"]
     D --> E3["3. Decision Log"]
     D --> E4["4. Open Issues / Questions"]
-    D --> E5["5. Follow-up Items"]
-    D --> E6["6. Timeline / Event Extraction<br/>(Resolved Dates)"]
-    E1 & E2 & E3 & E4 & E5 & E6 --> F["Consolidated Meeting Document<br/>(Markdown / Export)"]
+    E1 & E2 & E3 & E4 --> F["Consolidated Meeting Document<br/>(Markdown / Export)"]
 ```
 
 1. **Ingest & Context:** User uploads an existing audio file and supplies meeting context (specifically the **Meeting Anchor Date**, e.g., `05/10/2026`).
 2. **Transcribe & Tag:** Audio is processed using `gpt-4o-transcribe-diarize` to yield transcripts with segment timestamps and speaker attribution.
-3. **Extract & Resolve:** The timestamped transcript and meeting anchor date are passed to the business intelligence extraction prompt to produce structured JSON for all 6 modules.
-4. **Deliver:** The user receives a comprehensive Meeting Minutes Document with all business modules cleanly formatted.
+3. **Extract & Resolve:** The timestamped transcript and meeting anchor date are passed to the business intelligence extraction prompt to produce structured JSON for the four MVP modules, with verified Action Item deadline resolution.
+4. **Deliver:** The user receives a comprehensive Meeting Minutes Document with all four MVP business modules cleanly formatted.
 
 ---
 
 ## 4. Deep Dive: Core Business Modules Covered
 
-To avoid ambiguity, ensure consistent extraction, and provide high utility, the MVP covers six business modules. Each module has a distinct definition, purpose, schema, and extraction boundary.
+To avoid ambiguity, ensure consistent extraction, and provide high utility, the MVP covers four business modules. The two deferred module definitions below are retained for Post-MVP reference. Each module has a distinct definition, purpose, schema, and extraction boundary.
 
 ---
 
@@ -179,7 +178,9 @@ To avoid ambiguity, ensure consistent extraction, and provide high utility, the 
 
 ---
 
-### Module 5: Follow-up Items
+### Post-MVP module definitions (not MVP acceptance criteria)
+
+### Module 5: Follow-up Items — Deferred
 * **Purpose:** Capture coordination points, upcoming check-ins, asynchronous reviews, external dependencies, or agenda topics deferred to the next session.
 * **Extraction Rules (Distinction Boundary):**
   * *Action Item vs. Follow-up Item:* An Action Item is a committed task with a concrete deliverable (*"Bob builds the script"*). A Follow-up Item is a tracking/monitoring point or scheduled sync (*"Check status with DevOps next Tuesday"*, *"Revisit budget after Q3 numbers arrive"*).
@@ -199,7 +200,7 @@ To avoid ambiguity, ensure consistent extraction, and provide high utility, the 
 
 ---
 
-### Module 6: Timeline / Event Extraction (Temporal Resolution)
+### Module 6: Timeline / Event Extraction — Deferred
 * **Purpose:** Extract transcript-grounded project milestones, schedules, releases, and deadlines with a supported temporal expression and an eligible event state.
 * **Scope Definition:**
   * The project timeline describes milestones stated by participants. Audio playback uses source timestamps.
@@ -248,8 +249,8 @@ To avoid ambiguity, ensure consistent extraction, and provide high utility, the 
 | **2. Action Items** | Who must do what specific task and by when? | *"Alex sẽ viết API spec trước thứ 6..."* | Alex: Draft OpenAPI schema |
 | **3. Decision Log** | What was conclusively agreed upon and why? | *"Chốt dùng Whisper API vì tốc độ và độ chính xác..."* | Decided: Use Whisper API for MVP |
 | **4. Open Issues** | What is still blocked, unknown, or unanswered? | *"Vấn đề rate limit khi audio dài vẫn chưa có cách giải quyết..."* | Unresolved Whisper 25MB file limit handling |
-| **5. Follow-up Items** | What external dependency or review is queued? | *"Tuần sau kiểm tra lại sau khi team DevOps gửi config..."* | Review DevOps infrastructure updates next week |
-| **6. Timeline / Event Extraction** | What is the project schedule/milestone roadmap? | *"Thứ Sáu demo", "Tuần sau deploy"* | `2026-10-09`: Demo<br/>`2026-10-12`–`2026-10-18`: Deployment |
+| **5. Follow-up Items (Post-MVP)** | What external dependency or review is queued? | *"Tuần sau kiểm tra lại sau khi team DevOps gửi config..."* | Review DevOps infrastructure updates next week |
+| **6. Timeline / Event Extraction (Post-MVP)** | What is the project schedule/milestone roadmap? | *"Thứ Sáu demo", "Tuần sau deploy"* | `2026-10-09`: Demo<br/>`2026-10-12`–`2026-10-18`: Deployment |
 
 ---
 
@@ -260,7 +261,7 @@ To avoid ambiguity, ensure consistent extraction, and provide high utility, the 
    * Model speaker labels are inferred, not verified identities; the model is scheduled to shut down on 26/02/2027.
 2. **Temporal Resolution Engine:**
    * Prompts provide the current meeting date (`anchor_date`) to the LLM.
-   * The LLM extracts Vietnamese and English expressions with evidence. The deterministic resolver applies calendar rules after verification.
+   * For MVP Action Item deadlines, the LLM extracts Vietnamese and English expressions with evidence. The deterministic resolver applies calendar rules after verification.
 3. **File size:**
    * Encode the full audio to MP3 and reject provider payloads at or above 24 MB; do not split it into independent diarization requests.
 4. **Structured Document Output:**
