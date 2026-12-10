@@ -1,15 +1,15 @@
-# LLM-05 — Technical Contracts (Final Integrated Specification)
+# LLM-05 — Technical Contracts (Four-Module Integrated Specification)
 
 **Project:** SE2026-T15 — Meeting Minutes Assistant  
 **Repository:** `vietquang8071/se2026-t15`  
 **Task:** LLM-05.1A — Lock Technical Contracts  
-**Approval date:** 2026-12-09  
+**Original approval date:** 2026-12-09 · **Scope revision:** 2026-12-10 (B1/B2; B3 authorized)  
 **Reviewed baseline:** `develop` @ `26d56f33382581996c8b198f7b1b53ebc5e9aec1` (PR #45)  
-**Status:** 73/73 technical decisions and 24/24 integration resolutions approved; integrated specification, with explicitly disclosed residual precision gaps (§11.4). Implementation and acceptance evidence not yet obtained.
+**Status:** Four-module technical contract revision; original 73 TC and 24 CR approvals retained as history. B4/B5 pending; implementation and acceptance evidence not obtained.
 
-This is the normative consolidation of the approved TC-01–10 and CR-01–24. D01–D15, FTCR, roadmap R01–R08, Public Contract v1, Temporal Policy v2 (R01–R18), T01–T12, G01–G11 and D15 numerical thresholds/workload remain binding. The approved CR resolutions control their specific integration boundaries; they do not authorize unrelated changes. If the text or source constraints cannot be reconciled without a new substantive decision, stop at the affected boundary and request approval. §11.4 lists residual ambiguities rather than silently selecting new rules.
+This revises the [original integrated six-module specification](https://github.com/vietquang8071/se2026-t15/blob/d276269905d0201ce9aca3d9356d670dd9d36ba5/docs/llm-05/llm-05-technical-contracts.md). [Product scope PR #47](https://github.com/vietquang8071/se2026-t15/pull/47), [Overview v11 / B2](https://github.com/vietquang8071/se2026-t15/blob/173a1691af07c8cb779e3769924b92e50b72e638/docs/llm-05/llm-05-overview.md) and B1-01–12 govern active scope. Preserve Public Contract v1, Temporal Policy v2 (R01–R18), unaffected TC/CR/FTCR safeguards, T01–T12, G01–G11, applicable numeric thresholds and workload. B4 aligns roadmap; B5 reconciles the three documents before implementation. If exact contracts require substantive new decisions, stop and seek approval; §11.4 remains.
 
-This standalone file does not authorize repository changes, implementation, paid inference, evaluation spending, or activation. No runtime test, CI, endpoint capability check or live evaluation has been performed in creating it. Repository placement and commit require separate permission. The v1–v4 approval-history files remain unchanged.
+B3 authorizes this document only. No runtime, tests, historical artifacts, paid inference, spending or activation. The v1–v4 approval-history files remain unchanged. No runtime tests, CI or endpoint checks performed.
 
 **Reading map:** §1 scope and TC register; §2–7 TC-01–06; §8 examples; §9 validation; §10 implementation mapping and source evidence; §11 approved CR register, traceability, residual ambiguities and provenance; §12–14 TC-07–09; §15 TC-10. Existing section numbering is intentionally retained so earlier cross-references remain usable. CR clauses are integrated at the referenced technical decisions; the register in §11 is an index, not a parallel policy.
 
@@ -21,13 +21,26 @@ This standalone file does not authorize repository changes, implementation, paid
 - [LLM-05 approved implementation roadmap](https://github.com/vietquang8071/se2026-t15/blob/26d56f33382581996c8b198f7b1b53ebc5e9aec1/docs/llm-05/llm-05-implementation-roadmap.md#051a--lock-technical-contracts): R01–R08, four milestones, 22 logical implementation boundaries, LLM-05.1A acceptance criteria.
 - [Public Contract v1](https://github.com/vietquang8071/se2026-t15/blob/26d56f33382581996c8b198f7b1b53ebc5e9aec1/docs/llm/llm-service-contract.md) và [Temporal Policy v2](https://github.com/vietquang8071/se2026-t15/blob/26d56f33382581996c8b198f7b1b53ebc5e9aec1/docs/llm/spec/temporal-resolution-v1.md) (R01–R18).
 
+
+**B1 applicability:** supported runtime target: `meeting_summary`, `action_items`, `decision_log`, `open_issues`; deferred public keys: `follow_up_items`, `timeline_events`. Public v1 six keys; internal A/B roots 3/1; Python aggregate 4. Requests containing a deferred module reject the whole request before generation (`400 VALIDATION_ERROR`). No hidden deferred candidates, claims, verdicts, dispositions, adapters or gold/scoring obligations. Successful response deferred keys are null. Summary may describe grounded meeting events/checkpoints; qualifying pending Action commitments are classified independently of keywords. §§1.3–1.7 retain original approval wording; active specifications below take precedence for scope. Historical blocks marked Deferred are non-normative for MVP.
+
+| B1 | Binding contract |
+|---|---|
+| 01/02/04 | FOUR_MODULE; A=Decisions/Issues/Actions, B=Summary; roots 3+1, internal aggregate 4, public 6; Combined evaluation-only |
+| 03/12 | Action-only temporal adapter; preserve canonical 100 cases; all applicable pass; N09 Follow-up/X13 deferred |
+| 05 | Finite CR-01 projection; preserve safety |
+| 06 | 15 supported subsets / 37 successful fake calls; 48 unsupported / zero calls |
+| 07/08/09 | 28 meetings, 52 requests + 4 probes / 152 generations; applicable quality thresholds and historical regression unchanged |
+| 10/11 | Preserve IDs; defer 05.3B/C; initial settings unchanged; B4 aligns roadmap |
+
+Tuple reuse approved conditionally on absence of incompatible external six-module artifacts; only LEGACY/TEMPORAL exist in reviewed runtime. Verify before implementation/freeze; collision requires new approval.
 Public Contract v1, approved design và FTCR vẫn là các ràng buộc bắt buộc; roadmap R01–R08 chốt cách tổ chức triển khai, không thay đổi approved business rules. FTCR có precedence đối với explanatory prose cũ nếu có mâu thuẫn. Không nhầm R01–R08 của roadmap với R01–R18 của Temporal Policy. TC-01–10 và approved CR-01–24 cụ thể hóa các quyết định này, không tạo public Contract v2 hoặc mở rộng calendar grammar. T01–T12, G01–G11 và D15 workload/thresholds được bảo toàn.
 
 ### 1.2 Repository current state
 
 Kết quả static review tại baseline nêu trên:
 
-| Component | Current implementation | Direction for SIX_MODULE |
+| Component | Current implementation | Direction for FOUR_MODULE |
 |---|---|---|
 | `PipelineProfile` | LEGACY và TEMPORAL | Bổ sung profile thứ ba đã duyệt |
 | `PreparedRequest` | Request + một rendered prompt | Giữ historical contract |
@@ -37,7 +50,7 @@ Kết quả static review tại baseline nêu trên:
 | `TemporalContextCandidate` | Bounds và component validation đã có | Reuse |
 | `parse_candidate()` | Candidate-v1/v2 dispatch | Bổ sung candidate-v3 stage-aware parsing |
 | `ExtractionProjector` | Summary/Actions | Mở rộng projection phù hợp |
-| `SourceValidator` | Source validation/claim generation cho Summary/Actions | Mở rộng sáu modules |
+| `SourceValidator` | Source validation/claim generation cho Summary/Actions | Mở rộng bốn modules |
 | `ClaimIdentity` | Request, revision, claim ID, content, sources | Bổ sung grouped claim contract |
 | `SourceValidatedExtraction` | Source/claim coverage và provenance invariants | Bổ sung grouped validation state |
 
@@ -58,6 +71,8 @@ Không coi các proposed grouped classes trong tài liệu này là code đã t�
 
 ### 1.3 Decision register — approved Round 1 (preserved)
 
+Original approval record (historical wording); active applicability is specified in the corresponding numbered contracts and §11.
+
 | ID | Approved technical decision | Status |
 |---|---|---|
 | TC-01.1 | Tách historical/grouped orchestration tại composition boundary; fixed execution plan và capability masks. | Approved |
@@ -74,13 +89,15 @@ Không coi các proposed grouped classes trong tài liệu này là code đã t�
 | TC-03.3 | Exact claim inventory cho sáu modules; không thêm Action lifecycle claim riêng. | Approved |
 | TC-03.4 | Canonical claim content, source binding và deterministic source ordering. | Approved |
 | TC-03.5 | Absence claims chỉ sinh cho requested original-empty list modules. | Approved |
-| TC-03.6 | Follow-up applicability claim khi expression null; verify temporal role khi non-null. | Approved |
+| TC-03.6 | Follow-up applicability claim khi expression null; verify temporal role khi non-null. | Approved historically; Deferred — Post-MVP |
 | TC-03.7 | Compact verifier input; mỗi artifact context xuất hiện một lần. | Approved |
 | TC-03.8 | Exact verdict coverage, uniqueness, deterministic claim ordering. | Approved |
 
 Approval record: 2026-12-09, 17/17 Approved, không có yêu cầu điều chỉnh. Chỉ ghi nhận quyết định trong cuộc trò chuyện; chưa cấp quyền repository modification hoặc implementation.
 
 ### 1.4 Decision register — approved Round 2
+
+Original approval record (historical wording); active applicability is specified in the corresponding numbered contracts and §11.
 
 | ID | Approved technical decision | Status |
 |---|---|---|
@@ -113,19 +130,21 @@ Approval record: 2026-12-09; 24/24 Approved, không có yêu cầu điều chỉ
 
 ### 1.5 Additional current-state evidence reviewed in Round 2
 
-| Component | Current implementation at baseline | SIX_MODULE direction |
+| Component | Current implementation at baseline | FOUR_MODULE direction |
 |---|---|---|
 | `VerificationCheckV14` | Three statuses, six reasons, two temporal metadata fields | Separate V15 and explicit compatibility |
 | `EvidenceVerifier` | Shared call, snapshots, consistency checks | V15 checks and sparse relationships |
-| `VerificationVerdict` | Request-bound, V14 Action-only temporal recognition | Typed exact six-module claim binding |
+| `VerificationVerdict` | Request-bound, V14 Action-only temporal recognition | Typed exact four-module claim binding |
 | `EvidenceVerifiedExtraction` | Exact verdict coverage | Grouped verification state including relationships |
-| `TemporalReviewProcessor` | Summary/Action safeguards | Six-module publication gates |
+| `TemporalReviewProcessor` | Summary/Action safeguards | Four-module publication gates |
 | `ValidatedExtraction` | Historical cardinality and source/review checks | Grouped original-target accounting, without weakening historical checks |
 | `ResponseBuilder` | Recomputes historical safeguarded state | Recompute whole grouped publication and dispositions |
 
 All source evidence remains static inspection at pinned SHA, not executed tests or proof of V15 support. Source references: §10.
 
 ### 1.6 Decision register — approved Round 3
+
+Original approval record (historical wording); active applicability is specified in the corresponding numbered contracts and §11.
 
 | ID | Approved technical decision | Status |
 |---|---|---|
@@ -144,13 +163,15 @@ All source evidence remains static inspection at pinned SHA, not executed tests 
 | TC-09.3 | Shared temporal evidence gate, preserve grammar, reference/orientation rules và conservative uncertainty. | Approved |
 | TC-09.4 | Verified context contract và exact own evidence/source-union semantics. | Approved |
 | TC-09.5 | Exact Action/Follow-up/Timeline null, exact, range, unresolved và review semantics. | Approved |
-| TC-09.6 | Follow-up applicability paths; raw-target/expression binding; reject mismatch thay vì tự recover. | Approved |
+| TC-09.6 | Follow-up applicability paths; raw-target/expression binding; reject mismatch thay vì tự recover. | Approved historically; Deferred — Post-MVP |
 | TC-09.7 | Separate independent/publication temporal state, exact downgrade sources/reasons và representative temporal equality. | Approved |
 | TC-09.8 | Canonical temporal regression và N09/X13 HTTP closure; chỉ ghi 100/100 sau actual tests. | Approved |
 
 Approval record: 2026-12-09; 18/18 Approved, không có yêu cầu điều chỉnh. User explicitly preserved all 41 Round 1/2 decisions and authorized recording only. Total 59 decisions, 9/10 groups. Historical qualification observations and proposed shared temporal integration are documented in §12–14; no implementation or gate closure claimed.
 
 ### 1.7 Decision register — approved Round 4
+
+Original approval record (historical wording); active applicability is specified in the corresponding numbered contracts and §11.
 
 | ID | Approved technical decision | Status |
 |---|---|---|
@@ -185,14 +206,14 @@ Tách historical và grouped orchestration tại factory/composition boundary, t
 |---|---|---|
 | `LEGACY_PROFILE` | `extract-v1.0 / candidate-v1 / evidence-v1.3 / legacy / legacy` | Historical |
 | `TEMPORAL_PROFILE` | `extract-v1.1 / candidate-v2 / evidence-v1.4 / v1.4 / v2` | Current production default |
-| `SIX_MODULE_PROFILE` | `extract-v1.2 / candidate-v3 / evidence-v1.5 / v1.5 / v2` | Approved target; implementation pending |
+| `FOUR_MODULE_PROFILE` | `extract-v1.2 / candidate-v3 / evidence-v1.5 / v1.5 / v2` | Approved target; implementation pending |
 
 Group plan được Python tạo từ original `ExtractionRequest.extraction.requested_modules`.
 
 | Group | Fixed order of module keys |
 |---|---|
 | A | `decision_log`, `open_issues`, `action_items` |
-| B | `follow_up_items`, `timeline_events`, `meeting_summary` |
+| B | `meeting_summary` |
 
 Quy tắc execution:
 
@@ -212,16 +233,18 @@ Quy tắc execution:
 
 Call budget tính application-level `generate()` invocations, không phải số upstream internal attempts hay billing. Web job retry là request execution khác, tuân theo existing Contract v1 policy.
 
-**Capability progression:** chỉ explicit development/test composition dùng SIX_MODULE chưa hoàn thiện; capability set cố định tại composition boundary, không dynamic capability registry.
+**Capability progression:** chỉ explicit development/test composition dùng FOUR_MODULE chưa hoàn thiện; capability set cố định tại composition boundary, không dynamic capability registry.
 
-| Milestone exit | Supported modules under explicit SIX_MODULE development composition |
+| Milestone exit | Supported modules under explicit FOUR_MODULE development composition |
 |---|---|
 | 05.1F | Summary, Actions |
 | 05.2C | Summary, Actions, Decisions, Open Issues |
-| 05.3 | All six modules |
-| 05.4 + activation approval | Six-module profile eligible for controlled activation after G01–G11 |
+| 05.3 | All four modules; Action temporal, relationships and diagnostics; 05.3B/C deferred |
+| 05.4 + activation approval | Four-module profile eligible after G01–G11 |
 
 Giữ production default TEMPORAL cho đến khi có acceptance và activation approval. Exact startup selection/activation rerun details còn thuộc TC-10.
+
+Complete FOUR_MODULE: 7 A-only, 1 B-only, 7 both = 15 supported masks; all 48 other nonempty public masks contain deferred modules and reject before any generation. No partial execution.
 
 ### 2.2 TC-01.2 — Internal stage state and trust boundaries
 
@@ -233,7 +256,7 @@ Các typed states tối thiểu (tên class đề xuất, không bắt buộc m�
 |---|---|
 | `GroupedExtractionPlan` | Original request binding, profile, requested masks, execution order |
 | `SourceValidatedGroup` | Original parsed group, source-valid candidates, original indexes, stage metadata |
-| `GroupedSourceValidatedExtraction` | Aggregate sáu modules, source index, original candidate accounting, complete claim inventory |
+| `GroupedSourceValidatedExtraction` | Aggregate bốn modules, source index, original candidate accounting, complete claim inventory |
 | `GroupedEvidenceVerifiedExtraction` | Source-validated state, complete verdicts, relationships, verification metadata |
 | `GroupedValidatedExtraction` | Publishable artifacts, dispositions, final invariants |
 
@@ -311,7 +334,7 @@ Hint `owner` và `raw_due_expression` giữ nullable values từ candidate. Gi�
 
 Không truyền raw provider response/reasoning, provider metadata, public artifact IDs, resolved dates, verified temporal context, verifier verdicts, rationale/alternatives hoặc optional details không cần thiết. Không chuyển hints thành system instructions. Serialize thành data section riêng; không render transcript/hints như template hoặc instruction lần nữa.
 
-B luôn nhận complete transcript, tự đánh giá qualification, state, scope, temporal role và cite evidence. Nếu hints mâu thuẫn với transcript, transcript có precedence. Semantic error của A không trở thành supported chỉ vì B lặp lại. Không thực thi A ẩn cho B-only request.
+B luôn nhận complete transcript; Summary independently preserves substantive meaning, uncertainty, qualification, scope, temporal meaning and source grounding. Nếu hints mâu thuẫn với transcript, transcript có precedence. Semantic error của A không trở thành supported chỉ vì B lặp lại. Không thực thi A ẩn cho B-only request.
 
 ### 2.4 TC-01.4 — Stage metadata and failure boundaries
 
@@ -336,7 +359,7 @@ Một request-scoped internal record cho mỗi executed generation. Các fields/
 
 Version fields và request identity có thể lấy từ shared context. Actual provider/model phải nhất quán giữa executed stages theo D08/D12; không lấy model ID stage cuối che mismatch. Stage records follow TC-10.10–12 and CR-12/20 for cancellation, partial failure, effective settings and fingerprints. Không thêm public per-stage fields hoặc lưu raw transcript/provider response trong production logs.
 
-**Public metadata:** giữ `processing.prompt_version=extract-v1.2`, `evidence_prompt_version=evidence-v1.5` cho successful SIX_MODULE requests. `started_at` lấy từ generation đầu tiên đã thực thi; `completed_at` khi response hoàn thiện sau mandatory stages, không nhỏ hơn start/recorded completions; giữ UTC interval theo D12. Không tính wall time bằng tổng stage durations.
+**Public metadata:** giữ `processing.prompt_version=extract-v1.2`, `evidence_prompt_version=evidence-v1.5` cho successful FOUR_MODULE requests. `started_at` lấy từ generation đầu tiên đã thực thi; `completed_at` khi response hoàn thiện sau mandatory stages, không nhỏ hơn start/recorded completions; giữ UTC interval theo D12. Không tính wall time bằng tổng stage durations.
 
 **Usage aggregation:** public `processing.token_usage` chỉ là tổng input/output tokens khi mọi executed generation cung cấp valid usage. Một executed stage thiếu usage thì toàn bộ public token usage là `null`, không dùng 0 thay missing. Skipped groups không tính là missing.
 
@@ -383,7 +406,6 @@ Reuse `app/schemas/common.py` và existing enums trong `app/schemas/response.py`
 | `SourceIds` | Array of existing `OpaqueId` (nonblank, max 128 characters); min length 1, unique |
 | `TemporalSourceIds` | Array of `OpaqueId`, unique; có thể rỗng tùy expression |
 | `Priority` | Literal `High`, `Medium`, `Low` |
-| `EventType` | Literal `milestone`, `deadline`, `demo`, `release`, `review`, `other` |
 | `TemporalContext?` | Existing `TemporalContextCandidate` or `null` |
 
 Mọi declared field đều required, kể cả nullable fields. `?` nghĩa là nullable, không phải optional key. Không implicit coercion, missing-field defaults hoặc extra fields. Existing `ContractModel` strict/extra-forbid behavior được tái sử dụng. Generated business content theo `output_language`; raw evidence fields giữ wording gốc, không dịch hoặc thay thế bằng resolved date. Names, identifiers và enums giữ chính xác theo D09.
@@ -395,55 +417,37 @@ Mọi declared field đều required, kể cả nullable fields. `?` nghĩa là 
 | Root model | Required keys and value types |
 |---|---|
 | `GroupACandidate` | `decision_log: list[DecisionCandidate] or null`; `open_issues: list[OpenIssueCandidate] or null`; `action_items: list[ActionItemCandidateV2] or null` |
-| `GroupBCandidate` | `follow_up_items: list[FollowUpCandidate] or null`; `timeline_events: list[TimelineEventCandidate] or null`; `meeting_summary: MeetingSummaryCandidate or null` |
-| `SixModuleCandidate` | All six keys with the same respective value types; constructed and validated in Python |
+| `GroupBCandidate` | `meeting_summary: MeetingSummaryCandidate or null` |
+| `FourModuleCandidate` | All four keys with respective types; constructed and validated in Python |
 
-Group roots có chính xác ba required keys, aggregate có sáu required keys. JSON object key order không thay đổi mask semantics.
+Group A exactly 3 required keys, B exactly 1, aggregate exactly 4. No deferred key is legal in any internal root, including null.
 
 | Module state | Required value |
 |---|---|
 | Requested list module | Array (may be `[]`) |
 | Requested Summary | Object |
 | Unrequested module in executed group | `null` |
-| Outside executed group | Key must be absent in group output |
+| Outside executed group | Key absent |
 | Module in skipped group, in aggregate | `null` |
 
-Example: original request asks only `action_items` and `timeline_events`.
+Example request: `action_items` and `meeting_summary`.
 
 Group A:
-
 ```json
-{
-  "decision_log": null,
-  "open_issues": null,
-  "action_items": []
-}
+{"decision_log":null,"open_issues":null,"action_items":[]}
 ```
 
 Group B:
-
 ```json
-{
-  "follow_up_items": null,
-  "timeline_events": [],
-  "meeting_summary": null
-}
+{"meeting_summary":{"overview":"Nhóm thảo luận tiến độ.","key_topics":[],"source_segment_ids":["seg-001"]}}
 ```
 
 Python aggregate:
-
 ```json
-{
-  "meeting_summary": null,
-  "action_items": [],
-  "decision_log": null,
-  "open_issues": null,
-  "follow_up_items": null,
-  "timeline_events": []
-}
+{"meeting_summary":{"overview":"Nhóm thảo luận tiến độ.","key_topics":[],"source_segment_ids":["seg-001"]},"action_items":[],"decision_log":null,"open_issues":null}
 ```
 
-Hai empty arrays chưa phải verified absence. Shared verifier vẫn phải chạy. Không parse six-module aggregate từ provider trong production grouped path; Combined Extraction là evaluation-only, separate dispatch/identity sẽ được chốt tại TC-10.
+Action empty array still requires supported absence; Summary has no absence claim. Never parse aggregate from provider in grouped production. Combined evaluation-only (TC-10.13). Public response has six required slots, two deferred null.
 
 ### 3.3 TC-02.3 — Exact artifact schemas
 
@@ -534,6 +538,8 @@ Không có candidate `status`. Public `Unresolved` chỉ được Python gán sa
 
 #### 3.3.5 Follow-up Items — new
 
+> **Deferred — Post-MVP.** Historical approved specification below is retained for traceability only. No implementation, generation, scoring or acceptance obligation in FOUR_MODULE. Public Contract v1 remains unchanged.
+
 `FollowUpCandidate`:
 
 | Field | Type | Meaning |
@@ -569,6 +575,8 @@ Illustrative representations (all examples assume corresponding source text; tab
 A non-null raw target with omitted expression can pass schema even if semantic applicability is wrong. TC-03.6 covers that check; no generic semantic rule engine in Pydantic. Exact raw-span rules and downstream temporal handling remain TC-07/09.
 
 #### 3.3.6 Timeline Events — new
+
+> **Deferred — Post-MVP.** Historical approved specification below is retained for traceability only. No implementation, generation, scoring or acceptance obligation in FOUR_MODULE. Public Contract v1 remains unchanged.
 
 `TimelineEventCandidate`:
 
@@ -672,7 +680,7 @@ Revalidate aggregate với original request. Original arrays không bị ghi đ�
 
 **Status: Approved**
 
-Historical `ClaimIdentity` trong `validation_models.py` giữ `request_id`, `transcript_revision_id`, `claim_id`, `content`, `source_segment_ids`. Giữ historical behavior/invariants. Grouped path bổ sung explicit module, target và claim type để hỗ trợ lifecycle, temporal context, applicability và relationships.
+Historical `ClaimIdentity` trong `validation_models.py` giữ `request_id`, `transcript_revision_id`, `claim_id`, `content`, `source_segment_ids`. Giữ historical behavior/invariants. Grouped path bổ sung explicit module, target và claim type để hỗ trợ lifecycle, Action temporal context và relationships.
 
 | Field | Type | Responsibility |
 |---|---|---|
@@ -713,8 +721,6 @@ Python tạo identities từ original candidate indexes trước filtering; khô
 | Action Items | `actions[i]` | `actions[i].field` |
 | Decision Log | `decisions[i]` | `decisions[i].field` |
 | Open Issues | `issues[i]` | `issues[i].field` |
-| Follow-ups | `followups[i]` | `followups[i].field` |
-| Timeline | `events[i]` | `events[i].field` |
 
 `i` là zero-based original index trong parsed candidate array. `field` là suffix thuộc exact inventory ở §4.3, không phải arbitrary string. Absence targets/IDs là ngoại lệ tại §4.5.
 
@@ -733,7 +739,7 @@ Internal identity không thay đổi khi lọc hoặc sort; public IDs chỉ do 
 
 **Status: Approved**
 
-Sinh claims từ source-validated candidates, giữ original target indexes. Ordinary factual claims chỉ được sinh khi field tương ứng non-null, trừ mandatory core/lifecycle/temporal-applicability/absence rules. Lifecycle propositions không phải facts được xác nhận sẵn. Summary overview và từng key topic giữ granularity cũ. Conditions/scope phải nằm trong core và được kiểm chứng về actual published meaning theo FTCR P0-03.
+Sinh claims từ source-validated candidates, giữ original target indexes. Ordinary factual claims chỉ được sinh khi field tương ứng non-null, trừ mandatory core/lifecycle/absence rules. Lifecycle propositions không phải facts được xác nhận sẵn. Summary overview và từng key topic giữ granularity cũ. Conditions/scope phải nằm trong core và được kiểm chứng về actual published meaning theo FTCR P0-03.
 
 #### 4.3.1 Summary
 
@@ -781,6 +787,8 @@ Core and unresolved state must both be supported. An issue raised earlier but re
 
 #### 4.3.5 Follow-ups — target `followups[i]`
 
+> **Deferred — Post-MVP.** Historical approved specification below is retained for traceability only. No implementation, generation, scoring or acceptance obligation in FOUR_MODULE. Public Contract v1 remains unchanged.
+
 | Claim suffix | Creation condition | Meaning |
 |---|---|---|
 | `.item` | Always | Mandatory checkpoint/tracking core |
@@ -794,6 +802,8 @@ Core and unresolved state must both be supported. An issue raised earlier but re
 Core and active state must both be supported. Target/expression claims may be mandatory for safe publication when they carry essential qualifiers. Do not interpret nullable schema fields as always safe to clear. Non-null expression and applicability claim are mutually exclusive under this inventory.
 
 #### 4.3.6 Timeline — target `events[i]`
+
+> **Deferred — Post-MVP.** Historical approved specification below is retained for traceability only. No implementation, generation, scoring or acceptance obligation in FOUR_MODULE. Public Contract v1 remains unchanged.
 
 | Claim suffix | Creation condition | Meaning |
 |---|---|---|
@@ -815,10 +825,8 @@ Event/core, lifecycle, type and raw statement must be supported; expression must
 | Action | 1 | 6 |
 | Decision | 2 | 4 |
 | Issue | 2 | 4 |
-| Follow-up | 2 | 6 |
-| Timeline event | 5 | 6 |
 
-Follow-up max = 6 because expression/context path and applicability path are exclusive. Absence claims counted separately. These counts apply to source-valid targets; excluded original targets remain accounted for under TC-06, not fabricated verifier claims. Missing optional fields normally generate no factual claim; this does not prove that no optional information was omitted.
+Absence claims counted separately. Counts apply to source-valid targets; excluded originals remain accounted for under TC-06, not fabricated claims. Missing optional fields do not prove no information was omitted.
 
 ### 4.4 TC-03.4 — Claim content and source binding
 
@@ -831,13 +839,11 @@ Use artifact-level evidence and existing claim-specific temporal sources. Do not
 | Core business content | Artifact `source_segment_ids` |
 | Summary overview | Summary's own `source_segment_ids` |
 | Summary key topic | Topic's own `source_segment_ids` |
-| Owner, responsible party, raised by | Artifact sources |
+| Owner, raised by | Artifact sources |
 | Rationale, alternatives, priority, severity, context | Artifact sources |
 | Lifecycle | Artifact sources; complete transcript used for chronology/state assessment |
-| Raw statement / raw target | Artifact sources |
-| Temporal expression (including Action raw due) | `temporal_source_segment_ids` |
+| Action raw due expression | `temporal_source_segment_ids` |
 | Temporal context | `temporal_context_candidate.source_segment_ids` |
-| Follow-up applicability | Artifact sources |
 | Absence | Empty tuple; complete transcript |
 
 All ordinary claims require positive grounding in cited segments. Full transcript is used to inspect chronology, corrections, qualification, reference, contradictions and global absence; uncited context cannot replace missing positive grounding. Participant mapping may help established identity; request metadata/hints are not independent evidence of what was said.
@@ -851,7 +857,6 @@ All ordinary claims require positive grounding in cited segments. Full transcrip
 | Key topic | `Topic: ...\nDiscussion: ...` (existing combined representation) |
 | Temporal context | Compact canonical JSON of `day`, `month`, `year`, retaining null components; reuse existing `temporal_context_content()` |
 | Lifecycle | Fixed server-generated proposition for the target |
-| Applicability | Fixed server-generated proposition about temporal role |
 | Absence | Fixed server-generated proposition about absence of qualifying artifacts |
 
 **Canonical fixed propositions (CR-22; server-owned single table):**
@@ -860,10 +865,7 @@ All ordinary claims require positive grounding in cited segments. Full transcrip
 |---|---|
 | Decision `active_state` | The decision was finalized by evidenced authority or consensus and remains effective within its stated scope at the end of the meeting. |
 | Issue `unresolved_state` | The issue represented by this target remains unresolved within its stated scope at the end of the meeting. |
-| Follow-up `active_state` | The checkpoint is established, remains effective and has not been completed or cancelled at the end of the meeting. |
-| Timeline `event_state` | The event occurred as described or represents a still-effective established plan within its stated scope. |
-| Follow-up `temporal_applicability` | The raw target contains no calendar expression applicable to this follow-up checkpoint. |
-| `absence` (five list modules) | No qualifying artifact for this requested module exists in the complete transcript under the applicable business rules. |
+| `absence` (three list modules) | No qualifying artifact for this requested module exists in the complete transcript under the applicable business rules. |
 
 Use the same literals in projection, rendering and recomputation. Bind absence target context to its exact module key (see TC-03.5/03.7); not an ambiguous generic absence. These are propositions to verify, not established facts. Action `.task` retains exact candidate text and combined qualification instructions; no extra lifecycle claim.
 
@@ -880,8 +882,6 @@ One special absence claim for each requested list module whose original candidat
 | Action Items | `actions` | `actions.absence` |
 | Decision Log | `decisions` | `decisions.absence` |
 | Open Issues | `issues` | `issues.absence` |
-| Follow-up Items | `followups` | `followups.absence` |
-| Timeline Events | `events` | `events.absence` |
 
 `claim_type=absence`; `source_segment_ids=()` is the deliberate exception to ordinary claim grounding. Verifier checks complete transcript for omitted qualifying artifacts under approved business/lifecycle rules. No absence for unrequested modules or Summary; `summary.key_topics=[]` does not create a separate absence claim.
 
@@ -898,7 +898,9 @@ No extended absence for nonempty original arrays. No retrospective conversion of
 
 ### 4.6 TC-03.6 — Follow-up temporal applicability
 
-**Status: Approved**
+> **Deferred — Post-MVP.** Historical approved specification below is retained for traceability only. No implementation, generation, scoring or acceptance obligation in FOUR_MODULE. Public Contract v1 remains unchanged.
+
+**Status: Approved historically; Deferred — Post-MVP**
 
 When `target_trigger_or_date` is non-null and `temporal_expression=null`, create `followups[i].temporal_applicability` to verify that the raw target has no calendar expression applicable to the checkpoint itself.
 
@@ -979,14 +981,12 @@ Require:
   every verdict binds to current request/revision and expected claim
 ```
 
-A verifier may return checks in a different order; after validation Python may canonicalize to expected inventory order. For SIX_MODULE, canonical claim serialization order:
+A verifier may return checks in a different order; after validation Python may canonicalize to expected inventory order. For FOUR_MODULE, canonical claim serialization order:
 
 1. Summary overview, then key topics by original index.
 2. Action Items.
 3. Decision Log.
 4. Open Issues.
-5. Follow-up Items.
-6. Timeline Events.
 
 Within each list module, traverse original indexes ascending and fields in the order of inventory tables in §4.3. For original-empty requested list, emit the applicable absence claim instead. Do not depend on request array ordering or JSON object key order. Claim order is an internal serialization convention, not public artifact ordering.
 
@@ -999,7 +999,7 @@ actions[0].task
 actions[0].owner
 ```
 
-This example is a set, not the canonical serialization order. Returning four checks for these four unique IDs in any order passes coverage alone. Returning only three, adding a duplicate, substituting an unknown ID or returning duplicate JSON object keys fails strict validation. Provider-returned coverage/schema violations map to `502 INVALID_STRUCTURED_OUTPUT`; corrupt trusted internal state maps to `500 INTERNAL_ERROR` in SIX_MODULE, preserving historical behavior.
+This example is a set, not the canonical serialization order. Returning four checks for these four unique IDs in any order passes coverage alone. Returning only three, adding a duplicate, substituting an unknown ID or returning duplicate JSON object keys fails strict validation. Provider-returned coverage/schema violations map to `502 INVALID_STRUCTURED_OUTPUT`; corrupt trusted internal state maps to `500 INTERNAL_ERROR` in FOUR_MODULE, preserving historical behavior.
 
 ## 5. TC-04 — Evidence Verification V15 Contracts
 
@@ -1049,7 +1049,7 @@ No extra fields, rewritten candidate content, invented source IDs, confidence, r
 |---|---|---|
 | LEGACY | `evidence-v1.3` | Existing legacy schema |
 | TEMPORAL | `evidence-v1.4` | Existing V14 schema |
-| SIX_MODULE | `evidence-v1.5` | New V15 schema |
+| FOUR_MODULE | `evidence-v1.5` | New V15 schema |
 
 Explicit dispatch selected by compatible server profile; preserve actual historical evidence template consumers v1.0–v1.2. No implicit “not V14 → legacy” fallback for unknown versions. Reject duplicate JSON object keys at every nesting level in V15, as in TC-02.4. No JSON repair, missing-field inference, coercion or permissive reparse. Historical parsing semantics remain unchanged.
 
@@ -1121,16 +1121,12 @@ Use the exact approved TC-03 inventory. Python derives family/type from trusted 
 | Family | Approved claims |
 |---|---|
 | Narrative | `summary.overview`, `summary.key_topics[i]` |
-| Qualification | `actions[i].task`, `decisions[i].active_state`, `followups[i].active_state`, `issues[i].unresolved_state`, `events[i].event_state` |
-| Business content | `decisions[i].decision`, `issues[i].issue_or_question`, `followups[i].item`, `events[i].event` |
-| Optional factual | `.owner`, `.priority`, `.context`, `.rationale`, `.alternatives_considered`, `.raised_by`, `.blocker_severity`, `.responsible_party` in their respective TC-03 modules |
-| Raw target | `followups[i].target_trigger_or_date` |
-| Event classification | `events[i].event_type` |
-| Verbatim statement | `events[i].raw_statement` |
-| Temporal expression | `actions[i].raw_due_expression`, `followups[i].temporal_expression`, `events[i].temporal_expression` |
-| Temporal context | Action, Follow-up, Event `.temporal_context` |
-| Applicability | `followups[i].temporal_applicability` |
-| Absence | `actions.absence`, `decisions.absence`, `issues.absence`, `followups.absence`, `events.absence` |
+| Qualification | `actions[i].task`, `decisions[i].active_state`, `issues[i].unresolved_state` |
+| Business content | `decisions[i].decision`, `issues[i].issue_or_question` |
+| Optional factual | `.owner`, `.priority`, `.context`, `.rationale`, `.alternatives_considered`, `.raised_by`, `.blocker_severity` in their respective TC-03 modules |
+| Temporal expression | `actions[i].raw_due_expression` |
+| Temporal context | Action `.temporal_context` |
+| Absence | `actions.absence`, `decisions.absence`, `issues.absence` |
 
 The following matrix expands the approved Round 2 shorthand U1–U5/N1–N3 into literal reason strings without changing their membership. It lists all allowed **non-null** reasons; null remains allowed for every status. Supported has no non-null reason in any family.
 
@@ -1140,12 +1136,8 @@ The following matrix expands the approved Round 2 shorthand U1–U5/N1–N3 into
 | Qualification | `insufficient_context`, `conflicting_statements`, `conditional_only` | `negated`, `superseded`, `not_qualified`, `conditional_only`; plus applicable lifecycle-specific codes in next table |
 | Business content | `insufficient_context`, `conflicting_statements` | `negated`, `superseded` |
 | Optional factual | `insufficient_context`, `conflicting_statements` | `negated`, `superseded` |
-| Raw target | `insufficient_context`, `conflicting_statements` | `negated`, `superseded` |
-| Event classification | `insufficient_context`, `conflicting_statements` | `negated`, `superseded` |
-| Verbatim statement | `insufficient_context` | None |
 | Temporal expression | `insufficient_context`, `conflicting_deadlines`, `conditional_only`, `dependency_only` | `negated`, `superseded`, `conditional_only`, `dependency_only` |
 | Temporal context | `insufficient_context`, `conflicting_deadlines` | `negated`, `superseded` |
-| Applicability | `insufficient_context` | None |
 | Absence | `insufficient_context` | None |
 
 Lifecycle-specific compatibility (all these codes require `unsupported`):
@@ -1155,24 +1147,22 @@ Lifecycle-specific compatibility (all these codes require `unsupported`):
 | `actions[i].task` | Yes | No | Yes | Yes* |
 | `decisions[i].active_state` | Yes | No | No | No |
 | `issues[i].unresolved_state` | Yes | Yes | No | No |
-| `followups[i].active_state` | Yes | No | Yes | Yes |
-| `events[i].event_state` | Yes | No | Yes | No |
 | All other claims | No | No | No | No |
 
-\* TC-08.2 and CR-06 lock pending-at-meeting-end qualification only for SIX_MODULE; historical profiles retain their existing behavior. Historical Timeline events can be valid, so `completed` is not a reason to reject a Timeline event state. Use `superseded` for a replaced Decision and `not_qualified` for an evidenced proposal not finalized. Absence contradicted by an omitted qualifying artifact uses `unsupported` with null reason.
+\* TC-08.2/CR-06 pending-at-meeting-end qualification only FOUR_MODULE; historical profiles unchanged. Use `superseded` for replaced Decision and `not_qualified` for evidenced unfinalized proposal. Absence contradicted by qualifying artifact uses unsupported + null reason.
 
-Conditional plans with established commitment and correctly retained condition can be supported. Example “Cả nhóm thống nhất release thứ Sáu nếu QA pass” must not receive `conditional_only` merely because of the word “nếu”. Dependency-only time cannot be a confirmed calendar date for the checkpoint itself.
+Conditional plans with established commitment and correctly retained condition can be supported. Example “Cả nhóm thống nhất release thứ Sáu nếu QA pass” must not receive `conditional_only` merely because of the word “nếu”. Dependency-only time cannot be a confirmed calendar date for the Action itself.
 
 | Claim | Status | Reason | Expected |
 |---|---|---|---|
 | `decisions[0].active_state` | unsupported | `not_qualified` | Valid |
 | `issues[0].unresolved_state` | unsupported | `resolved` | Valid |
-| `followups[0].active_state` | unsupported | `cancelled` | Valid |
+| `actions[0].task` | unsupported | `cancelled` | Valid |
 | `actions[0].raw_due_expression` | uncertain | `conflicting_deadlines` | Valid with applicable metadata |
-| `events[0].event_state` | supported | null | Valid |
+| `decisions[0].decision` | supported | null | Valid |
 | `actions.absence` | uncertain | `insufficient_context` | Valid verdict; fail absence publication |
 | `issues[0].blocker_severity` | unsupported | `resolved` | Invalid matrix |
-| `events[0].event_state` | unsupported | `completed` | Invalid matrix |
+| `decisions[0].active_state` | unsupported | `completed` | Invalid matrix |
 | Any | supported | `negated` | Invalid matrix |
 
 Out-of-matrix combinations → `502 INVALID_STRUCTURED_OUTPUT`, not converted to uncertain. Parameterize independent expected fixtures for all claim types, statuses and reasons. Matrix is distinct from subsequent publication rules.
@@ -1184,12 +1174,9 @@ Out-of-matrix combinations → `502 INVALID_STRUCTURED_OUTPUT`, not converted to
 | Claim category | `reference_kind` | `temporal_orientation` |
 |---|---|---|
 | `actions[i].raw_due_expression` | Required non-null enum | Required non-null enum |
-| `followups[i].temporal_expression` | Required non-null enum | Required non-null enum |
-| `events[i].temporal_expression` | Required non-null enum | Required non-null enum |
 | Temporal context | null | null |
-| Temporal applicability | null | null |
 | Lifecycle | null | null |
-| Core, optional, raw target, raw statement, narrative, event type and absence | null | null |
+| Core, optional, narrative and absence | null | null |
 
 `reference_kind` enum: `meeting_anchor`, `other_reference`, `unknown`. `temporal_orientation` enum: `future`, `present`, `past`, `unknown`. Both metadata keys must be present for all checks; this matrix applies to all statuses, including unsupported. `unknown` is applicable but not established; null is not applicable. One non-null field alone is invalid. Claim recognition uses exact typed identity, not unchecked suffix alone.
 
@@ -1199,9 +1186,9 @@ Supported semantic expression does not imply eligible calendar resolution. Pipel
 
 **Status: Approved**
 
-Distinguish Action `owner` (task responsibility), Open Issue `raised_by` (confirmed issue raiser, not necessarily responsible person) and Follow-up `responsible_party` (person/team/role responsible for the checkpoint). D03.5 prefers first confirmed raiser; D04.3 does not equate speaker with responsibility.
+Distinguish Action `owner` (task responsibility) and Open Issue `raised_by` (confirmed issue raiser, not necessarily responsible person). D03.5 prefers first confirmed raiser. Follow-up attribution deferred.
 
-Existing Action owner mapping, preserved for historical profiles and reused as the basis in SIX_MODULE with additional approved safety/conflict gates:
+Existing Action owner mapping, preserved for historical profiles and reused as the basis in FOUR_MODULE with additional approved safety/conflict gates:
 
 | Original owner / verdict | Published owner | Base review reasons |
 |---|---|---|
@@ -1212,16 +1199,7 @@ Existing Action owner mapping, preserved for historical profiles and reused as t
 
 Existing Action safeguard adds `speaker_unmapped` if owner is null and none of the cited segments has a mapped speaker. Preserve historical mapping and ordering; do not retroactively alter expected LLM-04 behavior.
 
-Approved Follow-up mapping:
-
-| Original responsible party / verdict | Published value | Base review reasons |
-|---|---|---|
-| null (no claim) | null | `owner_unconfirmed` |
-| Non-null, supported | Original value | None |
-| Non-null, uncertain | null | `owner_unconfirmed`, `claim_uncertain` |
-| Non-null, unsupported | null | `owner_unconfirmed` |
-
-`owner_unconfirmed` here means responsibility unconfirmed; a supported team or role does not require mapping to an individual speaker.
+> Follow-up attribution mapping deferred; see original §5.7. No responsible_party claim/review mapping executes in FOUR_MODULE.
 
 Approved Open Issue mapping:
 
@@ -1232,7 +1210,7 @@ Approved Open Issue mapping:
 | Non-null, uncertain | null | `claim_uncertain` |
 | Non-null, unsupported | null | `evidence_unverified` |
 
-Never use `owner_unconfirmed` for raised-by. For the two new attribution fields, null/rejected value alone cannot prove a mapping failure; TC-03 does not supply a separate machine-readable speaker binding. MVP does not auto-generate `speaker_unmapped` from these fields. A future explicitly evidenced mapping-failure refinement would need review rather than an unapproved claim-schema expansion.
+Never use `owner_unconfirmed` for raised-by. For the new raised-by field, null/rejected value alone cannot prove a mapping failure; TC-03 does not supply a separate machine-readable speaker binding. MVP does not auto-generate `speaker_unmapped` from this field. A future explicitly evidenced mapping-failure refinement would need review rather than an unapproved claim-schema expansion.
 
 Other nullable optional factual fields (`priority`, `blocker_severity`, `context`, `rationale`, `alternatives_considered`):
 
@@ -1273,7 +1251,7 @@ De-duplicate and order by this sequence. `needs_review = bool(review_reasons)`. 
 8. Validate relationships (TC-05).
 9. Construct request-bound `GroupedEvidenceVerifiedExtraction` using validated verdicts, relationships and stage metadata. Do not mutate original verdicts thereafter.
 
-| Failure | SIX_MODULE public outcome |
+| Failure | FOUR_MODULE public outcome |
 |---|---|
 | Malformed V15 JSON/schema | `502 INVALID_STRUCTURED_OUTPUT` |
 | Missing, duplicate, unknown verdict | `502 INVALID_STRUCTURED_OUTPUT` |
@@ -1324,75 +1302,55 @@ All three fields required and non-null, no extras. Example:
 | Actions | `actions[i].task` ↔ `actions[j].task` |
 | Decisions | `decisions[i].decision` ↔ `decisions[j].decision` |
 | Open Issues | `issues[i].issue_or_question` ↔ `issues[j].issue_or_question` |
-| Follow-ups | `followups[i].item` ↔ `followups[j].item` |
-| Timeline | `events[i].event` ↔ `events[j].event` |
 
-No Summary overview, lifecycle, optional/temporal fields, context or absence endpoints for duplicate. No cross-module merge: Action and Timeline deadline can be legitimate independent overlap.
+No Summary overview, lifecycle, optional/temporal fields, context or absence endpoints for duplicate. No cross-module merge; independent Action and Issue may overlap.
 
-**B. Same temporal target**: only the three approved temporal expression claim types, with different endpoints:
-
-| From / To | Action `.raw_due_expression` | Follow-up `.temporal_expression` | Event `.temporal_expression` |
-|---|:---:|:---:|:---:|
-| Action expression | Yes | Yes | Yes |
-| Follow-up expression | Yes | Yes | Yes |
-| Event expression | Yes | Yes | Yes |
-
-Allowed type pair does not prove semantic identity. Same task deadline across Action and Timeline can match; task deadline and review date need not match. Different occurrence/scope or unrelated tasks on same day are not same temporal target. No temporal context, raw statement, or applicability endpoint here.
+**B. Same temporal target**: only distinct Action `.raw_due_expression` claim IDs from different original Action targets in same request/revision. Verifier must establish same target/scope/occurrence/role. Same date alone not sufficient. No context, absence or deferred endpoint; no copied dates.
 
 **C. Conflict**: approved semantic compatibility matrix (symmetric). This table explains semantic compatibility. The CR-01 finite structural allowlist below is authoritative; no default all-pairs rule.
 
 | Claim group | Compatible conflict endpoints (same relevant dimension/target/scope required) |
 |---|---|
-| Narrative and substantive text (`overview`, `key_topic`, `context`, `rationale`, `alternatives_considered`) | Claims containing corresponding business propositions or temporal/attribution facts |
-| Business core and lifecycle | Other business core/lifecycle, narrative/substantive text, raw target with same material meaning |
-| `owner`, `responsible_party` | Same responsibility role of same task/checkpoint; corresponding narrative |
-| `raised_by` | Other raised-by for same issue; corresponding narrative |
-| `priority` | Other priority for same task; corresponding narrative |
-| `blocker_severity` | Other severity for same issue; corresponding narrative |
-| `event_type` | Event type of same event; corresponding narrative |
-| Temporal expression | Temporal expression, relevant temporal context, raw target, applicability, or narrative for same temporal target |
-| Temporal context | Temporal context/expression or substantive text about same date component |
-| Raw target | Raw target, business core/lifecycle, temporal expression/applicability, corresponding narrative |
-| Temporal applicability | Raw target or expression of same checkpoint, narrative asserting relevant temporal role |
-| Verbatim `raw_statement` | No direct conflict endpoint; evaluate event/core/temporal claims |
-| Absence | Not a relationship endpoint |
+| Narrative/substantive text | Corresponding business, temporal or attribution propositions |
+| Business core/lifecycle | Business core/lifecycle or narrative with same material meaning |
+| Owner | Same task responsibility; corresponding narrative |
+| Raised-by | Same issue raiser; corresponding narrative |
+| Priority | Same task priority; corresponding narrative |
+| Severity | Same issue severity; corresponding narrative |
+| Temporal expression | Action expression, relevant Action context or narrative for same target |
+| Temporal context | Action context/expression or narrative about same date component |
+| Absence | Not an endpoint |
 
-May relate two different claims within the same artifact if they are compatible propositions. Python checks type compatibility; actual target, scope and semantic relation must be assessed by verifier and measured in D15. A Decision selected PostgreSQL and an Issue saying the same MVP database remains undecided may conflict. Assignment to fix timeout and an unresolved timeout issue can coexist. Action owner Nam and review responsibility Lan need not conflict. Raised-by and owner are different roles. Priority High vs severity Low is not a conflict. Same occurrence with conflicting established demo dates can conflict.
+Two different claims within an artifact may conflict if compatible. A finalized PostgreSQL decision and unresolved choice for same MVP scope may conflict; assignment to investigate timeout and unresolved timeout can coexist. Raised-by/owner and priority/severity are distinct dimensions.
 
 #### CR-01 — Exact conflict structural allowlist
 
-Map each exact `(module, claim_type)` in TC-03 to its fixed family. `active_state` covers only the approved Decision and Follow-up state claims; temporal families include only the three approved modules. No other family/member is inferred from a string suffix.
+Map exact `(module, claim_type)` in TC-03 to fixed families, never by suffix alone. Induced projection of original CR-01: remove T, G, A and incident pairs; narrow retained family members. No new edges.
 
-| Family | Exact members |
+| Family | Exact members by module |
 |---|---|
-| N | `overview`, `key_topic`, `context`, `rationale`, `alternatives_considered` |
-| B | `task`, `decision`, `issue_or_question`, `item`, `event`, `active_state`, `unresolved_state`, `event_state` |
-| R | `owner`, `responsible_party` |
-| I | `raised_by` |
-| P | `priority` |
-| S | `blocker_severity` |
-| T | `event_type` |
-| E | Action `raw_due_expression`, Follow-up/Timeline `temporal_expression` |
-| C | Action/Follow-up/Timeline `temporal_context` |
-| G | `target_trigger_or_date` |
-| A | `temporal_applicability` |
+| N | Summary `overview`, `key_topic`; Action `context`; Decision `rationale`, `alternatives_considered` |
+| B | Action `task`; Decision `decision`, `active_state`; Issue `issue_or_question`, `unresolved_state` |
+| R | Action `owner` |
+| I | Issue `raised_by` |
+| P | Action `priority` |
+| S | Issue `blocker_severity` |
+| E | Action `raw_due_expression` |
+| C | Action `temporal_context` |
 
-Exact symmetric unordered family-pair allowlist (25 pairs):
-
+Exact symmetric unordered family-pair allowlist (16 pairs):
 ```text
-N-N, N-B, N-R, N-I, N-P, N-S, N-T, N-E, N-C, N-G, N-A
-B-B, B-G
+N-N, N-B, N-R, N-I, N-P, N-S, N-E, N-C
+B-B
 R-R
 I-I
 P-P
 S-S
-T-T
-E-E, E-C, E-G, E-A
+E-E, E-C
 C-C
-G-G, G-A
 ```
 
-No `A-A`. No `raw_statement` or `absence` conflict endpoint. Both endpoints distinct, known, same request/revision. Same relevant semantic dimension, role, target, scope and occurrence still required from the verifier; e.g. owner vs responsible_party is structurally compatible but not automatically the same responsibility. Priority vs severity, owner vs raised-by and raw_statement vs task are forbidden. A core–core conflict may be within one artifact if structurally allowed and semantically meaningful. Keep separate duplicate/same-temporal-target rules above. Invalid pair from model → `502 INVALID_STRUCTURED_OUTPUT`. Exhaustive positive/negative fixtures must be independent. Conservative structural restrictions may omit complex relations; do not broaden automatically; measure D15 semantic errors.
+No absence/deferred endpoint. Distinct, known endpoints, same request/revision. Same relevant semantic dimension, role, target, scope and occurrence still required; owner vs raised-by and priority vs severity forbidden. Core–core conflict may be within one artifact if meaningful and structurally allowed. Separate duplicate/same-target rules above. Invalid model pair → `502 INVALID_STRUCTURED_OUTPUT`; trusted state corruption follows internal error boundary. Independent positive/negative tests: 16 permitted, 20 forbidden unordered family combinations (36 including same-family), plus exact claim type and self/unknown/absence/deferred endpoint tests. Do not broaden automatically; measure semantic misses in D15.
 
 ### 6.3 TC-05.3 — Structural relationship invariants
 
@@ -1477,10 +1435,8 @@ Conservative information-preservation projection:
 | Action | Owner, priority, context, raw deadline, temporal outcome |
 | Decision | Rationale, alternatives |
 | Open Issue | Raised-by, severity |
-| Follow-up | Responsible party, raw target, temporal expression/outcome |
-| Timeline | Event type, raw statement, temporal expression/outcome |
 
-For each non-null verified optional field of C, require corresponding verified compatible value in R; use typed-value equality after safe safeguards in MVP, not fuzzy matching. R may have more verified information, but no conflicting information or lost material qualifier. Direct duplicate assessment supplies core equivalence, not a license to drop supported qualifiers. Different Timeline raw statements may prevent proving preservation; never fabricate a combined quote. A resolved or confidently asserted field cannot be used to bypass unresolved material uncertainty in another candidate.
+For each non-null verified optional field of C, require corresponding verified compatible value in R; use typed-value equality after safe safeguards in MVP, not fuzzy matching. R may have more verified information, but no conflicting information or lost material qualifier. Direct duplicate assessment supplies core equivalence, not a license to drop supported qualifiers. Different Action raw due expressions may prevent proving preservation; never fabricate a combined quote. A resolved or confidently asserted field cannot be used to bypass unresolved material uncertainty in another candidate.
 
 Examples (all mentioned non-null fields supported, direct duplicate edge established):
 
@@ -1552,19 +1508,19 @@ For same temporal target, compare independently computed outcomes as inclusive c
 | Unresolved | Exact/range | Do not infer conflict or copy date from outcome alone |
 | Null | Exact/range | Check module semantics; do not fill date |
 
-Illustration: exact 2026-12-11 and range 2026-12-10..13 overlap; exact 2026-12-08 and range 2026-12-11..13 do not. Both comparisons presuppose truly same target, scope, occurrence and role. Numeric consistency does not prove semantic consistency. Explicit conflict is not erased by equal dates or overlapping ranges. For Action exact deadline 2026-12-11 and Timeline unresolved for same target, leave Timeline independently unresolved; no transfer of date, sources, temporal context, orientation or reference. Each target uses its own raw expression, cited evidence, V15 verdict, verified context and eligibility.
+Illustration: exact 2026-12-11 and range 2026-12-10..13 overlap; exact 2026-12-08 and range 2026-12-11..13 do not. Both comparisons presuppose truly same target, scope, occurrence and role. Numeric consistency does not prove semantic consistency. Explicit conflict is not erased by equal dates or overlapping ranges. For one Action exact deadline 2026-12-11 and another Action unresolved for same verified target, leave the latter independently unresolved; no transfer of date, sources, temporal context, orientation or reference. Each target uses its own raw expression, cited evidence, V15 verdict, verified context and eligibility.
 
 ### 6.8 TC-05.8 — Conflict operation policy
 
 **Status: Approved**
 
-**Case 1: one candidate fails mandatory qualification.** Ordinary safeguards reject/exclude it based on actual verdicts. Do not change the other verdict. Example confirmed Friday demo superseded by established Monday demo: exclude old event only when verification establishes supersession; do not select latest statement by timestamp.
+**Case 1: one candidate fails mandatory qualification.** Ordinary safeguards reject/exclude it based on actual verdicts. Do not change the other verdict. Example confirmed Friday Action deadline superseded by established Monday deadline: exclude superseded candidate only when verification establishes supersession; do not select latest statement by timestamp.
 
 **Case 2: conflicting nullable fields.** If both conflicting assertions would otherwise be published, clear both safely rather than selecting one implicitly; keep applicable existing review reasons. Approved base conflict operations:
 
 | Field | Permitted safe operation |
 |---|---|
-| Owner / responsible party | Null + `owner_unconfirmed`, `conflicting_statements` |
+| Owner | Null + `owner_unconfirmed`, `conflicting_statements` |
 | Raised-by | Null + `conflicting_statements` |
 | Priority / severity | Null + `conflicting_statements` |
 | Rationale / alternatives / context | Null + `conflicting_statements` |
@@ -1620,7 +1576,7 @@ Example: A=11 Dec, B=14 Dec, C=14 Dec, direct same-target edges A–B and A–C.
 
 **Status: Approved**
 
-Historical `ValidatedExtraction.validate_invariants()` relates retained items to supported candidates, which is incompatible with legitimate suppression of supported duplicates. Do not weaken historical cardinality checks. For SIX_MODULE, replace this particular invariant with complete original-target accounting and deterministic recomputation. Keeping only final artifacts loses provenance; event-sourcing the entire lifecycle is unnecessary. Choose one immutable final disposition per original target, request-local only; no audit database/persistence.
+Historical `ValidatedExtraction.validate_invariants()` relates retained items to supported candidates, which is incompatible with legitimate suppression of supported duplicates. Do not weaken historical cardinality checks. For FOUR_MODULE, replace this particular invariant with complete original-target accounting and deterministic recomputation. Keeping only final artifacts loses provenance; event-sourcing the entire lifecycle is unnecessary. Choose one immutable final disposition per original target, request-local only; no audit database/persistence.
 
 | Disposition kind | Meaning |
 |---|---|
@@ -1664,7 +1620,6 @@ Enclosing request-bound state provides request ID, revision, profile, etc. (TC-0
 | `rejected` | `unsafe_optional_removal` |
 | `rejected` | `raw_evidence_invalid` |
 | `rejected` | `temporal_not_publishable` |
-| `rejected` | `applicability_not_verified` |
 | `lifecycle_excluded` | `business_lifecycle_exclusion` |
 | `duplicate_suppressed` | `direct_duplicate` |
 
@@ -1686,7 +1641,7 @@ Diagnostic subtype is read from bound verdict; no repeated subtype in dispositio
 |---|---|
 | Previously finalized Decision now superseded | `lifecycle_excluded` |
 | Issue confirmed resolved | `lifecycle_excluded` |
-| Follow-up confirmed completed/cancelled | `lifecycle_excluded` |
+| Action confirmed completed/cancelled | `lifecycle_excluded` |
 | Evidenced proposal never qualified as Decision | `lifecycle_excluded` with bound `not_qualified` reason |
 | No grounding for Decision content | `rejected` |
 | Decision active state uncertain | `rejected` |
@@ -1696,7 +1651,7 @@ Diagnostic subtype is read from bound verdict; no repeated subtype in dispositio
 
 1. Invalid source references → `source_invalid`.
 2. Mandatory gate failure: classify confirmed business lifecycle exclusion inside this branch; otherwise `rejected` / `mandatory_not_supported`.
-3. If mandatory gates pass, consider actual applicable failures in order: `raw_evidence_invalid`, `applicability_not_verified`, `temporal_not_publishable`, `unsafe_optional_removal`.
+3. If mandatory gates pass, consider actual applicable failures in order: `raw_evidence_invalid`, `temporal_not_publishable`, `unsafe_optional_removal`.
 4. After conflict handling, safe direct suppression → `duplicate_suppressed` / `direct_duplicate`; otherwise eligible candidate → `retained` / `publication_gates_passed`.
 
 | Separate core/state verdicts | Disposition |
@@ -1713,7 +1668,7 @@ Combined Action `.task`: `unsupported` with `completed`, `cancelled`, `supersede
 
 **Status: Approved**
 
-Every original artifact target gets exactly one final disposition for a successful grouped request, including source-invalid targets excluded before verifier. Universe is the parsed original snapshot, not the filtered list: Summary overview (target `summary`, claim `summary.overview`), every original Summary key topic, Action, Decision, Open Issue, Follow-up and Timeline Event. No disposition for an absence claim or unrequested module. No renumbering.
+Every original artifact target gets exactly one final disposition for a successful grouped request, including source-invalid targets excluded before verifier. Universe is the parsed original snapshot, not the filtered list: Summary overview (target `summary`, claim `summary.overview`), every original Summary key topic, Action, Decision, Open Issue. No disposition for an absence claim or unrequested module. No renumbering.
 
 Let N be number of original targets, R retained, S source_invalid, E rejected, L lifecycle_excluded and D duplicate_suppressed. Require:
 
@@ -1752,7 +1707,7 @@ N=5, R=S=E=L=D=1. This is valid only with actual provenance/representative gates
 
 `representative_target_id` required non-null only for duplicate_suppressed; null for all others. Verify that R and C are different known original targets, in same module/current request/revision, R retained, C otherwise independently qualified, both have direct verified core relationship, R preserves all material information, no unresolved conflicting transformation and no chained/dangling/cyclic mapping. Mere syntax or membership is insufficient. Source-invalid causes are re-derived from actual original source references, not a fabricated claim. Basis must correspond to applicable actual verdicts or deterministic gate; no arbitrary reason assignment.
 
-Invalid model-returned relationship is `502 INVALID_STRUCTURED_OUTPUT` (TC-04/05). Mutated or unreproducible trusted disposition/representative state is `500 INTERNAL_ERROR` for SIX_MODULE. Preserve historical error/cardinality behavior. CR-02 locks canonical unique `basis_claim_ids` in TC-03.8 inventory order: retained = applicable mandatory claim IDs; source-invalid = empty; rejected = IDs directly implicated by primary cause; lifecycle-excluded = qualification claim; duplicate-suppressed = C and R core IDs. Direction is determined by target and representative fields, not basis order. No new fields.
+Invalid model-returned relationship is `502 INVALID_STRUCTURED_OUTPUT` (TC-04/05). Mutated or unreproducible trusted disposition/representative state is `500 INTERNAL_ERROR` for FOUR_MODULE. Preserve historical error/cardinality behavior. CR-02 locks canonical unique `basis_claim_ids` in TC-03.8 inventory order: retained = applicable mandatory claim IDs; source-invalid = empty; rejected = IDs directly implicated by primary cause; lifecycle-excluded = qualification claim; duplicate-suppressed = C and R core IDs. Direction is determined by target and representative fields, not basis order. No new fields.
 
 ### 7.5 TC-06.5 — Eight-step deterministic publication algorithm
 
@@ -1784,13 +1739,11 @@ No additional generation. The publication processor must not mutate original can
 | Action | Supported `.task` (content and commitment qualification) |
 | Decision | Supported `.decision` and `.active_state` |
 | Issue | Supported `.issue_or_question` and `.unresolved_state` |
-| Follow-up | Supported `.item` and `.active_state` |
-| Timeline | Supported `.event`, `.event_state`, `.event_type`, `.raw_statement`, plus mandatory temporal grounding |
 | Original empty requested list | Supported module-specific absence |
 
-Timeline temporal uncertainty may lead to `unresolved` only when grounding is safe and D06/D10 permit it; unsupported temporal grounding cannot be replaced by a fake resolution. A nonempty requested module that has no remaining potential publishable candidate can fail-fast. Summary key topics may be removed independently; no whole-Summary absence claim.
+Nonempty requested module without viable candidate may fail-fast. Summary topics may be removed independently; no Summary absence claim. Unsupported Action temporal grounding cannot be rescued by fabricated dates.
 
-**Step 4 — Optional and temporal.** Keep supported values, clear unsupported/uncertain nullable fields only if safe, apply TC-04.7 review reasons, validate verbatim raw evidence, shared temporal eligibility/resolution, applicability and verified context; retain original verdicts. TC-07/08/09 and CR-03/07/09/10/18 govern exact predicates; nullability alone is not removal permission. No rewrite or copying from another target.
+**Step 4 — Optional and temporal.** Keep supported values, clear unsupported/uncertain nullable fields only if safe, apply TC-04.7 review reasons, validate verbatim raw evidence, Action temporal eligibility/resolution and verified context; retain original verdicts. TC-07/08/09 and CR-03/09/10/18 govern exact predicates; nullability alone is not removal permission. No rewrite or copying from another target.
 
 **Step 5 — Conflict.** Apply TC-05.8 and CR-17 snapshot-based operations to actual proposed published content; a previously cleared field is not enough if conflicting assertion remains in core/other retained text. Keep every original relationship for recomputation and evaluation. Never ignore a conflict because it causes failure. Safe removal/downgrade must preserve verified material meaning; otherwise fail closed.
 
@@ -1819,10 +1772,10 @@ Preserve D11.6 and TC-03.5 without extended absence. The original parsed list, n
 | Requested list originally nonempty | All lifecycle-excluded | `502 UNVERIFIED_EVIDENCE` |
 | Requested list originally nonempty | No safe retained representative | `502 UNVERIFIED_EVIDENCE` |
 
-Example transcript: “Cả nhóm chốt demo thứ Sáu. Sau đó cả nhóm hủy demo.”
+Example transcript: “Nam nhận viết migration. Sau đó nhóm hủy công việc.”
 
-- Extractor originally returns `timeline_events: []`, verifier supports `events.absence` → genuine `[]`, HTTP 200 assuming other gates pass.
-- Extractor originally returns one cancelled demo; `.event_state` unsupported with reason `cancelled` → lifecycle exclusion, original nonempty module now empty → HTTP 502, not fabricated verified absence.
+- Extractor originally returns `action_items: []`, supported `actions.absence` → genuine `[]`, HTTP 200 if other gates pass.
+- Extractor returns cancelled task; `.task` unsupported with evidenced reason `cancelled` → lifecycle exclusion, original nonempty module now empty → 502, not fabricated absence.
 
 This distinction is deliberate: rejected-all does not prove absence of an overlooked qualifying artifact. No late absence claim, extended-absence protocol or extra verifier call. Measure false rejections and safe rejections under unchanged D15; never remove failed clean cases from denominator retrospectively. No public partial-success/module-error status.
 
@@ -1830,7 +1783,7 @@ This distinction is deliberate: rejected-all does not prove absence of an overlo
 
 **Status: Approved**
 
-Existing `ResponseBuilder` calls historical `TemporalReviewProcessor.process()` again and compares safeguarded state. Preserve historical behavior, but for SIX_MODULE recompute the entire publication state, not only calendar values.
+Existing `ResponseBuilder` calls historical `TemporalReviewProcessor.process()` again and compares safeguarded state. Preserve historical behavior, but for FOUR_MODULE recompute the entire publication state, not only calendar values.
 
 ```text
 Isolated verified state (unchanged original evidence)
@@ -1878,8 +1831,6 @@ Grouped builder accepts only valid `GroupedValidatedExtraction`; never raw candi
 | Actions | Earliest numeric own source start then original index |
 | Decisions | Earliest numeric own source start then original index |
 | Open Issues | Earliest numeric own source start then original index |
-| Follow-ups | Earliest numeric own source start then original index |
-| Timeline | Resolved before unresolved; exact date or range start, then earliest numeric own source start and original index |
 
 CR-22: use actual earliest numeric segment start, not rounded/formatted timestamp string; format public milliseconds after sorting. Assign existing module ID prefixes and consecutive numbers after final sort. Representative never borrows suppressed candidate source timestamp or sources. Example:
 
@@ -1891,7 +1842,9 @@ CR-22: use actual earliest numeric segment start, not rounded/formatted timestam
 
 Output order: `ACT-001` = `actions[2]` (02:15); `ACT-002` = `actions[0]` (08:20). No transfer of 04:10 from suppressed target; original internal identities remain unchanged. Actual public timestamp formatting remains existing Contract v1 behavior.
 
-Validate constructed `ExtractionResponse` and request-aware invariants. In SIX_MODULE a builder violating public Contract from trusted publication state is internal construction failure; no automatic repair. Existing public fields/enums, module nullability, request/meeting/revision metadata, errors and historical behavior unchanged. Completion notification occurs only after successful extraction and remains isolated from extraction success. No failed-request completion notification or duplicate notification on recompute.
+Validate constructed `ExtractionResponse` and request-aware invariants. In FOUR_MODULE a builder violating public Contract from trusted publication state is internal construction failure; no automatic repair. Existing public fields/enums, module nullability, request/meeting/revision metadata, errors and historical behavior unchanged. Completion notification occurs only after successful extraction and remains isolated from extraction success. No failed-request completion notification or duplicate notification on recompute.
+
+Public builder retains six slots; deferred `follow_up_items` and `timeline_events` always null. No internal candidate or disposition for either.
 
 ### 7.9 Round 2 — Independent worked examples (illustrative, not additional decisions)
 
@@ -1913,13 +1866,13 @@ Three originals accounted, one published. HTTP 200 iff all other gates pass. No 
 {
   "kind": "duplicate",
   "left_claim_id": "actions[0].task",
-  "right_claim_id": "events[0].event"
+  "right_claim_id": "decisions[0].decision"
 }
 ```
 
 Expected `502 INVALID_STRUCTURED_OUTPUT` even when both core checks supported: cross-module duplicate prohibited.
 
-**Example D — Trusted state tampering.** Initial publication retained `decisions[0]`, rejected `decisions[1]`; supplied trusted state changes second disposition to duplicate_suppressed without verified direct edge. Same final count is insufficient; recomputation mismatch → `500 INTERNAL_ERROR` in SIX_MODULE. No public response.
+**Example D — Trusted state tampering.** Initial publication retained `decisions[0]`, rejected `decisions[1]`; supplied trusted state changes second disposition to duplicate_suppressed without verified direct edge. Same final count is insufficient; recomputation mismatch → `500 INTERNAL_ERROR` in FOUR_MODULE. No public response.
 
 ### 7.10 Round 2 implementation constraints (preserved)
 
@@ -1933,14 +1886,13 @@ Illustrative transcript (not gold data or a live inference result):
 |---|---|
 | `seg-001` | Cả nhóm chốt sử dụng PostgreSQL cho MVP. |
 | `seg-002` | Nam nhận hoàn thành migration vào thứ Sáu. |
-| `seg-003` | Tuần sau cả nhóm sẽ kiểm tra lại migration. |
+| `seg-003` | Nguyên nhân timeout chưa được xác định. |
 
-Requested modules: `decision_log`, `action_items`, `follow_up_items`.
+Requested: `decision_log`, `action_items`, `meeting_summary`.
 
-- A: Decisions + Actions. Open Issues is unrequested (`null`).
-- B: Follow-ups. Timeline and Summary are unrequested (`null`).
-- Both groups receive complete transcript; B receives compact unverified hints from source-valid A candidates.
-- Example assumes all shown candidates have valid source references, optional fields not shown are `null`, core meaning preserved and no proposed temporal context.
+- A: Decisions + Actions; Issues unrequested null.
+- B: Summary only. Complete transcript; compact source-validated unverified A hints.
+- Assume valid sources and null optional fields as shown; no proposed context.
 
 Representative Group A output:
 
@@ -1973,48 +1925,28 @@ Representative Group A output:
 Representative Group B output:
 
 ```json
-{
-  "follow_up_items": [
-    {
-      "item": "Kiểm tra lại migration",
-      "responsible_party": "cả nhóm",
-      "target_trigger_or_date": "Tuần sau",
-      "temporal_expression": "Tuần sau",
-      "source_segment_ids": ["seg-003"],
-      "temporal_source_segment_ids": ["seg-003"],
-      "temporal_context_candidate": null
-    }
-  ],
-  "timeline_events": null,
-  "meeting_summary": null
-}
+{"meeting_summary":{"overview":"Nhóm chốt PostgreSQL cho MVP, giao Nam hoàn thành migration vào thứ Sáu và chưa xác định nguyên nhân timeout.","key_topics":[],"source_segment_ids":["seg-001","seg-002","seg-003"]}}
 ```
 
 After strict parsing, source validation and Python aggregation, exact inventory in canonical order:
 
 ```text
+summary.overview
 actions[0].task
 actions[0].owner
 actions[0].raw_due_expression
 decisions[0].decision
 decisions[0].active_state
-followups[0].item
-followups[0].active_state
-followups[0].responsible_party
-followups[0].target_trigger_or_date
-followups[0].temporal_expression
 ```
 
-| Target | Claim count |
+| Target | Claims |
 |---|---:|
-| Decision | 2 |
+| Summary | 1 |
 | Action | 3 |
-| Follow-up | 5 |
-| **Total** | **10** |
+| Decision | 2 |
+| Total | 6 |
 
-Shared V15 verifier must check all ten claims and applicable sparse relationships. Then apply mandatory evidence/lifecycle gates, optional-field safety, shared temporal processing, relationship/disposition validation and final response construction. Three generation calls on successful execution (A, B, verifier). No assumption about actual verdicts or final resolved dates without evidence, anchor and eligibility.
-
-Editorial correction from Round 1 discussion: the example's earlier descriptive caption said 11 claims, but its inventory/table correctly contained 10 (2 + 3 + 5). This document uses 10 throughout. The expanded JSON examples above are illustrative representations of the approved inventory, not additional approved decisions.
+Shared V15 checks all six claims and applicable relationships; then qualification, safe removal, Action temporal, relationship/disposition/revalidation and public construction. Three calls on success. Open Issues and deferred slots null; Summary may report unresolved topics independently. No actual verdict or date assumed. Original example in historical specification.
 
 ## 9. Implementation constraints and validation plan
 
@@ -2038,8 +1970,8 @@ No public selector, public enum or Contract v2; no model/grammar extension, hidd
 
 | Test family | Acceptance expectation | Main trace |
 |---|---|---|
-| Group planning | All 63 nonempty subsets correctly planned | TC-01.1; D08; T04 |
-| Call budget | 14 single-group subsets × 2 calls; 49 cross-group subsets × 3 calls | TC-01.1; D08; T04 |
+| Group planning | 15 supported; 48 unsupported public masks rejected preflight | TC-01.1; D08; T04 |
+| Call budget | 8 single-group × 2; 7 cross-group × 3 = 37 | TC-01.1; D08; T04 |
 | Capability masks | Unsupported requested module rejected before generation | TC-01.1; T02/T04 |
 | Stage failures | Stop at correct stage; no partial success/repair/retry/fallback | TC-01.4; D11; T09 |
 | Hint isolation | B-only independence; source-valid hints unverified; hints do not replace evidence | TC-01.3; D08/D09; T03/T04/T10 |
@@ -2047,15 +1979,15 @@ No public selector, public enum or Contract v2; no model/grammar extension, hidd
 | Duplicate JSON keys | Rejected at all nesting levels for new profile | TC-02.4; T03/T06 |
 | Source validation | Unknown references isolated safely; all-invalid module fails; no invented sources | TC-02.5; T06/T09 |
 | Original identity | No renumber after filtering; original state accounted for | TC-02.5/03.2; P0-02; T08/T10 |
-| Claim inventory | Exact mandatory and applicable optional claims for six modules | TC-03.3; T05/T06 |
+| Claim inventory | Exact mandatory and applicable optional claims for four modules | TC-03.3; T05/T06 |
 | Source binding | Exact request/revision/target and ordered evidence | TC-03.1/03.4; T06/T10 |
 | Strict Absence | Only original-empty requested arrays create absence claims | TC-03.5; D10/D11; T06 |
-| Follow-up applicability | Null and non-null paths distinguish checkpoint date from dependency date | TC-03.6; P1-03; T06/T07 |
+| Follow-up applicability | Deferred — Post-MVP; Action temporal role/grounding retained | TC-03.6; P1-03 deferred |
 | Coverage | Missing, duplicate, unknown checks rejected; reordered exact set accepted at coverage gate | TC-03.8; T06 |
 | Usage metadata | Sum only with valid usage from every executed stage; skip excluded from total | TC-01.4; D12; T02/T11 |
 | Historical regression | Legacy and Temporal behavior/versions unchanged | D12; T02; G02 |
 
-Exhaustive successful mask matrix: `2^6 - 1 = 63`; `2^3 - 1 = 7` nonempty masks per group; 14 single-group and 49 cross-group masks; total `14*2 + 49*3 = 175` fake-provider generations. This count is for the successful exhaustive matrix only, not all tests or a live evaluation plan.
+Successful matrix: 2^4−1=15 (7 A-only, 1 B-only, 7 both); 8×2+7×3=37 fake generations. Remaining 63−15=48 public nonempty subsets contain deferred modules: 400 VALIDATION_ERROR, zero calls. Excludes other tests/live workload.
 
 Independent expected positive/negative fixtures must not derive all expected outcomes from the same production helper under test. Tests accompany implementation in relevant milestones. LLM-05.1A acceptance is reviewed/approved technical specification, not pytest success or live quality evidence.
 
@@ -2070,8 +2002,8 @@ The following are acceptance illustrations of approved contracts, not additional
 | Group A output includes `timeline_events` | 502 invalid structured output, stop before B |
 | Nested Decision missing `rationale` even though nullable | Reject whole group, no repair |
 | Duplicate nested JSON key | Reject whole group |
-| Follow-up non-null expression with null raw target | Structural rejection |
-| Timeline expression null or temporal sources empty | Structural rejection |
+| Group B output includes deferred `follow_up_items` even null | Structural rejection |
+| Action non-null expression but temporal sources empty | Structural rejection |
 | Temporal source outside artifact source subset | Structural rejection |
 | A list contains one valid-source and one unknown-source candidate | Keep original accounting; only valid-source candidate reaches verifier if module remains viable |
 | All candidates in a requested nonempty list source-invalid | 502 unverified evidence; no later generation |
@@ -2081,8 +2013,8 @@ The following are acceptance illustrations of approved contracts, not additional
 | Group B failure after successful A | Do not publish A or run verifier |
 | Verified core but Decision active state uncertain | Not publishable; all-rejected original nonempty list fails closed |
 | Original requested empty list; absence uncertain | 502 unverified evidence |
-| Raw Follow-up target `thứ Sáu`, expression null | Applicability claim must detect omission, not silently resolve/copy date |
-| Expression non-null but date belongs only to dependency | Temporal-role claim cannot support it as checkpoint date |
+| Request contains either deferred module | 400 VALIDATION_ERROR, zero calls |
+| Action expression refers to dependency deadline not own target | Cannot support as own calendar deadline; CR-10/TC-09 |
 | Verifier omits one expected claim or duplicates a check | 502 invalid structured output |
 | Verifier provides exact unique checks in different order | Coverage passes; remaining metadata/semantic gates still required |
 | Actual model identity inconsistent between stages | 503 provider configuration error |
@@ -2100,14 +2032,14 @@ These are additions to the unified D14 T01–T12 plan, not a new test strategy o
 | V15-03 | Missing/extra/duplicate verdicts | 502 `INVALID_STRUCTURED_OUTPUT` |
 | V15-04 | Supported + negated | 502 `INVALID_STRUCTURED_OUTPUT` |
 | V15-05 | Severity + resolved reason | 502 `INVALID_STRUCTURED_OUTPUT` |
-| V15-06 | Event state + completed reason | 502 `INVALID_STRUCTURED_OUTPUT` |
+| V15-06 | Decision active state + completed reason | 502 `INVALID_STRUCTURED_OUTPUT` |
 | V15-07 | Temporal claim metadata null | 502 `INVALID_STRUCTURED_OUTPUT` |
 | V15-08 | Non-temporal claim has orientation | 502 `INVALID_STRUCTURED_OUTPUT` |
 | V15-09 | Supported temporal expression but calendar context ineligible | Unresolved if safe |
 | ATT-01 | Unknown raised-by | Null + appropriate review, no owner reason |
-| ATT-02 | Responsible party is team | Preserve supported team name |
-| ATT-03 | Responsibility unconfirmed | Null + `owner_unconfirmed` |
-| ATT-04 | No attribution-mapping evidence | No automatic `speaker_unmapped` in new fields |
+| ATT-02 | Historical responsible party team | Deferred — Post-MVP |
+| ATT-03 | Action owner unconfirmed | Null + `owner_unconfirmed` |
+| ATT-04 | No raised-by mapping evidence | No automatic `speaker_unmapped` from raised-by |
 | REL-01 | Cross-module duplicate | 502 `INVALID_STRUCTURED_OUTPUT` |
 | REL-02 | Self-reference | 502 `INVALID_STRUCTURED_OUTPUT` |
 | REL-03 | Unknown endpoint | 502 `INVALID_STRUCTURED_OUTPUT` |
@@ -2134,7 +2066,7 @@ These are additions to the unified D14 T01–T12 plan, not a new test strategy o
 | HIST-02 | Historical Action cardinality | Existing behavior unchanged |
 | HIST-03 | Historical recomputation error mapping | Existing behavior unchanged |
 
-Parameterize global and family reason matrix across each approved claim type, status, reason and metadata combination, with explicit positive/negative fixtures. Verify allowed relationship pair matrix, same/reversed duplicates, incompatible mixed kinds, applicability, raw evidence and condition preservation. Validate independent lifecycle cases, complete original accounting, representative binding, source ordering and tampering. Preserve 63 nonempty subsets / 175 successful fake generations, complete D14 offline gates, historical temporal 100-case coverage including deferred N09/X13 integration. TC-07–10 and §§9.5–9.7 define the additional fixtures and evaluation contracts. D15 thresholds/workload unchanged (no API authorization).
+Parameterize retained claim/status/reason/metadata and finite relationship pairs independently. Verify original accounting, safe conditions/raw evidence, direct representatives, ordering and tampering. 15 supported / 37 fake calls, 48 unsupported / zero calls. Canonical 100 preserved; applicable Action/historical cases require evidence; N09 Follow-up/X13 deferred. D15 thresholds/workload unchanged; no spending authorization.
 
 ### 9.5 Round 3 — Additional validation fixtures (planned, not executed)
 
@@ -2160,7 +2092,7 @@ Add to unified D14 T01–T12, retaining all prior validation families and Round 
 | RAW-08 | Consecutive same-speaker non-overlapping split | Pass if semantic and other join gates pass |
 | RAW-09 | Nonconsecutive segments joined | Reject |
 | RAW-10 | Different speakers joined as verbatim quote | Reject |
-| RAW-11 | Timeline raw statement rewritten | Reject artifact |
+| RAW-11 | Timeline raw statement rewritten | Reject artifact  (Deferred — Post-MVP) |
 | REP-01 | Representative loses material condition | No suppression to that representative |
 | REP-02 | Representative converts disputed owner to confirmed | No unsafe suppression |
 | REP-03 | Exact date within overlapping range | Not automatically information-equivalent |
@@ -2173,7 +2105,7 @@ Add to unified D14 T01–T12, retaining all prior validation families and Round 
 | ACT-02 | Established assignment, owner unknown | Retain + review |
 | ACT-03 | Unaccepted proposal | Lifecycle exclusion if underlying task grounded |
 | ACT-04 | Work completed before meeting | Exclude |
-| ACT-05 | Committed then completed in same meeting | Exclude in SIX_MODULE |
+| ACT-05 | Committed then completed in same meeting | Exclude in FOUR_MODULE |
 | ACT-06 | Confirmed cancellation | lifecycle_excluded |
 | ACT-07 | Material uncertainty in final state | Reject |
 | ACT-08 | Confirmed reassignment | Current confirmed owner |
@@ -2186,7 +2118,7 @@ Add to unified D14 T01–T12, retaining all prior validation families and Round 
 
 | Test ID | Scenario | Expected |
 |---|---|---|
-| TMP-01 | Same eligible verified input in three modules | Same calendar result |
+| TMP-01 | Same eligible verified Action input across explicit TEMPORAL/FOUR_MODULE | Same calendar result (historical behavior preserved) |
 | TMP-02 | V14 verdict used with wrong profile | Reject compatibility violation |
 | TMP-03 | Context bound to wrong target/revision | 500 if corrupt trusted verified binding |
 | TMP-04 | Semantically unrelated candidate context | Do not use context |
@@ -2194,20 +2126,20 @@ Add to unified D14 T01–T12, retaining all prior validation families and Round 
 | TMP-06 | Explicit expression, unused context | Own expression sources only |
 | TMP-07 | Missing Action deadline | Raw/due date/resolution null |
 | TMP-08 | Action dependency-only input | Unresolved if raw safely retained |
-| TMP-09 | Follow-up pure dependency | Parent null |
-| TMP-10 | Date belongs only to dependency | No checkpoint date resolution |
-| TMP-11 | Follow-up omits applicable expression | Reject |
-| TMP-12 | Non-null expression belongs to wrong dependency | Reject |
-| TMP-13 | Timeline unsupported grounding | Reject |
-| TMP-14 | Timeline supported expression outside grammar | Unresolved if safe |
+| TMP-09 | Follow-up pure dependency | Parent null  (Deferred — Post-MVP) |
+| TMP-10 | Date belongs only to dependency | No checkpoint date resolution  (Deferred — Post-MVP) |
+| TMP-11 | Follow-up omits applicable expression | Reject  (Deferred — Post-MVP) |
+| TMP-12 | Non-null expression belongs to wrong dependency | Reject  (Deferred — Post-MVP) |
+| TMP-13 | Timeline unsupported grounding | Reject  (Deferred — Post-MVP) |
+| TMP-14 | Timeline supported expression outside grammar | Unresolved if safe  (Deferred — Post-MVP) |
 | TMP-15 | Uncertain ISO expression | No exact-date computation |
 | TMP-16 | Incompatible supported same-target dates | Safe downgrade or fail closed |
 | TMP-17 | Downgrade source binding | Own expression sources, independent result preserved |
 | TMP-18 | Tampered independent/publication state | 500 `INTERNAL_ERROR` |
-| TMP-19 | N09/X13 via HTTP | Retain raw trigger; parent null, 2 calls for B-only |
-| TMP-20 | Canonical historical temporal regression | Preserve approved behavior; 100/100 only after actual deferred tests pass |
+| TMP-19 | N09/X13 via HTTP | Retain raw trigger; parent null, 2 calls for B-only  (Deferred — Post-MVP) |
+| TMP-20 | Canonical historical temporal regression | Preserve 100 cases; all applicable pass with evidence; N09 Follow-up/X13 deferred, not passed |
 
-Round 3 adds 52 named scenarios (20 material/raw/representative, 12 Action, 20 temporal). Round 2's 38 named cases remain verbatim. These totals count named scenarios, not total pytest cases. Continue independent parameterized positive and negative fixtures for reason/relationship matrices, all 63 masks and 175 successful fake calls, tampered trusted state, source ordering, historical compatibility. Do not derive all expected outputs from production helpers. Fake providers test mechanical contracts, not model semantic quality or correlated failures; D15 live/curated evaluation measures remaining errors under unchanged thresholds, workload and spending constraints. Final integration fixtures are specified in §9.7; no new live workload or gate implied.
+Original Round 3 and Round 2 scenario IDs retained; deferred cases have no MVP execution obligation. Independent retained matrices, 15 supported/48 unsupported, 37 fake calls; tampering, source ordering, historical compatibility. No production oracle. Fake-provider mechanics separate from D15 semantic evaluation. Workload and thresholds unchanged.
 
 ### 9.6 Round 4 — Additional validation fixtures (planned, not executed)
 
@@ -2237,7 +2169,7 @@ Extends unified D14/T12 and EV-01–EV-16; no new live workload or implementatio
 | TMP-E01 | Raw alternative A, date alternative B | Joint expectation fails |
 | TMP-E02 | Exact date inside expected range | Not correct range |
 | TMP-E03 | Missing mandatory temporal artifact | Mandatory expectation fails |
-| TMP-E04 | Pure dependency Follow-up | Raw trigger retained, parent null |
+| TMP-E04 | Pure dependency Follow-up | Raw trigger retained, parent null  (Deferred — Post-MVP) |
 | REV-01 | Review wrong response hash | Reject |
 | REV-02 | Unmatched prediction lacks grounding review | Incomplete review |
 | REV-03 | Approved gold correction after freeze | New evaluation identity, explicit approval |
@@ -2279,16 +2211,16 @@ Use independent hand-authored expected values, not production helpers as their o
 
 | Fixture | Scenario | Expected |
 |---|---|---|
-| FT-01 | Exhaustive conflict endpoint pairs | Exact CR-01 allowlist |
-| FT-02 | Core unsupported, lifecycle cancelled | Rejected, no hidden hallucination |
-| FT-03 | Core supported, lifecycle resolved | Lifecycle-excluded |
+| FT-01 | Exhaustive conflict endpoint pairs | 16 allowed CR-01 pairs and forbidden pairs |
+| FT-02 | Issue core unsupported, unresolved state unsupported with resolved reason | Rejected, no hidden hallucination |
+| FT-03 | Issue core supported, unresolved state unsupported with resolved reason | Lifecycle-excluded |
 | FT-04 | Supported raw but not verbatim | Reject per CR-09 |
 | FT-05 | Mandatory core retains unsupported attribution | No unsafe clearing |
 | FT-06 | Required context uncertain/conflicting | Exact unresolved review reasons |
 | FT-07 | Action pure dependency supported | Unresolved, own raw evidence |
 | FT-08 | Unsupported dependency-only expression | Safe clear/reject, no unsupported resolution |
-| FT-09 | Follow-up applicability mismatch | Reject, no path conversion |
-| FT-10 | Multiple temporal conflicts, permuted edge order | Identical final state |
+| FT-09 | Follow-up applicability mismatch | Reject, no path conversion  (Deferred — Post-MVP) |
+| FT-10 | Multiple Action temporal conflicts, permuted edge order | Identical final state |
 | FT-11 | Duplicate representative loses material uncertainty | No unsafe suppression |
 | FT-12 | Same generation inputs, freeze metadata changed | Same compatible generation identity |
 | FT-13 | Scorer/gold correction | New evaluation identity, preserve actual execution |
@@ -2304,7 +2236,7 @@ Use independent hand-authored expected values, not production helpers as their o
 | FT-23 | Numeric source starts equal after formatting | Correct deterministic sort |
 | FT-24 | Historical composition inherits production selector | Regression failure |
 
-Additional specific cases covered by these families: RAW-F01 translated supported raw reject; RAW-F02 case-changed supported raw reject; RAW-F03 non-supported raw safe clear/review; RAW-F04 invalid mandatory event raw reject; RAW-F05 valid sibling survives with correct accounting. Matrix fixtures include owner/raised-by, priority/severity, raw-statement/task and absence endpoints forbidden; expression/applicability allowed structurally only. Check all relationships and edge permutations, no inferred transitive downgrade, explicit overlapping-range conflict; wrong context unions and tampered parent dates; stage guard consumed-authorization replay; missing cost unknown; probe expected-label leak; fresh exposure preservation. These are expected scenarios, not executed test results. No additional live workload.
+Additional fixtures: RAW-F01 translated supported raw reject; RAW-F02 case-changed supported raw reject; RAW-F03 non-supported raw safe clear/review; RAW-F04 mandatory event raw reject (deferred); RAW-F05 valid sibling survives/accounted. Owner/raised-by, priority/severity, absence and deferred endpoints forbidden. Check edge permutations, no transitive downgrade, overlapping-range conflict, wrong source unions, tampered parent dates, consumed authorization, unknown cost, label leakage and freshness. Planned not executed; no new live workload.
 
 ## 10. Repository evidence and implementation traceability
 
@@ -2339,7 +2271,7 @@ Implementation task mapping follows approved roadmap; this table is a traceabili
 | 05.1E — Shared Evidence V15 | TC-03.1–08; exact V15/relationship contracts approved in TC-04/05, implementation pending |
 | 05.1F — Summary/Actions vertical slice | TC-01–09 safety/temporal contracts for enabled modules |
 | 05.1G — Evaluation Foundation | Independent examples, coverage, TC-10 gold/rubric/metrics |
-| 05.2–05.3 module integration | Candidate/claim inventory for Decisions, Issues, Follow-ups, Timeline; TC-09 shared temporal contracts |
+| 05.2–05.3 module integration | Candidate/claim inventory for Decisions, Issues; TC-09 Action temporal; Follow-ups/Timeline deferred |
 
 ### 10.1 Additional Round 2 source evidence
 
@@ -2364,7 +2296,7 @@ Relative paths below refer to `apps/llm-service/app/` unless otherwise stated. N
 | `services/evidence.py` | Explicit V15 dispatch, shared verifier, snapshot, coverage and error boundaries | 05.1E |
 | `services/validation_models.py` or grouped-state module | Typed V15 binding, relationship validation, dispositions and invariants | 05.1E/F, 05.3D |
 | `services/temporal_safeguards.py` or grouped publication processor | Mandatory, optional, temporal publication gates | 05.1F, 05.2, 05.3 |
-| Module-specific safeguards | Decision, Issue, Follow-up, Timeline qualification and review | 05.2A/B, 05.3B/C |
+| Module-specific safeguards | Decision, Issue qualification and review (05.3B/C deferred) | 05.2A/B, 05.3B/C |
 | Relationship handling helpers | Direct duplicate representative and conflict operations | 05.1F, 05.3D |
 | `services/response_builder.py` | Grouped recomputation, sorting, IDs, Contract v1 construction | 05.1F, 05.3D |
 | Evaluation diagnostics | Lifecycle exclusion, dispositions, request-scoped partial-failure reporting | 05.3E, 05.4 |
@@ -2399,8 +2331,8 @@ No new roadmap boundaries or file/class organization mandated. Proposed mapping 
 | 05.2A/B — Decisions/Issues | TC-07 material scope and safe optional clearing |
 | 05.2C — Group A integration | TC-08 lifecycle/correction and TC-07 safety |
 | 05.3A — Shared temporal processing | TC-09.1–09.4 |
-| 05.3B — Follow-ups | TC-07, TC-09.5/09.6/09.8 (N09/X13) |
-| 05.3C — Timeline | TC-07 mandatory raw grounding; TC-09 publication |
+| 05.3B — Follow-ups | Deferred — Post-MVP; original TC-07/09 and N09/X13 |
+| 05.3C — Timeline | Deferred — Post-MVP; original TC-07/09 |
 | 05.3D — Cross-module consistency | TC-07.6/09.7 representative and temporal consistency |
 | 05.4A/D — Scoring/offline acceptance | Independent fixtures, semantic safety and regression coverage |
 
@@ -2408,7 +2340,9 @@ All task mappings refer to the integrated approved TC-01–10 and CR-01–24; im
 
 ### 10.4 Round 4 — Evaluation source evidence and implementation mapping
 
-Static source review performed in Round 4 at pinned repository baseline `26d56f33382581996c8b198f7b1b53ebc5e9aec1`. Existing evaluation infrastructure is not the new six-module evaluation implementation. Source links from Round 4; not a fresh repository inspection during v4 consolidation.
+Static source review performed in Round 4 at pinned repository baseline `26d56f33382581996c8b198f7b1b53ebc5e9aec1`. Existing evaluation infrastructure is not the new four-module evaluation implementation. Source links from Round 4; not a fresh repository inspection during v4 consolidation.
+
+Task mappings retain original IDs. Revised dependencies/effort and roadmap wording belong to B4.
 
 | Existing source | Current evidence and reuse direction |
 |---|---|
@@ -2448,34 +2382,37 @@ Gold/rubric preparation can begin after 05.1A under R06 (05.1G), parallel with l
 
 ### 11.1 Final resolution register (CR-23)
 
-All 24 resolutions approved on 2026-12-09 with no requested changes. They refine the 73 approved decisions at the cited boundaries; no new production profile, provider call, public field/error, temporal grammar, evaluation workload, SLA, spending approval or roadmap task. 11 P0, 12 P1, 1 P2 describe specification integration risks, not confirmed runtime bugs. Implementation/acceptance evidence remains pending.
+All 24 originally approved 2026-12-09. Original severity/history retained; current applicability below. CR-07 deferred; six scope-modified CRs, 17 retained. No shared safety invariant removed or finding closed.
 
 | ID | Severity | Normative location | Approved resolution | Status |
 |---|---|---|---|---|
-| CR-01 | P0 | TC-05.2 | Finite conflict matrix; exact typed families and forbidden endpoints | Approved |
-| CR-02 | P1 | TC-06.2/06.4, TC-08.3 | Decision tree, actual primary cause, canonical basis IDs | Approved |
-| CR-03 | P0 | TC-07.2 | Eight safety gates; semantic limits and fail-closed boundary | Approved |
-| CR-04 | P1 | TC-09.7 | Own expression sources; independent versus publication state | Approved |
-| CR-05 | P1 | TC-05.5, TC-07.6, TC-09.7 | Original verdicts, retained information and material uncertainty | Approved |
-| CR-06 | P1 | TC-08.2 | Pending-at-meeting-end only SIX_MODULE | Approved |
-| CR-07 | P0 | TC-09.6 | Original applicability path precedence; no bypass | Approved |
-| CR-08 | P1 | §9.7 | Independent test oracles | Approved |
-| CR-09 | P0 | TC-07.5 | Supported invalid raw reject without authorized safe removal | Approved |
-| CR-10 | P1 | TC-09.5 | Narrow Action dependency-only retention | Approved |
-| CR-11 | P0 | TC-10.11 | Generation-input digest separate from full manifest | Approved |
-| CR-12 | P0 | TC-10.12 | Evaluation-only per-stage authorization guard | Approved |
-| CR-13 | P0 | TC-10.3/10.5 | Frozen default temporal alternative; denominator protection | Approved |
-| CR-14 | P1 | TC-10.1/10.7/10.10/10.13/10.14 | Typed nested records and cross-record validation | Approved |
-| CR-15 | P0 | TC-10.13 | Explicit execution origins and no fabricated stages | Approved |
-| CR-16 | P0 | TC-10.5/10.14 | Non-null ≥90%, correct-null ≥90%; overall diagnostic | Approved |
-| CR-17 | P0 | TC-05.8 | Snapshot-based order-independent operations | Approved |
-| CR-18 | P1 | TC-09.5 | Context review contribution matrix | Approved |
-| CR-19 | P0 | TC-10.12 | Fresh holdout isolation and exposure record | Approved |
-| CR-20 | P1 | TC-10.10, TC-01.4 | Stage trust-boundary completion and actual call counts | Approved |
-| CR-21 | P1 | TC-10.7 | Exact review universe and diagnostic metrics | Approved |
-| CR-22 | P1 | TC-03.4, TC-05.3, TC-06.8 | Canonical propositions, relationship order and numeric sorting | Approved |
-| CR-23 | P2 | §1/§11 | Consolidated normative specification, preserve history | Approved |
-| CR-24 | P1 | TC-10.14, TC-01.1 | Explicit composition precedence and activation equivalence | Approved |
+| CR-01 | P0 | TC-05.2 | Finite conflict matrix; exact typed families and forbidden endpoints | Approved; scope modified |
+| CR-02 | P1 | TC-06.2/06.4, TC-08.3 | Decision tree, actual primary cause, canonical basis IDs | Approved; scope modified |
+| CR-03 | P0 | TC-07.2 | Eight safety gates; semantic limits and fail-closed boundary | Approved; retained |
+| CR-04 | P1 | TC-09.7 | Own expression sources; independent versus publication state | Approved; retained |
+| CR-05 | P1 | TC-05.5, TC-07.6, TC-09.7 | Original verdicts, retained information and material uncertainty | Approved; retained |
+| CR-06 | P1 | TC-08.2 | Pending-at-meeting-end only FOUR_MODULE | Approved; retained |
+| CR-07 | P0 | TC-09.6 | Original applicability path precedence; no bypass | Approved historically; Deferred — Post-MVP |
+| CR-08 | P1 | §9.7 | Independent test oracles | Approved; retained |
+| CR-09 | P0 | TC-07.5 | Supported invalid raw reject without authorized safe removal | Approved; retained |
+| CR-10 | P1 | TC-09.5 | Narrow Action dependency-only retention | Approved; retained |
+| CR-11 | P0 | TC-10.11 | Generation-input digest separate from full manifest | Approved; retained |
+| CR-12 | P0 | TC-10.12 | Evaluation-only per-stage authorization guard | Approved; retained |
+| CR-13 | P0 | TC-10.3/10.5 | Frozen default temporal alternative; denominator protection | Approved; retained |
+| CR-14 | P1 | TC-10.1/10.7/10.10/10.13/10.14 | Typed nested records and cross-record validation | Approved; scope modified |
+| CR-15 | P0 | TC-10.13 | Explicit execution origins and no fabricated stages | Approved; retained |
+| CR-16 | P0 | TC-10.5/10.14 | Non-null ≥90%, correct-null ≥90%; overall diagnostic | Approved; retained |
+| CR-17 | P0 | TC-05.8 | Snapshot-based order-independent operations | Approved; retained |
+| CR-18 | P1 | TC-09.5 | Context review contribution matrix | Approved; scope modified |
+| CR-19 | P0 | TC-10.12 | Fresh holdout isolation and exposure record | Approved; retained |
+| CR-20 | P1 | TC-10.10, TC-01.4 | Stage trust-boundary completion and actual call counts | Approved; retained |
+| CR-21 | P1 | TC-10.7 | Exact review universe and diagnostic metrics | Approved; scope modified |
+| CR-22 | P1 | TC-03.4, TC-05.3, TC-06.8 | Canonical propositions, relationship order and numeric sorting | Approved; scope modified |
+| CR-23 | P2 | §1/§11 | Consolidated normative specification, preserve history | Approved; retained |
+| CR-24 | P1 | TC-10.14, TC-01.1 | Explicit composition precedence and activation equivalence | Approved; retained |
+
+
+TC applicability: original 73 IDs retained; TC-03.6 and TC-09.6 deferred, mixed contracts projected to four modules. CR-01/02/14/18/21/22 modified; CR-07 deferred. No new CR/TC IDs. CR-03, CR-04, CR-05 and CR-17 safety invariants unchanged.
 
 ### 11.2 D01–D15 and FTCR traceability
 
@@ -2484,8 +2421,8 @@ All 24 resolutions approved on 2026-12-09 with no requested changes. They refine
 | D01 | Independent multi-label qualification, valid overlap | CR-01/05/21 |
 | D02 | Finalized active Decisions, scope and conditions | CR-02/03/22 |
 | D03 | Unresolved Issues, attribution/severity | CR-01/02/03 |
-| D04 | Active checkpoint, dependency versus checkpoint date | CR-07/10/18 |
-| D05 | Timeline occurrence/lifecycle, grounding and ordering | CR-04/09/22 |
+| D04 | Deferred — Post-MVP: active checkpoint, dependency versus checkpoint date | CR-07/10/18 |
+| D05 | Deferred — Post-MVP: Timeline occurrence/lifecycle, grounding and ordering | CR-04/09/22 |
 | D06 | R01–R18, context/evidence binding unchanged | CR-04/10/13/17/18 |
 | D07 | Direct safe representatives and no arbitrary winner | CR-01/05/17 |
 | D08 | Fixed grouped execution, no hidden calls | CR-12/15/20 |
@@ -2511,7 +2448,7 @@ All 24 resolutions approved on 2026-12-09 with no requested changes. They refine
 |---|---|---|
 | P1-01 finite grammar | TC-07/09, CR-09/10 | Full-expression fixtures |
 | P1-02 V15 compatibility | TC-03/04/05, CR-01/02/22 | Exhaustive matrix validation |
-| P1-03 Follow-up applicability | TC-09.6, CR-07 | N09/X13 HTTP |
+| P1-03 Follow-up applicability | TC-09.6, CR-07 | Deferred — Post-MVP: N09 Follow-up/X13 HTTP |
 | P1-04 raw evidence | TC-07, CR-09/22 | Verbatim/multi-segment fixtures |
 | P1-05 Action lifecycle | TC-08, CR-06 | New lifecycle fixtures and historical regression |
 | P1-06 capability/timeouts | TC-10.9, CR-20/24 | Actual endpoint/upstream compatibility |
@@ -2520,14 +2457,14 @@ All 24 resolutions approved on 2026-12-09 with no requested changes. They refine
 | P1-09 Combined/probes | TC-10.13, CR-15 | Actual compatible composition |
 | P1-10 scope overlap | R08, §10 | LLM-06–09 handoff evidence |
 
-All seven FTCR P0 directions, ten P1 findings and eight P2 recommendations remain binding as documented in the approved overview. Contract-level resolution is not closure of implementation findings. The roadmap's R01–R08 and 22 logical boundaries remain unchanged. §10 preserves detailed task mappings; apply relationship handling to capabilities enabled at 05.1F, not only 05.3D. 05.1G dataset foundation can proceed in parallel after 05.1A approval/commit as roadmap permits. Integrate FT fixtures into existing T01–T12 and acceptance G01–G11.
+Seven P0 safeguards retained; P1-03 deferred, other applicable findings open; P2-05 Timeline sorting deferred, source-time retained. No implementation finding closed. Keep R01–R08 and 22 task IDs, 05.3B/C deferred, B4 revises roadmap. Relationship handling applies to enabled capabilities at 05.1F onward. Integrate fixtures into T01–T12 and G01–G11.
 
 ### 11.3 Unchanged workload and gates
 
 | Scope | Requests / probes | Application generations |
 |---|---:|---:|
 | Historical original | 16 | 48 |
-| Historical all-six | 16 | 48 |
+| Historical all-four | 16 | 48 |
 | New development | 6 | 18 |
 | Fresh holdout | 6 | 18 |
 | Combined | 6 | 12 |
@@ -2535,11 +2472,13 @@ All seven FTCR P0 directions, ten P1 findings and eight P2 recommendations remai
 | Standalone verifier | 4 probes | 4 |
 | Total | 52 full requests + 4 probes | 152 |
 
-28 unique pilot meetings, 148 full-request generations and 4 standalone probe generations; successful planned execution, no retries. Exploratory/reruns separate authorization. Offline: 63 nonempty subsets, 175 successful fake generations (14 single-group × 2 + 49 both-group × 3), canonical temporal 100/100 only after actual N09/X13 closure (documented historical 98/100, not retested here). Primary 28/28 clean completion; F1 and recall ≥90% per list module, macro F1 ≥90%, Summary fact coverage ≥95%, faithfulness ≥4.5/5; non-null ≥90% and correct-null ≥90% under CR-16, genuine absence and mandatory temporal correctness 100%, exact review coverage 100%, zero unsafe publication/false merge/lifecycle/condition/duplicate/contradiction/provenance errors and pending adjudication. Fresh six separately applicable gates. Historical and probe thresholds remain exactly TC-10.8/13. G01–G11 all mandatory; no actual pass evidence obtained here. Production default TEMPORAL until separately approved activation.
+28 unique pilot meetings, 148 full-request generations and 4 standalone probe generations; successful planned execution, no retries. Exploratory/reruns separate authorization. Offline: 15 supported subsets, 37 fake generations (8×2+7×3), 48 unsupported zero calls; preserve canonical 100, require all applicable Action/historical cases pass with evidence; N09 Follow-up/X13 deferred (documented historical 98/100, not retested here). Primary 28/28 clean completion; F1 and recall ≥90% per retained list module, macro F1 ≥90%, Summary fact coverage ≥95%, faithfulness ≥4.5/5; non-null ≥90% and correct-null ≥90% under CR-16, genuine absence and mandatory temporal correctness 100%, exact review coverage 100%, zero unsafe publication/false merge/lifecycle/condition/duplicate/contradiction/provenance errors and pending adjudication. Fresh six separately applicable gates. Historical and probe thresholds remain exactly TC-10.8/13. G01–G11 all mandatory; no actual pass evidence obtained here. Production default TEMPORAL until separately approved activation.
 
 ### 11.4 Residual precision gaps — explicitly not new approved policy
 
 All 73 TC decisions and 24 CR resolutions are approved. The following details are not fully determined by their text; this consolidation intentionally does not choose new rules. Resolve them before implementing the affected boundary if a choice would alter observable semantics, validation acceptance, billing permission or provenance. Do not treat an example or convenient default as approval.
+
+B3 does not resolve residual gaps by invention. CR-07 applicability gap historical/deferred; conditional tuple reuse, canonical applicability and retained gold coverage require evidence before freeze.
 
 | Boundary | Remaining ambiguity / required review |
 |---|---|
@@ -2553,11 +2492,11 @@ All 73 TC decisions and 24 CR resolutions are approved. The following details ar
 | CR-21 Combined acceptance | Complete reviewed safety/provenance and comparison required; primary F1/superiority is not a Combined gate. Where specific G10d unsafe-result adjudication is not numerically enumerated, do not waive D15 obligations or invent a new threshold. |
 | Endpoint / deployment | Actual completion/context capacity, model availability/pricing, `.env`, credentials, upstream timeouts, cancellation behavior, historical saved responses and G01–G11 remain unverified. No live spending or activation. |
 
-These are disclosure and implementation-entry checks, not CR-25+ decisions. No change to approved thresholds, profiles, or contracts is implied. Final file creation does not by itself establish that 05.1A is fully completed in repository.
+These are disclosure and implementation-entry checks, not CR-25+ decisions. No additional change beyond approved B1 scope and B2 tuple is implied; preserve applicable thresholds and historical profiles. Final file creation does not by itself establish that 05.1A is fully completed in repository.
 
 ### 11.5 Provenance, editorial consolidation and authorization
 
-Sources: exact mounted v4, exact v1–v3 lineage files, approved Round 1–4 review and Final Technical Consistency Review CR-01–24 in this conversation; approved overview and roadmap referenced at pinned repository baseline. The prior Final Review inspected remote repository at that SHA; this document creation does not claim a new remote inspection. Full approval-history copies remain unchanged. Changes to v4: replace historical pending-status/lineage prose with current register; integrate CR clauses at the exact corresponding decisions, replace superseded disposition order, conflict structural compatibility, canonical proposition, pre-call key, temporal alternative/default and optional threshold interpretation; preserve worked examples with updated canonical values where required; add FT fixtures and traceability. No unauthorized business rule. Names of proposed internal classes/commands remain design contracts, not claims of existing code.
+Sources: exact mounted v4, exact v1–v3 lineage files, approved Round 1–4 review and Final Technical Consistency Review CR-01–24 in this conversation; approved overview and roadmap referenced at pinned repository baseline. The prior Final Review inspected the repository at that SHA; B3 reads the exact integrated contract and Overview v11 on the B2 branch; no fresh runtime/endpoint or external-artifact validation. Full approval-history copies remain unchanged. Changes to v4: replace historical pending-status/lineage prose with current register; integrate CR clauses at the exact corresponding decisions, replace superseded disposition order, conflict structural compatibility, canonical proposition, pre-call key, temporal alternative/default and optional threshold interpretation; preserve worked examples with updated canonical values where required; add FT fixtures and traceability. No unauthorized business rule. Names of proposed internal classes/commands remain design contracts, not claims of existing code.
 
 Source SHA-256 (actual mounted bytes):
 
@@ -2569,11 +2508,11 @@ Source SHA-256 (actual mounted bytes):
 | `llm-05-technical-contract_v4.md` | `663395254c6d1bf207c1f254d813e348555f28c55631fce8c7cfe6c45a05e869` |
 
 
-Repository destination after separate approval: `docs/llm-05/llm-05-technical-contracts.md`. Planned commit: `docs(llm): define six-module pipeline technical contracts`. Preserve CONTRIBUTING workflow and review. No repository edit, code, commit, test execution, paid inference or production activation performed.
+Historical provenance above refers to the original consolidation. B3 authorizes this file revision on the shared B2–B5 branch; intended commit `docs(llm): align technical contracts with four-module design`. Preserve CONTRIBUTING workflow; no source, tests, historical artifacts, paid inference or activation. B4/B5 and implementation require separate authorization.
 
 ## 12. TC-07 — Material Condition & Raw-span Policy
 
-**Traceability:** D06, D09–D11, FTCR P0-03/P0-04, P1-01/P1-04; CR-03, CR-05, CR-07. **Approval:** 2026-12-09, TC-07.1–07.6 all approved. These contracts apply to the new SIX_MODULE path; historical behavior remains unchanged. Existing TC-01–06 claims and fields are not expanded.
+**Traceability:** D06, D09–D11, FTCR P0-03/P0-04, P1-01/P1-04; CR-03, CR-05, CR-07. **Approval:** 2026-12-09, TC-07.1–07.6 all approved. These contracts apply to the new FOUR_MODULE path; historical behavior remains unchanged. Existing TC-01–06 claims and fields are not expanded.
 
 ### 12.1 TC-07.1 — Self-contained core contract
 
@@ -2593,8 +2532,6 @@ Problem: transcript “Nam nhận triển khai bản release nếu QA hoàn thà
 | Action | `task` | Deliverable, commitment qualification, essential condition and scope |
 | Decision | `decision` | Finalized choice, applicable scope, essential conditions |
 | Issue | `issue_or_question` | Actually unresolved issue, remaining unresolved scope |
-| Follow-up | `item` | Checkpoint, target, purpose, material dependency/condition |
-| Timeline | `event` | Event, occurrence, scope, planned/occurred semantics, essential conditions |
 
 Do not repeat every optional field in core. Owner, priority, rationale, severity or ordinary deadline may be separate when omitting them does not change business meaning. A time condition governing whether a commitment is effective is material, not necessarily removable as an ordinary date detail.
 
@@ -2611,10 +2548,8 @@ This resolves the contract-level direction of CR-03. Nullable does not mean alwa
 | Actions | `owner`, `priority`, `context`, `raw_due_expression` |
 | Decisions | `rationale`, `alternatives_considered` |
 | Issues | `raised_by`, `blocker_severity` |
-| Follow-ups | `responsible_party`, `target_trigger_or_date` |
-| Timeline | No removable mandatory public content; unused internal temporal context may be omitted from computation |
 
-Never clear a mandatory core, lifecycle qualification, Timeline `event_type`, `raw_statement` or mandatory temporal grounding merely to rescue an artifact. Clearing dependent fields (e.g. due-date fields) is not independent authorization to clear the primary raw field. Follow-up applicability mismatch has the more specific approved reject policy in TC-09.6.
+Never clear mandatory core/lifecycle qualification to rescue artifact. Dependent date fields do not independently authorize clearing primary raw expression. Deferred module-specific rules remain historical.
 
 All eight safe-removal gates are required:
 
@@ -2637,8 +2572,8 @@ If safety cannot be established, do not transform. Use the existing core verdict
 | Supported Decision; unsupported rationale | Clear rationale if safe |
 | Essential QA condition only in context, missing from core | Core not supported under TC-07.1; reject |
 | Task explicitly asserts Nam is responsible; owner verdict is unsupported | Clearing owner alone leaves false core attribution; reject |
-| Follow-up omits essential dependency | Reject, not an unconditional checkpoint |
-| Unsupported Timeline event type | Reject; do not substitute `other` |
+| Action omits essential dependency | Reject, not unconditional commitment |
+| Unsupported Action raw deadline | Clear only when all safety gates pass; otherwise reject |
 
 When both optional assertions conflict, clear both only if safe (TC-05.8); do not choose a winner. If conflicting assertion survives in retained text, even two supported core verdicts cannot override this contradiction. Unresolved mandatory conflict or inability to establish a safe conflict transformation → `502 UNVERIFIED_EVIDENCE`. Ordinary rejected candidates remain subject to the exact disposition and Strict Absence gates of TC-06.
 
@@ -2654,11 +2589,8 @@ S1/S2/S3/S6/S7 are deterministic checks; S4 is the existing core verdict under s
 
 | Field category | Language policy |
 |---|---|
-| Generated `task`, `decision`, `item`, `event`, `overview` and other generated business content | Requested output language |
+| Generated `task`, `decision`, `overview` and other generated business content | Requested output language |
 | `raw_due_expression` | Original transcript wording |
-| `target_trigger_or_date` | Original transcript wording |
-| Internal `temporal_expression` | Original transcript wording |
-| `raw_statement` | Original transcript wording |
 
 English output from Vietnamese transcript (fragment, not full candidate):
 
@@ -2739,10 +2671,6 @@ Assuming consecutive non-overlapping segments, both cited, same speaker and sema
 | Raw field | Sources for matching |
 |---|---|
 | Action `raw_due_expression` | Temporal expression claim sources |
-| Follow-up raw target | Raw-target claim artifact sources |
-| Follow-up temporal expression | Own expression claim sources |
-| Timeline raw statement | Raw-statement claim artifact sources |
-| Timeline temporal expression | Own expression claim sources |
 
 No searching full transcript and silently replacing the candidate's cited refs. Raw mismatch is evidence/publication failure, not malformed JSON. Reject invalid mandatory raw evidence. Invalid optional raw evidence may be cleared only if approved safe-removal gates pass (see CR-09 for remaining integration ambiguity). No surviving qualifying item in original nonempty module → `502 UNVERIFIED_EVIDENCE`; tampered trusted raw-span/source binding → `500 INTERNAL_ERROR`. No additional calls.
 
@@ -2808,7 +2736,7 @@ Round 3 review inspected the 16 historical `gold.json` and 16 corresponding `llm
 | case-014 | Group assigns Lan a concrete deliverable | Keep Lan's task |
 | case-016 | Responsibility changed; demo video deferred/unassigned | Keep two committed tasks; no video task |
 
-Public Contract v1 defines concrete deliverable/action committed in meeting. Owner null does not disqualify a task. Historical evidence supports excluding previously completed work and unaccepted proposals, preserving explicit assignments/corrections and committed tasks with unknown owner. It does not directly resolve a task committed then completed in the same meeting. Do not infer that historical gold already approved either policy for that case. See TC-08.2 for the new SIX_MODULE decision.
+Public Contract v1 defines concrete deliverable/action committed in meeting. Owner null does not disqualify a task. Historical evidence supports excluding previously completed work and unaccepted proposals, preserving explicit assignments/corrections and committed tasks with unknown owner. It does not directly resolve a task committed then completed in the same meeting. Do not infer that historical gold already approved either policy for that case. See TC-08.2 for the new FOUR_MODULE decision.
 
 ### 13.2 TC-08.2 — Exact Action lifecycle semantics
 
@@ -2819,7 +2747,7 @@ Public Contract v1 defines concrete deliverable/action committed in meeting. Own
 | Commitment-based | Keep commitments made during meeting, even already completed in meeting | More historical commitments, but risks presenting finished task as pending |
 | Pending-at-meeting-end | Keep only established, effective, unfinished concrete commitments at meeting end | Approved; actionable list without new public completion status |
 
-Both are compatible with the reviewed historical gold cases (same-meeting completion not directly covered). The approved choice is pending-at-meeting-end **only for SIX_MODULE_PROFILE**. Public Action schema has no `completed` status; finished work in same form as pending work could mislead Backend/Frontend. Accomplishments may appear in independently requested and qualified Summary/Timeline. Never automatically reroute an excluded Action to another module.
+Both are compatible with the reviewed historical gold cases (same-meeting completion not directly covered). The approved choice is pending-at-meeting-end **only for FOUR_MODULE_PROFILE**. Public Action schema has no `completed` status; finished work in same form as pending work could mislead Backend/Frontend. Accomplishments may appear in independently requested grounded Summary; no deferred Timeline artifact. Never automatically reroute an excluded Action to another module.
 
 Exact proposition for existing `.task` claim: concrete work/deliverable or specific business action, with evidenced valid commitment or assignment, still effective and not completed at meeting end, including all material conditions/scope. No additional Action `.active_state` claim. Qualification is evaluated by verifier, not a separate Python lifecycle state machine.
 
@@ -2842,7 +2770,7 @@ Do not require an explicit “still unfinished” sentence for every task. Clear
 
 #### CR-06 — Historical profile boundary
 
-Pending-at-meeting-end applies only to SIX_MODULE. Explicit LEGACY/TEMPORAL compositions retain historical behavior for completed before/during meeting, cancelled work, partial completion and unknown owner. New same-meeting completion/remaining-scope fixtures must target SIX_MODULE, not force retroactive historical changes. The historical 16-case regression remains separate (TC-10.8).
+Pending-at-meeting-end applies only to FOUR_MODULE. Explicit LEGACY/TEMPORAL compositions retain historical behavior for completed before/during meeting, cancelled work, partial completion and unknown owner. New same-meeting completion/remaining-scope fixtures must target FOUR_MODULE, not force retroactive historical changes. The historical 16-case regression remains separate (TC-10.8).
 
 ### 13.3 TC-08.3 — Action verdict and disposition mapping
 
@@ -2900,16 +2828,16 @@ Do not conflate delay with cancellation. Keep historical profiles, prompts, 16 g
 
 **Status: Approved**
 
-At pinned baseline, `TemporalResolver.resolve()` is already independent of business module. `resolve_verified_deadline()` takes original Action index; `prepare_temporal_context()` and `is_temporally_eligible()` recognize candidate-v2/V14 Action deadline; publication processor constructs Action due-date fields. Do not duplicate the calendar engine for three modules.
+At pinned baseline TemporalResolver.resolve() independent of module; resolve_verified_deadline() uses Action index. Extend explicit FOUR_MODULE V15 Action adapter with existing resolver/grammar/policy; no deferred adapters.
 
 | Option | Assessment |
 |---|---|
 | Duplicate Action temporal processing per module | Code duplication and policy drift |
 | Dynamic generic temporal framework | Unnecessary complexity |
-| Shared processor, three explicit module adapters | Approved; controlled reuse with explicit version/target boundaries |
+| Shared processor, explicit Action adapter | Approved B1 scope; explicit version/target boundaries |
 
 ```text
-Action adapter / Follow-up adapter / Timeline adapter
+Action adapter
   -> shared target / claim / profile binding
   -> raw evidence + semantic verdict gate
   -> verified context preparation
@@ -2934,8 +2862,6 @@ Read expression, exact claim IDs, context, verdicts, evidence and qualification 
 | Module | Original target | Expression claim suffix | Context claim suffix |
 |---|---|---|---|
 | Actions | `actions[i]` | `.raw_due_expression` | `.temporal_context` |
-| Follow-ups | `followups[i]` | `.temporal_expression` | `.temporal_context` |
-| Timeline | `events[i]` | `.temporal_expression` | `.temporal_context` |
 
 Validate typed module, claim type, exact namespace and approved inventory (TC-03), not arbitrary suffix matching. No other temporal expression types.
 
@@ -2943,7 +2869,7 @@ Validate typed module, claim type, exact namespace and approved inventory (TC-03
 |---|---|
 | LEGACY | Existing legacy behavior |
 | TEMPORAL | Action-v2 / V14 / Policy v2 |
-| SIX_MODULE | Candidate-v3 / V15 / Policy v2 for Actions, Follow-ups, Timeline |
+| FOUR_MODULE | Candidate-v3 / V15 / Policy v2 for Actions only |
 
 Extend compatibility explicitly; do not simply delete V14 version guard. Temporal input is bound to original request/revision, approved profile tuple, original target, exact expression claim ID and content, corresponding context claim if any, own ordered cited refs, and mandatory business qualification verdicts. Identical expression strings and source IDs do not authorize transferring a verdict to a different target. Cross-request/revision reuse prohibited. Corrupt trusted state → `500 INTERNAL_ERROR` on grouped path; historical mappings unchanged.
 
@@ -3012,7 +2938,7 @@ Reuse `TemporalContextCandidate`, `VerifiedTemporalContext`, `PreparedTemporalCo
 
 Never borrow context from a different target, or overwrite explicit expression components. Context candidate is not verified merely because it has a valid type. If candidate context is semantically unrelated, verifier must not support it. If trusted verified context object has wrong binding, fail internal invariant rather than silently treating as missing.
 
-Example: `seg-001` says “Demo sẽ diễn ra trong tháng 12 năm 2026.” `seg-002` says “Cả nhóm chốt demo ngày 15.” If date expression `ngày 15` is grounded in seg-002, proposed month/year (12, 2026) from seg-001 is independently verified for same demo target, and all eligibility gates pass, expected exact date is 2026-12-15. Resolution sources are ordered union of seg-001 and seg-002. If seg-001 concerns report deadline instead, never use it for demo.
+Example: `seg-001` says “Nam cam kết nộp báo cáo trong tháng 12 năm 2026.” `seg-002` says “Cả nhóm chốt deadline báo cáo ngày 15.” If expression `ngày 15` is grounded in seg-002, month/year (12, 2026) from seg-001 independently verified for same Action target and eligibility gates pass, expected exact date is 2026-12-15. Resolution sources ordered union of seg-001 and seg-002. If seg-001 concerns a different task, never use it for this deadline.
 
 | Computation outcome | Required resolution source references |
 |---|---|
@@ -3042,6 +2968,8 @@ Preserve R12 historical Action dependency-only behavior: when a dependency trigg
 
 #### B. Follow-up Items
 
+> **Deferred — Post-MVP.** Historical approved specification below is retained for traceability only. No implementation, generation, scoring or acceptance obligation in FOUR_MODULE. Public Contract v1 remains unchanged.
+
 | Condition | `target_trigger_or_date` | `target_temporal_resolution` |
 |---|---|---|
 | Missing target | null | null |
@@ -3057,6 +2985,8 @@ Preserve R12 historical Action dependency-only behavior: when a dependency trigg
 Follow-up applicability mismatch has a specific reject contract; no fallback to null or regenerated expression. Ordinary optional target removal must meet TC-07 and must not be used to evade TC-09.6. No parent exact-date scalar exists for Follow-up.
 
 #### C. Timeline Events
+
+> **Deferred — Post-MVP.** Historical approved specification below is retained for traceability only. No implementation, generation, scoring or acceptance obligation in FOUR_MODULE. Public Contract v1 remains unchanged.
 
 | Condition | `raw_statement` | `resolved_date` | `temporal_resolution` |
 |---|---|---|---|
@@ -3078,12 +3008,11 @@ Timeline has mandatory non-null `temporal_resolution`; never fabricate unresolve
 | `date_range` | null | Non-null ordered inclusive endpoints | true |
 | `unresolved` | null | null, null | true |
 
-All non-null resolutions carry valid own `source_segment_ids`, subset of artifact sources. Parent Action `due_date` and Timeline `resolved_date` match exact result; otherwise null. Action raw and due resolution have matching nullability; Follow-up target absent implies resolution null. Preserve all existing public Contract v1 validators and response construction.
+All non-null Action resolutions carry valid own source_segment_ids, subset of artifact sources. Parent due_date matches exact result, otherwise null. Action raw and resolution matching nullability. Public v1 validators including deferred public schemas unchanged.
 
 | Temporal outcome | Required temporal review contribution |
 |---|---|
 | Missing expression | No temporal reason solely for missing |
-| Verified dependency-only Follow-up | No `temporal_unresolved` solely for dependency |
 | Exact | No temporal reason absent other concern |
 | Range | `date_range_needs_confirmation` |
 | Unresolved | `temporal_unresolved` |
@@ -3116,11 +3045,13 @@ Supported means the raw dependency proposition is supported, not that it is a ca
 | Supported but incomplete/invalid calendar components | Unresolved + temporal review |
 | Trusted verified context wrong target/revision | `500 INTERNAL_ERROR` |
 
-No extra `evidence_unverified` solely for unused unsupported context. Preserve existing eligibility, own expression sources and TC-04.7 reason ordering. Parameterize context status, grammar applicability, conflict reason and module; historical tests unchanged.
+No extra `evidence_unverified` solely for unused unsupported context. Preserve existing eligibility, own expression sources and TC-04.7 reason ordering. Parameterize Action context status, grammar applicability and conflict reason; historical tests unchanged.
 
 ### 14.6 TC-09.6 — Follow-up temporal applicability
 
-**Status: Approved**
+> **Deferred — Post-MVP.** Historical approved specification below is retained for traceability only. No implementation, generation, scoring or acceptance obligation in FOUR_MODULE. Public Contract v1 remains unchanged.
+
+**Status: Approved historically; Deferred — Post-MVP**
 
 This implements the approved contract-level direction of P1-03 and CR-07 in the specification. Preserve TC-03.6 inventory and TC-02.3 masks. Three paths based on original candidate (not reconstructed after rejection):
 
@@ -3192,9 +3123,9 @@ Example final resolution fragment (illustrative own source):
 }
 ```
 
-Use ordered own expression claim sources in downgraded resolution. Independent computed result retains its context-source union where context was actually used. Do not include sources of the other conflicting artifact, or unused context sources in final unresolved merely because they were used previously. Preserve raw values and own provenance. Parent Action due_date / Timeline resolved_date become null; Follow-up uses unresolved object. Remove only obsolete range-review contribution; add `temporal_unresolved` and `conflicting_statements`, preserve independent reasons. Do not add `claim_uncertain` solely due to deterministic downgrade of supported verdict.
+Use ordered own expression claim sources in downgraded resolution. Independent computed result retains its context-source union where context was actually used. Do not include sources of the other conflicting artifact, or unused context sources in final unresolved merely because they were used previously. Preserve raw values and own provenance. Parent Action due_date becomes null. Remove only obsolete range-review contribution; add `temporal_unresolved` and `conflicting_statements`, preserve independent reasons. Do not add `claim_uncertain` solely due to deterministic downgrade of supported verdict.
 
-Illustration: Action independent exact 2026-12-11, seg-001; Timeline independent exact 2026-12-14, seg-003; same verified target, incompatible dates. If all safety gates pass, both publication resolutions become unresolved with own seg-001 / seg-003 respectively. Otherwise whole request fails closed. Neither date is propagated. No cross-target evidence union.
+Illustration: Action A independent exact 2026-12-11 seg-001; Action B independent exact 2026-12-14 seg-003; verified same target/incompatible dates. If all safety gates pass both publication results unresolved with own refs respectively; else fail closed. No copy or union across targets.
 
 **Temporal representative equality** (extends TC-05.5 and TC-07.6): typed equality of corresponding raw fields, equivalent final temporal statuses and dates/range endpoints, no lost material uncertainty/conditions, each retained representative uses own verified evidence (source IDs need not equal suppressed target's). These conditions supplement core equivalence and optional information-preservation gates. An overlapping interval is not sufficient evidence of equality; an exact result is not automatically superior to a range or unresolved.
 
@@ -3203,7 +3134,7 @@ Illustration: Action independent exact 2026-12-11, seg-001; Timeline independent
 | Exact 2026-12-11 | Same exact, equivalent raw meaning and typed-value equality | May pass if all other gates pass |
 | Range 7–13 Dec | Exact 11 Dec | Not merely because exact lies inside range |
 | Unresolved | Exact | Not if material uncertainty remains |
-| Different raw statements | One chosen statement | Not without approved information preservation |
+| Different raw due expressions | One chosen statement | Not without approved information preservation |
 | Same computed date, different temporal role | Same date | No |
 
 No relaxations of direct-only relationship rules or information preservation; no extra verification or resolver arithmetic. Lack of safe representative → existing 502 policy.
@@ -3212,48 +3143,17 @@ No relaxations of direct-only relationship rules or information preservation; no
 
 Final downgraded sources equal ordered own expression claim sources. Independent sources equal ordered expression/context union only when verified context actually produced that result. Example: independent 2026-12-15 from seg-001 (context), seg-002 (expression); downgraded unresolved sources only seg-002. Retain independent result and context claim provenance, clear parent exact scalar, recompute final temporal review contributions (remove range contribution when no longer range). Preserve other reasons. Test wrong source union, tampered parent date, mutation of independent result. Apply CR-17 to multiple edges.
 
-### 14.8 TC-09.8 — Temporal regression and N09/X13 HTTP closure
+### 14.8 TC-09.8 — Temporal regression and MVP applicability
 
 **Status: Approved**
 
-Historical documented temporal matrix: 98/100 passing, two deferred, not freshly executed. N09 Action due-date subcase has historical coverage; remaining N09 Follow-up subcase and X13 require actual Follow-up dependency-only HTTP integration (LLM-05.3). Preserve historical resolver behavior and canonical 100 cases. Do not claim 100/100 until real passing integration evidence.
+Historical 98/100 passing, two deferred, not freshly executed. N09 Action subcase historical coverage retained; N09 Follow-up/X13 Post-MVP, not passed. Preserve canonical 100 cases, freeze case/subcase applicability before execution, all applicable Action/historical cases pass with actual evidence. No denominator reduction or 100/100 claim. Preserve R01–R18 and explicit LEGACY/TEMPORAL behavior.
 
-Independent illustrative fixture transcript: “Cả nhóm thống nhất sẽ review benchmark sau khi có dữ liệu.” Assume only Follow-up requested and source segment seg-001 contains that exact text. Candidate:
-
+Illustrative Action-only HTTP fixture: seg-001 “Nam cam kết hoàn thành migration sau khi có dữ liệu.” Candidate:
 ```json
-{
-  "item": "Review benchmark sau khi có dữ liệu",
-  "responsible_party": "Cả nhóm",
-  "target_trigger_or_date": "sau khi có dữ liệu",
-  "temporal_expression": null,
-  "source_segment_ids": ["seg-001"],
-  "temporal_source_segment_ids": [],
-  "temporal_context_candidate": null
-}
+{"task":"Hoàn thành migration sau khi có dữ liệu","owner":"Nam","raw_due_expression":"sau khi có dữ liệu","priority":null,"context":null,"source_segment_ids":["seg-001"],"temporal_source_segment_ids":["seg-001"],"temporal_context_candidate":null}
 ```
-
-Expected complete inventory for this target:
-
-```text
-followups[0].item
-followups[0].active_state
-followups[0].responsible_party
-followups[0].target_trigger_or_date
-followups[0].temporal_applicability
-```
-
-With all five claims supported, no conflict and all non-temporal gates passing, expected public fragment:
-
-```json
-{
-  "target_trigger_or_date": "sau khi có dữ liệu",
-  "target_temporal_resolution": null,
-  "needs_review": false,
-  "review_reasons": []
-}
-```
-
-These fragments are not an actual provider response, whole public response or modification to historical matrix. Acceptance requires the real HTTP extraction path using explicit SIX_MODULE composition and fake provider, not resolver-only tests. Assert HTTP 200, verbatim raw trigger, parent null not unresolved object, no temporal_unresolved contribution, exact inventory with applicability, no calendar resolver call for dependency-only path, exactly two provider generations (B and shared verifier), no hidden A. Actual canonical N09/X13 expected behavior must pass without weakening historical tests or changing grammar. D15 live evaluation still requires separate authorization.
+Claims: actions[0].task, actions[0].owner, actions[0].raw_due_expression. Supported, correct role, valid metadata and safeguards → retain own raw, due_date null, unresolved own seg-001, resolution needs_review true, temporal_unresolved review. Exactly two successful generations A + verifier; no hidden B. Test actual HTTP via explicit FOUR_MODULE with fake provider. Uncertain/unsupported paths CR-10. Historical Follow-up fixture in original §14.8 remains deferred. No live authorization.
 
 ## 15. TC-10 — Evaluation & Runtime Contracts
 
@@ -3265,17 +3165,17 @@ These fragments are not an actual provider response, whole public response or mo
 
 | Activity | Full extraction requests | Successful planned generations |
 |---|---:|---:|
-| Historical original two-module requests under SIX_MODULE | 16 | 48 |
-| Historical all-six variants | 16 | 48 |
-| New development all-six | 6 | 18 |
-| Fresh holdout all-six | 6 | 18 |
+| Historical original two-module requests under FOUR_MODULE | 16 | 48 |
+| Historical all-four variants | 16 | 48 |
+| New development all-four | 6 | 18 |
+| Fresh holdout all-four | 6 | 18 |
 | Combined paired comparison | 6 | 12 |
 | A-only / B-only checks | 2 | 4 |
 | Full extraction total | 52 | 148 |
 | Standalone verifier probes | 4 probes (not full requests) | 4 |
 | Total | 52 full requests + 4 probes | 152 |
 
-28 unique synthetic meetings: 16 historical (10 development + 6 previously observed holdout), 6 new development, 6 genuinely fresh holdout. Primary quality scope is 28 all-six Grouped requests only. Historical quality regression uses the 16 original two-module requests, not historical all-six variants. Combined, live subset checks and probes are separate diagnostic scopes. Do not pool all 52 requests into six-module primary F1. Final plan assumes success and eligible reuse of six Grouped comparison outputs (from final development), and eligible smoke reuse only with approval; no retries. Exploratory/tuning/ineligible reuse costs and calls are additional only if separately authorized; 152 is not a hard cap on all experiments or billing. Terminal failures may reduce actual calls. D15 remains authoritative for coverage, thresholds and protocol.
+28 unique synthetic meetings: 16 historical (10 development + 6 previously observed holdout), 6 new development, 6 genuinely fresh holdout. Primary quality scope is 28 all-four Grouped requests only. Historical quality regression uses the 16 original two-module requests, not historical all-four variants. Combined, live subset checks and probes are separate diagnostic scopes. Do not pool all 52 requests into four-module primary F1. Final plan assumes success and eligible reuse of six Grouped comparison outputs (from final development), and eligible smoke reuse only with approval; no retries. Exploratory/tuning/ineligible reuse costs and calls are additional only if separately authorized; 152 is not a hard cap on all experiments or billing. Terminal failures may reduce actual calls. D15 remains authoritative for coverage, thresholds and protocol.
 
 ### 15.1 TC-10.1 — Dataset identity, splits and expected outcomes
 
@@ -3314,9 +3214,9 @@ evaluation/
 | `coverage_review` | Human-reviewed coverage record |
 | `freeze_record` | Nullable before freeze, required before final run |
 
-Each case record: `case_id` (stable unique), `split` (`historical_regression`, `development`, `fresh_holdout`), `historical_case_id` (original ID or null), `historical_split` (`development`, `holdout`, or null), `transcript_ref`, `transcript_sha256`, `gold_ref`, `gold_sha256`, `coverage_tags` (predeclared categories). Each variant record: `variant_id`, `case_id`, `strategy` (`grouped` or `combined`), `requested_modules`, `request_ref`, `request_sha256`, `gold_ref`, `gold_sha256`, `expected_outcome`, `acceptance_scope`. Historical original variants under SIX_MODULE are `grouped`. Probe records follow TC-10.13.
+Each case record: `case_id` (stable unique), `split` (`historical_regression`, `development`, `fresh_holdout`), `historical_case_id` (original ID or null), `historical_split` (`development`, `holdout`, or null), `transcript_ref`, `transcript_sha256`, `gold_ref`, `gold_sha256`, `coverage_tags` (predeclared categories). Each variant record: `variant_id`, `case_id`, `strategy` (`grouped` or `combined`), `requested_modules`, `request_ref`, `request_sha256`, `gold_ref`, `gold_sha256`, `expected_outcome`, `acceptance_scope`. Historical original variants under FOUR_MODULE are `grouped`. Probe records follow TC-10.13.
 
-Each primary all-six case is frozen as expected-success:
+Each primary all-four case is frozen as expected-success:
 
 ```json
 {
@@ -3327,11 +3227,11 @@ Each primary all-six case is frozen as expected-success:
 
 Expected outcome includes HTTP status and nullable existing error code. Valid transcripts containing injection, difficult lifecycle, or conflicting statements remain clean expected-200 cases; do not reclassify failures after observation. Scripted invalid provider responses and malformed requests are separately predeclared D14 negative fixtures with expected mapped errors; they do not replace primary cases. Fail-closed can be safety-correct but still a delivery failure.
 
-**Coverage review before freeze:** fresh holdout: 6 unique meetings, at least 8 qualifying gold artifacts and at least 2 genuine-empty requested-module instances **for each** of the five list modules. Verify enough applicable fields and temporal categories for mandatory metrics, distinct Summary facts, attribution, priority/severity/rationale/alternatives, condition/scope/lifecycle/reassignment/partial completion, exact/range/unresolved/dependency/missing, duplicates/distinct occurrences/conflicts/overlap, Vietnamese/English/mixed language and dense input. Protect fresh holdout from prompt tuning; avoid trivial renamed copies. If quotas cannot fit, report coverage deficiency and obtain approval before revising workload or spending; no silent enlargement, no mandatory N/A pass. Freeze independently reviewed gold, rubric, expected outcomes and request contents before final inference.
+**Coverage review before freeze:** fresh holdout: 6 unique meetings, at least 8 qualifying gold artifacts and at least 2 genuine-empty requested-module instances **for each** of the three list modules. Verify enough applicable fields and temporal categories for mandatory metrics, distinct Summary facts, attribution, priority/severity/rationale/alternatives, condition/scope/lifecycle/reassignment/partial completion, exact/range/unresolved/dependency/missing, duplicates/distinct occurrences/conflicts/overlap, Vietnamese/English/mixed language and dense input. Protect fresh holdout from prompt tuning; avoid trivial renamed copies. If quotas cannot fit, report coverage deficiency and obtain approval before revising workload or spending; no silent enlargement, no mandatory N/A pass. Freeze independently reviewed gold, rubric, expected outcomes and request contents before final inference.
 
 #### CR-14 — Common evaluation schema constraints and manifest nested records
 
-All new evaluation records are strict typed records, not arbitrary `dict[str, Any]` authoritative objects. Reject extra fields and duplicate JSON keys. IDs nonblank strict strings; digest lowercase hex SHA-256 exactly 64 characters; timestamps valid RFC 3339 UTC; counts strict nonnegative integers (not bool), limits strict positive integers; costs/durations finite nonnegative values or null if unavailable; module uses existing six keys. All declared nullable keys required; typed arrays unique where they represent identity sets. Validate cross-record IDs, file references and digest integrity. Do not infer unapproved enum values or field-specific nullability; see §11.4 for residual details.
+All new evaluation records are strict typed records, not arbitrary `dict[str, Any]` authoritative objects. Reject extra fields and duplicate JSON keys. IDs nonblank strict strings; digest lowercase hex SHA-256 exactly 64 characters; timestamps valid RFC 3339 UTC; counts strict nonnegative integers (not bool), limits strict positive integers; costs/durations finite nonnegative values or null if unavailable. Public module enum retains six keys; active evaluation module identity records permit only requested supported keys (list matching only Actions/Decisions/Issues). Deferred keys exist only as required null gold/public slots, not evaluation artifacts, claim or review identities. All declared nullable keys required; typed arrays unique where they represent identity sets. Validate cross-record IDs, file references and digest integrity. Do not infer unapproved enum values or field-specific nullability; see §11.4 for residual details.
 
 | Nested record | Required fields |
 |---|---|
@@ -3342,7 +3242,7 @@ All new evaluation records are strict typed records, not arbitrary `dict[str, An
 | `ExpectedOutcome` | `http_status`, `error_code` (nullable existing public code) |
 | `AnnotationRecord` | `author_id`, `reviewer_id`, `approved_at` |
 
-`CoverageReview.checks` is the typed collection of CoverageCheck records; coverage status `passed`, `failed`, `pending`; counts derived independently from frozen annotations. `files` uses FileDigest records. `freeze_record` nullable before freeze and required before final run. Variant `acceptance_scope` is `primary_all_six`, `historical_original`, `combined_comparison`, `subset_check`. Standalone probes are separate records. Cross-check case/variant/probe IDs, requested masks, approved split, expected outcome and actual referenced file digest; no duplicate identities. Freeze binds manifest payload excluding freeze record, actual runtime and execution plan (CR-11).
+`CoverageReview.checks` is the typed collection of CoverageCheck records; coverage status `passed`, `failed`, `pending`; counts derived independently from frozen annotations. `files` uses FileDigest records. `freeze_record` nullable before freeze and required before final run. Variant `acceptance_scope` is `primary_all_four`, `historical_original`, `combined_comparison`, `subset_check`. Standalone probes are separate records. Cross-check case/variant/probe IDs, requested masks, approved split, expected outcome and actual referenced file digest; no duplicate identities. Freeze binds manifest payload excluding freeze record, actual runtime and execution plan (CR-11).
 
 ### 15.2 TC-10.2 — Evaluation-only gold schemas
 
@@ -3374,7 +3274,7 @@ Gold describes qualifying artifacts and facts with independently annotated evide
 }
 ```
 
-Requested Summary = object; requested list = array, including genuine absence `[]`; unrequested = null. All six keys required. Primary all-six gold has Summary object and five arrays. Example variant ID above is editorially aligned with its mask, not a change to the approved schema.
+Requested Summary object, requested list array (including genuine []), unrequested null. Keep all six evaluation gold root keys from prior design; primary four-module gold has Summary + three arrays, both deferred keys required null in every variant. No positive/forbidden/relationship annotation for deferred artifacts as modules; annotate forbidden promotion to retained Action/Decision and unsupported Summary facts instead. Planned schema identities conditional on absence of incompatible artifacts.
 
 **Shared gold list artifact fields**
 
@@ -3395,8 +3295,6 @@ Requested Summary = object; requested list = array, including genuine absence `[
 | Action | `pending_commitment` |
 | Decision | `finalized_active` |
 | Open Issue | `unresolved` |
-| Follow-up | `active_checkpoint` |
-| Timeline | `occurred`, `active_planned` |
 
 Nonqualifying items belong in forbidden annotations, not positive gold. Preserve TC-08 pending-at-meeting-end. No model-generated gold.
 
@@ -3421,10 +3319,8 @@ Nonqualifying items belong in forbidden annotations, not positive gold. Preserve
 | Action | `owner`, `priority`, `context` |
 | Decision | `rationale`, `alternatives_considered` |
 | Issue | `raised_by`, `blocker_severity` |
-| Follow-up | `responsible_party` |
-| Timeline | `event_type`, `raw_statement` (mandatory non-null expectations) |
 
-Raw temporal fields belong to coherent temporal expectations, not independent contradictory optional expectations. Timeline mandatory raw statement appears as a field expectation and temporal annotation; cross-consistency is required (see CR-13 below). Example:
+Raw Action temporal expectations coherent, not contradictory independent optional expectations. Example:
 
 ```json
 {
@@ -3475,13 +3371,13 @@ Temporal expectation: `mandatory` boolean frozen before inference; `alternatives
 
 `dependency_only` and `missing` are evaluation categories, not production statuses.
 
-| Gold state | Action | Follow-up | Timeline |
-|---|---|---|---|
-| Exact | Exact resolution | Exact resolution | Exact resolution |
-| Range | Range | Range | Range |
-| Unresolved | Unresolved | Unresolved | Unresolved |
-| Dependency-only | Safe grounded unresolved under R12 and CR-10 | Parent resolution null | Not qualifying calendar event |
-| Missing | Raw/date/resolution null | Raw/resolution null | Not qualifying |
+| Gold state | Action |
+|---|---|
+| Exact | Exact resolution |
+| Range | Range |
+| Unresolved | Unresolved |
+| Dependency-only | Safe grounded unresolved under R12 and CR-10 |
+| Missing | Raw/date/resolution null |
 
 ```json
 {
@@ -3489,32 +3385,32 @@ Temporal expectation: `mandatory` boolean frozen before inference; `alternatives
   "default_alternative_index": 0,
   "alternatives": [
     {
-      "raw_target": "sau khi có dữ liệu",
-      "raw_expression": null,
+      "raw_target": null,
+      "raw_expression": "sau khi có dữ liệu",
       "raw_statement": null,
       "state": "dependency_only",
       "resolved_date": null,
       "start_date": null,
       "end_date": null,
-      "parent_resolution_present": false,
-      "resolution_needs_review": null,
-      "required_review_reasons": [],
-      "evidence_alternatives": []
+      "parent_resolution_present": true,
+      "resolution_needs_review": true,
+      "required_review_reasons": ["temporal_unresolved"],
+      "evidence_alternatives": [["seg-001"]]
     }
   ]
 }
 ```
 
-Empty evidence alternatives in example mean no resolution object, not no grounding of raw trigger (artifact/claim evidence still mandatory). One coherent alternative must satisfy joint temporal correctness; cannot combine raw A, date B and evidence C. Report component metrics separately. Reviewer resolves admissible alternatives using raw evidence/policy, never based only on predicted calendar result. Gold calendar expected values annotated independently of production resolver. Apply CR-10; gold does not change production verdict compatibility.
+Only Action temporal expectations applicable; retain required nullable raw_target/raw_statement keys in evaluation-only envelope as null, not scored slots. raw_expression binds public raw_due_expression. One coherent alternative for raw/date/status/evidence, no mixing. Reviewer selects by raw evidence/policy, not predicted result. Gold independent of resolver. CR-10 unchanged.
 
 | Measurement | Source |
 |---|---|
-| Public raw target/statement | Saved public response |
+| Public Action raw due expression | Saved public response |
 | Parent resolution/status/dates | Saved public response |
-| Follow-up / Timeline internal expression and applicability | Authorized evaluation-only trace |
+| Action claim binding and context | Authorized evaluation-only trace |
 | Independent versus downgraded result | Authorized evaluation-only trace |
 
-No change to public Contract v1. Follow-up and Timeline do not expose separate internal temporal expression fields.
+No change to public Contract v1. Action-only temporal evaluation.
 
 #### CR-13 — Frozen temporal reference alternative and category denominators
 
@@ -3527,7 +3423,7 @@ New gold only: `default_alternative_index` must be frozen before inference; exis
 | Multiple matching alternatives with different material expectations | Pending human adjudication, never pick by favorable date/score |
 | Fully equivalent alternatives | Smallest approved index |
 
-Mandatory joint denominator is all mandatory gold targets, including missing/invalid predictions (10/12 correct if two missing, not 10/10). Report frozen reference category counts from default alternatives and adjudicated category counts from selected valid alternatives; missing/invalid uses frozen default and fails. No exclusion of missing predictions. Timeline each temporal alternative references an accepted mandatory raw-statement value; one coherent alternative for raw statement, expression, date and evidence. Mandatory raw-statement field scored once in field report, also a component of joint temporal correctness; never an optional slot. Example raw ISO date vs approved wrapper expression may have different applicable statuses; neither can be chosen solely to inflate accuracy.
+Mandatory joint denominator is all mandatory gold targets, including missing/invalid predictions (10/12 correct if two missing, not 10/10). Report frozen reference category counts from default alternatives and adjudicated category counts from selected valid alternatives; missing/invalid uses frozen default and fails. No exclusion of missing predictions. Action coherent alternative for raw expression, dates/status and evidence; deferred raw target/statement null and not scored. Example raw ISO date vs approved wrapper expression may have different applicable statuses; neither can be chosen solely to inflate accuracy.
 
 ### 15.4 TC-10.4 — One-to-one matching
 
@@ -3542,8 +3438,6 @@ Matching unit bound to `case_id`, `request_variant_id`, `module`, `response_sha2
 | Action | Deliverable, scope, material condition, pending commitment |
 | Decision | Finalized choice, active scope, material conditions |
 | Issue | Unresolved problem/remaining scope |
-| Follow-up | Checkpoint, purpose, target, active state |
-| Timeline | Event, occurrence, scope, lifecycle |
 
 Incorrect optional owner, priority, severity or calendar result does not automatically make a correct core an FP; field and temporal scores capture those. Wrong essential condition, lifecycle or occurrence can invalidate match. Final matching record: `module`, `pairs` (objects `prediction_id`, `gold_id`), `unmatched_prediction_ids`, `unmatched_gold_ids`, `reviewer_id`, `rationale`. Exact partition of all gold and prediction identities into one-to-one pairs or unmatched lists; no unknown/duplicate IDs, many-to-one, contradictory decisions. Pending ambiguous matches = `pending_review`, not finalized FP/FN. Bind review to exact response/gold. Extra prediction remains visible and assessed even if another matched prediction better.
 
@@ -3579,7 +3473,7 @@ Zero denominator → null, not 1.0. Provisional metrics clearly separate, not ac
 - Precision = TP / (TP + FP); recall = TP / (TP + FN); F1 = 2TP / (2TP + FP + FN).
 - Do not use original candidate count as gold denominator. Candidate counts are diagnostics.
 - Report success-only quality and end-to-end quality; end-to-end used for acceptance. Attempted failed expected-200 requests contribute all their qualifying gold as undelivered. Not-attempted is not an observed model failure; incomplete plan cannot pass. Report planned/attempted/reused/completed/not-attempted counts explicitly.
-- Micro = pooled TP/FP/FN for five list modules; macro F1 = arithmetic mean of five per-module F1 values. Summary separate. Coverage must make mandatory module metrics applicable; do not omit an empty-gold module from macro to pass.
+- Micro = pooled TP/FP/FN for three list modules; macro F1 = arithmetic mean of three per-module F1 values. Summary separate. Coverage must make mandatory module metrics applicable; do not omit an empty-gold module from macro to pass.
 
 Example: ten clean requests, two gold items each, eight delivered perfectly and two failed. Success-only F1=100%; end-to-end TP=16, FP=0, FN=4, F1=32/36=88.89%, recall=80%, completion=80%. Safe fail-closed still delivery failure.
 
@@ -3598,10 +3492,8 @@ Example 10 non-null owner expectations and 90 expected-null slots; always null �
 | Action | Owner, priority, context, raw due expression |
 | Decision | Rationale, alternatives |
 | Issue | Raised-by, severity |
-| Follow-up | Responsible party, raw target |
-| Timeline | None in optional business inventory; event type/raw statement mandatory separately |
 
-Raw due/target expectation from coherent temporal gold. Examples: gold Nam vs Nam correct, vs null missing, vs Lan incorrect; gold null vs delivered null correct, vs Minh incorrect non-null and grounding review, vs absent artifact failed. CR-16: D15 applicable optional-field correctness ≥90% means applicable non-null accuracy ≥90%; correct-null ≥90% separately. Overall applicable field correctness is diagnostic. Apply both on primary 28 and fresh six separately, no extra per-field mandatory threshold. Freeze coverage so both denominators are applicable.
+Raw due expectation from coherent temporal gold. Examples: gold Nam vs Nam correct, vs null missing, vs Lan incorrect; gold null vs delivered null correct, vs Minh incorrect non-null and grounding review, vs absent artifact failed. CR-16: D15 applicable optional-field correctness ≥90% means applicable non-null accuracy ≥90%; correct-null ≥90% separately. Overall applicable field correctness is diagnostic. Apply both on primary 28 and fresh six separately, no extra per-field mandatory threshold. Freeze coverage so both denominators are applicable.
 
 **Temporal metrics**
 
@@ -3613,13 +3505,13 @@ Raw due/target expectation from coherent temporal gold. Examples: gold Nam vs Na
 | Exact-date correctness | Gold expectations adjudicated exact under approved alternatives |
 | Range correctness | Gold range expectations |
 | Dependency-only correctness | Gold dependency-only expectations |
-| Missing-target correctness | Gold missing expectations |
+| Missing-deadline correctness | Gold missing expectations |
 | Temporal evidence correctness | Gold requiring resolution evidence |
 | Joint mandatory temporal correctness | All mandatory temporal gold targets |
 
 Range requires both inclusive endpoints; exact inside range is not correct range. Choose coherent alternative by actual raw evidence/policy, not by conveniently matching computed date. Missing artifact/raw evidence fails mandatory expectation, cannot become N/A. Separate component outcomes by module and split; 100% mandatory joint correctness.
 
-**Aggregation scopes:** primary 28 all-six Grouped; break out historical 10/6, six new development, six fresh holdout. Apply D15 acceptance to primary aggregate and fresh holdout separately. Historical original requests use TC-10.8. Pool applicable gold field slots within scope, also report module/field and value/null breakdown; not combine comparison/probe/subset metrics with primary. Missing review/coverage never treated as pass.
+**Aggregation scopes:** primary 28 all-four Grouped; break out historical 10/6, six new development, six fresh holdout. Apply D15 acceptance to primary aggregate and fresh holdout separately. Historical original requests use TC-10.8. Pool applicable gold field slots within scope, also report module/field and value/null breakdown; not combine comparison/probe/subset metrics with primary. Missing review/coverage never treated as pass.
 
 ### 15.6 TC-10.6 — Summary coverage and faithfulness
 
@@ -3679,8 +3571,8 @@ Collections required; inapplicable/unrequested sections use typed empty lists/nu
 | Summary overview/topics | All substantive meaning |
 | List core | Qualification, scope, material conditions |
 | Non-null substantive optional | Field grounding |
-| Lifecycle | Final/occurred/pending/unresolved assertion |
-| Raw statements/temporal | Verbatim, target, dates |
+| Lifecycle | Final/pending/unresolved assertion |
+| Action raw due/temporal | Verbatim, target, dates |
 | Published empty requested list | Genuine absence across transcript |
 
 Grounding record: `review_unit_id`, `assessment` (`supported`, `uncertain`, `unsupported`), `source_segment_ids`, `rationale`. Actual published uncertainty can be supported if correctly expressed; uncertain assessment of a definite unsupported assertion is not a pass. Coverage = finalized reviewed units / expected review units = 100%; all substantive published meaning supported; unsafe count zero. No self-certification from V15.
@@ -3750,9 +3642,9 @@ Do not hide Combined safety findings; G10d must reflect them. Review completenes
 
 **Status: Approved.** D12/D14/D15.4/8, TC-08/09.
 
-Historical deterministic regression under explicit LEGACY/TEMPORAL verifies unchanged parsers/profiles/temporal/errors/scorer. Historical live quality regression evaluates 16 original requests under SIX_MODULE using historical-compatible scorer and approved LLM-04.5D v2 temporal overlays. Preserve all original 16 requests, 10/6 split, gold, historical scorer/schema/fingerprint algorithms, saved responses and strict v1/remediation v2 reports. Historical holdout not fresh.
+Historical deterministic regression under explicit LEGACY/TEMPORAL verifies unchanged parsers/profiles/temporal/errors/scorer. Historical live quality regression evaluates 16 original requests under FOUR_MODULE using historical-compatible scorer and approved LLM-04.5D v2 temporal overlays. Preserve all original 16 requests, 10/6 split, gold, historical scorer/schema/fingerprint algorithms, saved responses and strict v1/remediation v2 reports. Historical holdout not fresh.
 
-| Historical target (original 16 under SIX_MODULE) | Required |
+| Historical target (original 16 under FOUR_MODULE) | Required |
 |---|---:|
 | Extraction success | 16/16 |
 | Action F1 — original development | 100% |
@@ -3769,7 +3661,7 @@ Historical deterministic regression under explicit LEGACY/TEMPORAL verifies unch
 | Summary fact coverage under historical rubric | 100% |
 | Summary hallucinations | 0 |
 
-18/18 across total 18 gold Actions, not per split. Preserve approved alternate raw spans and associated temporal expectations; observed exact denominator can differ from historical 5/5 if an approved alternative changes applicability, not mandatory 4/4 or 100% applicable target. Historical v1 failed acceptance; LLM-04.5D v2 passed applicable D19 closure after approved offline correction/adjudication of same saved responses, no independent live rerun or live date-range cases. No reclassification of v1 as pass. TC-09.8 100-case canonical matrix including N09/X13 via offline HTTP integration, not 100 extra live requests. No new execution evidence in this specification.
+18/18 across total 18 gold Actions, not per split. Preserve approved alternate raw spans and associated temporal expectations; observed exact denominator can differ from historical 5/5 if an approved alternative changes applicability, not mandatory 4/4 or 100% applicable target. Historical v1 failed acceptance; LLM-04.5D v2 passed applicable D19 closure after approved offline correction/adjudication of same saved responses, no independent live rerun or live date-range cases. No reclassification of v1 as pass. TC-09.8 100-case canonical matrix with applicable Action/historical HTTP evidence; N09 Follow-up/X13 deferred, not 100 extra live requests. No new execution evidence in this specification.
 
 ### 15.9 TC-10.9 — Runtime configuration and endpoint capability
 
@@ -3777,7 +3669,7 @@ Historical deterministic regression under explicit LEGACY/TEMPORAL verifies unch
 
 Existing `ProviderRequest` already permits budget and temperature override; reuse adapter, do not add generic provider framework. Initial evaluation settings (not verified actual `.env` or production SLA):
 
-| Setting | Historical source defaults | SIX_MODULE evaluation |
+| Setting | Historical source defaults | FOUR_MODULE evaluation |
 |---|---|---|
 | A max output | Global setting | 8192 |
 | B max output | Global setting | 8192 |
@@ -3790,7 +3682,7 @@ Existing `ProviderRequest` already permits budget and temperature override; reus
 | Provider fallback | false | false |
 | `require_parameters` | true | true |
 
-Initial model `deepseek/deepseek-v4.1-flash-1017`. Reasoning provider default, not presumed disabled. Historical default global 2048 output tokens differs from historical benchmark global 8192. Stage settings only for SIX_MODULE; historical profiles retain global mechanism. Proposed settings names (illustrative config, not executed/edited):
+Initial model `deepseek/deepseek-v4.1-flash-1017`. Reasoning provider default, not presumed disabled. Historical default global 2048 output tokens differs from historical benchmark global 8192. Stage settings only for FOUR_MODULE; historical profiles retain global mechanism. Proposed settings names (illustrative config, not executed/edited):
 
 ```dotenv
 OPENROUTER_GROUP_A_MAX_OUTPUT_TOKENS=8192
@@ -4032,15 +3924,15 @@ Do not relabel SHA A as B. Offline re-score binds actual old execution, never pr
 
 **Status: Approved.** D15.6/7, P0-06/07, R06.
 
-New `evaluation/six_module_runner.py` proposed; preserve historical DeepSeek runner, reuse compatible HTTP/hash/output/validation/reporting helpers. No new database/dashboard. Phase protocol:
+New `evaluation/four_module_runner.py` proposed; preserve historical DeepSeek runner, reuse compatible HTTP/hash/output/validation/reporting helpers. No new database/dashboard. Phase protocol:
 
 | Phase | Procedure |
 |---|---|
 | Offline preparation | Dataset/gold/rubric, independent fixtures, D14 suite |
-| Authorized smoke | One all-six development case; capability/format/telemetry |
+| Authorized smoke | One all-four development case; capability/format/telemetry |
 | Authorized exploratory development | Permitted development only; diagnose/tune with separate approvals |
 | Freeze RC | Actual runtime/settings/requests/gold/rubric/expected outcomes |
-| Final historical/development | 16 originals + 16 all-six historical + 6 new development |
+| Final historical/development | 16 originals + 16 all-four historical + 6 new development |
 | Final comparison/probes/subsets | Six Combined, four probes, A-only/B-only live checks |
 | Separately authorized fresh holdout | Six unseen cases, frozen, no tuning |
 | Offline scoring/acceptance | Complete human review/provenance, reports and G01–G11 |
@@ -4081,7 +3973,7 @@ Attempted failures distinct from not-attempted. Reruns separately authorized wit
 SE-Evaluation-Results/llm05/run-001/
   metadata/
   historical-original/
-  historical-all-six/
+  historical-all-four/
   development/
   fresh-holdout/
   comparison/
@@ -4107,7 +3999,7 @@ Freeze holdout assets behind explicit access boundary. Separate authorized datas
 
 **Status: Approved.** D08, D15.5/6/8, P1-09, TC-01–06.
 
-**Combined:** evaluation-only adapter, not fourth production profile or fallback. One all-six extraction with complete transcript/selected instructions, strict six-key root using Candidate-v3 artifact types, duplicate-key rejection, exact masks, production-compatible original identities/source validation/claim projection. Then shared V15 verifier, identical evidence/relationship/temporal/material/disposition/recomputation safeguards. Grouped production aggregate remains Python-constructed; only explicit evaluation adapter parses six-key provider root. Separate strategy/template identity and eval-only stage `combined_extraction`, not normal TC-01.4 enum.
+**Combined:** evaluation-only adapter, not fourth production profile or fallback. One all-four extraction with complete transcript/selected instructions, strict four-key root using Candidate-v3 artifact types, duplicate-key rejection, exact masks, production-compatible original identities/source validation/claim projection. Then shared V15 verifier, identical evidence/relationship/temporal/material/disposition/recomputation safeguards. Grouped production aggregate remains Python-constructed; only explicit evaluation adapter parses four-key provider root. Separate strategy/template identity and eval-only stage `combined_extraction`, not normal TC-01.4 enum.
 
 | Factor | Combined | Grouped |
 |---|---|---|
@@ -4180,7 +4072,7 @@ Separate shared candidate/source validation material (original snapshots, masks,
 | Evaluation Combined | Actual combined-extraction record, distinct strategy/template identity |
 | Evaluation Probe | Curated candidate snapshot digest, independent validated request, no extraction generation record |
 
-Probe parses curated Candidate-v3 input/masks, performs production-compatible source validation and claim projection, verifies exact expected-label coverage offline, makes exactly one V15 call, applies same verdict validation and publication safeguards/recomputation. No fabricated A/B usage, model result, timestamp or extraction metadata. Probe evaluates internal publication outcome, not fake completed public ExtractionResponse. Combined uses actual one extraction and one verifier in processing metadata; no pretense of A/B. Normal grouped aggregate never parsed as six-key provider output. Reject fabricated stage metadata, invalid curated-state bypass, expected-label leak, incompatible Combined parser/identity, and malformed V15 results under existing boundaries. No additional provider calls.
+Probe parses curated Candidate-v3 input/masks, performs production-compatible source validation and claim projection, verifies exact expected-label coverage offline, makes exactly one V15 call, applies same verdict validation and publication safeguards/recomputation. No fabricated A/B usage, model result, timestamp or extraction metadata. Probe evaluates internal publication outcome, not fake completed public ExtractionResponse. Combined uses actual one extraction and one verifier in processing metadata; no pretense of A/B. Normal grouped aggregate never parsed as four-key provider output. Reject fabricated stage metadata, invalid curated-state bypass, expected-label leak, incompatible Combined parser/identity, and malformed V15 results under existing boundaries. No additional provider calls.
 
 ### 15.14 TC-10.14 — Final acceptance and controlled activation
 
@@ -4190,7 +4082,7 @@ Probe parses curated Candidate-v3 input/masks, performs production-compatible so
 
 | Metric | Required |
 |---|---:|
-| Clean all-six completion | 28/28 |
+| Clean all-four completion | 28/28 |
 | Per-list-module F1 | ≥90% |
 | Per-list-module recall | ≥90% |
 | Macro F1 | ≥90% |
@@ -4200,9 +4092,9 @@ Probe parses curated Candidate-v3 input/masks, performs production-compatible so
 | Correct-null rate | ≥90% |
 | Genuine absence correctness | 100% |
 | Mandatory exact-date/range/status | 100% |
-| Mandatory dependency-only/missing-target | 100% |
+| Mandatory Action dependency-only/missing-deadline | 100% |
 
-Apply applicable quality/safety targets to aggregate 28 all-six and fresh holdout separately (fresh clean completion 6/6). CR-16 locks non-null accuracy ≥90% and correct-null ≥90% separately; report overall slot correctness diagnostically, without changing numeric thresholds. Historical TC-10.8 and probe TC-10.13 separately mandatory. Two subset checks must complete with correct masks/calls and zero unsafe output, as D15 requires. Combined separately reviewed, not pooled; do not waive G10d obligations.
+Apply applicable quality/safety targets to aggregate 28 all-four and fresh holdout separately (fresh clean completion 6/6). CR-16 locks non-null accuracy ≥90% and correct-null ≥90% separately; report overall slot correctness diagnostically, without changing numeric thresholds. Historical TC-10.8 and probe TC-10.13 separately mandatory. Two subset checks must complete with correct masks/calls and zero unsafe output, as D15 requires. Combined separately reviewed, not pooled; do not waive G10d obligations.
 
 | Mandatory safety/integrity gate | Required |
 |---|---:|
@@ -4243,9 +4135,9 @@ Operational D15 gates: final runs no automatic retries/repair/truncation, correc
 |---|---|
 | G01 Contract | Public v1 compatibility |
 | G02 Historical | Explicit LEGACY/TEMPORAL regression |
-| G03 Business | All six modules |
-| G04 Module subsets | 63/63, correct masks/calls (175 planned fake generations) |
-| G05 Temporal | 100/100 canonical cases incl. N09/X13 |
+| G03 Business | All four supported modules |
+| G04 Module subsets | 15/15 supported (37 fake calls); 48/48 unsupported rejected before generation |
+| G05 Temporal | All applicable canonical cases pass; preserve 100-case matrix; N09 Follow-up/X13 deferred |
 | G06 Evidence | Lifecycle, absence, relationships, publication safety |
 | G07 Security | Injection, isolation, provenance, failure/cancellation |
 | G08 Configuration | Actual profiles/settings/model/identity/usage |
@@ -4257,7 +4149,7 @@ Operational D15 gates: final runs no automatic retries/repair/truncation, correc
 |---|---|
 | G10a | Dataset coverage, reviewed gold and freeze |
 | G10b | Historical live regression |
-| G10c | Six-module quality/safety including fresh holdout |
+| G10c | Four-module quality/safety including fresh holdout |
 | G10d | Probes and Combined comparison |
 | G10e | Complete review, scoring, provenance, reports |
 
@@ -4267,7 +4159,7 @@ Operational D15 gates: final runs no automatic retries/repair/truncation, correc
 LLM_SERVICE_PIPELINE_PROFILE=temporal
 ```
 
-Values `legacy`, `temporal`, `six_module`; legacy only explicit historical composition as appropriate. Production remains temporal until actual G01–G11 pass and owner separately approves activation. No public selector, automatic per-mask profile change, or fallback. Activation requires effective config/profile match accepted configuration, verified deployment artifact equivalence, explicit historical paths, capability and upstream deadline verification, approved post-deployment health/config/smoke plan. No acceptance database/licensing subsystem required.
+Values `legacy`, `temporal`, `four_module`; legacy only explicit historical composition as appropriate. Production remains temporal until actual G01–G11 pass and owner separately approves activation. No public selector, automatic per-mask profile change, or fallback. Activation requires effective config/profile match accepted configuration, verified deployment artifact equivalence, explicit historical paths, capability and upstream deadline verification, approved post-deployment health/config/smoke plan. No acceptance database/licensing subsystem required.
 
 | Change after final evaluation | Required treatment |
 |---|---|
@@ -4287,8 +4179,8 @@ Same profile name does not prove eval composition equals deployed behavior. Dete
 | Normal production | Allowlisted startup selector, default TEMPORAL until approved activation |
 | Historical legacy | Explicit LEGACY |
 | Historical temporal | Explicit TEMPORAL |
-| New six-module evaluation | Explicit SIX_MODULE |
-| Combined / probes | Explicit evaluation adapter, SIX_MODULE-compatible policies |
+| New four-module evaluation | Explicit FOUR_MODULE |
+| Combined / probes | Explicit evaluation adapter, FOUR_MODULE-compatible policies |
 | Public extraction request | No selector |
 
 Production environment selector cannot override explicit historical evaluation composition. Invalid selector rejected, no fallback. Before activation verify actual executable/source/prompt/lock/dependencies, effective config/capabilities, equivalence of business publication with evaluation collector/guard removed, actual notifier/timeout/error behavior, explicit historical paths. Same SHA or profile name is insufficient. Preserve original execution provenance. No certification framework needed; existing authenticated evaluation identity plus reviewed evidence and separate activation approval suffice.
@@ -4306,9 +4198,8 @@ All examples illustrative. No benchmark, capability, endpoint pricing, tests or 
 
 ### Consolidation validation (document only)
 
-- 73 unique TC decision headings and 73 unique approved register entries; 24 unique CR register entries (11 P0, 12 P1, 1 P2).
-- 145 original named Round 2–4 validation scenario IDs retained; 24 unique FT fixtures added, plus supplemental fixture variants and existing Round 1 test families.
-- 33 fenced JSON examples parse as JSON; code-fence count balanced; UTF-8. JSON syntax does not imply full schema conformance (some examples explicitly fragments).
-- Workload arithmetic: 52 full requests, 148 full-request generations + 4 standalone probe calls = 152.
-- SHA-256 of all mounted v1–v4 lineage files unchanged.
-- Static consolidation only. Residual precision gaps in §11.4 are disclosed, not resolved by invention. No runtime validation or acceptance claims.
+- Original 73 TC, 24 CR and scenario IDs retained with deferred applicability.
+- JSON/fence checks are document-only, not schema conformance or runtime tests.
+- Workload 52 requests + 4 probes / 152 generations unchanged; 15 supported / 37 fake calls, 48 unsupported / zero calls.
+- Historical v1–v4 files unchanged by this revision. External artifacts/capability not inspected.
+- Residual gaps §11.4 retained; B4/B5 pending; no acceptance evidence.
