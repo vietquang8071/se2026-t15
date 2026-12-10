@@ -8,9 +8,11 @@ hoặc database của App, không chạy model/GPU local.
 
 - `src/audio`: controller, worker, media, provider, transcript và export.
 - `prisma`: schema/migration riêng (`AudioAsset`, `AudioJob`).
-- `test/audio`: fixture tổng hợp và kiểm tra FFmpeg/provider contract/export.
+- `test/audio`: fixture tổng hợp, kiểm tra FFmpeg/provider contract/export và contract fixtures `AUD-01`.
+- `test/fixtures/contract-v2`: bộ mẫu JSON chuẩn Transcript v2, metadata MP4 có offset và job/error cho App/LLM tích hợp.
 - `test/http`: HTTP với PostgreSQL thật, provider giả; tạo/xóa database test riêng.
-- `scripts`: client xử lý file và benchmark VietMed có transcript đối chiếu.
+- `test/integration`: kiểm thử tích hợp liên service Next.js rewrite + App API + Audio Service + PostgreSQL.
+- `scripts`: client xử lý file, script smoke-check môi trường staging và benchmark VietMed có transcript đối chiếu.
 
 ## Chạy local từ root repo
 
@@ -78,7 +80,7 @@ Client upload, gọi process, poll job và tải:
 `transcript.json`, `.txt`, `.srt`, `.md`, `.xlsx`, `.pdf`, cùng `metadata.json`.
 Excel v2 có hai sheet Transcript/Metadata; transcript v1 cũ vẫn có sheet Words. PDF được render từ cùng Markdown
 do service sinh ra và nhúng font tiếng Việt. Đây là **bản chép lời**, chưa phải
-biên bản sáu module của LLM.
+biên bản bốn module MVP của LLM.
 
 File đã tải về máy nằm ngoài vòng đời dữ liệu của server; DELETE/expiry trên
 server không xóa các bản download của client. Không commit audio/transcript thật.
@@ -135,6 +137,10 @@ pnpm --filter @meeting-minutes/audio test:audio
 pnpm --filter @meeting-minutes/audio test:http
 pnpm --filter @meeting-minutes/audio lint
 pnpm --filter @meeting-minutes/audio typecheck
+# Với database test riêng của App đã migrate và build database/api/audio:
+API_TEST_DATABASE_URL="$DATABASE_URL" pnpm --filter @meeting-minutes/audio test:app-integration
+# Kiểm tra nhanh một instance Audio đang chạy (local hoặc staging, mặc định không gọi provider trả phí):
+AUDIO_BASE_URL=http://127.0.0.1:3002 pnpm --filter @meeting-minutes/audio verify:staging
 ```
 
 Test HTTP cần PostgreSQL và user có quyền tạo database test. Provider được thay

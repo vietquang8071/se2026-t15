@@ -1,5 +1,19 @@
 # Audio — kết quả kiểm tra 25/10/2026
 
+## Cập nhật kiểm chứng contract v2 và tích hợp liên dịch vụ — 10/12/2026
+
+- **Gia cố validation & ranh giới Transcript v2 (`AUD-01`):**
+  - Chặn tra cứu prototype key và query parameter lạ trên `/export` (`INVALID_EXPORT_FORMAT`) và `/media` (`INVALID_MEDIA_VARIANT`); chuẩn hóa lỗi Busboy multipart thành `400 INVALID_MULTIPART` kèm dọn sạch file tạm trong `incoming/`; trả `Retry-After: 2` khi `429 UPLOAD_BUSY`; thống nhất `410 AUDIO_EXPIRED` trong giao dịch `renameSpeaker`.
+  - Bảo đảm mọi segment trong Transcript v2 có `0 <= start < end <= duration_sec` (kể cả khi kẹp biên dung sai `0.05s`) và `text` không rỗng khoảng trắng, tương thích trực tiếp với `ExtractionRequest` v1 của LLM Service.
+  - Bổ sung bộ fixtures chuẩn `AUD-01` tại [`apps/audio/test/fixtures/contract-v2/`](../apps/audio/test/fixtures/contract-v2/) (audio nhiều speaker có overlap, MP4 có `source_audio_start_sec: 0.25` và speaker `unknown`, ca không phát hiện lời nói, metadata và job/error).
+- **Kết quả chạy kiểm thử tự động offline/local:**
+  - `pnpm --filter @meeting-minutes/audio exec prisma validate --config prisma.config.ts`, `lint`, `typecheck`, `build`: **Pass**.
+  - `pnpm --filter @meeting-minutes/audio test:audio`: **50/50 pass**, 0 fail, 0 skip.
+  - `pnpm --filter @meeting-minutes/audio test:http` (PostgreSQL 17 riêng, provider giả): **17/17 pass**, 0 fail, 0 skip — bao phủ đủ 5 định dạng (`wav`, `mp3`, `m4a`, `webm`, `mp4`) đi xuyên qua worker `upload → process → job → transcript`, biên 100 MB / >60 phút (`AUDIO_TOO_LONG`), file rỗng/hỏng, multipart lỗi, `UPLOAD_BUSY` (`Retry-After: 2`), `X-Audio-Process-If`, Range `206` (bounded/open-ended/suffix) và `416`, khôi phục sau restart và hết hạn/xóa vật lý.
+  - `pnpm --filter @meeting-minutes/audio test:app-integration` (Next.js production rewrite + App API + Audio Service + 2 database PostgreSQL 17): **1/1 pass** — bao phủ WAV >10 MiB và MP4 có `audio_start_sec` offset (retention 30/60 ngày), đối chiếu SHA-256, Range `206`/`416`, mốc `segments[0].start` theo timeline nguồn, chặn quyền tài khoản khác (`404`) và chặn đọc/dọn vật lý khi hết hạn (`410`/`404`) trong khi metadata meeting vẫn đọc được.
+  - `pnpm --filter @meeting-minutes/audio verify:staging` chạy thử với instance Audio độc lập trên PostgreSQL 17: **Pass** cho đủ 5 định dạng, Range `206`/`416`, kiểm tra lỗi đầu vào và `DELETE`.
+- **Giới hạn xác minh:** Các suite tự động ở trên dùng provider giả để kiểm tra contract, bảo mật biên và độ bền hệ thống; không thay thế nghiệm thu ASR live trên host staging hoặc nghiệm thu UI tua trình phát của `APP-10`.
+
 ## Pipeline một model — kiểm tra 27/10/2026
 
 - Kiểm tra thật riêng với 60 giây đầu của mẫu VietMed ghép bên dưới: một job,

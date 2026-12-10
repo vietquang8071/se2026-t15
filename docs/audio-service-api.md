@@ -50,7 +50,8 @@ Response minh họa:
   "retention_days": 30,
   "created_at": "2026-10-25T09:00:00.000Z",
   "expires_at": "2026-11-24T09:00:00.000Z",
-  "job_id": null
+  "job_id": null,
+  "process_preconditions": true
 }
 ```
 
@@ -96,9 +97,12 @@ Job mới trả transcript `schema_version: 2`, theo segment từ provider:
 ```
 
 Không có `words` trong v2. Timestamp giây theo **file nguồn**, đã cộng MP4 audio
-start offset một lần; seek WAV normalized trừ offset. Giữ ranh giới segment và
-text provider, cho phép overlap; nhãn `unknown` chỉ phản ánh provider không
-xác định. Nhãn không xác minh danh tính. PATCH chỉ đổi tên hiển thị.
+start offset một lần; seek WAV normalized trừ offset. Mọi segment xuất ra trong v2
+đều có `0 <= start < end <= duration_sec`, sắp theo `start` không giảm và có `text`
+không rỗng (các lượt rỗng/chỉ có khoảng trắng từ provider được bỏ qua). Giữ ranh giới
+segment và text lời nói của provider, cho phép overlap; nhãn `unknown` chỉ phản ánh
+provider không xác định (`speakers` có mục `{ "id": "unknown", "name": "Chưa xác định" }`).
+Nhãn không xác minh danh tính. PATCH chỉ đổi tên hiển thị.
 
 Transcript v1 cũ vẫn được trả nguyên schema v1, rename và export được. Excel v1
 có Transcript/Words/Metadata; v2 chỉ có Transcript/Metadata. PDF render từ
@@ -129,18 +133,48 @@ dùng envelope NestJS. Lỗi worker nằm trong `job.error`, không đổi HTTP 
 
 | HTTP | Code tiêu biểu                                                                                                                                                                                       |
 | ---- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 400  | FILE_REQUIRED, INVALID_RETENTION_DAYS, INVALID_SPEAKER_NAME, INVALID_EXPORT_FORMAT, INVALID_MEDIA_VARIANT, INVALID_AUDIO_PATH, EMPTY_AUDIO, lỗi multipart                                            |
+| 400  | FILE_REQUIRED, INVALID_MULTIPART, INVALID_RETENTION_DAYS, INVALID_PROCESS_CONDITION, INVALID_SPEAKER_NAME, INVALID_EXPORT_FORMAT, INVALID_MEDIA_VARIANT, INVALID_AUDIO_PATH, EMPTY_AUDIO, LIMIT_* (multer) |
 | 401  | Thiếu/sai service key                                                                                                                                                                                |
 | 404  | AUDIO_NOT_FOUND, JOB_NOT_FOUND, SPEAKER_NOT_FOUND, MEDIA_NOT_FOUND                                                                                                                                   |
-| 409  | TRANSCRIPT_NOT_READY, MEDIA_NOT_READY, JOB_RETRY_LIMIT, JOB_CONFIGURATION_CHANGED, LEGACY_PIPELINE_CHECKPOINT                                                                                          |
+| 409  | PROCESS_CONDITION_FAILED, TRANSCRIPT_NOT_READY, MEDIA_NOT_READY, JOB_RETRY_LIMIT, JOB_CONFIGURATION_CHANGED, LEGACY_PIPELINE_CHECKPOINT                                                              |
 | 410  | AUDIO_EXPIRED                                                                                                                                                                                        |
 | 413  | AUDIO_TOO_LARGE                                                                                                                                                                                      |
 | 415  | UNSUPPORTED_AUDIO_FORMAT                                                                                                                                                                             |
-| 416  | Range không hợp lệ                                                                                                                                                                                   |
-| 422  | INVALID_AUDIO, AUDIO_TOO_LONG, PROVIDER_FILE_TOO_LARGE, INVALID_SOURCE_TIMELINE                                                                                                                                               |
-| 429  | UPLOAD_BUSY                                                                                                                                                                                          |
+| 416  | Range không hợp lệ (`Content-Range: bytes */{size}`, body rỗng)                                                                                                                                      |
+| 422  | INVALID_AUDIO, AUDIO_TOO_LONG, PROVIDER_FILE_TOO_LARGE, INVALID_PROCESSED_DURATION, INVALID_SOURCE_TIMELINE                                                                                          |
+| 429  | UPLOAD_BUSY (kèm header `Retry-After: 2`)                                                                                                                                                            |
 | 502  | PROVIDER_AUTH_FAILED, PROVIDER_REQUEST_REJECTED, PROVIDER_INVALID_RESPONSE, PROVIDER_INVALID_DIARIZATION |
 | 503  | OPENAI_KEY_MISSING, PROVIDER_QUOTA_EXHAUSTED, PROVIDER_UNAVAILABLE, AUDIO_TOOL_UNAVAILABLE, AUDIO_INSPECTION_TIMEOUT, AUDIO_PROCESSING_TIMEOUT, AUDIO_PROCESSING_FAILED, PDF_FONT_UNAVAILABLE        |
+
+Ngoài các mã trên, `job.error` trong worker còn có thể ghi `JOB_CANCELLED` (khi job bị hủy do xóa/hết hạn) hoặc `AUDIO_JOB_FAILED` (lỗi bất ngờ khi thực thi job). Query lạ ngoài `format` trên `/export` và ngoài `variant` trên `/media` bị từ chối `400` tương ứng với `INVALID_EXPORT_FORMAT` và `INVALID_MEDIA_VARIANT`.
+
+## Bàn giao tích hợp AUD-01 cho App và LLM
+
+Bộ mẫu JSON chuẩn đã được kiểm thử tự động tại [`apps/audio/test/fixtures/contract-v2/`](../apps/audio/test/fixtures/contract-v2/) và kiểm chứng trong [`contract-v2-fixtures.test.mjs`](../apps/audio/test/audio/contract-v2-fixtures.test.mjs):
+
+- `transcript-v2-standard.json`: transcript v2 chuẩn nhiều người nói, có đoạn nói chồng (`overlap`) vẫn giữ thứ tự `start` không giảm.
+- `transcript-v2-mp4-offset-unknown.json`: transcript v2 từ file MP4 có `source_audio_start_sec: 0.25` và đoạn có `speaker: "unknown"`.
+- `transcript-v2-empty-speech.json`: ca không phát hiện lời nói (`segments: []`, `speakers: []`).
+- `audio-upload-mp4-offset.json`: metadata upload/tra cứu asset MP4 có `process_preconditions: true`.
+- `job-and-error-examples.json`: các trạng thái job (`queued`, `running`, `completed`, `failed`) và envelope lỗi HTTP.
+
+### Quy tắc ánh xạ Transcript v2 sang App (`APP-07`) và LLM Contract v1
+
+| Trường tại Audio Transcript v2 | Đích tại App / LLM `ExtractionRequest` v1 | Quy tắc bắt buộc |
+| --- | --- | --- |
+| `duration_sec` | `meeting.duration_seconds` | Số thực dương theo container nguồn; mọi segment thỏa `end <= duration_sec`. |
+| `language` (`"vi"`) | `transcript.language` | Mã BCP-47 hợp lệ (`"vi"`). |
+| `segments[].id` (`SEG-0001`...) | `transcript.segments[].id` | Giữ nguyên ID segment trong cùng `revision_id` để truy ngược nguồn. |
+| `segments[].start`, `segments[].end` | `transcript.segments[].start`, `end` | Đã ở timeline nguồn (`timeline: "source"`), đã cộng `source_audio_start_sec` đúng một lần; không cộng thêm lần hai ở App hay Web. |
+| `segments[].speaker` | `transcript.segments[].speaker_id` | Nếu bằng `"unknown"` phải chuyển thành `null` khi gọi LLM; các ID `"speaker_1"`, `"speaker_2"` giữ nguyên string. Không đưa `"unknown"` vào `meeting.participants[].speaker_ids`. |
+| `segments[].text` | `transcript.segments[].text` | Luôn có ký tự lời nói khác khoảng trắng. |
+| `segments: []` | Trạng thái không có lời nói | Không gửi sang `POST /v1/extractions` như transcript có lời nói (LLM trả `422 EMPTY_TRANSCRIPT`, non-retryable). |
+
+### Quy tắc tua playback, phân loại retry và cấu hình staging nội bộ
+
+- **Playback & seek (`APP-09`, `APP-10`, `AUD-03`):** Khi phát bản gốc (`variant=source` qua `/api/meetings/{id}/media`), trình phát tua trực tiếp tới `segment.start` (kể cả MP4 có `audio_start_sec > 0`). Chỉ khi phát trực tiếp WAV chuẩn hóa (`variant=normalized`) mới dùng `Math.max(0, segment.start - source_audio_start_sec)`.
+- **Retry job (`APP-06`):** Chỉ hai mã `job.error` là tạm thời và cho phép retry khi `attempts < 3`: `PROVIDER_UNAVAILABLE` và `AUDIO_PROCESSING_TIMEOUT` (gửi kèm `X-Audio-Process-If: <attempts_hiện_tại>`). Các mã lỗi job khác là lỗi cố định, không retry tự động.
+- **Cấu hình staging nội bộ (`AUD-01`/`AUD-02`):** Đặt `AUDIO_HOST`, `AUDIO_PORT`, `AUDIO_DATABASE_URL` (tách riêng khỏi `DATABASE_URL` của App), `AUDIO_STORAGE_DIR` bền vững, `AUDIO_API_KEY` (>= 24 ký tự, khớp với `APP_AUDIO_API_KEY` ở App backend), `OPENAI_API_KEY` và `AUDIO_PDF_FONT`. Có thể kiểm tra nhanh endpoint staging bằng `AUDIO_BASE_URL=<origin> pnpm --filter @meeting-minutes/audio verify:staging` (thêm `-- --with-process` khi muốn kiểm tra cả một job thật qua provider).
 
 Xem [README service](../apps/audio/README.md) về cấu hình, giới hạn chất lượng,
 model/provider lifecycle, chạy Docker và kiểm thử thực tế.
