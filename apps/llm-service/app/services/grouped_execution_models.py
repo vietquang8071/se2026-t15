@@ -82,6 +82,7 @@ _FAILURE_CODES = {
     'provider_truncated': {'PROVIDER_FAILURE'},
     'candidate_schema_invalid': {'INVALID_STRUCTURED_OUTPUT'},
     'source_validation_failed': {'UNVERIFIED_EVIDENCE'},
+    'verdict_schema_invalid': {'INVALID_STRUCTURED_OUTPUT'},
     'internal_invariant': {'INTERNAL_ERROR'},
 }
 
@@ -90,6 +91,7 @@ _FAILURE_CODES = {
 class RequestExecutionContext:
     plan: GroupedExtractionPlan = field(repr=False)
     execution_id: bytes = field(default_factory=lambda: token_bytes(32), repr=False)
+    verification_required: bool = False
 
     def __post_init__(self):
         self.validate()
@@ -97,11 +99,21 @@ class RequestExecutionContext:
     def validate(self):
         try:
             if (type(self.plan) is not GroupedExtractionPlan or type(self.plan._integrity) is not bytes
-                    or type(self.execution_id) is not bytes or len(self.execution_id) != 32):
+                    or type(self.execution_id) is not bytes or len(self.execution_id) != 32
+                    or type(self.verification_required) is not bool):
                 raise ValueError()
             self.plan.validate()
         except (ValueError, TypeError, AttributeError):
             raise ValueError('Invalid execution context.') from None
+
+    @property
+    def execution_stages(self):
+        self.validate()
+        if not self.verification_required:
+            return self.plan.stages
+        requested = self.plan.request.extraction.requested_modules
+        mask = tuple(m for m in ('meeting_summary', 'action_items') if m in requested)
+        return self.plan.stages + (('verification', mask),)
 
 
 @dataclass(frozen=True, slots=True)
@@ -126,12 +138,14 @@ class GenerationStageMetadata:
     candidate_binding: bytes | None = field(default=None, repr=False)
     plan_binding: bytes = field(default=b'', repr=False)
     association_binding: bytes = field(default=b'', repr=False)
+    verification_binding: bytes | None = field(default=None, repr=False)
+    prompt_binding: bytes | None = field(default=None, repr=False)
 
     def __post_init__(self):
         self.validate()
 
     @classmethod
-    def create(cls, context, stage, *, source_validated=None, **kwargs):
+    def create(cls, context, stage, *, source_validated=None, verification_binding=None, prompt_binding=None, **kwargs):
         try:
             if type(context) is not RequestExecutionContext:
                 raise ValueError()
@@ -146,10 +160,12 @@ class GenerationStageMetadata:
                     raise ValueError()
                 candidate_binding = source_validated._original_binding
             plan_binding = _binding(plan)
-            association = sha256(context.execution_id + plan_binding + stage.encode() + (candidate_binding or b'')).digest()
-            return cls(context=context, plan=plan, stage=stage, requested_modules=dict(plan.stages)[stage],
+            stages = dict(context.execution_stages)
+            association = sha256(context.execution_id + bytes([context.verification_required]) + plan_binding + stage.encode() + (candidate_binding or b'') + (verification_binding or b'') + (prompt_binding or b'')).digest()
+            return cls(context=context, plan=plan, stage=stage, requested_modules=stages[stage],
                        profile=plan.profile, candidate_binding=candidate_binding,
-                       plan_binding=plan_binding, association_binding=association, **kwargs)
+                       plan_binding=plan_binding, association_binding=association,
+                       verification_binding=verification_binding, prompt_binding=prompt_binding, **kwargs)
         except (ValueError, TypeError, KeyError, AttributeError):
             raise ValueError('Invalid generation stage metadata.') from None
 
@@ -161,10 +177,10 @@ class GenerationStageMetadata:
             self.plan.validate()
             if (self.context.plan != self.plan or type(self.plan._integrity) is not bytes
                     or type(self.plan_binding) is not bytes or self.plan_binding != _binding(self.plan)
-                    or type(self.stage) is not str or self.stage not in ('group_a', 'group_b')
+                    or type(self.stage) is not str or self.stage not in dict(self.context.execution_stages)
                     or type(self.requested_modules) is not tuple
                     or any(type(m) is not str for m in self.requested_modules)
-                    or not self.requested_modules or self.requested_modules != dict(self.plan.stages)[self.stage]
+                    or not self.requested_modules or self.requested_modules != dict(self.context.execution_stages)[self.stage]
                     or type(self.profile) is not PipelineProfile or self.profile != SIX_MODULE_PROFILE
                     or any(type(getattr(self.profile, name)) is not str for name in ('extraction', 'candidate', 'evidence', 'verdict', 'temporal_policy'))
                     or not _identity(self.provider) or not _identity(self.requested_model_id)
@@ -173,8 +189,10 @@ class GenerationStageMetadata:
                     or (self.elapsed_seconds is not None and not _number(self.elapsed_seconds))
                     or type(self.effective_settings) is not EffectiveGenerationSettings
                     or (self.candidate_binding is not None and type(self.candidate_binding) is not bytes)
+                    or (self.verification_binding is not None and type(self.verification_binding) is not bytes)
+                    or (self.prompt_binding is not None and type(self.prompt_binding) is not bytes)
                     or type(self.association_binding) is not bytes
-                    or self.association_binding != sha256(self.context.execution_id + self.plan_binding + self.stage.encode() + (self.candidate_binding or b'')).digest()):
+                    or self.association_binding != sha256(self.context.execution_id + bytes([self.context.verification_required]) + self.plan_binding + self.stage.encode() + (self.candidate_binding or b'') + (self.verification_binding or b'') + (self.prompt_binding or b'')).digest()):
                 raise ValueError()
             self.effective_settings.validate()
             if self.token_usage is not None:
@@ -188,16 +206,22 @@ class GenerationStageMetadata:
             if self.outcome == 'succeeded':
                 if (self.returned_model_id != self.requested_model_id or self.error_code is not None
                         or self.failure_category is not None or self.finish_category != 'stop'
-                        or type(self.candidate_binding) is not bytes or len(self.candidate_binding) != 32):
+                        or (self.stage != 'verification' and (type(self.candidate_binding) is not bytes or len(self.candidate_binding) != 32))
+                        or (self.stage == 'verification' and (self.candidate_binding is not None or type(self.verification_binding) is not bytes or len(self.verification_binding) != 32 or type(self.prompt_binding) is not bytes or len(self.prompt_binding) != 32))
+                        or (self.stage != 'verification' and (self.verification_binding is not None or self.prompt_binding is not None))):
                     raise ValueError()
             elif self.outcome == 'failed':
                 if (type(self.failure_category) is not str or self.failure_category not in _FAILURE_CODES
+                        or self.verification_binding is not None or self.prompt_binding is not None
                         or (self.error_code is not None and type(self.error_code) is not str)
                         or self.error_code not in _FAILURE_CODES[self.failure_category]
                         or (self.failure_category == 'cancelled' and self.error_code is not None)
-                        or (self.failure_category in ('candidate_schema_invalid', 'source_validation_failed')
+                        or (self.failure_category in ('candidate_schema_invalid', 'source_validation_failed', 'verdict_schema_invalid')
                             and (self.returned_model_id != self.requested_model_id
                                  or self.finish_category != 'stop' or self.candidate_binding is not None))
+                        or (self.failure_category == 'verdict_schema_invalid' and self.stage != 'verification')
+                        or (self.stage == 'verification' and self.failure_category in ('candidate_schema_invalid', 'source_validation_failed'))
+                        or (self.stage == 'verification' and self.candidate_binding is not None)
                         or (self.failure_category == 'provider_truncated'
                             and self.finish_category not in (None, 'length'))):
                     raise ValueError()
@@ -259,7 +283,8 @@ class GroupedExecutionResult:
                     raise ValueError()
                 if first is None:
                     first = meta
-                elif (meta.context.execution_id != first.context.execution_id
+                elif (meta.context != first.context
+                      or meta.context.execution_id != first.context.execution_id
                       or meta.provider != first.provider or meta.requested_model_id != first.requested_model_id
                       or meta.returned_model_id != first.returned_model_id
                       or meta.effective_settings.temperature != first.effective_settings.temperature
@@ -343,14 +368,14 @@ class RequestStageDiagnostics:
         self._context.validate()
         if (self._context.plan != self._plan or self._plan_binding != _binding(self._plan)
                 or self._plan_binding != _binding(self._context.plan)
-                or len(records) > len(self._plan.stages)):
+                or len(records) > len(self._context.execution_stages)):
             raise ValueError()
         previous = first = None
-        for record, (stage, mask) in zip(records, self._plan.stages):
+        for record, (stage, mask) in zip(records, self._context.execution_stages):
             if type(record) is not GenerationStageMetadata:
                 raise ValueError()
             record.validate()
-            if (record.context.execution_id != self._context.execution_id
+            if (record.context != self._context or record.context.execution_id != self._context.execution_id
                     or record.plan != self._plan or record.plan_binding != self._plan_binding
                     or record.stage != stage or record.requested_modules != mask
                     or (previous is not None and (previous.outcome == 'failed'

@@ -1,6 +1,7 @@
 """Load approved, versioned prompt templates from this application package."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from hashlib import sha256
 from pathlib import Path
 from string import Template
 
@@ -44,6 +45,17 @@ class EvidencePromptBundle:
     prompt_version: str
     system_template: str
     verification_template: str
+
+
+@dataclass(frozen=True, slots=True)
+class GroupedEvidencePromptBundle:
+    prompt_version: str
+    system_template: str = field(repr=False)
+    verification_template: str = field(repr=False)
+    _integrity: bytes = field(repr=False)
+
+    def __post_init__(self):
+        validate_grouped_evidence_bundle(self)
 
 
 @dataclass(frozen=True, slots=True)
@@ -102,6 +114,16 @@ class PromptRegistry:
             verification_template=verification_template,
         )
 
+    def get_grouped_evidence(self, prompt_version: str = 'evidence-v1.5') -> GroupedEvidencePromptBundle:
+        if type(prompt_version) is not str or prompt_version != 'evidence-v1.5':
+            raise PromptRegistryError('Unsupported grouped evidence version.')
+        try:
+            system = self._read_template('v1_5/evidence_system.md')
+            template = self._read_template('v1_5/evidence_verification.md')
+        except PromptRegistryError:
+            raise PromptRegistryError('Grouped evidence resources could not be loaded.') from None
+        return GroupedEvidencePromptBundle(prompt_version, system, template, _evidence_digest(prompt_version, system, template))
+
     def get_grouped(self, prompt_version: str, stage: str, modules: tuple[str, ...]) -> GroupedPromptBundle:
         if prompt_version != "extract-v1.2" or stage not in GROUP_MODULES:
             raise PromptRegistryError("Unsupported grouped prompt version or stage.")
@@ -147,3 +169,25 @@ def validate_grouped_bundle(bundle: GroupedPromptBundle, prompt_version: str, ca
                        if match.group("named") or match.group("braced")]
         if not template.is_valid() or set(identifiers) != expected or len(identifiers) != len(expected):
             raise PromptRegistryError("Grouped prompt placeholders are invalid.")
+
+
+def _evidence_digest(version: str, system: str, template: str) -> bytes:
+    return sha256(repr((version, system, template)).encode('utf-8')).digest()
+
+
+def validate_grouped_evidence_bundle(bundle: GroupedEvidencePromptBundle) -> None:
+    """Validate already prepared V15 resources without filesystem access."""
+    try:
+        if (type(bundle) is not GroupedEvidencePromptBundle or type(bundle.prompt_version) is not str
+                or bundle.prompt_version != 'evidence-v1.5' or type(bundle._integrity) is not bytes
+                or any(type(value) is not str or not value.strip() for value in (bundle.system_template, bundle.verification_template))
+                or bundle._integrity != _evidence_digest(bundle.prompt_version, bundle.system_template, bundle.verification_template)):
+            raise ValueError()
+        required = {'request_context_json', 'participant_mapping_json', 'transcript_segments_json', 'artifact_contexts_json', 'claims_json'}
+        for content, expected in ((bundle.system_template, set()), (bundle.verification_template, required)):
+            template = Template(content)
+            names = [m.group('named') or m.group('braced') for m in template.pattern.finditer(content) if m.group('named') or m.group('braced')]
+            if not template.is_valid() or set(names) != expected or len(names) != len(expected):
+                raise ValueError()
+    except (ValueError, TypeError, AttributeError):
+        raise PromptRegistryError('Invalid grouped evidence resources.') from None

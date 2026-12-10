@@ -193,3 +193,20 @@ def create_verified_extraction_service(
         response_builder=ResponseBuilder(temporal_processor=processor),
         profile=profile,
     )
+
+
+def create_grouped_verification_orchestrator(
+    settings: Settings, *, provider: LLMProvider | None = None, provider_name: str | None = None,
+    model_id: str | None = None, registry=None, require_parameters: bool | None = None,
+    allow_fallbacks: bool | None = None,
+):
+    """Compose the internal extraction plus shared verifier, without network I/O."""
+    from app.services.grouped_evidence import GroupedEvidenceVerifier
+    from app.services.grouped_verification_orchestration import GroupedVerificationOrchestrator
+    from app.prompts.registry import PromptRegistry
+
+    snapshot = _grouped_settings_snapshot(settings)
+    resources = registry if registry is not None else PromptRegistry()
+    extraction = create_grouped_extraction_orchestrator(snapshot, provider=provider, provider_name=provider_name,
+        model_id=model_id, registry=resources, require_parameters=require_parameters, allow_fallbacks=allow_fallbacks)
+    return GroupedVerificationOrchestrator(extraction, GroupedEvidenceVerifier(extraction, snapshot), resources)

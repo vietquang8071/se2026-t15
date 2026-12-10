@@ -86,7 +86,10 @@ class EvidenceVerifier:
         if result.model_id != prepared.model_id:
             raise ProviderConfigurationError
         try:
-            output_model = EvidenceVerificationOutputV14 if rendered.prompt_version == "evidence-v1.4" else EvidenceVerificationOutput
+            output_model = {
+                "evidence-v1.3": EvidenceVerificationOutput,
+                "evidence-v1.4": EvidenceVerificationOutputV14,
+            }[rendered.prompt_version]
             parsed = output_model.model_validate_json(result.content)
             verdicts = tuple(
                 VerificationVerdict(

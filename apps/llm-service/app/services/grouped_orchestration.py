@@ -152,7 +152,7 @@ class GroupedExtractionOrchestrator:
             except (ValueError, TypeError, AttributeError):
                 raise ProviderConfigurationError() from None
 
-    async def run(self, request, *, deadline=None, diagnostics_factory=None):
+    async def run(self, request, *, deadline=None, diagnostics_factory=None, _verification_required=False):
         loop = asyncio.get_running_loop()
         if deadline is not None and (type(deadline) not in (int, float) or not math.isfinite(deadline)):
             raise ValueError('Invalid request deadline.')
@@ -182,7 +182,9 @@ class GroupedExtractionOrchestrator:
                             raise ValueError()
                 except (ValueError, TypeError, AttributeError, KeyError):
                     raise ProviderConfigurationError() from None
-                context = RequestExecutionContext(plan)
+                if type(_verification_required) is not bool:
+                    raise ExtractionServiceError(code='INTERNAL_ERROR')
+                context = RequestExecutionContext(plan, verification_required=_verification_required)
                 collector = None
                 if diagnostics_factory is not None:
                     try:
