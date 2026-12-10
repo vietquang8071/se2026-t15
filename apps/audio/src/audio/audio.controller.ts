@@ -185,10 +185,12 @@ export class AudioController {
   @Get(":id/export")
   async download(
     @Param("id") id: string,
-    @Query("format") format: unknown,
+    @Query() query: Record<string, unknown>,
     @Res() response: Response,
   ) {
-    const selected = format === undefined ? "json" : format;
+    if (Object.keys(query).some((key) => key !== "format"))
+      throw new AudioServiceError("INVALID_EXPORT_FORMAT", 400);
+    const selected = query.format === undefined ? "json" : query.format;
     if (!isExportFormat(selected))
       throw new AudioServiceError("INVALID_EXPORT_FORMAT", 400);
     const transcript = await this.audio.transcript(id);
@@ -206,15 +208,17 @@ export class AudioController {
   @Get(":id/media")
   async media(
     @Param("id") id: string,
-    @Query("variant") variant: unknown,
+    @Query() query: Record<string, unknown>,
     @Req() request: Request,
     @Res() response: Response,
   ) {
     const asset = await this.audio.get(id);
+    const variant = query.variant;
     if (
-      variant !== undefined &&
-      variant !== "source" &&
-      variant !== "normalized"
+      Object.keys(query).some((key) => key !== "variant") ||
+      (variant !== undefined &&
+        variant !== "source" &&
+        variant !== "normalized")
     )
       throw new AudioServiceError("INVALID_MEDIA_VARIANT", 400);
     const normalized = variant === "normalized";

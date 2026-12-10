@@ -257,6 +257,29 @@ test(
       Buffer.from(await partial.arrayBuffer()),
       original.subarray(0, 1024),
     );
+    const suffix = await fetch(`${meeting}/media`, {
+      headers: { ...headers, Range: "bytes=-512" },
+    });
+    assert.equal(suffix.status, 206);
+    assert.equal(
+      suffix.headers.get("Content-Range"),
+      `bytes ${original.length - 512}-${original.length - 1}/${original.length}`,
+    );
+    assert.deepEqual(
+      Buffer.from(await suffix.arrayBuffer()),
+      original.subarray(original.length - 512),
+    );
+    for (const invalidRange of ["bytes=999999999-", "bytes=-0"]) {
+      const unsatisfiable = await fetch(`${meeting}/media`, {
+        headers: { ...headers, Range: invalidRange },
+      });
+      assert.equal(unsatisfiable.status, 416, invalidRange);
+      assert.equal(
+        unsatisfiable.headers.get("Content-Range"),
+        `bytes */${original.length}`,
+      );
+      assert.equal((await unsatisfiable.arrayBuffer()).byteLength, 0);
+    }
     const forbidden = await fetch(`${meeting}/media`, {
       headers: { Cookie: other },
     });
@@ -279,6 +302,167 @@ test(
       await audio.db.audioAsset.findUnique({ where: { id: row.audioId } }),
       null,
     );
+
+    // AUD-03 & AUD-04: 60-day MP4 with audio_start_sec offset, source-timeline
+    // transcript alignment, open-ended/invalid Range proxy and cross-service expiry.
+    const offsetMp4 = join(root, "offset.mp4");
+    await run(
+      "ffmpeg",
+      [
+        "-nostdin",
+        "-v",
+        "error",
+        "-y",
+        "-f",
+        "lavfi",
+        "-i",
+        "color=black:size=16x16:rate=10:duration=1",
+        "-itsoffset",
+        "0.25",
+        "-f",
+        "lavfi",
+        "-i",
+        "sine=frequency=440:sample_rate=16000:duration=0.5",
+        "-c:v",
+        "libx264",
+        "-c:a",
+        "aac",
+        "-shortest",
+        offsetMp4,
+      ],
+      { timeout: 15000 },
+    );
+    const mp4Original = await readFile(offsetMp4);
+    const createdMp4Meeting = await fetch(`${webOrigin}/api/meetings`, {
+      method: "POST",
+      headers: { ...json, Cookie: owner },
+      body: JSON.stringify({
+        title: "MP4 offset meeting",
+        anchor_date: "2026-12-10",
+      }),
+    });
+    assert.equal(createdMp4Meeting.status, 201);
+    const { id: mp4MeetingId } = await createdMp4Meeting.json();
+    const mp4Meeting = `${webOrigin}/api/meetings/${mp4MeetingId}`;
+    const mp4Body = new FormData();
+    mp4Body.set("retention_days", "60");
+    mp4Body.set(
+      "file",
+      await openAsBlob(offsetMp4, { type: "video/mp4" }),
+      "offset.mp4",
+    );
+    const mp4Upload = await fetch(`${mp4Meeting}/audio`, {
+      method: "POST",
+      headers,
+      body: mp4Body,
+    });
+    assert.equal(mp4Upload.status, 201, await mp4Upload.clone().text());
+    const mp4Uploaded = await mp4Upload.json();
+    const mp4Row = await db.meetingAudio.findUniqueOrThrow({
+      where: { meetingId: mp4MeetingId },
+    });
+    assert.equal(mp4Row.retentionDays, 60);
+    assert.equal(mp4Row.expiresAt.toISOString(), mp4Uploaded.expires_at);
+    const mp4Asset = await audio.db.audioAsset.findUniqueOrThrow({
+      where: { id: mp4Row.audioId },
+    });
+    assert.equal(
+      mp4Asset.expiresAt.getTime() - mp4Asset.createdAt.getTime(),
+      60 * 86400_000,
+    );
+
+    const mp4Start = await fetch(`${mp4Meeting}/processing`, {
+      method: "POST",
+      headers,
+    });
+    assert.equal(mp4Start.status, 202);
+    let mp4Worker;
+    for (let attempt = 0; attempt < 200; attempt++) {
+      mp4Worker = await audio.db.audioJob.findUnique({
+        where: { audioId: mp4Row.audioId },
+      });
+      if (["completed", "failed"].includes(mp4Worker?.status)) break;
+      await delay(100);
+    }
+    assert.equal(mp4Worker?.status, "completed", mp4Worker?.errorCode);
+    assert.equal(providerCalls, 2);
+    const persistedMp4Transcript = (
+      await audio.db.audioAsset.findUniqueOrThrow({
+        where: { id: mp4Row.audioId },
+      })
+    ).transcript;
+    assert.equal(persistedMp4Transcript.schema_version, 2);
+    assert.ok(persistedMp4Transcript.source_audio_start_sec > 0);
+    assert.ok(
+      Math.abs(
+        persistedMp4Transcript.segments[0].start -
+          (0.05 + persistedMp4Transcript.source_audio_start_sec),
+      ) < 1e-9,
+    );
+
+    const mp4Full = await fetch(`${mp4Meeting}/media`, { headers });
+    assert.equal(mp4Full.status, 200);
+    assert.equal(mp4Full.headers.get("Content-Type"), "video/mp4");
+    assert.equal(
+      digest(Buffer.from(await mp4Full.arrayBuffer())),
+      digest(mp4Original),
+    );
+    const mp4OpenRange = await fetch(`${mp4Meeting}/media`, {
+      headers: { ...headers, Range: "bytes=64-" },
+    });
+    assert.equal(mp4OpenRange.status, 206);
+    assert.equal(
+      mp4OpenRange.headers.get("Content-Range"),
+      `bytes 64-${mp4Original.length - 1}/${mp4Original.length}`,
+    );
+    assert.deepEqual(
+      Buffer.from(await mp4OpenRange.arrayBuffer()),
+      mp4Original.subarray(64),
+    );
+    const mp4InvalidRange = await fetch(`${mp4Meeting}/media`, {
+      headers: { ...headers, Range: "bytes=20-10" },
+    });
+    assert.equal(mp4InvalidRange.status, 416);
+    assert.equal(
+      mp4InvalidRange.headers.get("Content-Range"),
+      `bytes */${mp4Original.length}`,
+    );
+    assert.equal((await mp4InvalidRange.arrayBuffer()).byteLength, 0);
+
+    // Upstream Audio expiry denies App playback immediately, and physical cleanup
+    // purges Audio transcript/jobs while App meeting metadata remains accessible.
+    await audio.db.audioAsset.update({
+      where: { id: mp4Row.audioId },
+      data: { expiresAt: new Date(0) },
+    });
+    const upstreamExpired = await fetch(`${mp4Meeting}/media`, { headers });
+    assert.equal(upstreamExpired.status, 410);
+    await upstreamExpired.body.cancel();
+    await audio.cleanup();
+    assert.equal(
+      await audio.db.audioAsset.findUnique({ where: { id: mp4Row.audioId } }),
+      null,
+    );
+    assert.equal(
+      await audio.db.audioJob.count({ where: { audioId: mp4Row.audioId } }),
+      0,
+    );
+    const upstreamPurged = await fetch(`${mp4Meeting}/media`, { headers });
+    assert.equal(upstreamPurged.status, 404);
+    await upstreamPurged.body.cancel();
+    await db.meetingAudio.update({
+      where: { meetingId: mp4MeetingId },
+      data: { expiresAt: new Date(0) },
+    });
+    assert.equal((await fetch(`${mp4Meeting}/media`, { headers })).status, 410);
+    assert.equal(
+      (await fetch(`${mp4Meeting}/processing`, { headers })).status,
+      410,
+    );
+    const survivingMeeting = await fetch(mp4Meeting, { headers });
+    assert.equal(survivingMeeting.status, 200);
+    assert.equal((await survivingMeeting.json()).id, mp4MeetingId);
+
     assert.deepEqual(await readdir(audio.incoming), []);
   },
 );
