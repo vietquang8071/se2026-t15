@@ -24,7 +24,7 @@ from app.services.grouped_execution_models import (
     UsageSnapshot, _identity,
 )
 from app.services.grouped_planning import GroupedExtractionPlan
-from app.services.grouped_source_validation import GroupedSourceValidator
+from app.services.grouped_source_validation import GroupedSourceValidator, SourceValidatedGroup, _binding
 from app.services.pipeline_profile import SIX_MODULE_PROFILE
 from app.services.preflight import (
     PromptPreparationError, SummaryDurationNotRepresentableError,
@@ -259,13 +259,20 @@ class GroupedExtractionOrchestrator:
             except CandidateParseError:
                 category, code = 'candidate_schema_invalid', 'INVALID_STRUCTURED_OUTPUT'
                 raise ExtractionServiceError(code=code) from None
+            original_json = candidate.model_dump_json()
             _check_deadline(deadline)
             try:
                 source = self._source_validator.validate(plan, stage, candidate)
             except SourceValidationFailure:
                 category, code = 'source_validation_failed', 'UNVERIFIED_EVIDENCE'
                 raise ExtractionServiceError(code=code) from None
+            if type(source) is not SourceValidatedGroup:
+                raise ValueError('Invalid source state.')
             source.validate()
+            if (source.plan != plan or source._plan_binding != _binding(plan)
+                    or source.stage != stage or source.mask != mask
+                    or source._original_json != original_json):
+                raise ValueError('Invalid source state.')
             _check_deadline(deadline)
             outcome, category = 'succeeded', None
         except asyncio.CancelledError as error:
@@ -278,6 +285,8 @@ class GroupedExtractionOrchestrator:
             caught, category, code = error, 'request_timeout', 'REQUEST_TIMEOUT'
         except ProviderError as error:
             caught, code = error, error.code
+            if isinstance(error, ProviderTruncatedResponseError):
+                finish = 'length'
             category = ('configuration' if isinstance(error, ProviderConfigurationError) else
                         'provider_rate_limit' if isinstance(error, ProviderRateLimitError) else
                         'provider_timeout' if isinstance(error, ProviderTimeoutError) else

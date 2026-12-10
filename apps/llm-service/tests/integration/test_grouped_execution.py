@@ -242,3 +242,28 @@ def test_concurrent_request_deadlines_are_independent():
         assert contexts[0].records[0].failure_category == 'request_timeout'
         assert contexts[1].records[0].outcome == 'succeeded'
     asyncio.run(run())
+
+
+def test_openrouter_length_truncation_records_observed_finish_without_guessing_usage():
+    import httpx
+    from app.providers.errors import ProviderTruncatedResponseError
+    from app.providers.openrouter import OpenRouterAdapter
+    calls = []
+    def respond(http_request):
+        calls.append(http_request)
+        return httpx.Response(200, json={'model': 'model', 'choices': [{'finish_reason': 'length', 'message': {'role': 'assistant', 'content': '{}'}}], 'usage': {'prompt_tokens': 5, 'completion_tokens': 7}})
+    settings = Settings(openrouter_model='model', openrouter_api_key='fake-key')
+    adapter = OpenRouterAdapter(settings, transport_factory=lambda: httpx.MockTransport(respond))
+    engine = create_grouped_extraction_orchestrator(settings, provider=adapter, provider_name='openrouter')
+    collectors = []
+    def diagnostics(context):
+        collector = RequestStageDiagnostics(context)
+        collectors.append(collector)
+        return collector
+    with pytest.raises(ProviderTruncatedResponseError) as error:
+        asyncio.run(engine.run(request(['action_items', 'meeting_summary']), diagnostics_factory=diagnostics))
+    assert error.value.code == 'PROVIDER_FAILURE'
+    assert len(calls) == 1
+    record, = collectors[0].records
+    assert (record.outcome, record.finish_category, record.failure_category, record.error_code) == ('failed', 'length', 'provider_truncated', 'PROVIDER_FAILURE')
+    assert record.returned_model_id is None and record.token_usage is None

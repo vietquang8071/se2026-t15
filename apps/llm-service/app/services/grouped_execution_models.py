@@ -79,7 +79,7 @@ _FAILURE_CODES = {
     'request_timeout': {'REQUEST_TIMEOUT'},
     'cancelled': {None},
     'provider_failure': {'PROVIDER_FAILURE'},
-    'provider_truncated': {'PROVIDER_FAILURE', 'INVALID_STRUCTURED_OUTPUT'},
+    'provider_truncated': {'PROVIDER_FAILURE'},
     'candidate_schema_invalid': {'INVALID_STRUCTURED_OUTPUT'},
     'source_validation_failed': {'UNVERIFIED_EVIDENCE'},
     'internal_invariant': {'INTERNAL_ERROR'},
@@ -193,10 +193,11 @@ class GenerationStageMetadata:
             elif self.outcome == 'failed':
                 if (type(self.failure_category) is not str or self.failure_category not in _FAILURE_CODES
                         or (self.error_code is not None and type(self.error_code) is not str)
-                        or self.error_code not in _FAILURE_CODES[self.failure_category] | {None}
+                        or self.error_code not in _FAILURE_CODES[self.failure_category]
                         or (self.failure_category == 'cancelled' and self.error_code is not None)
                         or (self.failure_category in ('candidate_schema_invalid', 'source_validation_failed')
-                            and self.finish_category not in (None, 'stop'))
+                            and (self.returned_model_id != self.requested_model_id
+                                 or self.finish_category != 'stop' or self.candidate_binding is not None))
                         or (self.failure_category == 'provider_truncated'
                             and self.finish_category not in (None, 'length'))):
                     raise ValueError()
@@ -326,36 +327,51 @@ class RequestStageDiagnostics:
 
     def record(self, metadata: GenerationStageMetadata):
         try:
-            if type(metadata) is not GenerationStageMetadata or type(self._records) is not tuple:
-                raise ValueError()
-            self._plan.validate()
-            self._context.validate()
-            metadata.validate()
-            if self._plan_binding != _binding(self._plan) or metadata.plan != self._plan or metadata.plan_binding != self._plan_binding or metadata.context.execution_id != self._context.execution_id:
-                raise ValueError()
-            for record in self._records:
-                record.validate()
-            expected = tuple(stage for stage, _ in self._plan.stages)
-            if (len(self._records) >= len(expected) or metadata.stage != expected[len(self._records)]
-                    or (self._records and (self._records[-1].outcome == 'failed' or metadata.started_at < self._records[-1].completed_at))):
-                raise ValueError()
-            self._records += (metadata,)
+            self._validate_records(self._records)
+            proposed = self._records + (metadata,)
+            self._validate_records(proposed)
+            self._records = proposed
         except (ValueError, TypeError, AttributeError):
             raise ValueError('Invalid diagnostic record.') from None
+
+    def _validate_records(self, records):
+        if (type(self._context) is not RequestExecutionContext
+                or type(self._plan) is not GroupedExtractionPlan
+                or type(self._plan_binding) is not bytes or type(records) is not tuple):
+            raise ValueError()
+        self._plan.validate()
+        self._context.validate()
+        if (self._context.plan != self._plan or self._plan_binding != _binding(self._plan)
+                or self._plan_binding != _binding(self._context.plan)
+                or len(records) > len(self._plan.stages)):
+            raise ValueError()
+        previous = first = None
+        for record, (stage, mask) in zip(records, self._plan.stages):
+            if type(record) is not GenerationStageMetadata:
+                raise ValueError()
+            record.validate()
+            if (record.context.execution_id != self._context.execution_id
+                    or record.plan != self._plan or record.plan_binding != self._plan_binding
+                    or record.stage != stage or record.requested_modules != mask
+                    or (previous is not None and (previous.outcome == 'failed'
+                                                  or record.started_at < previous.completed_at))):
+                raise ValueError()
+            if first is not None:
+                settings, expected = record.effective_settings, first.effective_settings
+                if (record.provider != first.provider or record.requested_model_id != first.requested_model_id
+                        or (settings.temperature, settings.structured_output_mode, settings.provider_timeout_seconds,
+                            settings.require_parameters, settings.allow_fallbacks, settings.application_fallback)
+                        != (expected.temperature, expected.structured_output_mode, expected.provider_timeout_seconds,
+                            expected.require_parameters, expected.allow_fallbacks, expected.application_fallback)):
+                    raise ValueError()
+            else:
+                first = record
+            previous = record
 
     @property
     def records(self):
         try:
-            if type(self._records) is not tuple:
-                raise ValueError()
-            self._plan.validate()
-            self._context.validate()
-            if self._plan_binding != _binding(self._plan):
-                raise ValueError()
-            for record in self._records:
-                if type(record) is not GenerationStageMetadata:
-                    raise ValueError()
-                record.validate()
+            self._validate_records(self._records)
             return self._records
         except (ValueError, TypeError, AttributeError):
             raise ValueError('Invalid diagnostic context.') from None

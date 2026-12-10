@@ -382,3 +382,52 @@ def test_usage_snapshot_survives_provider_mutation():
     copy = result.stage_metadata[0].token_usage.to_provider()
     copy.output_tokens = 99
     assert (result.extraction_usage.input_tokens, result.extraction_usage.output_tokens) == (2, 3)
+
+
+@pytest.mark.parametrize('mode', ['empty', 'content', 'in_place', 'source_order', 'wrong_type', 'wrong_stage', 'wrong_request', 'group_b'])
+def test_source_validator_must_return_original_parsed_candidate(mode):
+    from app.services.grouped_source_validation import GroupedSourceValidator
+    from app.services.grouped_planning import GroupedExtractionPlan
+    original = response('a')
+    action = {'task': 'private sentinel', 'owner': None, 'raw_due_expression': None, 'priority': None, 'context': None,
+              'source_segment_ids': ['seg-a2', 'seg-a1'], 'temporal_source_segment_ids': [], 'temporal_context_candidate': None}
+    original.content = json.dumps({'decision_log': None, 'open_issues': None, 'action_items': [action]})
+    class SubstitutingValidator:
+        def validate(self, plan, stage, candidate):
+            if stage == 'group_a' and mode == 'group_b':
+                return GroupedSourceValidator().validate(plan, stage, candidate)
+            if mode == 'wrong_type':
+                return object()
+            if mode == 'wrong_stage':
+                from app.schemas.candidates import GroupBCandidate
+                other = GroupBCandidate.model_validate({'follow_up_items': None, 'timeline_events': None, 'meeting_summary': {'overview': 'other', 'source_segment_ids': ['seg-a1'], 'key_topics': []}})
+                return GroupedSourceValidator().validate(plan, 'group_b', other)
+            if mode == 'wrong_request':
+                other_request = plan.request
+                other_request.transcript.revision_id = 'other-revision'
+                return GroupedSourceValidator().validate(GroupedExtractionPlan.prepare(other_request), stage, candidate)
+            if mode == 'in_place':
+                candidate.action_items.clear()
+                replacement = candidate
+            else:
+                replacement = candidate.model_copy(deep=True)
+                if mode == 'empty':
+                    replacement.action_items = []
+                elif mode == 'content':
+                    replacement.action_items[0].task = 'different'
+                elif mode == 'source_order':
+                    replacement.action_items[0].source_segment_ids.reverse()
+                elif mode == 'group_b':
+                    replacement.meeting_summary.overview = 'changed'
+            return GroupedSourceValidator().validate(plan, stage, replacement)
+    provider = Provider(original, response('b'))
+    records = []
+    with pytest.raises(ExtractionServiceError) as error:
+        asyncio.run(make(provider, source_validator=SubstitutingValidator()).run(request(['action_items', 'meeting_summary']), diagnostics_factory=collector_factory(records)))
+    assert error.value.code == 'INTERNAL_ERROR'
+    assert len(provider.calls) == (2 if mode == 'group_b' else 1)
+    record = records[0].records[-1]
+    assert (record.outcome, record.failure_category, record.error_code) == ('failed', 'internal_invariant', 'INTERNAL_ERROR')
+    assert record.returned_model_id == 'model' and record.finish_category == 'stop'
+    assert record.token_usage.input_tokens == 2
+    assert 'private sentinel' not in str(error.value) + repr(records[0].records)

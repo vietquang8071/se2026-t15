@@ -115,8 +115,8 @@ def test_failed_records_and_diagnostic_isolation():
 @pytest.mark.parametrize('category,code', [('candidate_schema_invalid', 'INVALID_STRUCTURED_OUTPUT'), ('source_validation_failed', 'UNVERIFIED_EVIDENCE'), ('cancelled', None)])
 def test_failure_after_response(category, code):
     plan = prepare(('action_items',))
-    record = metadata(plan, 'group_a', outcome='failed', returned_model_id='different', error_code=code, failure_category=category)
-    assert record.returned_model_id == 'different'
+    record = metadata(plan, 'group_a', outcome='failed', returned_model_id='model', error_code=code, failure_category=category)
+    assert record.returned_model_id == 'model'
 
 
 def test_candidate_and_request_provenance():
@@ -289,3 +289,104 @@ def test_failure_finish_category_matches_observed_failure():
     with pytest.raises(ValueError):
         metadata(plan, 'group_a', outcome='failed', error_code='INVALID_STRUCTURED_OUTPUT',
                  failure_category='candidate_schema_invalid', finish_category='length')
+
+
+@pytest.mark.parametrize('category,code', [('candidate_schema_invalid', 'INVALID_STRUCTURED_OUTPUT'), ('source_validation_failed', 'UNVERIFIED_EVIDENCE')])
+@pytest.mark.parametrize('changes', [dict(returned_model_id='different'), dict(returned_model_id=None), dict(finish_category=None), dict(finish_category='unknown'), dict(error_code=None)])
+def test_post_response_failures_require_valid_observations(category, code, changes):
+    plan = prepare(('action_items',))
+    arguments = dict(outcome='failed', failure_category=category, error_code=code)
+    arguments.update(changes)
+    with pytest.raises(ValueError):
+        metadata(plan, 'group_a', **arguments)
+
+
+@pytest.mark.parametrize('corruption', ['foreign', 'reversed', 'duplicate', 'overlap', 'provider', 'model', 'settings', 'list', 'binding', 'context', 'after_failure'])
+def test_diagnostics_revalidate_whole_collection(corruption):
+    plan = prepare()
+    context = RequestExecutionContext(plan)
+    ga, gb = source(plan, 'group_a'), source(plan, 'group_b')
+    first = metadata(plan, 'group_a', ga, context=context)
+    second = metadata(plan, 'group_b', gb, context=context)
+    collector = RequestStageDiagnostics(context)
+    values = (first, second)
+    if corruption == 'foreign':
+        values = (metadata(plan, 'group_a', ga),)
+    elif corruption == 'reversed':
+        values = (second, first)
+    elif corruption == 'duplicate':
+        values = (first, first)
+    elif corruption == 'overlap':
+        values = (first, replace(second, started_at=START))
+    elif corruption == 'provider':
+        values = (first, replace(second, provider='other'))
+    elif corruption == 'model':
+        values = (first, replace(second, requested_model_id='other', returned_model_id='other'))
+    elif corruption == 'settings':
+        values = (first, replace(second, effective_settings=replace(second.effective_settings, provider_timeout_seconds=99)))
+    elif corruption == 'list':
+        values = [first]
+    elif corruption == 'binding':
+        collector._plan_binding = bytearray(collector._plan_binding)
+    elif corruption == 'context':
+        collector._context = RequestExecutionContext(prepare(('action_items',)))
+    elif corruption == 'after_failure':
+        failed = metadata(plan, 'group_a', context=context, outcome='failed', returned_model_id=None, token_usage=None, error_code='PROVIDER_TIMEOUT', finish_category=None, failure_category='provider_timeout')
+        values = (failed, second)
+    collector._records = values
+    with pytest.raises(ValueError):
+        _ = collector.records
+    with pytest.raises(ValueError):
+        collector.record(second)
+
+
+def test_diagnostics_allow_partial_prefix_distinct_caps_and_failed_model_mismatch():
+    plan = prepare()
+    context = RequestExecutionContext(plan)
+    first = metadata(plan, 'group_a', source(plan, 'group_a'), context=context)
+    second = metadata(plan, 'group_b', context=context, outcome='failed', returned_model_id='unexpected-model',
+                      failure_category='configuration', error_code='PROVIDER_CONFIGURATION_ERROR',
+                      effective_settings=replace(first.effective_settings, max_output_tokens=12345))
+    collector = RequestStageDiagnostics(context)
+    assert collector.records == ()
+    collector.record(first)
+    assert collector.records == (first,)
+    collector.record(second)
+    assert collector.records == (first, second)
+    assert collector.records[-1].returned_model_id == 'unexpected-model'
+
+
+@pytest.mark.parametrize('change', [lambda d: d.update(request_id='other'), lambda d: d['transcript'].update(revision_id='other')])
+def test_diagnostics_reject_other_request_or_revision(change):
+    plan = prepare()
+    other = prepare(change=change)
+    foreign = metadata(other, 'group_a', source(other, 'group_a'))
+    collector = RequestStageDiagnostics(RequestExecutionContext(plan))
+    collector._records = (foreign,)
+    with pytest.raises(ValueError):
+        _ = collector.records
+    with pytest.raises(ValueError):
+        collector.record(foreign)
+
+
+def test_diagnostics_reject_proposed_mismatch_without_storing_it():
+    plan = prepare()
+    context = RequestExecutionContext(plan)
+    first = metadata(plan, 'group_a', source(plan, 'group_a'), context=context)
+    second = metadata(plan, 'group_b', source(plan, 'group_b'), context=context, provider='different')
+    collector = RequestStageDiagnostics(context)
+    collector.record(first)
+    with pytest.raises(ValueError):
+        collector.record(second)
+    assert collector.records == (first,)
+
+
+@pytest.mark.parametrize('category,code', [('configuration', 'PROVIDER_CONFIGURATION_ERROR'), ('provider_rate_limit', 'PROVIDER_RATE_LIMIT'), ('provider_timeout', 'PROVIDER_TIMEOUT'), ('request_timeout', 'REQUEST_TIMEOUT'), ('provider_failure', 'PROVIDER_FAILURE'), ('provider_truncated', 'PROVIDER_FAILURE'), ('internal_invariant', 'INTERNAL_ERROR')])
+def test_known_failed_categories_reject_missing_and_wrong_codes(category, code):
+    plan = prepare(('action_items',))
+    for wrong in (None, 'VALIDATION_ERROR'):
+        with pytest.raises(ValueError):
+            metadata(plan, 'group_a', outcome='failed', failure_category=category, error_code=wrong)
+    valid = metadata(plan, 'group_a', outcome='failed', failure_category=category, error_code=code,
+                     returned_model_id=None, token_usage=None, finish_category=None)
+    assert valid.error_code == code
