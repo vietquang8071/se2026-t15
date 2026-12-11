@@ -43,15 +43,20 @@ from app.prompts.grouped_evidence_renderer import project_grouped_evidence
 from app.schemas.candidates import GroupBCandidate
 
 
-def build(modules, actions=None, topics=None, *, text='hello'):
-    data = json.loads((Path(__file__).parents[2] / 'fixtures/requests/summary_actions_request.json').read_text())
+def build(modules, actions=None, topics=None, *, text='hello', decisions=None, fixture=None):
+    path = fixture or (Path(__file__).parents[2] / 'fixtures/requests/summary_actions_request.json')
+    data = json.loads(path.read_text())
     data['extraction']['requested_modules'] = modules
     data['transcript']['segments'][0]['text'] = text
     plan = GroupedExtractionPlan.prepare(ExtractionRequest.model_validate(data))
     validator = GroupedSourceValidator()
     groups = {}
-    if 'action_items' in modules:
-        candidate = GroupACandidate.model_validate({'decision_log': None, 'open_issues': None, 'action_items': actions if actions is not None else []})
+    if 'action_items' in modules or 'decision_log' in modules:
+        candidate = GroupACandidate.model_validate({
+            'decision_log': (decisions if decisions is not None else []) if 'decision_log' in modules else None,
+            'open_issues': None,
+            'action_items': (actions if actions is not None else []) if 'action_items' in modules else None,
+        })
         groups['group_a'] = validator.validate(plan, 'group_a', candidate)
     if 'meeting_summary' in modules:
         candidate = GroupBCandidate.model_validate({'meeting_summary': {'overview': 'Tổng kết', 'source_segment_ids': ['seg-a1'], 'key_topics': topics or []}})
@@ -70,6 +75,11 @@ def build(modules, actions=None, topics=None, *, text='hello'):
 def action(task, sources, **changes):
     return {'task': task, 'owner': None, 'priority': None, 'context': None, 'raw_due_expression': None,
             'source_segment_ids': sources, 'temporal_source_segment_ids': [], 'temporal_context_candidate': None, **changes}
+
+
+def decision(text, sources, **changes):
+    return {'decision': text, 'rationale': None, 'alternatives_considered': None,
+            'source_segment_ids': sources, **changes}
 
 
 def sections(rendered):
@@ -103,6 +113,25 @@ def test_summary_only_has_no_absence_and_empty_topics():
     contexts, claims = project_grouped_evidence(state)
     assert list(contexts) == ['summary']
     assert [c['claim_id'] for c in claims] == ['summary.overview']
+
+
+def test_decision_contexts_keep_original_indexes_and_bind_absence_to_module():
+    fixture = Path(__file__).parents[2] / 'fixtures/requests/decision_mixed_request.json'
+    populated = build(['decision_log'], decisions=[decision('Use PostgreSQL for MVP', ['seg-d2', 'seg-d1']),
+        decision('invalid', ['missing']), decision('Keep the current schema temporarily', ['seg-d2'])], fixture=fixture)
+    contexts, claims = project_grouped_evidence(populated)
+    assert list(contexts) == ['decisions[0]', 'decisions[2]']
+    assert contexts['decisions[0]']['source_segment_ids'] == ['seg-d1', 'seg-d2']
+    assert [item['claim_id'] for item in claims] == [
+        'decisions[0].decision', 'decisions[0].active_state',
+        'decisions[2].decision', 'decisions[2].active_state']
+    assert 'actions' not in contexts
+
+    empty = build(['decision_log'], decisions=[], fixture=fixture)
+    contexts, claims = project_grouped_evidence(empty)
+    assert contexts == {'decisions': {'module': 'decision_log'}}
+    assert [(item['claim_id'], item['target_id'], item['source_segment_ids']) for item in claims] == [
+        ('decisions.absence', 'decisions', [])]
 
 
 def test_render_preserves_request_transcript_and_literal_injection():
@@ -161,6 +190,23 @@ def test_render_uses_prepared_resource_without_reload(tmp_path, monkeypatch):
     rendered = GroupedEvidenceRenderer(Settings()).render(extraction(), bundle)
     rendered.validate()
     assert rendered.prompt_version == 'evidence-v1.5'
+
+
+def test_decision_prompt_resources_preserve_fc_d01_and_bind_digest():
+    from app.prompts.registry import GroupedEvidencePromptBundle, _evidence_digest
+
+    state = extraction()
+    registry = PromptRegistry()
+    bundle = registry.get_grouped_evidence()
+    assert 'by clear consensus or by authority evidenced for that choice' in bundle.system_template
+    assert 'decisions.absence' in bundle.system_template
+    assert 'Remaining uncertainty must concern timing or temporal determination, not the dependency’s ownership, applicability or meaning.' in bundle.system_template
+    assert bundle._integrity == _evidence_digest(bundle.prompt_version, bundle.system_template, bundle.verification_template)
+
+    changed = GroupedEvidencePromptBundle(bundle.prompt_version, bundle.system_template + '\n', bundle.verification_template,
+        _evidence_digest(bundle.prompt_version, bundle.system_template + '\n', bundle.verification_template))
+    renderer = GroupedEvidenceRenderer(Settings())
+    assert renderer.render(state, bundle)._integrity != renderer.render(state, changed)._integrity
 
 
 def test_settings_snapshot_and_rendered_mutations_are_detected():
