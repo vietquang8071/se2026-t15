@@ -304,6 +304,16 @@ class GroupedDuplicateSelectedExtraction:
         self.validate()
         return self.conflict_processed.verified_empty_actions
 
+    @property
+    def verified_empty_decisions(self):
+        self.validate()
+        return self.conflict_processed.verified_empty_decisions
+
+    @property
+    def verified_empty_decisions(self):
+        self.validate()
+        return self.conflict_processed.verified_empty_decisions
+
 
 class GroupedDuplicateProcessor:
     def process(self, processed: GroupedConflictProcessedExtraction) -> GroupedDuplicateSelectedExtraction:

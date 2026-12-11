@@ -139,6 +139,12 @@ def test_decision_active_state_classification(status, reason, kind, basis):
         (basis,), None),)
 
 
+def test_decision_disposition_target_is_a_valid_artifact_identity():
+    disposition = ArtifactDisposition('decisions[12]', 'rejected', 'mandatory_not_supported',
+                                      ('decisions[12].active_state',), None)
+    assert disposition.target_id == 'decisions[12]'
+
+
 def test_decision_core_failure_takes_precedence_over_supersession():
     _, verified = run(['decision_log'], verdicts={
         'decisions[0].decision': ('unsupported', 'negated'),
