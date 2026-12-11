@@ -15,11 +15,12 @@ from test_grouped_verification import Provider
 
 
 class PublicationProvider(Provider):
-    def __init__(self, actions=None, topics=None, verdicts=None, decisions=None):
+    def __init__(self, actions=None, topics=None, verdicts=None, decisions=None, issues=None):
         super().__init__()
         self.actions = actions
         self.topics = topics or []
         self.decisions = decisions
+        self.issues = issues
         self.statuses = verdicts or {}
 
     async def generate(self, value):
@@ -34,11 +35,11 @@ class PublicationProvider(Provider):
             return result
         self.calls.append(value)
         modules = json.loads(next(line for line in text.splitlines() if line.startswith('Requested modules: ')).split(': ', 1)[1])
-        if 'action_items' in modules or 'decision_log' in modules:
+        if 'action_items' in modules or 'decision_log' in modules or 'open_issues' in modules:
             decision = {'decision': 'Use PostgreSQL', 'rationale': None, 'alternatives_considered': None,
                         'source_segment_ids': ['seg-a1']}
             payload = {'decision_log': (self.decisions if self.decisions is not None else [decision]) if 'decision_log' in modules else None,
-                       'open_issues': None,
+                       'open_issues': (self.issues if self.issues is not None else [issue('database timeout')]) if 'open_issues' in modules else None,
                        'action_items': (self.actions if self.actions is not None else [action('work')]) if 'action_items' in modules else None}
         else:
             payload = {'meeting_summary': {'overview': 'overview', 'source_segment_ids': ['seg-a1'], 'key_topics': self.topics}}
@@ -58,6 +59,11 @@ def topic(name, source='seg-a1'):
 
 def decision(name, source='seg-a1'):
     return {'decision': name, 'rationale': None, 'alternatives_considered': None,
+            'source_segment_ids': [source]}
+
+
+def issue(name, source='seg-a1'):
+    return {'issue_or_question': name, 'raised_by': None, 'blocker_severity': None,
             'source_segment_ids': [source]}
 
 
@@ -174,6 +180,48 @@ def test_original_empty_decisions_preserves_distinct_state():
 
 def test_nonempty_decisions_cannot_become_empty():
     _, verified = run(['decision_log'], verdicts={'decisions[0].decision': ('unsupported', 'negated')})
+    with pytest.raises(EvidenceVerificationFailure) as exc:
+        GroupedMandatoryPublicationProcessor().process(verified)
+    assert exc.value.code == 'UNVERIFIED_EVIDENCE'
+
+
+def test_issue_core_and_unresolved_state_are_mandatory_with_exact_lifecycle_basis():
+    _, verified = run(['open_issues'], issues=[issue('resolved issue'), issue('database timeout')], verdicts={
+        'issues[0].unresolved_state': ('unsupported', 'resolved')})
+    result = GroupedMandatoryPublicationProcessor().process(verified)
+    assert result.eligible_target_ids == ('issues[1]',)
+    assert result.dispositions == (ArtifactDisposition('issues[0]', 'lifecycle_excluded',
+        'business_lifecycle_exclusion', ('issues[0].unresolved_state',), None),)
+    assert result.verified_empty_issues is False
+
+
+def test_issue_core_failure_takes_precedence_over_lifecycle_reason():
+    _, verified = run(['open_issues'], issues=[issue('unsupported question'), issue('database timeout')], verdicts={
+        'issues[0].issue_or_question': ('unsupported', 'negated'),
+        'issues[0].unresolved_state': ('unsupported', 'resolved')})
+    result = GroupedMandatoryPublicationProcessor().process(verified)
+    assert result.dispositions == (ArtifactDisposition('issues[0]', 'rejected',
+        'mandatory_not_supported', ('issues[0].issue_or_question',), None),)
+
+
+@pytest.mark.parametrize('status', ['uncertain', 'unsupported'])
+def test_original_empty_issues_requires_supported_absence(status):
+    _, verified = run(['open_issues'], issues=[], verdicts={'issues.absence': (status, None)})
+    with pytest.raises(EvidenceVerificationFailure) as exc:
+        GroupedMandatoryPublicationProcessor().process(verified)
+    assert exc.value.code == 'UNVERIFIED_EVIDENCE'
+
+
+def test_original_empty_issues_preserves_distinct_state():
+    _, verified = run(['open_issues'], issues=[])
+    result = GroupedMandatoryPublicationProcessor().process(verified)
+    assert result.verified_empty_issues is True
+    assert result.eligible_target_ids == result.dispositions == ()
+
+
+@pytest.mark.parametrize('reason', ['resolved', 'not_qualified'])
+def test_nonempty_issue_list_cannot_become_empty_by_lifecycle_exclusion(reason):
+    _, verified = run(['open_issues'], verdicts={'issues[0].unresolved_state': ('unsupported', reason)})
     with pytest.raises(EvidenceVerificationFailure) as exc:
         GroupedMandatoryPublicationProcessor().process(verified)
     assert exc.value.code == 'UNVERIFIED_EVIDENCE'

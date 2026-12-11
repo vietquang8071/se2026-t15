@@ -9,8 +9,8 @@ from app.services.temporal_resolver import TemporalResolver
 from app.services.validation_models import EvidenceVerificationFailure
 
 
-def _integrity(verified, eligible, dispositions, empty_actions, empty_decisions):
-    return sha256(pickle.dumps((verified, eligible, dispositions, empty_actions, empty_decisions), protocol=5)).digest()
+def _integrity(verified, eligible, dispositions, empty_actions, empty_decisions, empty_issues):
+    return sha256(pickle.dumps((verified, eligible, dispositions, empty_actions, empty_decisions, empty_issues), protocol=5)).digest()
 
 
 def _derive(verified):
@@ -53,6 +53,21 @@ def _derive(verified):
                 failed = claim_ids[0] if core.status != 'supported' else claim_ids[1]
                 decided.append(ArtifactDisposition(target, 'rejected', 'mandatory_not_supported', (failed,), None))
             continue
+        if target.startswith('issues['):
+            claim_ids = (f'{target}.issue_or_question', f'{target}.unresolved_state')
+            core, lifecycle = (verdicts[claim_id] for claim_id in claim_ids)
+            if any(verdict.claim.target_id != target for verdict in (core, lifecycle)):
+                raise ValueError()
+            if core.status == 'supported' and lifecycle.status == 'supported':
+                eligible.append(target)
+            elif (core.status == 'supported' and lifecycle.status == 'unsupported'
+                  and lifecycle.reason in {'resolved', 'not_qualified'}):
+                decided.append(ArtifactDisposition(target, 'lifecycle_excluded', 'business_lifecycle_exclusion',
+                                                   (claim_ids[1],), None))
+            else:
+                failed = claim_ids[0] if core.status != 'supported' else claim_ids[1]
+                decided.append(ArtifactDisposition(target, 'rejected', 'mandatory_not_supported', (failed,), None))
+            continue
         claim_id = 'summary.overview' if target == 'summary' else f'{target}.task' if target.startswith('actions[') else target
         verdict = verdicts[claim_id]
         if verdict.claim.target_id != target:
@@ -79,7 +94,13 @@ def _derive(verified):
             raise EvidenceVerificationFailure('UNVERIFIED_EVIDENCE', 'Mandatory evidence was not verified.')
     elif original.decision_log is not None and not any(t.startswith('decisions[') for t in eligible):
         raise EvidenceVerificationFailure('UNVERIFIED_EVIDENCE', 'Mandatory evidence was not verified.')
-    return tuple(eligible), tuple(decided), empty, empty_decisions
+    empty_issues = original.open_issues is not None and not original.open_issues
+    if empty_issues:
+        if verdicts['issues.absence'].status != 'supported':
+            raise EvidenceVerificationFailure('UNVERIFIED_EVIDENCE', 'Mandatory evidence was not verified.')
+    elif original.open_issues is not None and not any(t.startswith('issues[') for t in eligible):
+        raise EvidenceVerificationFailure('UNVERIFIED_EVIDENCE', 'Mandatory evidence was not verified.')
+    return tuple(eligible), tuple(decided), empty, empty_decisions, empty_issues
 
 
 class GroupedMandatoryPublicationProcessor:

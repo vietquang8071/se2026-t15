@@ -16,7 +16,7 @@ _CAUSES = {
     'lifecycle_excluded': {'business_lifecycle_exclusion'},
     'duplicate_suppressed': {'direct_duplicate'},
 }
-_TARGET = re.compile(r'(?:summary|summary\.key_topics\[(?:0|[1-9][0-9]*)\]|actions\[(?:0|[1-9][0-9]*)\]|decisions\[(?:0|[1-9][0-9]*)\])\Z')
+_TARGET = re.compile(r'(?:summary|summary\.key_topics\[(?:0|[1-9][0-9]*)\]|actions\[(?:0|[1-9][0-9]*)\]|decisions\[(?:0|[1-9][0-9]*)\]|issues\[(?:0|[1-9][0-9]*)\])\Z')
 
 
 @dataclass(frozen=True, slots=True)
@@ -53,6 +53,7 @@ class GroupedMandatoryValidatedExtraction:
     dispositions: tuple[ArtifactDisposition, ...]
     verified_empty_actions: bool
     verified_empty_decisions: bool
+    verified_empty_issues: bool
     _integrity: bytes = field(repr=False)
 
     def __post_init__(self):
@@ -67,13 +68,14 @@ class GroupedMandatoryValidatedExtraction:
                     or any(type(item) is not ArtifactDisposition for item in self.dispositions)
                     or type(self.verified_empty_actions) is not bool
                     or type(self.verified_empty_decisions) is not bool
+                    or type(self.verified_empty_issues) is not bool
                     or type(self._integrity) is not bytes):
                 raise ValueError()
             for item in self.dispositions:
                 item.__post_init__()
             expected = _derive(self.verified)
             if (expected != (self.eligible_target_ids, self.dispositions, self.verified_empty_actions,
-                             self.verified_empty_decisions)
+                             self.verified_empty_decisions, self.verified_empty_issues)
                     or self._integrity != _integrity(self.verified, *expected)):
                 raise ValueError()
         except Exception:
