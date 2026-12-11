@@ -6,7 +6,7 @@
 
 **Scope:** Internal Decision extraction planning, source validation, canonical claim projection, and V15 verification only
 
-**Status:** Implemented; targeted offline verification passed. Decision publication and Open Issues remain out of scope.
+**Status:** Implemented and remediated after review; targeted offline verification passed. Decision publication and Open Issues remain out of scope.
 
 ## Delivery summary
 
@@ -20,12 +20,12 @@ The evidence verifier now receives source-valid Decision contexts and module-bou
 |---|---|
 | D02; roadmap 05.2A | Decision prompt instructions cover finalized choices, evidenced authority or consensus, same-scope supersession, negative decisions, temporary scope, material conditions, and nullable rationale/alternatives. `tests/unit/prompts/test_decision_instructions.py` checks required guidance. |
 | TC-01 / TC-02 | `GROUPED_DEVELOPMENT_MODULES` and Group A prompt registry include `decision_log`; Candidate-v3 schemas are reused. Tests cover each of the seven Summary/Action/Decision masks and keep deferred modules rejected. The route gate rejects Decision before service/provider execution. |
-| TC-03.3–03.5, CR-22 | Source validation normalizes source IDs, records invalid original indexes/dispositions, and fails when a nonempty Decision list has no valid candidates. Aggregation binds request and transcript revision, preserves original target indexes, emits mandatory `.decision` and `.active_state`, non-null optional claims, and `decisions.absence` only for an originally empty requested array. Canonical propositions remain server-owned. |
+| TC-03.3–03.5 / TC-06.3, CR-22 | Source validation normalizes source IDs, records invalid original indexes/dispositions, and fails when a nonempty Decision list has no valid candidates. Aggregation binds request and transcript revision, preserves artifact indexes, emits mandatory `.decision` and `.active_state`, non-null optional claims, and `decisions.absence` only for an originally empty requested array. The absence claim/context target is kept separate from `original_targets` and artifact dispositions. Canonical propositions remain server-owned. |
 | TC-03.7–03.8 | Compact V15 contexts include source-valid Decision artifacts and exact module-bound absence context. Existing one-to-one exact claim coverage remains enforced. Tests cover Decision-only/mixed requests, original indexes, null/empty masks, and context projection. |
 | TC-04.2–04.5; applicable TC-05.1–05.3 | Decision reason compatibility follows business-content and qualification matrices, including `active_state + not_qualified` and rejection of incompatible lifecycle reasons. Duplicate endpoints are Decision core claims; conflict families include Decision core/lifecycle and optional narrative claims. Tests cover reason pairs and relationship constraints. |
 | TC-04.8; FC-D01 | Trusted Decision index mutation is rejected as an internal invariant failure. The FC-D01 dependency-only semantics remain verbatim in the V15 resource. Resource-digest binding remains dynamic over the exact rendered prompt bundle; a regression test changes prompt text and confirms the binding changes. |
 | §11.4 CR-22 | The contract requires exact module-key binding but leaves further module-level absence JSON shape unspecified. The implementation reuses the existing Action compact layout (`{"module":"decision_log"}`), adding no claims or new inference rule. |
-| Independent evaluation inventory | `tests/evaluation/test_llm05_loader.py` compares pipeline Decision claim/target identities with the independent probe inventory for populated and strict-absence fixtures. |
+| Independent evaluation inventory | `tests/evaluation/test_llm05_loader.py` compares pipeline Decision claim IDs, artifact targets, absence targets, and independent probe publication targets separately for populated and strict-absence fixtures. |
 | Production and historical boundaries | The route keeps Decision blocked with zero provider calls. Historical registry/profile and existing extraction/service regression suites pass; `TEMPORAL` remains the production default. No Decision response publication or Open Issues support was added. |
 
 ## Validation
@@ -40,6 +40,20 @@ Commands ran from `apps/llm-service` with the locked test extra and scripted/loc
 | `git diff --check` | Passed with no whitespace errors |
 
 Full offline regression is deferred to 05.2C as requested. No live provider call, paid evaluation, production activation, or benchmark was run.
+
+## A-1 Review Remediation (baseline `0523263`)
+
+| Finding | Remediation |
+|---|---|
+| P1 — FC-D01 resource authorization regression | Rechecked the current V15 system resource against the approved FC-D01 wording in TC-04.5. The dependency-only criteria and temporal-only remaining uncertainty remain unchanged. Updated `_FC_D01_BUNDLE_INTEGRITY` to the SHA-256 digest of the exact prepared `evidence-v1.5` bundle (`b38e79106079e85c6a82bcd088589a7ce55e5b7024cf37e77bb47c932a71ede8`). Dependency retention still requires an exact digest match, the same Action and cited raw span, supported task, and no conflicting relationship. The correct current bundle retains the dependency unresolved with its existing review reasons; a changed bundle with a recomputed digest remains unauthorized. |
+| P2 — absence included in original artifact accounting | Removed the module sentinel `decisions` from `original_targets`. `decisions.absence` and its `{"module":"decision_log"}` verifier context remain bound to that target but are not artifact targets or disposition slots, as TC-03.5 and TC-06.3 require. The independent evaluation check now distinguishes artifact targets, absence claim targets, and probe publication targets; exact claim, mask, and probe target validation remains intact. |
+
+| Validation command (from `apps/llm-service`) | Result |
+|---|---|
+| `uv run --locked --extra test pytest -q tests/unit/services/test_grouped_aggregation.py tests/evaluation/test_llm05_loader.py tests/integration/test_grouped_safeguards.py::test_uncertain_dependency_retains_bound_evidence_and_no_extra_calls tests/integration/test_grouped_safeguards.py::test_stale_verifier_resource_does_not_authorize_dependency tests/integration/test_grouped_safeguards.py::test_uncertain_dependency_is_not_calendar_computed tests/integration/test_grouped_safeguards.py::test_fc_d01_authorized_digest_matches_current_v15_resources tests/integration/test_grouped_conflicts.py tests/integration/test_grouped_duplicates.py tests/integration/test_grouped_final_publication.py` | 182 passed |
+| `uv run --locked --extra test pytest -q tests/integration/test_grouped_safeguards.py tests/unit/prompts/test_grouped_evidence_renderer.py tests/integration/test_grouped_verification.py` | 121 passed |
+
+The full offline regression remains deferred to 05.2C. No live provider calls were made.
 
 ## Commit record
 
@@ -57,6 +71,14 @@ The implementation is recorded in nine granular Conventional Commits. The report
 | 8 | `test(llm): align Decision probe inventory` | `6bca251fca2a669f213351e07a793f764ef77af5` |
 | 9 | `test(llm): cover Decision extraction and verification` | `3a769d6786ed8058a7b9a96c0931ee85973b18e9` |
 | 10 | `docs(llm): report LLM-05.2A-1 implementation` | Report commit SHA is shown in the delivery message. |
+
+Remediation commits:
+
+| Commit | SHA |
+|---|---|
+| `fix(llm): preserve fc-d01 verifier authorization` | `adc772b1c7b5304187bae8d826e9a6458beae3b3` |
+| `fix(llm): separate absence claims from artifact accounting` | `11d760dc22d8d47138adfe6b41724093954a00a9` |
+| `docs(llm): update A-1 remediation report` | Report commit SHA is shown in the delivery message. |
 
 ## Limitations and 05.2A-2 handoff
 
