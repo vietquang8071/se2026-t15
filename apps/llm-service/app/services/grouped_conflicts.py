@@ -3,7 +3,9 @@ from dataclasses import dataclass, field
 from hashlib import sha256
 import pickle
 
-from app.services.grouped_safeguards import GroupedSafeguardedExtraction, SafeguardedAction
+from app.services.grouped_safeguards import (
+    GroupedSafeguardedExtraction, SafeguardedAction, SafeguardedDecision, SafeguardedIssue,
+)
 from app.services.grouped_publication_models import ArtifactDisposition
 from app.services.grouped_temporal import IndependentResolution
 from app.services.validation_models import EvidenceVerificationFailure, REVIEW_REASON_ORDER
@@ -23,6 +25,26 @@ class ConflictAction:
     temporal_review_reasons: tuple[str, ...]
     review_reasons: tuple[str, ...]
     resolved_pending_relationships: tuple = field(repr=False)
+
+
+@dataclass(frozen=True, slots=True)
+class ConflictDecision:
+    source: SafeguardedDecision = field(repr=False)
+    target_id: str
+    decision: str = field(repr=False)
+    rationale: str | None = field(repr=False)
+    alternatives_considered: str | None = field(repr=False)
+    review_reasons: tuple[str, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class ConflictIssue:
+    source: SafeguardedIssue = field(repr=False)
+    target_id: str
+    issue_or_question: str = field(repr=False)
+    raised_by: str | None = field(repr=False)
+    blocker_severity: str | None = field(repr=False)
+    review_reasons: tuple[str, ...]
 
 
 def _ordered(reasons):
@@ -47,6 +69,8 @@ def _derive(state):
     verified = state.mandatory.verified
     claims = {v.claim.claim_id: v.claim for v in verified.verdicts}
     by_target = {a.target_id: a for a in state.actions}
+    decisions_by_target = {item.target_id: item for item in state.decisions}
+    issues_by_target = {item.target_id: item for item in state.issues}
     eligible = set(state.eligible_target_ids)
     relationships = verified.relationships
     clears, downgrades = set(), set()
@@ -60,6 +84,12 @@ def _derive(state):
             return False
         if claim.module == 'meeting_summary':
             return True
+        if claim.module == 'decision_log':
+            return (claim.claim_type in {'decision', 'active_state'}
+                    or getattr(decisions_by_target[claim.target_id], claim.claim_type) is not None)
+        if claim.module == 'open_issues':
+            return (claim.claim_type in {'issue_or_question', 'unresolved_state'}
+                    or getattr(issues_by_target[claim.target_id], claim.claim_type) is not None)
         item = by_target[claim.target_id]
         if claim.claim_type == 'task':
             return True
@@ -68,13 +98,18 @@ def _derive(state):
         return getattr(item, claim.claim_type) is not None
 
     def embedded(claim):
-        if claim.module != 'action_items' or claim.target_id not in by_target:
-            return False
         for item in state.actions:
-            if item.target_id in eligible:
-                values = (item.task, item.owner, item.priority, item.context, item.raw_due_expression)
-                if any(value is not None and claim.content in value for value in values):
-                    return True
+            if item.target_id in eligible and any(value is not None and claim.content in value for value in
+                    (item.task, item.owner, item.priority, item.context, item.raw_due_expression)):
+                return True
+        for item in state.decisions:
+            if item.target_id in eligible and any(value is not None and claim.content in value for value in
+                    (item.decision, item.rationale, item.alternatives_considered)):
+                return True
+        for item in state.issues:
+            if item.target_id in eligible and any(value is not None and claim.content in value for value in
+                    (item.issue_or_question, item.raised_by, item.blocker_severity)):
+                return True
         return any(c.module == 'meeting_summary' and c.target_id in eligible and claim.content in c.content
                    for c in claims.values())
 
@@ -118,10 +153,8 @@ def _derive(state):
                 for claim in active:
                     if inactive.content in claim.content:
                         _unsafe()
-                    if claim.module == 'action_items':
-                        item = by_target[claim.target_id]
-                        if inactive.content in item.task or (item.context and inactive.content in item.context):
-                            _unsafe()
+                    if embedded(inactive):
+                        _unsafe()
             continue
         active_present = [claim for claim in active if present(claim)]
         for claim in active:
@@ -135,8 +168,11 @@ def _derive(state):
             ia, ib = _interval(a.temporal), _interval(b.temporal)
             if ia is not None and ib is not None and (ia[1] < ib[0] or ib[1] < ia[0]):
                 continue
-        removable = {'owner', 'priority', 'context', 'raw_due_expression'}
-        if not all(c.module == 'action_items' and c.claim_type in removable for c in active_present):
+        removable = {'owner', 'priority', 'context', 'raw_due_expression', 'rationale', 'alternatives_considered'}
+        if not all((c.module == 'action_items' and c.claim_type in removable)
+                   or (c.module == 'decision_log' and c.claim_type in {'rationale', 'alternatives_considered'})
+                   or (c.module == 'open_issues' and c.claim_type in {'raised_by', 'blocker_severity'})
+                   for c in active_present):
             _unsafe()
         for claim in active_present:
             clears.add(claim.claim_id)
@@ -156,8 +192,28 @@ def _derive(state):
         if any(c.module == 'meeting_summary' and c.target_id in eligible and claim.content in c.content
                for c in claims.values()):
             _unsafe()
+        for item in state.decisions:
+            if item.target_id not in eligible:
+                continue
+            if claim.content in item.decision:
+                _unsafe()
+            for name in ('rationale', 'alternatives_considered'):
+                field_id = f'{item.target_id}.{name}'
+                value = getattr(item, name)
+                if field_id not in clears and value is not None and claim.content in value:
+                    _unsafe()
+        for item in state.issues:
+            if item.target_id not in eligible:
+                continue
+            if claim.content in item.issue_or_question:
+                _unsafe()
+            for name in ('raised_by', 'blocker_severity'):
+                field_id = f'{item.target_id}.{name}'
+                value = getattr(item, name)
+                if field_id not in clears and value is not None and claim.content in value:
+                    _unsafe()
 
-    actions = []
+    actions, decisions, issues = [], [], []
     for item in state.actions:
         target = item.target_id
         if target in rejected:
@@ -189,6 +245,24 @@ def _derive(state):
         actions.append(ConflictAction(item, target, values['owner'], values['priority'], values['context'],
                        values['raw_due_expression'], item.temporal, publication, _ordered(optional), _ordered(temporal),
                        _ordered(optional | temporal), item.pending_relationships))
+    for item in state.decisions:
+        values = {name: getattr(item, name) for name in ('rationale', 'alternatives_considered')}
+        reasons = set(item.review_reasons)
+        for name in values:
+            if f'{item.target_id}.{name}' in clears:
+                values[name] = None
+                reasons.add('conflicting_statements')
+        decisions.append(ConflictDecision(item, item.target_id, item.decision, values['rationale'],
+                                          values['alternatives_considered'], _ordered(reasons)))
+    for item in state.issues:
+        values = {name: getattr(item, name) for name in ('raised_by', 'blocker_severity')}
+        reasons = set(item.review_reasons)
+        for name in values:
+            if f'{item.target_id}.{name}' in clears:
+                values[name] = None
+                reasons.add('conflicting_statements')
+        issues.append(ConflictIssue(item, item.target_id, item.issue_or_question, values['raised_by'],
+                                    values['blocker_severity'], _ordered(reasons)))
     targets = state.mandatory.verified.extraction.source_validated.original_targets
     decided = {d.target_id: d for d in state.dispositions}
     decided.update(rejected)
@@ -199,17 +273,23 @@ def _derive(state):
     original = state.mandatory.verified.extraction.source_validated.original_candidate
     if original.action_items and not any(t.startswith('actions[') for t in remaining):
         _unsafe()
-    return tuple(actions), remaining, dispositions
+    if original.decision_log and not any(t.startswith('decisions[') for t in remaining):
+        _unsafe()
+    if original.open_issues and not any(t.startswith('issues[') for t in remaining):
+        _unsafe()
+    return tuple(actions), tuple(decisions), tuple(issues), remaining, dispositions
 
 
-def _digest(source, actions, eligible, dispositions):
-    return sha256(pickle.dumps((source, actions, eligible, dispositions), protocol=5)).digest()
+def _digest(source, actions, decisions, issues, eligible, dispositions):
+    return sha256(pickle.dumps((source, actions, decisions, issues, eligible, dispositions), protocol=5)).digest()
 
 
 @dataclass(frozen=True, slots=True)
 class GroupedConflictProcessedExtraction:
     safeguarded: GroupedSafeguardedExtraction = field(repr=False)
     actions: tuple[ConflictAction, ...] = field(repr=False)
+    decisions: tuple[ConflictDecision, ...] = field(repr=False)
+    issues: tuple[ConflictIssue, ...] = field(repr=False)
     eligible_target_ids: tuple[str, ...]
     dispositions: tuple[ArtifactDisposition, ...]
     _integrity: bytes = field(repr=False)
@@ -223,6 +303,16 @@ class GroupedConflictProcessedExtraction:
         return self.safeguarded.verified_empty_actions
 
     @property
+    def verified_empty_decisions(self):
+        self.validate()
+        return self.safeguarded.verified_empty_decisions
+
+    @property
+    def verified_empty_issues(self):
+        self.validate()
+        return self.safeguarded.verified_empty_issues
+
+    @property
     def relationships(self):
         self.validate()
         return self.safeguarded.relationships
@@ -231,11 +321,15 @@ class GroupedConflictProcessedExtraction:
         try:
             if (type(self.safeguarded) is not GroupedSafeguardedExtraction or type(self.actions) is not tuple
                     or any(type(item) is not ConflictAction for item in self.actions) or type(self._integrity) is not bytes
+                    or type(self.decisions) is not tuple
+                    or any(type(item) is not ConflictDecision for item in self.decisions)
+                    or type(self.issues) is not tuple
+                    or any(type(item) is not ConflictIssue for item in self.issues)
                     or type(self.eligible_target_ids) is not tuple or type(self.dispositions) is not tuple
                     or any(type(item) is not ArtifactDisposition for item in self.dispositions)):
                 raise ValueError()
             expected = _derive(self.safeguarded)
-            if (self.actions, self.eligible_target_ids, self.dispositions) != expected or self._integrity != _digest(self.safeguarded, *expected):
+            if (self.actions, self.decisions, self.issues, self.eligible_target_ids, self.dispositions) != expected or self._integrity != _digest(self.safeguarded, *expected):
                 raise ValueError()
         except Exception:
             raise EvidenceVerificationFailure('INTERNAL_ERROR', 'Invalid conflict-processed state.') from None

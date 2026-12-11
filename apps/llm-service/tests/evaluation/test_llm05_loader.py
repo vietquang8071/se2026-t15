@@ -113,6 +113,47 @@ def test_requested_empty_decision_and_issue_arrays_have_absence_claims_and_targe
     assert not issues
 
 
+@pytest.mark.parametrize(
+    "decision_log,claim_ids,artifact_targets,absence_targets,probe_targets",
+    [
+        ([{"decision": "Use PostgreSQL", "rationale": "Meets storage needs", "alternatives_considered": "MariaDB", "source_segment_ids": ["seg-d1"]}],
+         {"decisions[0].decision", "decisions[0].active_state", "decisions[0].rationale", "decisions[0].alternatives_considered"},
+         {"decisions[0]"}, set(), {"decisions[0]"}),
+        ([], {"decisions.absence"}, set(), {"decisions"}, {"decisions"}),
+    ],
+    ids=["populated", "strict-absence"],
+)
+def test_pipeline_decision_inventory_matches_independent_probe_inventory(
+    decision_log, claim_ids, artifact_targets, absence_targets, probe_targets
+) -> None:
+    from app.schemas.candidates import GroupACandidate
+    from app.services.grouped_aggregation import GroupedSourceAggregator
+    from app.services.grouped_planning import GroupedExtractionPlan
+    from app.services.grouped_source_validation import GroupedSourceValidator
+    from evaluation.llm05_validation import _candidate_claim_ids, _candidate_target_ids
+
+    request_data = json.loads((Path(__file__).parents[1] / "fixtures/requests/decision_only_request.json").read_text())
+    request = ExtractionRequest.model_validate(request_data)
+    plan = GroupedExtractionPlan.prepare(request)
+    candidate_data = {"decision_log": decision_log, "open_issues": None, "action_items": None}
+    candidate = GroupACandidate.model_validate(candidate_data)
+    validated = GroupedSourceValidator().validate(plan, "group_a", candidate)
+    state = GroupedSourceAggregator().aggregate(plan, validated, None)
+    probe_candidate = FourModuleCandidate.model_validate({
+        "meeting_summary": None,
+        "action_items": None,
+        "decision_log": decision_log,
+        "open_issues": None,
+    })
+
+    assert {claim.claim_id for claim in state.claims} == claim_ids
+    assert set(state.original_targets) == artifact_targets
+    assert {claim.target_id for claim in state.claims if claim.claim_type == "absence"} == absence_targets
+    assert claim_ids == _candidate_claim_ids(probe_candidate, {"decision_log"})
+    assert probe_targets == _candidate_target_ids(probe_candidate, {"decision_log"})
+    assert artifact_targets | absence_targets == probe_targets
+
+
 def test_unrequested_decision_and_issue_modules_do_not_create_absence_inventory(pilot_dataset: Path) -> None:
     result = load_versioned_dataset(pilot_dataset)
     assert result.valid

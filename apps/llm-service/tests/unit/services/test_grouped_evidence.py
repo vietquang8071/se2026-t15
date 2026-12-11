@@ -9,6 +9,12 @@ def test_complete_context_preserves_extraction_plan_and_adds_verification():
     assert context.execution_stages == (('group_a', ('action_items',)), ('group_b', ('meeting_summary',)), ('verification', ('meeting_summary', 'action_items')))
 
 
+def test_decision_only_context_binds_decision_verification_stage():
+    plan = prepare(('decision_log',))
+    context = RequestExecutionContext(plan, verification_required=True)
+    assert context.execution_stages == (('group_a', ('decision_log',)), ('verification', ('decision_log',)))
+
+
 def test_diagnostics_reject_reused_execution_id_with_different_execution_mode():
     from dataclasses import replace
     import pytest

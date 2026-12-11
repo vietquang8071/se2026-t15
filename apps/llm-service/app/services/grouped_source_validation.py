@@ -74,9 +74,39 @@ def _derive(plan: GroupedExtractionPlan, stage: str, candidate: object):
 
     data = _raw_candidate_data(checked)
     dispositions = []
+    decision_indexes = []
+    issue_indexes = []
     action_indexes = []
     topic_indexes = []
     if stage == 'group_a':
+        decisions = data['decision_log']
+        if decisions is not None:
+            retained = []
+            for i, decision in enumerate(decisions):
+                try:
+                    decision['source_segment_ids'] = normalize(decision['source_segment_ids'])
+                except SourceValidationFailure:
+                    dispositions.append(SourceInvalidDisposition(f'decisions[{i}]'))
+                    continue
+                retained.append(decision)
+                decision_indexes.append(i)
+            if decisions and not retained:
+                raise SourceValidationFailure('UNVERIFIED_EVIDENCE', 'No Decision has valid sources.')
+            data['decision_log'] = retained
+        issues = data['open_issues']
+        if issues is not None:
+            retained = []
+            for i, issue in enumerate(issues):
+                try:
+                    issue['source_segment_ids'] = normalize(issue['source_segment_ids'])
+                except SourceValidationFailure:
+                    dispositions.append(SourceInvalidDisposition(f'issues[{i}]'))
+                    continue
+                retained.append(issue)
+                issue_indexes.append(i)
+            if issues and not retained:
+                raise SourceValidationFailure('UNVERIFIED_EVIDENCE', 'No Open Issue has valid sources.')
+            data['open_issues'] = retained
         actions = data['action_items']
         if actions is not None:
             retained = []
@@ -111,7 +141,8 @@ def _derive(plan: GroupedExtractionPlan, stage: str, candidate: object):
             summary['key_topics'] = retained
     model = type(checked)
     valid = model.model_validate(data)
-    return checked, valid, index, tuple(action_indexes), tuple(topic_indexes), tuple(dispositions)
+    return (checked, valid, index, tuple(decision_indexes), tuple(issue_indexes), tuple(action_indexes),
+            tuple(topic_indexes), tuple(dispositions))
 
 
 def _binding(plan: GroupedExtractionPlan) -> bytes:
@@ -126,6 +157,8 @@ class SourceValidatedGroup:
     _original_json: str = field(repr=False)
     _valid_json: str = field(repr=False)
     source_segments: tuple[SourceSegmentReference, ...] = field(repr=False)
+    decision_indexes: tuple[int, ...]
+    issue_indexes: tuple[int, ...]
     action_indexes: tuple[int, ...]
     topic_indexes: tuple[int, ...]
     dispositions: tuple[SourceInvalidDisposition, ...]
@@ -157,6 +190,8 @@ class SourceValidatedGroup:
             if (type(self._original_json) is not str or type(self._valid_json) is not str
                     or type(self._plan_binding) is not bytes or type(self._original_binding) is not bytes
                     or type(self.mask) is not tuple or any(type(item) is not str for item in self.mask)
+                    or type(self.decision_indexes) is not tuple or any(type(item) is not int for item in self.decision_indexes)
+                    or type(self.issue_indexes) is not tuple or any(type(item) is not int for item in self.issue_indexes)
                     or type(self.action_indexes) is not tuple or any(type(item) is not int for item in self.action_indexes)
                     or type(self.topic_indexes) is not tuple or any(type(item) is not int for item in self.topic_indexes)
                     or not _valid_source_segments(self.source_segments)
@@ -167,9 +202,11 @@ class SourceValidatedGroup:
             if (self._plan_binding != _binding(self.plan) or self._original_binding != expected_original
                     or self.mask != dict(self.plan.stages)[self.stage]):
                 raise ValueError('Invalid binding.')
-            original, valid, index, actions, topics, dispositions = _derive(self.plan, self.stage, self.original_candidate)
+            original, valid, index, decisions, issues, actions, topics, dispositions = _derive(self.plan, self.stage, self.original_candidate)
             if (self.source_valid_candidate != valid or self.source_segments != index
-                    or type(self.source_segments) is not tuple or self.action_indexes != actions
+                    or type(self.source_segments) is not tuple or self.decision_indexes != decisions
+                    or type(self.decision_indexes) is not tuple or self.issue_indexes != issues
+                    or type(self.issue_indexes) is not tuple or self.action_indexes != actions
                     or type(self.action_indexes) is not tuple or self.topic_indexes != topics
                     or type(self.topic_indexes) is not tuple or self.dispositions != dispositions
                     or type(self.dispositions) is not tuple):
@@ -182,11 +219,11 @@ class GroupedSourceValidator:
     """Prepare independently source-valid candidates without semantic verification."""
 
     def validate(self, plan: GroupedExtractionPlan, stage: str, candidate: GroupACandidate | GroupBCandidate) -> SourceValidatedGroup:
-        original, valid, index, actions, topics, dispositions = _derive(plan, stage, candidate)
+        original, valid, index, decisions, issues, actions, topics, dispositions = _derive(plan, stage, candidate)
         original_json = original.model_dump_json()
         binding = _binding(plan)
         original_binding = sha256(binding + stage.encode() + original_json.encode()).digest()
         return SourceValidatedGroup(
             plan, stage, dict(plan.stages)[stage], original_json, valid.model_dump_json(),
-            index, actions, topics, dispositions, binding, original_binding,
+            index, decisions, issues, actions, topics, dispositions, binding, original_binding,
         )

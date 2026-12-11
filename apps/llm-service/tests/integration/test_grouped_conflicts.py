@@ -7,11 +7,11 @@ from app.services.grouped_safeguards import GroupedPublicationSafeguardProcessor
 from app.services.temporal_resolver import TemporalResolver
 from app.services.validation_models import EvidenceVerificationFailure
 from test_grouped_execution import action
-from test_grouped_safeguards import dated, setup
+from test_grouped_safeguards import dated, decision, issue, setup
 
 
-def verified_state(candidates, text, relationships, statuses=None):
-    provider, mandatory = setup(candidates, text, statuses, relationships)
+def verified_state(candidates, text, relationships, statuses=None, *, decisions=None, modules=None, issues=None):
+    provider, mandatory = setup(candidates, text, statuses, relationships, decisions, modules, issues)
     return provider, GroupedPublicationSafeguardProcessor(resolver=TemporalResolver()).process(mandatory)
 
 
@@ -30,6 +30,114 @@ def test_conflicting_owners_are_both_cleared():
     assert state.actions[0].owner == 'Nam'
     assert len(provider.calls) == 2
     result.validate()
+
+
+def test_conflicting_decision_optional_fields_are_both_cleared():
+    a, b = decision('Use PostgreSQL'), decision('Use MySQL')
+    a['rationale'], b['rationale'] = 'Lower operational cost', 'Existing team expertise'
+    edge = relation('conflict', 'decisions[0].rationale', 'decisions[1].rationale')
+    _, mandatory = setup([], 'meeting', relationships=[edge], decisions=[a, b])
+    state = GroupedPublicationSafeguardProcessor(resolver=TemporalResolver()).process(mandatory)
+    result = GroupedConflictProcessor().process(state)
+    assert [item.rationale for item in result.decisions] == [None, None]
+    assert all('conflicting_statements' in item.review_reasons for item in result.decisions)
+
+
+def test_conflicting_issue_raisers_are_both_cleared_from_immutable_snapshot():
+    edge = relation('conflict', 'issues[0].raised_by', 'issues[1].raised_by')
+    provider, state = verified_state([], 'database timeout', [edge], modules=['open_issues'],
+        issues=[issue(raised_by='Lan'), issue('Export failure remains unresolved', raised_by='Minh')])
+
+    result = GroupedConflictProcessor().process(state)
+
+    assert [item.raised_by for item in result.issues] == [None, None]
+    assert all(item.review_reasons == ('conflicting_statements',) for item in result.issues)
+    assert [item.raised_by for item in state.issues] == ['Lan', 'Minh']
+    assert len(provider.calls) == 2
+
+
+def test_issue_core_conflict_fails_closed():
+    edge = relation('conflict', 'issues[0].issue_or_question', 'issues[1].unresolved_state')
+    _, state = verified_state([], 'database timeout', [edge], modules=['open_issues'],
+        issues=[issue(), issue('A separate unresolved export failure')])
+
+    with pytest.raises(EvidenceVerificationFailure) as error:
+        GroupedConflictProcessor().process(state)
+
+    assert error.value.code == 'UNVERIFIED_EVIDENCE'
+
+
+def test_action_and_issue_overlap_remain_independent():
+    _, state = verified_state([action('investigate database timeout')], 'database timeout', [],
+        modules=['action_items', 'open_issues'], issues=[issue()])
+
+    result = GroupedConflictProcessor().process(state)
+
+    assert result.eligible_target_ids == ('actions[0]', 'issues[0]')
+    assert len(result.actions) == len(result.issues) == 1
+
+
+def test_decision_and_issue_overlap_remain_independent():
+    _, state = verified_state([], 'shared evidence', [], decisions=[decision('Use chunked uploads for new files')],
+        modules=['decision_log', 'open_issues'], issues=[issue('Legacy backfills remain unresolved')])
+
+    result = GroupedConflictProcessor().process(state)
+
+    assert result.eligible_target_ids == ('decisions[0]', 'issues[0]')
+    assert len(result.decisions) == len(result.issues) == 1
+
+
+def test_action_decision_and_issue_overlap_remain_separate_with_shared_evidence():
+    _, state = verified_state([action('investigate write-request timeouts')], 'shared evidence', [],
+        decisions=[decision('Retry reads until investigation completes')],
+        modules=['action_items', 'decision_log', 'open_issues'],
+        issues=[issue('Write-request timeouts remain unresolved')])
+
+    result = GroupedConflictProcessor().process(state)
+
+    assert result.eligible_target_ids == ('actions[0]', 'decisions[0]', 'issues[0]')
+    assert (len(result.actions), len(result.decisions), len(result.issues)) == (1, 1, 1)
+
+
+@pytest.mark.parametrize('left,right', [
+    ('decisions[0].decision', 'decisions[1].decision'),
+    ('decisions[0].decision', 'decisions[0].rationale'),
+])
+def test_conflicts_involving_decision_core_fail_closed(left, right):
+    a, b = decision('Use PostgreSQL'), decision('Use MySQL')
+    edge = relation('conflict', left, right)
+    _, mandatory = setup([], 'meeting', relationships=[edge], decisions=[a, b])
+    state = GroupedPublicationSafeguardProcessor(resolver=TemporalResolver()).process(mandatory)
+    with pytest.raises(EvidenceVerificationFailure) as error:
+        GroupedConflictProcessor().process(state)
+    assert error.value.code == 'UNVERIFIED_EVIDENCE'
+
+
+def test_decision_and_action_optional_conflict_clears_both_from_snapshot():
+    candidate = action('work')
+    candidate['context'] = 'review in office'
+    proposed = decision('Use PostgreSQL')
+    proposed['rationale'] = 'review remotely'
+    edge = relation('conflict', 'decisions[0].rationale', 'actions[0].context')
+    _, mandatory = setup([candidate], 'meeting', relationships=[edge], decisions=[proposed],
+                         modules=['decision_log', 'action_items'])
+    state = GroupedPublicationSafeguardProcessor(resolver=TemporalResolver()).process(mandatory)
+    result = GroupedConflictProcessor().process(state)
+    assert result.decisions[0].rationale is None
+    assert result.actions[0].context is None
+    assert all('conflicting_statements' in item.review_reasons for item in (*result.decisions, *result.actions))
+
+
+def test_decision_and_summary_core_conflict_fails_closed():
+    proposed = decision('Use PostgreSQL')
+    proposed['rationale'] = 'No summary can support this alternative'
+    edge = relation('conflict', 'decisions[0].rationale', 'summary.overview')
+    _, mandatory = setup([], 'meeting', relationships=[edge], decisions=[proposed],
+                         modules=['decision_log', 'meeting_summary'])
+    state = GroupedPublicationSafeguardProcessor(resolver=TemporalResolver()).process(mandatory)
+    with pytest.raises(EvidenceVerificationFailure) as error:
+        GroupedConflictProcessor().process(state)
+    assert error.value.code == 'UNVERIFIED_EVIDENCE'
 
 
 def test_mandatory_conflict_is_terminal():

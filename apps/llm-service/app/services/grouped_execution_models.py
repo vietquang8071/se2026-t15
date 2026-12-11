@@ -127,7 +127,7 @@ class RequestExecutionContext:
         if not self.verification_required:
             return self.plan.stages
         requested = self.plan.request.extraction.requested_modules
-        mask = tuple(m for m in ('meeting_summary', 'action_items') if m in requested)
+        mask = tuple(m for m in ('meeting_summary', 'action_items', 'decision_log', 'open_issues') if m in requested)
         return self.plan.stages + (('verification', mask),)
 
 

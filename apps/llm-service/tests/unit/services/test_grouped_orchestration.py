@@ -1,18 +1,29 @@
 import asyncio
+import itertools
 import json
 from pathlib import Path
 
+import pytest
+
 from app.core.config import Settings
+from app.core.errors import ExtractionServiceError
 from app.providers.models import ProviderResult, ProviderUsage
 from app.schemas.request import ExtractionRequest
 from app.services.grouped_orchestration import GroupedExtractionOrchestrator
+from app.services.grouped_planning import GROUPED_DEVELOPMENT_MODULES, GroupedExtractionPlan
 
 FIXTURE = Path(__file__).parents[2] / 'fixtures/requests/summary_actions_request.json'
+ALL_MODULES = ('meeting_summary', 'action_items', 'decision_log', 'open_issues', 'follow_up_items', 'timeline_events')
+NONEMPTY_MASKS = tuple(
+    mask
+    for size in range(1, len(ALL_MODULES) + 1)
+    for mask in itertools.combinations(ALL_MODULES, size)
+)
 
 
 def request(modules):
     data = json.loads(FIXTURE.read_text())
-    data['extraction']['requested_modules'] = modules
+    data['extraction']['requested_modules'] = list(modules)
     return ExtractionRequest.model_validate(data)
 
 
@@ -44,7 +55,6 @@ def test_two_stages_in_order_with_aggregate_usage():
     assert result.extraction_usage.output_tokens == 6
     assert [claim.claim_id for claim in result.source_validated.claims] == ['summary.overview', 'actions.absence']
 
-import itertools
 import pytest
 from app.core.errors import ExtractionRequestTimeoutError, ExtractionServiceError
 from app.providers.errors import ProviderConfigurationError, ProviderRateLimitError, ProviderTimeoutError, ProviderTruncatedResponseError, ProviderMalformedResponseError
@@ -76,22 +86,27 @@ def test_group_selection_and_budgets(modules, stages):
         assert 'null' in provider.calls[0].messages[1].content
 
 
-def test_every_unsupported_subset_fails_before_provider_call():
-    modules = ['decision_log', 'open_issues', 'action_items', 'follow_up_items', 'timeline_events', 'meeting_summary']
-    counts = {'supported': 0, 'deferred': 0, 'pending': 0}
-    for n in range(1, 7):
-        for group in itertools.combinations(modules, n):
-            if set(group) <= {'action_items', 'meeting_summary'}:
-                counts['supported'] += 1
-                continue
-            category = 'deferred' if set(group) & {'follow_up_items', 'timeline_events'} else 'pending'
-            counts[category] += 1
-            provider = Provider()
-            with pytest.raises(ExtractionServiceError) as error:
-                asyncio.run(make(provider).run(request(list(group))))
-            assert error.value.code == 'VALIDATION_ERROR'
+def test_all_nonempty_module_masks_have_correct_grouped_preflight_classification():
+    supported = deferred = 0
+    for modules in NONEMPTY_MASKS:
+        provider = Provider()
+        if set(modules) <= GROUPED_DEVELOPMENT_MODULES:
+            plan = GroupedExtractionPlan.prepare(request(modules))
+            assert plan.request.extraction.requested_modules == list(modules)
             assert provider.calls == []
-    assert counts == {'supported': 3, 'deferred': 48, 'pending': 12}
+            supported += 1
+            continue
+
+        with pytest.raises(ExtractionServiceError) as error:
+            asyncio.run(make(provider).run(request(modules)))
+
+        assert error.value.code == 'VALIDATION_ERROR'
+        assert provider.calls == []
+        deferred += 1
+
+    assert len(NONEMPTY_MASKS) == 63
+    assert supported == 15
+    assert deferred == 48
 
 
 @pytest.mark.parametrize('bad,error,category,code', [

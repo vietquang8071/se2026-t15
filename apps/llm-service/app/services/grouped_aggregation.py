@@ -4,7 +4,8 @@ from dataclasses import dataclass, field
 from hashlib import sha256
 
 from app.schemas.candidates import aggregate_group_candidates
-from app.services.grouped_claims import ABSENCE_PROPOSITION, GroupedClaimIdentity
+from app.services.grouped_claims import (ABSENCE_PROPOSITION, DECISION_ACTIVE_STATE_PROPOSITION,
+                                         ISSUE_UNRESOLVED_STATE_PROPOSITION, GroupedClaimIdentity)
 from app.services.grouped_planning import GroupedExtractionPlan
 from app.services.grouped_source_validation import (
     SourceValidatedGroup, _binding, _valid_dispositions, _valid_source_segments,
@@ -54,23 +55,52 @@ def _derive(plan, group_a, group_b):
             target = f'summary.key_topics[{i}]'
             add(target, target, 'meeting_summary', 'key_topic', f'Topic: {topic.topic}\nDiscussion: {topic.brief_discussion}', topic.source_segment_ids)
     if group_a:
-        for i in range(len(original.action_items)):
-            targets.append(f'actions[{i}]')
-        if not original.action_items:
-            add('actions', 'actions.absence', 'action_items', 'absence', ABSENCE_PROPOSITION, ())
-        for i, action in zip(group_a.action_indexes, valid.action_items, strict=True):
-            target = f'actions[{i}]'
-            for name in ('task', 'owner', 'priority', 'context', 'raw_due_expression', 'temporal_context'):
-                value = action.temporal_context_candidate if name == 'temporal_context' else getattr(action, name)
-                if value is None:
-                    continue
-                ids = action.source_segment_ids
-                if name == 'raw_due_expression':
-                    ids = action.temporal_source_segment_ids
-                elif name == 'temporal_context':
-                    ids = value.source_segment_ids
-                    value = temporal_context_content(value)
-                add(target, f'{target}.{name}', 'action_items', name, value, ids)
+        if original.action_items is not None:
+            for i in range(len(original.action_items)):
+                targets.append(f'actions[{i}]')
+            if not original.action_items:
+                add('actions', 'actions.absence', 'action_items', 'absence', ABSENCE_PROPOSITION, ())
+            for i, action in zip(group_a.action_indexes, valid.action_items, strict=True):
+                target = f'actions[{i}]'
+                for name in ('task', 'owner', 'priority', 'context', 'raw_due_expression', 'temporal_context'):
+                    value = action.temporal_context_candidate if name == 'temporal_context' else getattr(action, name)
+                    if value is None:
+                        continue
+                    ids = action.source_segment_ids
+                    if name == 'raw_due_expression':
+                        ids = action.temporal_source_segment_ids
+                    elif name == 'temporal_context':
+                        ids = value.source_segment_ids
+                        value = temporal_context_content(value)
+                    add(target, f'{target}.{name}', 'action_items', name, value, ids)
+        if original.decision_log is not None:
+            for i in range(len(original.decision_log)):
+                targets.append(f'decisions[{i}]')
+            if not original.decision_log:
+                add('decisions', 'decisions.absence', 'decision_log', 'absence', ABSENCE_PROPOSITION, ())
+            for i, decision in zip(group_a.decision_indexes, valid.decision_log, strict=True):
+                target = f'decisions[{i}]'
+                add(target, f'{target}.decision', 'decision_log', 'decision', decision.decision, decision.source_segment_ids)
+                add(target, f'{target}.active_state', 'decision_log', 'active_state', DECISION_ACTIVE_STATE_PROPOSITION, decision.source_segment_ids)
+                for name in ('rationale', 'alternatives_considered'):
+                    value = getattr(decision, name)
+                    if value is not None:
+                        add(target, f'{target}.{name}', 'decision_log', name, value, decision.source_segment_ids)
+        if original.open_issues is not None:
+            for i in range(len(original.open_issues)):
+                targets.append(f'issues[{i}]')
+            if not original.open_issues:
+                add('issues', 'issues.absence', 'open_issues', 'absence', ABSENCE_PROPOSITION, ())
+            for i, issue in zip(group_a.issue_indexes, valid.open_issues, strict=True):
+                target = f'issues[{i}]'
+                add(target, f'{target}.issue_or_question', 'open_issues', 'issue_or_question',
+                    issue.issue_or_question, issue.source_segment_ids)
+                add(target, f'{target}.unresolved_state', 'open_issues', 'unresolved_state',
+                    ISSUE_UNRESOLVED_STATE_PROPOSITION, issue.source_segment_ids)
+                for name in ('raised_by', 'blocker_severity'):
+                    value = getattr(issue, name)
+                    if value is not None:
+                        add(target, f'{target}.{name}', 'open_issues', name, value, issue.source_segment_ids)
     return original, valid, sources, tuple(targets), tuple(claims), dispositions
 
 

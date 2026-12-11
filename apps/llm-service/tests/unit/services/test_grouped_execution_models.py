@@ -70,6 +70,15 @@ def result(modules=('action_items', 'meeting_summary'), usages=(True, True)):
     return GroupedExecutionResult(aggregate, executed, START + timedelta(seconds=4))
 
 
+@pytest.mark.parametrize('modules', [
+    ('open_issues',), ('decision_log', 'open_issues'),
+    ('meeting_summary', 'action_items', 'decision_log', 'open_issues'),
+])
+def test_verification_stage_mask_includes_requested_open_issues(modules):
+    context = RequestExecutionContext(prepare(modules), verification_required=True)
+    assert context.execution_stages[-1] == ('verification', modules)
+
+
 @pytest.mark.parametrize('modules,expected', [(('action_items',), (9000, 1200)), (('meeting_summary',), (9500, 1500)), (('action_items', 'meeting_summary'), (18500, 2700))])
 def test_result_usage_and_order(modules, expected):
     state = result(modules)

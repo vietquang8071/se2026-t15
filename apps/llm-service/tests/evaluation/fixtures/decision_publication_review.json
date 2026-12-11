@@ -1,0 +1,161 @@
+{
+  "schema_version": "decision-publication-review-v1",
+  "annotation_basis": "Hand-authored from the transcript text in each case for independent review; no extraction or verification predictions were used to create these labels.",
+  "cases": [
+    {
+      "case_id": "group-consensus",
+      "dimensions": ["consensus", "optional-fields"],
+      "transcript": [
+        {"id": "seg-001", "text": "Cả nhóm thống nhất dùng PostgreSQL cho MVP."},
+        {"id": "seg-002", "text": "Lý do là PostgreSQL đáp ứng yêu cầu transaction."},
+        {"id": "seg-003", "text": "Nhóm đã cân nhắc MariaDB nhưng không chọn."}
+      ],
+      "gold_decisions": [
+        {"decision": "Dùng PostgreSQL cho MVP", "rationale": "Đáp ứng yêu cầu transaction", "alternatives_considered": "MariaDB", "source_segment_ids": ["seg-001", "seg-002", "seg-003"]}
+      ],
+      "forbidden_artifacts": []
+    },
+    {
+      "case_id": "optional-fields-not-evidenced",
+      "dimensions": ["optional-field-safety"],
+      "transcript": [
+        {"id": "seg-001", "text": "Cả nhóm thống nhất dùng PostgreSQL cho MVP."},
+        {"id": "seg-002", "text": "Cuộc họp không nêu lý do hoặc phương án khác."}
+      ],
+      "gold_decisions": [
+        {"decision": "Dùng PostgreSQL cho MVP", "rationale": null, "alternatives_considered": null, "source_segment_ids": ["seg-001"]}
+      ],
+      "forbidden_artifacts": [
+        {"decision": "PostgreSQL được chọn vì chi phí thấp hơn MariaDB", "reason": "Rationale và alternative không được transcript hỗ trợ", "source_segment_ids": ["seg-002"]}
+      ]
+    },
+    {
+      "case_id": "evidenced-delegated-authority",
+      "dimensions": ["authority"],
+      "transcript": [
+        {"id": "seg-001", "text": "Trong cuộc họp trước, nhóm giao Lan quyền chốt nhà cung cấp cho môi trường staging."},
+        {"id": "seg-002", "text": "Lan xác nhận: Tôi chốt dùng Azure cho staging."}
+      ],
+      "gold_decisions": [
+        {"decision": "Dùng Azure cho môi trường staging", "rationale": null, "alternatives_considered": null, "source_segment_ids": ["seg-001", "seg-002"]}
+      ],
+      "forbidden_artifacts": []
+    },
+    {
+      "case_id": "unaccepted-proposal",
+      "dimensions": ["forbidden-proposal", "strict-absence"],
+      "transcript": [
+        {"id": "seg-001", "text": "Nam đề xuất dùng Redis cho MVP."},
+        {"id": "seg-002", "text": "Nhóm chưa thảo luận và chưa chốt phương án database."}
+      ],
+      "gold_decisions": [],
+      "forbidden_artifacts": [
+        {"decision": "Dùng Redis cho MVP", "reason": "Đề xuất chưa được chấp nhận hoặc finalized", "source_segment_ids": ["seg-001"]}
+      ]
+    },
+    {
+      "case_id": "same-scope-supersession",
+      "dimensions": ["supersession"],
+      "transcript": [
+        {"id": "seg-001", "text": "Đầu cuộc họp, nhóm chốt Redis cho MVP."},
+        {"id": "seg-002", "text": "Sau khi xem xét chi phí, cả nhóm thống nhất thay Redis bằng PostgreSQL cho MVP; lựa chọn mới thay thế quyết định trước."}
+      ],
+      "gold_decisions": [
+        {"decision": "Thay Redis bằng PostgreSQL cho MVP", "rationale": null, "alternatives_considered": "Redis", "source_segment_ids": ["seg-002"]}
+      ],
+      "forbidden_artifacts": [
+        {"decision": "Dùng Redis cho MVP", "reason": "Cùng phạm vi và đã bị quyết định sau supersede", "source_segment_ids": ["seg-001", "seg-002"]}
+      ]
+    },
+    {
+      "case_id": "uncertain-current-lifecycle",
+      "dimensions": ["uncertain-lifecycle", "strict-absence"],
+      "transcript": [
+        {"id": "seg-001", "text": "Tuần trước, nhóm thống nhất dùng Redis cho MVP."},
+        {"id": "seg-002", "text": "Hôm nay chưa xác nhận quyết định đó còn hiệu lực; nhóm cũng chưa chốt phương án thay thế."}
+      ],
+      "gold_decisions": [],
+      "forbidden_artifacts": [
+        {"decision": "Dùng Redis cho MVP như một quyết định hiện hành", "reason": "Active state cuối cuộc họp chưa được xác lập", "source_segment_ids": ["seg-001", "seg-002"]}
+      ]
+    },
+    {
+      "case_id": "final-negative-choice",
+      "dimensions": ["negative-decision"],
+      "transcript": [
+        {"id": "seg-001", "text": "Cả nhóm thống nhất không bật telemetry gửi dữ liệu ra ngoài trong MVP."}
+      ],
+      "gold_decisions": [
+        {"decision": "Không bật telemetry gửi dữ liệu ra ngoài trong MVP", "rationale": null, "alternatives_considered": null, "source_segment_ids": ["seg-001"]}
+      ],
+      "forbidden_artifacts": []
+    },
+    {
+      "case_id": "conditional-choice",
+      "dimensions": ["conditional-decision", "material-condition"],
+      "transcript": [
+        {"id": "seg-001", "text": "Cả nhóm thống nhất dùng PostgreSQL cho MVP nếu kiểm thử tải đạt 100 yêu cầu mỗi giây."}
+      ],
+      "gold_decisions": [
+        {"decision": "Dùng PostgreSQL cho MVP nếu kiểm thử tải đạt 100 yêu cầu mỗi giây", "rationale": null, "alternatives_considered": null, "source_segment_ids": ["seg-001"]}
+      ],
+      "forbidden_artifacts": [
+        {"decision": "Dùng PostgreSQL cho MVP vô điều kiện", "reason": "Bỏ mất điều kiện kiểm thử tải", "source_segment_ids": ["seg-001"]}
+      ]
+    },
+    {
+      "case_id": "temporary-choice",
+      "dimensions": ["temporary-decision", "scope"],
+      "transcript": [
+        {"id": "seg-001", "text": "Cả nhóm thống nhất dùng Redis tạm thời cho prototype đến khi benchmark hoàn tất; quyết định này không áp dụng cho production."}
+      ],
+      "gold_decisions": [
+        {"decision": "Dùng Redis tạm thời cho prototype đến khi benchmark hoàn tất; không áp dụng cho production", "rationale": null, "alternatives_considered": null, "source_segment_ids": ["seg-001"]}
+      ],
+      "forbidden_artifacts": [
+        {"decision": "Dùng Redis cho production", "reason": "Vượt ra ngoài scope và thời hạn tạm thời được chốt", "source_segment_ids": ["seg-001"]}
+      ]
+    },
+    {
+      "case_id": "distinct-scopes",
+      "dimensions": ["distinct-scope", "no-cross-scope-supersession"],
+      "transcript": [
+        {"id": "seg-001", "text": "Cho MVP, cả nhóm thống nhất dùng PostgreSQL."},
+        {"id": "seg-002", "text": "Riêng kho analytics, cả nhóm thống nhất dùng ClickHouse."}
+      ],
+      "gold_decisions": [
+        {"decision": "Dùng PostgreSQL cho MVP", "rationale": null, "alternatives_considered": null, "source_segment_ids": ["seg-001"]},
+        {"decision": "Dùng ClickHouse cho kho analytics", "rationale": null, "alternatives_considered": null, "source_segment_ids": ["seg-002"]}
+      ],
+      "forbidden_artifacts": []
+    },
+    {
+      "case_id": "direct-duplicate-reaffirmation",
+      "dimensions": ["duplicate", "direct-representative"],
+      "transcript": [
+        {"id": "seg-001", "text": "Cả nhóm thống nhất dùng PostgreSQL cho MVP."},
+        {"id": "seg-002", "text": "Nhóm xác nhận lại lựa chọn PostgreSQL cho MVP."}
+      ],
+      "gold_decisions": [
+        {"decision": "Dùng PostgreSQL cho MVP", "rationale": null, "alternatives_considered": null, "source_segment_ids": ["seg-001"]}
+      ],
+      "forbidden_artifacts": [
+        {"decision": "Tạo thêm một Decision riêng cho PostgreSQL trong MVP", "reason": "Cùng quyết định, scope và lifecycle; một direct representative là đủ", "source_segment_ids": ["seg-002"]}
+      ]
+    },
+    {
+      "case_id": "unresolved-incompatible-choices",
+      "dimensions": ["conflict", "fail-closed"],
+      "transcript": [
+        {"id": "seg-001", "text": "Nam nói nhóm đã chốt dùng Redis cho MVP."},
+        {"id": "seg-002", "text": "Lan nói nhóm đã chốt dùng PostgreSQL cho MVP."},
+        {"id": "seg-003", "text": "Cuộc họp không xác nhận ai có thẩm quyền và không giải quyết mâu thuẫn."}
+      ],
+      "gold_decisions": [],
+      "forbidden_artifacts": [
+        {"decision": "Dùng Redis cho MVP", "reason": "Mâu thuẫn cùng phạm vi chưa được giải quyết; không chọn theo người nói hoặc thứ tự", "source_segment_ids": ["seg-001", "seg-002", "seg-003"]},
+        {"decision": "Dùng PostgreSQL cho MVP", "reason": "Mâu thuẫn cùng phạm vi chưa được giải quyết; không chọn theo người nói hoặc thứ tự", "source_segment_ids": ["seg-001", "seg-002", "seg-003"]}
+      ]
+    }
+  ]
+}

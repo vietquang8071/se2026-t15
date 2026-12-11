@@ -31,10 +31,23 @@ def project_grouped_evidence(extraction: GroupedExecutionResult) -> tuple[dict, 
         if state.group_a is not None:
             group = state.group_a
             actions = group.source_valid_candidate.action_items
-            if not group.original_candidate.action_items:
+            if group.original_candidate.action_items is not None and not group.original_candidate.action_items:
                 contexts['actions'] = {'module': 'action_items'}
-            for index, action in zip(group.action_indexes, actions, strict=True):
-                contexts[f'actions[{index}]'] = action.model_dump(mode='json')
+            if actions is not None:
+                for index, action in zip(group.action_indexes, actions, strict=True):
+                    contexts[f'actions[{index}]'] = action.model_dump(mode='json')
+            decisions = group.source_valid_candidate.decision_log
+            if group.original_candidate.decision_log is not None and not group.original_candidate.decision_log:
+                contexts['decisions'] = {'module': 'decision_log'}
+            if decisions is not None:
+                for index, decision in zip(group.decision_indexes, decisions, strict=True):
+                    contexts[f'decisions[{index}]'] = decision.model_dump(mode='json')
+            issues = group.source_valid_candidate.open_issues
+            if group.original_candidate.open_issues is not None and not group.original_candidate.open_issues:
+                contexts['issues'] = {'module': 'open_issues'}
+            if issues is not None:
+                for index, issue in zip(group.issue_indexes, issues, strict=True):
+                    contexts[f'issues[{index}]'] = issue.model_dump(mode='json')
         claims = [{'claim_id': c.claim_id, 'target_id': c.target_id, 'claim_type': c.claim_type,
                    'content': c.content, 'source_segment_ids': list(c.source_segment_ids)} for c in state.claims]
         if set(contexts) != {claim['target_id'] for claim in claims}:

@@ -7,16 +7,19 @@ import pytest
 from app.schemas.candidates import GroupACandidate, GroupBCandidate
 from app.schemas.request import ExtractionRequest
 from app.services.grouped_aggregation import GroupedSourceAggregator
-from app.services.grouped_claims import ABSENCE_PROPOSITION, GroupedClaimIdentity
+from app.services.grouped_claims import (ABSENCE_PROPOSITION, DECISION_ACTIVE_STATE_PROPOSITION,
+                                         ISSUE_UNRESOLVED_STATE_PROPOSITION, GroupedClaimIdentity)
 from app.services.grouped_planning import GroupedExtractionPlan
 from app.services.grouped_source_validation import GroupedSourceValidator
 from app.services.validation_models import SourceValidationFailure
 
 FIXTURE = Path(__file__).parents[2] / 'fixtures/requests/summary_actions_request.json'
+DECISION_FIXTURE = Path(__file__).parents[2] / 'fixtures/requests/decision_only_request.json'
+MIXED_FIXTURE = Path(__file__).parents[2] / 'fixtures/requests/decision_mixed_request.json'
 
 
-def setup(modules):
-    data = json.loads(FIXTURE.read_text())
+def setup(modules, fixture=FIXTURE):
+    data = json.loads(fixture.read_text())
     data['extraction']['requested_modules'] = modules
     return GroupedExtractionPlan.prepare(ExtractionRequest.model_validate(data))
 
@@ -27,9 +30,19 @@ def action(ids, **kwargs):
             'temporal_source_segment_ids': [], 'temporal_context_candidate': None, **kwargs}
 
 
-def a(plan, actions):
-    candidate = GroupACandidate.model_validate({'decision_log': None, 'open_issues': None, 'action_items': actions})
+def a(plan, actions=None, decisions=None, issues=None):
+    candidate = GroupACandidate.model_validate({'decision_log': decisions, 'open_issues': issues, 'action_items': actions})
     return GroupedSourceValidator().validate(plan, 'group_a', candidate)
+
+
+def decision(ids, **kwargs):
+    return {'decision': 'Use PostgreSQL for MVP', 'rationale': None, 'alternatives_considered': None,
+            'source_segment_ids': ids, **kwargs}
+
+
+def issue(ids, question='Issue', **kwargs):
+    return {'issue_or_question': question, 'raised_by': None, 'blocker_severity': None,
+            'source_segment_ids': ids, **kwargs}
 
 
 def b(plan, topics=None):
@@ -82,6 +95,68 @@ def test_strict_absence_and_summary_only():
     assert state.original_candidate.action_items is None
     with pytest.raises(SourceValidationFailure):
         a(plan, [action(['missing'])])
+
+
+def test_decision_only_inventory_and_empty_absence_are_request_bound():
+    plan = setup(['decision_log'], DECISION_FIXTURE)
+    state = GroupedSourceAggregator().aggregate(plan, a(plan, decisions=[decision(['seg-d3', 'seg-d1'],
+        rationale='Meets persistence requirements', alternatives_considered='MariaDB')]), None)
+    assert [claim.claim_id for claim in state.claims] == [
+        'decisions[0].decision', 'decisions[0].active_state',
+        'decisions[0].rationale', 'decisions[0].alternatives_considered']
+    assert [claim.request_id for claim in state.claims] == ['req-decision-only-01'] * 4
+    assert [claim.transcript_revision_id for claim in state.claims] == ['decision-r1'] * 4
+    assert state.claims[0].source_segment_ids == ('seg-d1', 'seg-d3')
+    assert state.claims[1].content == DECISION_ACTIVE_STATE_PROPOSITION
+    assert state.original_targets == ('decisions[0]',)
+    assert state.original_candidate.action_items is None
+
+    empty = GroupedSourceAggregator().aggregate(plan, a(plan, decisions=[]), None)
+    claim, = empty.claims
+    assert (claim.claim_id, claim.target_id, claim.module, claim.claim_type, claim.content, claim.source_segment_ids) == (
+        'decisions.absence', 'decisions', 'decision_log', 'absence', ABSENCE_PROPOSITION, ())
+    assert empty.original_targets == () and empty.dispositions == ()
+    assert empty.claims[0].target_id == 'decisions'
+    assert empty.source_valid_candidate.decision_log == []
+
+
+def test_issue_inventory_preserves_original_targets_and_optional_claim_order():
+    plan = setup(['open_issues'])
+    state = GroupedSourceAggregator().aggregate(plan, a(plan, issues=[
+        issue(['seg-a2', 'seg-a1'], 'Timeout remains unresolved', raised_by='Lan', blocker_severity='High'),
+        issue(['missing'], 'invalid'),
+        issue(['seg-a2'], 'WAV export still fails'),
+    ]), None)
+
+    assert state.original_targets == ('issues[0]', 'issues[1]', 'issues[2]')
+    assert [claim.claim_id for claim in state.claims] == [
+        'issues[0].issue_or_question', 'issues[0].unresolved_state',
+        'issues[0].raised_by', 'issues[0].blocker_severity', 'issues[2].issue_or_question',
+        'issues[2].unresolved_state']
+    assert [claim.content for claim in state.claims[:4]] == [
+        'Timeout remains unresolved', ISSUE_UNRESOLVED_STATE_PROPOSITION, 'Lan', 'High']
+    assert state.claims[0].source_segment_ids == ('seg-a1', 'seg-a2')
+    assert all(claim.module == 'open_issues' for claim in state.claims)
+    assert [item.target_id for item in state.dispositions] == ['issues[1]']
+
+
+def test_original_empty_issue_array_emits_only_module_bound_absence():
+    plan = setup(['open_issues'])
+    state = GroupedSourceAggregator().aggregate(plan, a(plan, issues=[]), None)
+    claim, = state.claims
+
+    assert (claim.target_id, claim.claim_id, claim.module, claim.claim_type, claim.content, claim.source_segment_ids) == (
+        'issues', 'issues.absence', 'open_issues', 'absence', ABSENCE_PROPOSITION, ())
+    assert state.original_targets == () and state.dispositions == ()
+
+
+def test_issue_claim_identity_rejects_noncanonical_lifecycle_and_absence():
+    with pytest.raises(ValueError):
+        GroupedClaimIdentity('request', 'revision', 'issues[0].unresolved_state', 'issues[0]',
+            'open_issues', 'unresolved_state', 'not canonical', ('segment',))
+    with pytest.raises(ValueError):
+        GroupedClaimIdentity('request', 'revision', 'issues.absence', 'issues',
+            'open_issues', 'absence', 'not canonical', ())
 
 
 @pytest.mark.parametrize('field', ['owner', 'priority', 'context'])
@@ -173,18 +248,44 @@ def test_claim_shape_rejects_invalid_fields_and_absence():
     with pytest.raises(ValueError):
         GroupedClaimIdentity('request', 'revision', 'actions.absence', 'actions',
                              'action_items', 'absence', 'incorrect', ())
+    valid_decision = GroupedClaimIdentity('request', 'revision', 'decisions[0].active_state', 'decisions[0]',
+        'decision_log', 'active_state', DECISION_ACTIVE_STATE_PROPOSITION, ('segment',))
+    with pytest.raises(ValueError):
+        replace(valid_decision, content='not the canonical lifecycle proposition')
+    with pytest.raises(ValueError):
+        GroupedClaimIdentity('request', 'revision', 'decisions.absence', 'decisions',
+            'decision_log', 'absence', 'not canonical', ())
 
 
-@pytest.mark.parametrize('modules', [['action_items', 'meeting_summary'], ['meeting_summary', 'action_items']])
+@pytest.mark.parametrize('modules', [['action_items', 'meeting_summary', 'decision_log'],
+                                    ['decision_log', 'meeting_summary', 'action_items']])
 def test_claim_order_independent_of_request_order(modules):
-    plan = setup(modules)
+    plan = setup(modules, MIXED_FIXTURE)
     before = plan.request.model_dump_json()
-    state = GroupedSourceAggregator().aggregate(plan, a(plan, [action(['seg-a1'])]), b(plan))
-    assert [claim.claim_id for claim in state.claims] == ['summary.overview', 'actions[0].task']
+    state = GroupedSourceAggregator().aggregate(plan, a(plan, [action(['seg-a1'])], [decision(['seg-d1'])]), b(plan))
+    assert [claim.claim_id for claim in state.claims] == [
+        'summary.overview', 'actions[0].task', 'decisions[0].decision', 'decisions[0].active_state']
     assert plan.request.model_dump_json() == before
-    assert state.original_candidate.decision_log is None
+    assert len(state.original_candidate.decision_log) == 1
     assert state.original_candidate.open_issues is None
     assert set(state.original_candidate.model_fields_set) == {'meeting_summary', 'action_items', 'decision_log', 'open_issues'}
+
+
+@pytest.mark.parametrize('modules', [
+    ['meeting_summary', 'action_items', 'decision_log', 'open_issues'],
+    ['open_issues', 'decision_log', 'action_items', 'meeting_summary'],
+])
+def test_four_module_claim_order_is_canonical(modules):
+    plan = setup(modules, MIXED_FIXTURE)
+    state = GroupedSourceAggregator().aggregate(
+        plan, a(plan, [action(['seg-a1'])], [decision(['seg-d1'])], [issue(['seg-d2'], 'Pending issue')]), b(plan))
+
+    assert [claim.claim_id for claim in state.claims] == [
+        'summary.overview', 'actions[0].task', 'decisions[0].decision', 'decisions[0].active_state',
+        'issues[0].issue_or_question', 'issues[0].unresolved_state']
+    assert {(claim.request_id, claim.transcript_revision_id) for claim in state.claims} == {
+        ('req-decision-mixed-01', 'decision-mixed-r1')}
+    assert len(state.original_candidate.open_issues) == 1
 
 
 def test_inconsistent_group_state_and_skipped_group_are_rejected():

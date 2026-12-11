@@ -1,4 +1,5 @@
 import json
+import re
 from datetime import datetime, timezone, timedelta
 from pathlib import Path
 
@@ -43,15 +44,20 @@ from app.prompts.grouped_evidence_renderer import project_grouped_evidence
 from app.schemas.candidates import GroupBCandidate
 
 
-def build(modules, actions=None, topics=None, *, text='hello'):
-    data = json.loads((Path(__file__).parents[2] / 'fixtures/requests/summary_actions_request.json').read_text())
+def build(modules, actions=None, topics=None, *, text='hello', decisions=None, issues=None, fixture=None):
+    path = fixture or (Path(__file__).parents[2] / 'fixtures/requests/summary_actions_request.json')
+    data = json.loads(path.read_text())
     data['extraction']['requested_modules'] = modules
     data['transcript']['segments'][0]['text'] = text
     plan = GroupedExtractionPlan.prepare(ExtractionRequest.model_validate(data))
     validator = GroupedSourceValidator()
     groups = {}
-    if 'action_items' in modules:
-        candidate = GroupACandidate.model_validate({'decision_log': None, 'open_issues': None, 'action_items': actions if actions is not None else []})
+    if 'action_items' in modules or 'decision_log' in modules or 'open_issues' in modules:
+        candidate = GroupACandidate.model_validate({
+            'decision_log': (decisions if decisions is not None else []) if 'decision_log' in modules else None,
+            'open_issues': (issues if issues is not None else []) if 'open_issues' in modules else None,
+            'action_items': (actions if actions is not None else []) if 'action_items' in modules else None,
+        })
         groups['group_a'] = validator.validate(plan, 'group_a', candidate)
     if 'meeting_summary' in modules:
         candidate = GroupBCandidate.model_validate({'meeting_summary': {'overview': 'Tổng kết', 'source_segment_ids': ['seg-a1'], 'key_topics': topics or []}})
@@ -70,6 +76,16 @@ def build(modules, actions=None, topics=None, *, text='hello'):
 def action(task, sources, **changes):
     return {'task': task, 'owner': None, 'priority': None, 'context': None, 'raw_due_expression': None,
             'source_segment_ids': sources, 'temporal_source_segment_ids': [], 'temporal_context_candidate': None, **changes}
+
+
+def decision(text, sources, **changes):
+    return {'decision': text, 'rationale': None, 'alternatives_considered': None,
+            'source_segment_ids': sources, **changes}
+
+
+def issue(text, sources, **changes):
+    return {'issue_or_question': text, 'raised_by': None, 'blocker_severity': None,
+            'source_segment_ids': sources, **changes}
 
 
 def sections(rendered):
@@ -103,6 +119,55 @@ def test_summary_only_has_no_absence_and_empty_topics():
     contexts, claims = project_grouped_evidence(state)
     assert list(contexts) == ['summary']
     assert [c['claim_id'] for c in claims] == ['summary.overview']
+
+
+def test_decision_contexts_keep_original_indexes_and_bind_absence_to_module():
+    fixture = Path(__file__).parents[2] / 'fixtures/requests/decision_mixed_request.json'
+    populated = build(['decision_log'], decisions=[decision('Use PostgreSQL for MVP', ['seg-d2', 'seg-d1']),
+        decision('invalid', ['missing']), decision('Keep the current schema temporarily', ['seg-d2'])], fixture=fixture)
+    contexts, claims = project_grouped_evidence(populated)
+    assert list(contexts) == ['decisions[0]', 'decisions[2]']
+    assert contexts['decisions[0]']['source_segment_ids'] == ['seg-d1', 'seg-d2']
+    assert [item['claim_id'] for item in claims] == [
+        'decisions[0].decision', 'decisions[0].active_state',
+        'decisions[2].decision', 'decisions[2].active_state']
+    assert 'actions' not in contexts
+
+    empty = build(['decision_log'], decisions=[], fixture=fixture)
+    contexts, claims = project_grouped_evidence(empty)
+    assert contexts == {'decisions': {'module': 'decision_log'}}
+    assert [(item['claim_id'], item['target_id'], item['source_segment_ids']) for item in claims] == [
+        ('decisions.absence', 'decisions', [])]
+
+
+def test_issue_contexts_keep_original_indexes_and_bind_absence_to_module():
+    populated = build(['open_issues'], issues=[issue('first', ['seg-a2']),
+        issue('invalid', ['missing']), issue('third', ['seg-a1'])])
+    contexts, claims = project_grouped_evidence(populated)
+
+    assert list(contexts) == ['issues[0]', 'issues[2]']
+    assert [item['claim_id'] for item in claims] == [
+        'issues[0].issue_or_question', 'issues[0].unresolved_state',
+        'issues[2].issue_or_question', 'issues[2].unresolved_state']
+    assert 'actions' not in contexts
+
+    empty = build(['open_issues'], issues=[])
+    contexts, claims = project_grouped_evidence(empty)
+    assert contexts == {'issues': {'module': 'open_issues'}}
+    assert [(item['claim_id'], item['target_id'], item['source_segment_ids']) for item in claims] == [
+        ('issues.absence', 'issues', [])]
+
+
+def test_issue_verification_prompt_covers_unresolved_lifecycle_and_fields():
+    bundle = PromptRegistry().get_grouped_evidence()
+
+    for phrase in ('Open Issue content:', 'unresolved at meeting end', 'assignment to investigate',
+                   'selected or proposed solution does not prove resolution', 'partial resolution',
+                   'reopened', 'deferred', 'raised_by is not the assigned owner',
+                   'blocker_severity requires explicit evidence', 'issues.absence'):
+        assert phrase.lower() in bundle.system_template.lower()
+    assert 'Issue unresolved_state:' in bundle.system_template
+    assert 'Issue raised_by and blocker_severity:' in bundle.system_template
 
 
 def test_render_preserves_request_transcript_and_literal_injection():
@@ -163,6 +228,32 @@ def test_render_uses_prepared_resource_without_reload(tmp_path, monkeypatch):
     assert rendered.prompt_version == 'evidence-v1.5'
 
 
+def test_decision_prompt_resources_preserve_fc_d01_and_bind_digest():
+    from app.prompts.registry import GroupedEvidencePromptBundle, _evidence_digest
+
+    state = extraction()
+    registry = PromptRegistry()
+    bundle = registry.get_grouped_evidence()
+    assert 'by clear consensus or by authority evidenced for that choice' in bundle.system_template
+    assert 'decisions.absence' in bundle.system_template
+    assert 'Remaining uncertainty must concern timing or temporal determination, not the dependency’s ownership, applicability or meaning.' in bundle.system_template
+    assert bundle._integrity == _evidence_digest(bundle.prompt_version, bundle.system_template, bundle.verification_template)
+
+    changed = GroupedEvidencePromptBundle(bundle.prompt_version, bundle.system_template + '\n', bundle.verification_template,
+        _evidence_digest(bundle.prompt_version, bundle.system_template + '\n', bundle.verification_template))
+    renderer = GroupedEvidenceRenderer(Settings())
+    assert renderer.render(state, bundle)._integrity != renderer.render(state, changed)._integrity
+
+
+def test_decision_core_instructions_require_truthful_standalone_content():
+    instructions = PromptRegistry().get_grouped_evidence().system_template
+
+    assert 'a self-contained choice that preserves its complete material meaning, scope, temporary duration, conditions and exceptions in the choice itself' in instructions
+    assert 'remain complete and truthful as standalone content after unverified rationale and alternatives are removed' in instructions
+    assert 'Do not rely on either optional field to supply an essential qualifier' in instructions
+    assert 'the core choice is not supported' in instructions
+
+
 def test_settings_snapshot_and_rendered_mutations_are_detected():
     settings = Settings(openrouter_verifier_max_output_tokens=777)
     renderer = GroupedEvidenceRenderer(settings)
@@ -204,3 +295,42 @@ def test_same_identifiers_with_different_content_reject_render_replacement(varia
     rendered = GroupedEvidenceRenderer(Settings()).render(original, PromptRegistry().get_grouped_evidence())
     with pytest.raises(PromptRendererError):
         replace(rendered, extraction=other)
+
+
+def test_v15_prompt_conflict_families_and_pairs_match_approved_matrix():
+    instructions = PromptRegistry().get_grouped_evidence().system_template
+    match = re.search(
+        r'The eight exact conflict families are (.*?). The only permitted symmetric family pairs are exactly (.*?); all other pairs are forbidden\.',
+        instructions,
+    )
+    assert match is not None
+    families, pair_text = match.groups()
+    assert dict(item.split('=', 1) for item in families.split('; ')) == {
+        'N': 'Summary overview/key_topic, Action context, Decision rationale/alternatives_considered',
+        'B': 'Action task, Decision decision/active_state, Issue issue_or_question/unresolved_state',
+        'R': 'Action owner',
+        'I': 'Issue raised_by',
+        'P': 'Action priority',
+        'S': 'Issue blocker_severity',
+        'E': 'Action raw_due_expression',
+        'C': 'Action temporal_context',
+    }
+    allowed = {frozenset(pair.split('-')) for pair in pair_text.split(', ')}
+    assert allowed == {
+        frozenset(('N', 'N')), frozenset(('N', 'B')), frozenset(('N', 'R')), frozenset(('N', 'I')),
+        frozenset(('N', 'P')), frozenset(('N', 'S')), frozenset(('N', 'E')), frozenset(('N', 'C')),
+        frozenset(('B', 'B')), frozenset(('R', 'R')), frozenset(('I', 'I')), frozenset(('P', 'P')),
+        frozenset(('S', 'S')), frozenset(('E', 'E')), frozenset(('C', 'E')), frozenset(('C', 'C')),
+    }
+    all_pairs = {frozenset((left, right)) for left in 'NBIRPSEC' for right in 'NBIRPSEC'}
+    assert len(all_pairs - allowed) == 20
+    assert frozenset(('I', 'R')) not in allowed and frozenset(('P', 'S')) not in allowed
+    assert 'owner/raiser (R-I) conflicts are forbidden' in instructions
+    assert 'priority/severity (P-S) conflicts are forbidden' in instructions
+
+
+def test_v15_prompt_issue_unresolved_state_allows_conditional_only_when_unsupported():
+    instructions = PromptRegistry().get_grouped_evidence().system_template
+
+    assert ('Issue unresolved_state: uncertain permits insufficient_context, conflicting_statements or conditional_only; '
+            'unsupported permits negated, superseded, not_qualified, conditional_only or resolved.') in instructions

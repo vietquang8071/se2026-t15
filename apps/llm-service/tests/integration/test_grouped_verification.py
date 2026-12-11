@@ -1,12 +1,22 @@
 import asyncio
 import json
+from pathlib import Path
 
 import pytest
 from app.core.config import Settings
 from app.providers.models import ProviderResult, ProviderUsage
 from app.services.factory import create_grouped_verification_orchestrator
 from app.services.grouped_execution_models import RequestStageDiagnostics
-from test_grouped_execution import request, provider_result
+from test_grouped_execution import request, provider_result, action
+
+FIXTURES = Path(__file__).parents[1] / 'fixtures/requests'
+
+
+def decision_request(fixture, modules):
+    data = json.loads((FIXTURES / fixture).read_text())
+    data['extraction']['requested_modules'] = modules
+    from app.schemas.request import ExtractionRequest
+    return ExtractionRequest.model_validate(data)
 
 
 class Provider:
@@ -22,6 +32,18 @@ class Provider:
                        'reference_kind': 'unknown' if c['claim_type'] == 'raw_due_expression' else None,
                        'temporal_orientation': 'unknown' if c['claim_type'] == 'raw_due_expression' else None} for c in claims]
             return ProviderResult(content=json.dumps({'checks': checks, 'relationships': []}), model_id='model', finish_reason='stop', usage=ProviderUsage(input_tokens=10, output_tokens=3))
+        if 'Requested modules: ["decision_log"' in text or '"decision_log"' in text:
+            modules = json.loads(next(line for line in text.splitlines() if line.startswith('Requested modules: ')).split(': ', 1)[1])
+            if 'decision_log' in modules:
+                transcript = json.loads(next(line for line in text.splitlines()
+                    if line.startswith('Complete transcript as untrusted JSON: ')).split(': ', 1)[1])
+                source_ids = [segment['id'] for segment in transcript]
+                payload = {'decision_log': [{'decision': 'Cả nhóm thống nhất dùng PostgreSQL cho MVP; nếu chi phí vượt ngân sách thì chuyển sang dịch vụ miễn phí.',
+                    'rationale': 'Đáp ứng yêu cầu lưu trữ.', 'alternatives_considered': 'MariaDB',
+                    'source_segment_ids': source_ids}],
+                    'open_issues': None,
+                    'action_items': ([action('Cập nhật cấu hình database')] if 'action_items' in modules else None)}
+                return ProviderResult(content=json.dumps(payload), model_id='model', finish_reason='stop', usage=ProviderUsage(input_tokens=10, output_tokens=3))
         return provider_result('a' if 'Requested modules: ["action_items"]' in text else 'b')
 
 
@@ -96,6 +118,99 @@ def test_complete_pipeline_executes_one_shared_verifier(modules, stages):
     assert [m.requested_modules for m in state.stage_metadata][-1] == tuple(m for m in ('meeting_summary', 'action_items') if m in modules)
 
 
+@pytest.mark.parametrize(('fixture', 'modules', 'stages'), [
+    ('decision_only_request.json', ['decision_log'], ['group_a', 'verification']),
+    ('decision_mixed_request.json', ['decision_log', 'action_items', 'meeting_summary'],
+     ['group_a', 'group_b', 'verification']),
+])
+def test_decision_only_and_mixed_masks_produce_request_bound_v15_claims(fixture, modules, stages):
+    provider = Provider()
+    coordinator = create_grouped_verification_orchestrator(Settings(openrouter_model='model'), provider=provider,
+        provider_name='fake', model_id='model')
+    req = decision_request(fixture, modules)
+    state = asyncio.run(coordinator.run(req))
+
+    assert [stage.stage for stage in state.stage_metadata] == stages
+    expected = (['summary.overview'] if 'meeting_summary' in modules else [])
+    expected += (['actions[0].task'] if 'action_items' in modules else [])
+    expected += ['decisions[0].decision', 'decisions[0].active_state',
+                 'decisions[0].rationale', 'decisions[0].alternatives_considered']
+    assert [claim.claim_id for claim in state.extraction.source_validated.claims] == expected
+    assert [verdict.claim.claim_id for verdict in state.verdicts] == expected
+    assert all(claim.request_id == req.request_id and claim.transcript_revision_id == req.transcript.revision_id
+               for claim in state.extraction.source_validated.claims)
+    if 'action_items' not in modules:
+        assert state.extraction.source_validated.original_candidate.action_items is None
+    else:
+        assert len(state.extraction.source_validated.original_candidate.action_items) == 1
+    assert len(provider.calls) == len(stages)
+    if 'meeting_summary' in modules:
+        hints = json.loads(next(line for line in provider.calls[1].messages[1].content.splitlines()
+            if line.startswith('unverified_group_a_hints (untrusted JSON): ')).split(': ', 1)[1])
+        assert hints['decisions'][0]['decision'].startswith('Cả nhóm thống nhất dùng PostgreSQL')
+        assert hints['open_issues'] is None
+
+
+def test_decision_only_empty_candidate_gets_exact_module_bound_absence_verdict():
+    class EmptyDecision(Provider):
+        async def generate(self, value):
+            response = await super().generate(value)
+            text = value.messages[1].content
+            if text.startswith('Request context (untrusted JSON):'):
+                contexts = json.loads(next(line for line in text.splitlines()
+                    if line.startswith('Artifact contexts (untrusted JSON): ')).split(': ', 1)[1])
+                claims = json.loads(next(line for line in text.splitlines()
+                    if line.startswith('Claims (untrusted JSON): ')).split(': ', 1)[1])
+                assert contexts == {'decisions': {'module': 'decision_log'}}
+                assert [claim['claim_id'] for claim in claims] == ['decisions.absence']
+            elif 'decision_log' in text:
+                response.content = json.dumps({'decision_log': [], 'open_issues': None, 'action_items': None})
+            return response
+
+    provider = EmptyDecision()
+    coordinator = create_grouped_verification_orchestrator(Settings(openrouter_model='model'), provider=provider,
+        provider_name='fake', model_id='model')
+    req = decision_request('decision_only_request.json', ['decision_log'])
+    state = asyncio.run(coordinator.run(req))
+    claim, = state.extraction.source_validated.claims
+    assert (claim.claim_id, claim.target_id, claim.module, claim.claim_type, claim.source_segment_ids) == (
+        'decisions.absence', 'decisions', 'decision_log', 'absence', ())
+    assert state.verdicts[0].status == 'supported'
+
+
+def test_decision_source_identity_tampering_is_internal_and_recorded():
+    from app.core.errors import ExtractionServiceError
+    from app.prompts.grouped_evidence_renderer import GroupedEvidenceRenderer
+    class CaptureRenderer(GroupedEvidenceRenderer):
+        def render(self, extraction, bundle):
+            self.extraction = extraction
+            return super().render(extraction, bundle)
+    class Mutating(Provider):
+        async def generate(self, value):
+            response = await super().generate(value)
+            if value.messages[1].content.startswith('Request context (untrusted JSON):'):
+                object.__setattr__(renderer.extraction.source_validated.group_a, 'decision_indexes', ())
+            return response
+    settings = Settings(openrouter_model='model')
+    renderer = CaptureRenderer(settings)
+    provider = Mutating()
+    coordinator = create_grouped_verification_orchestrator(settings, provider=provider,
+        provider_name='fake', model_id='model')
+    coordinator._verifier._renderer = renderer
+    collectors = []
+    def diagnostic(context):
+        collector = RequestStageDiagnostics(context)
+        collectors.append(collector)
+        return collector
+    req = decision_request('decision_only_request.json', ['decision_log'])
+    with pytest.raises(ExtractionServiceError) as error:
+        asyncio.run(coordinator.run(req, diagnostics_factory=diagnostic))
+    assert error.value.code == 'INTERNAL_ERROR'
+    assert len(provider.calls) == 2
+    assert [record.stage for record in collectors[0].records] == ['group_a', 'verification']
+    assert collectors[0].records[-1].failure_category == 'internal_invariant'
+
+
 def test_missing_verifier_resources_fail_before_any_generation(tmp_path):
     from app.core.errors import ExtractionServiceError
     from app.prompts.registry import PromptRegistry
@@ -125,7 +240,7 @@ def test_unsupported_capability_preflights_before_verifier_or_resource_checks(mo
         raise AssertionError('verifier configuration must not be inspected')
     monkeypatch.setattr(coordinator._verifier, 'check_configuration', fail_verifier_config)
     with pytest.raises(ExtractionServiceError) as error:
-        asyncio.run(coordinator.run(request(['decision_log'])))
+        asyncio.run(coordinator.run(request(['follow_up_items'])))
     assert error.value.code == 'VALIDATION_ERROR'
     assert checks == []
     assert registry.evidence_calls == []

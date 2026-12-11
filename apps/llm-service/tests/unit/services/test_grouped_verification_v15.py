@@ -22,7 +22,8 @@ def test_coverage_canonicalizes_checks_and_rejects_duplicates():
     assert error.value.code == 'INVALID_STRUCTURED_OUTPUT'
 
 from dataclasses import replace
-from app.services.grouped_claims import GroupedClaimIdentity, ABSENCE_PROPOSITION
+from app.services.grouped_claims import (GroupedClaimIdentity, ABSENCE_PROPOSITION,
+    DECISION_ACTIVE_STATE_PROPOSITION, ISSUE_UNRESOLVED_STATE_PROPOSITION)
 from app.services.grouped_verification_models import _verdict_rule
 from app.schemas.verification import VerificationCheckV15
 
@@ -32,11 +33,19 @@ def claim(module, kind):
         target = 'summary' if kind == 'overview' else 'summary.key_topics[0]'
         name = 'summary.overview' if kind == 'overview' else target
     elif kind == 'absence':
-        target, name = 'actions', 'actions.absence'
+        target, name = {'decision_log': ('decisions', 'decisions.absence'),
+                        'open_issues': ('issues', 'issues.absence')}.get(module, ('actions', 'actions.absence'))
+    elif module == 'decision_log':
+        target, name = 'decisions[0]', f'decisions[0].{kind}'
+    elif module == 'open_issues':
+        target, name = 'issues[0]', f'issues[0].{kind}'
     else:
         target, name = 'actions[0]', f'actions[0].{kind}'
-    return GroupedClaimIdentity('request', 'revision', name, target, module, kind,
-                                ABSENCE_PROPOSITION if kind == 'absence' else 'content', () if kind == 'absence' else ('seg',))
+    content = (ABSENCE_PROPOSITION if kind == 'absence' else
+               DECISION_ACTIVE_STATE_PROPOSITION if kind == 'active_state' and module == 'decision_log' else
+               ISSUE_UNRESOLVED_STATE_PROPOSITION if kind == 'unresolved_state' and module == 'open_issues' else 'content')
+    return GroupedClaimIdentity('request', 'revision', name, target, module, kind, content,
+                                () if kind == 'absence' else ('seg',))
 
 
 @pytest.mark.parametrize('module,kind,status,reason,valid', [
@@ -46,6 +55,11 @@ def claim(module, kind):
     ('action_items','raw_due_expression','uncertain','conflicting_deadlines',True),
     ('action_items','temporal_context','uncertain','conditional_only',False),
     ('action_items','absence','unsupported',None,True), ('action_items','absence','unsupported','negated',False),
+    ('decision_log','active_state','unsupported','not_qualified',True),
+    ('decision_log','active_state','unsupported','completed',False),
+    ('decision_log','decision','unsupported','resolved',False),
+    ('decision_log','absence','uncertain','insufficient_context',True),
+    ('decision_log','absence','unsupported',None,True),
 ])
 def test_claim_reason_matrix(module,kind,status,reason,valid):
     c = claim(module,kind)
@@ -113,6 +127,42 @@ def extraction_with_two_actions():
     return GroupedExecutionResult(aggregate, (ExecutedExtractionGroup(group, metadata(plan, 'group_a', group)),), START + timedelta(seconds=4))
 
 
+def extraction_with_two_decisions():
+    from test_grouped_execution_models import prepare, metadata, START
+    from datetime import timedelta
+    from app.schemas.candidates import GroupACandidate
+    from app.services.grouped_source_validation import GroupedSourceValidator
+    from app.services.grouped_aggregation import GroupedSourceAggregator
+    from app.services.grouped_execution_models import ExecutedExtractionGroup, GroupedExecutionResult
+
+    plan = prepare(('decision_log',))
+    candidates = [
+        {'decision': 'Use PostgreSQL for MVP', 'rationale': None, 'alternatives_considered': None, 'source_segment_ids': ['seg-a1']},
+        {'decision': 'Keep production database unchanged', 'rationale': None, 'alternatives_considered': None, 'source_segment_ids': ['seg-a2']},
+    ]
+    group = GroupedSourceValidator().validate(plan, 'group_a', GroupACandidate.model_validate(
+        {'decision_log': candidates, 'open_issues': None, 'action_items': None}))
+    aggregate = GroupedSourceAggregator().aggregate(plan, group, None)
+    return GroupedExecutionResult(aggregate, (ExecutedExtractionGroup(group, metadata(plan, 'group_a', group)),), START + timedelta(seconds=4))
+
+
+def extraction_with_two_issues():
+    from test_grouped_execution_models import prepare, metadata, START
+    from datetime import timedelta
+    from app.schemas.candidates import GroupACandidate
+    from app.services.grouped_source_validation import GroupedSourceValidator
+    from app.services.grouped_aggregation import GroupedSourceAggregator
+    from app.services.grouped_execution_models import ExecutedExtractionGroup, GroupedExecutionResult
+    plan = prepare(('open_issues',))
+    def issue(question):
+        return {'issue_or_question': question, 'raised_by': None, 'blocker_severity': None,
+                'source_segment_ids': ['seg-a1']}
+    group = GroupedSourceValidator().validate(plan, 'group_a', GroupACandidate.model_validate(
+        {'decision_log': None, 'open_issues': [issue('database timeout'), issue('export failure')], 'action_items': None}))
+    aggregate = GroupedSourceAggregator().aggregate(plan, group, None)
+    return GroupedExecutionResult(aggregate, (ExecutedExtractionGroup(group, metadata(plan, 'group_a', group)),), START + timedelta(seconds=4))
+
+
 def make_output(extraction, relationships):
     checks = []
     for c in extraction.source_validated.claims:
@@ -135,6 +185,45 @@ def test_relationship_order_is_canonical_and_no_transitive_inference():
     assert a.relationships == b.relationships
     assert [r.kind for r in a.relationships] == ['duplicate','same_temporal_target','conflict','conflict']
     assert len(a.relationships) == 4
+
+
+def test_decision_duplicate_and_conflict_relationships_use_canonical_core_claims():
+    extraction = extraction_with_two_decisions()
+    duplicate = validate_v15_output(extraction, make_output(extraction, [
+        relation('duplicate', 'decisions[1].decision', 'decisions[0].decision')]))
+    assert [(item.kind, item.left_claim_id, item.right_claim_id) for item in duplicate.relationships] == [
+        ('duplicate', 'decisions[0].decision', 'decisions[1].decision')]
+
+    conflict = validate_v15_output(extraction, make_output(extraction, [
+        relation('conflict', 'decisions[0].active_state', 'decisions[1].decision')]))
+    assert len(conflict.relationships) == 1
+    for invalid in (
+        relation('duplicate', 'decisions[0].active_state', 'decisions[1].active_state'),
+        relation('same_temporal_target', 'decisions[0].decision', 'decisions[1].decision'),
+        relation('duplicate', 'decisions[0].decision', 'decisions.absence'),
+    ):
+        with pytest.raises(EvidenceVerificationFailure) as error:
+            validate_v15_output(extraction, make_output(extraction, [invalid]))
+        assert error.value.code == 'INVALID_STRUCTURED_OUTPUT'
+
+
+def test_issue_duplicate_and_conflict_relationships_use_canonical_core_claims():
+    extraction = extraction_with_two_issues()
+    duplicate = validate_v15_output(extraction, make_output(extraction, [
+        relation('duplicate', 'issues[1].issue_or_question', 'issues[0].issue_or_question')]))
+    assert [(item.kind, item.left_claim_id, item.right_claim_id) for item in duplicate.relationships] == [
+        ('duplicate', 'issues[0].issue_or_question', 'issues[1].issue_or_question')]
+    conflict = validate_v15_output(extraction, make_output(extraction, [
+        relation('conflict', 'issues[0].unresolved_state', 'issues[1].issue_or_question')]))
+    assert len(conflict.relationships) == 1
+    for invalid in (
+        relation('duplicate', 'issues[0].unresolved_state', 'issues[1].unresolved_state'),
+        relation('duplicate', 'issues[0].issue_or_question', 'issues.absence'),
+        relation('duplicate', 'issues[0].issue_or_question', 'actions[0].task'),
+    ):
+        with pytest.raises(EvidenceVerificationFailure) as error:
+            validate_v15_output(extraction, make_output(extraction, [invalid]))
+        assert error.value.code == 'INVALID_STRUCTURED_OUTPUT'
 
 
 @pytest.mark.parametrize('relations', [
@@ -180,6 +269,16 @@ def test_unexpected_nested_unchecked_field_rejected():
     ('action_items','raw_due_expression', {'insufficient_context','conflicting_deadlines','conditional_only','dependency_only'}, {'negated','superseded','conditional_only','dependency_only'}),
     ('action_items','temporal_context', {'insufficient_context','conflicting_deadlines'}, {'negated','superseded'}),
     ('action_items','absence', {'insufficient_context'}, set()),
+    ('decision_log','decision', {'insufficient_context','conflicting_statements'}, {'negated','superseded'}),
+    ('decision_log','active_state', {'insufficient_context','conflicting_statements','conditional_only'}, {'negated','superseded','not_qualified','conditional_only'}),
+    ('decision_log','rationale', {'insufficient_context','conflicting_statements'}, {'negated','superseded'}),
+    ('decision_log','alternatives_considered', {'insufficient_context','conflicting_statements'}, {'negated','superseded'}),
+    ('decision_log','absence', {'insufficient_context'}, set()),
+    ('open_issues','issue_or_question', {'insufficient_context','conflicting_statements'}, {'negated','superseded'}),
+    ('open_issues','unresolved_state', {'insufficient_context','conflicting_statements','conditional_only'}, {'negated','superseded','not_qualified','conditional_only','resolved'}),
+    ('open_issues','raised_by', {'insufficient_context','conflicting_statements'}, {'negated','superseded'}),
+    ('open_issues','blocker_severity', {'insufficient_context','conflicting_statements'}, {'negated','superseded'}),
+    ('open_issues','absence', {'insufficient_context'}, set()),
 ])
 @pytest.mark.parametrize('status', ['supported','uncertain','unsupported'])
 @pytest.mark.parametrize('reason', [None,'conditional_only','dependency_only','negated','superseded','conflicting_deadlines','insufficient_context','conflicting_statements','not_qualified','resolved','cancelled','completed'])
@@ -199,12 +298,16 @@ def test_current_claim_policy_all_status_reason_pairs(module, kind, uncertain, u
 def test_full_conflict_family_allowlist_independent_fixture():
     from types import SimpleNamespace
     from app.services.grouped_verification_models import _relationship_rule
-    members = {'N': ('meeting_summary','overview'), 'B': ('action_items','task'), 'R': ('action_items','owner'),
-               'I': ('open_issues','raised_by'), 'P': ('action_items','priority'), 'S': ('open_issues','blocker_severity'),
+    members = {'N': ('meeting_summary','overview'), 'N_rationale': ('decision_log','rationale'),
+               'N_alternatives': ('decision_log','alternatives_considered'), 'B': ('action_items','task'),
+               'B_decision': ('decision_log','decision'), 'B_active': ('decision_log','active_state'),
+               'R': ('action_items','owner'), 'I': ('open_issues','raised_by'),
+               'P': ('action_items','priority'), 'S': ('open_issues','blocker_severity'),
                'E': ('action_items','raw_due_expression'), 'C': ('action_items','temporal_context')}
     allowed = {'NN','NB','NR','NI','NP','NS','NE','NC','BB','RR','II','PP','SS','EE','EC','CC'}
-    for family1, pair1 in members.items():
-        for family2, pair2 in members.items():
+    for identity1, pair1 in members.items():
+        for identity2, pair2 in members.items():
+            family1, family2 = identity1[0], identity2[0]
             left = SimpleNamespace(module=pair1[0], claim_type=pair1[1], claim_id='left', target_id='same')
             right = SimpleNamespace(module=pair2[0], claim_type=pair2[1], claim_id='right', target_id='same')
             expected = family1+family2 in allowed or family2+family1 in allowed
@@ -213,7 +316,7 @@ def test_full_conflict_family_allowlist_independent_fixture():
                 actual = True
             except ValueError:
                 actual = False
-            assert actual == expected, (family1, family2)
+            assert actual == expected, (identity1, identity2)
 
 
 @pytest.mark.parametrize('modification', ['missing','duplicate','unknown','source_invalid','unrequested','optional'])

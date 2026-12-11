@@ -16,9 +16,9 @@ from test_grouped_verification import Provider
 
 
 class Scripted(Provider):
-    def __init__(self, actions, statuses, relationships=()):
+    def __init__(self, actions, statuses, relationships=(), decisions=None, issues=None):
         super().__init__()
-        self.actions, self.statuses = actions, statuses
+        self.actions, self.statuses, self.decisions, self.issues = actions, statuses, decisions, issues
         self.relationships = relationships
 
     async def generate(self, value):
@@ -33,19 +33,37 @@ class Scripted(Provider):
             result.content = json.dumps(data)
             return result
         self.calls.append(value)
-        payload = {'decision_log': None, 'open_issues': None, 'action_items': self.actions}
+        modules = json.loads(next(line for line in value.messages[1].content.splitlines()
+                                  if line.startswith('Requested modules: ')).split(': ', 1)[1])
+        if 'meeting_summary' in modules:
+            payload = {'meeting_summary': {'overview': 'summary', 'source_segment_ids': ['seg-a1'], 'key_topics': []}}
+        else:
+            payload = {'decision_log': self.decisions if 'decision_log' in modules else None,
+                       'open_issues': self.issues if 'open_issues' in modules else None,
+                       'action_items': self.actions if 'action_items' in modules else None}
         return ProviderResult(content=json.dumps(payload), model_id='model', finish_reason='stop', usage=ProviderUsage(input_tokens=0, output_tokens=2))
 
 
-def setup(actions, text, statuses=None, relationships=()):
-    provider = Scripted(actions, statuses or {}, relationships)
+def setup(actions, text, statuses=None, relationships=(), decisions=None, modules=None, issues=None):
+    modules = modules or (['open_issues'] if issues is not None else ['decision_log'] if decisions is not None else ['action_items'])
+    provider = Scripted(actions, statuses or {}, relationships, decisions, issues)
     coordinator = create_grouped_verification_orchestrator(Settings(openrouter_model='model'), provider=provider, provider_name='fake', model_id='model')
-    req = request(['action_items'], text)
+    req = request(modules, text)
     from datetime import date
     req.meeting.anchor_date = date(2026, 12, 7)
     req.meeting.timezone = 'Asia/Ho_Chi_Minh'
     verified = asyncio.run(coordinator.run(req))
     return provider, GroupedMandatoryPublicationProcessor().process(verified)
+
+
+def decision(value='Use PostgreSQL'):
+    return {'decision': value, 'rationale': 'For persistence', 'alternatives_considered': 'SQLite',
+            'source_segment_ids': ['seg-a1']}
+
+
+def issue(value='Database timeout remains unresolved', raised_by=None, blocker_severity=None):
+    return {'issue_or_question': value, 'raised_by': raised_by, 'blocker_severity': blocker_severity,
+            'source_segment_ids': ['seg-a1']}
 
 
 def dated(raw):
@@ -237,6 +255,136 @@ def test_substituted_mandatory_attempt_rejected():
     assert error.value.code == 'INTERNAL_ERROR'
 
 
+@pytest.mark.parametrize(('name', 'status', 'reason', 'expected'), [
+    ('rationale', 'uncertain', None, 'claim_uncertain'),
+    ('alternatives_considered', 'unsupported', 'superseded', 'evidence_unverified'),
+])
+def test_decision_optional_values_are_safely_cleared_with_ordered_review(name, status, reason, expected):
+    _, mandatory = setup([], 'Use PostgreSQL', {f'decisions[0].{name}': {'status': status, 'reason': reason}},
+                         decisions=[decision()])
+    result = GroupedPublicationSafeguardProcessor(resolver=TemporalResolver()).process(mandatory)
+    item, = result.decisions
+    assert getattr(item, name) is None
+    assert item.review_reasons == (expected,)
+    other = 'alternatives_considered' if name == 'rationale' else 'rationale'
+    assert getattr(item, other) == decision()[other]
+
+
+def test_supported_decision_optional_values_are_preserved():
+    _, mandatory = setup([], 'Use PostgreSQL', decisions=[decision()])
+    result = GroupedPublicationSafeguardProcessor(resolver=TemporalResolver()).process(mandatory)
+    item, = result.decisions
+    assert (item.decision, item.rationale, item.alternatives_considered, item.review_reasons) == (
+        'Use PostgreSQL', 'For persistence', 'SQLite', ())
+
+
+@pytest.mark.parametrize(('name', 'status', 'reason', 'expected'), [
+    ('raised_by', 'uncertain', 'insufficient_context', 'claim_uncertain'),
+    ('raised_by', 'unsupported', 'negated', 'evidence_unverified'),
+    ('blocker_severity', 'uncertain', 'conflicting_statements', 'claim_uncertain'),
+    ('blocker_severity', 'unsupported', 'superseded', 'evidence_unverified'),
+])
+def test_issue_optional_values_are_safely_cleared_with_ordered_review(name, status, reason, expected):
+    candidate = issue(raised_by='Lan', blocker_severity='High')
+    _, mandatory = setup([], 'Database timeout remains unresolved',
+        {f'issues[0].{name}': {'status': status, 'reason': reason}}, issues=[candidate])
+
+    result = GroupedPublicationSafeguardProcessor(resolver=TemporalResolver()).process(mandatory)
+
+    item, = result.issues
+    assert getattr(item, name) is None
+    assert item.review_reasons == (expected,)
+    other = 'blocker_severity' if name == 'raised_by' else 'raised_by'
+    assert getattr(item, other) == candidate[other]
+
+
+def test_issue_supported_optional_values_are_preserved_and_null_raiser_is_reviewed():
+    _, mandatory = setup([], 'Database timeout remains unresolved',
+        issues=[issue(raised_by='Lan', blocker_severity='High')])
+    result = GroupedPublicationSafeguardProcessor(resolver=TemporalResolver()).process(mandatory)
+    item, = result.issues
+    assert (item.raised_by, item.blocker_severity, item.review_reasons) == ('Lan', 'High', ())
+
+    _, mandatory = setup([], 'Database timeout remains unresolved', issues=[issue()])
+    result = GroupedPublicationSafeguardProcessor(resolver=TemporalResolver()).process(mandatory)
+    assert result.issues[0].review_reasons == ('claim_uncertain',)
+
+
+@pytest.mark.parametrize(('removed', 'retained'), [('raised_by', 'blocker_severity'),
+                                                    ('blocker_severity', 'raised_by')])
+def test_issue_optional_removal_cannot_leave_assertion_in_another_field(removed, retained):
+    candidate = issue(raised_by='Low', blocker_severity='Low')
+    _, mandatory = setup([], 'Database timeout remains unresolved',
+        {f'issues[0].{removed}': {'status': 'unsupported', 'reason': None}}, issues=[candidate])
+
+    result = GroupedPublicationSafeguardProcessor(resolver=TemporalResolver()).process(mandatory)
+
+    assert result.eligible_target_ids == ()
+    assert result.dispositions[0].cause == 'unsafe_optional_removal'
+    assert result.dispositions[0].basis_claim_ids == (f'issues[0].{removed}',)
+
+
+def test_issue_simultaneous_optional_clearing_uses_complete_removal_plan():
+    candidate = issue(raised_by='Lan', blocker_severity='High')
+    _, mandatory = setup([], 'Database timeout remains unresolved', {
+        'issues[0].raised_by': {'status': 'unsupported', 'reason': None},
+        'issues[0].blocker_severity': {'status': 'uncertain', 'reason': 'insufficient_context'},
+    }, issues=[candidate])
+
+    result = GroupedPublicationSafeguardProcessor(resolver=TemporalResolver()).process(mandatory)
+
+    item, = result.issues
+    assert (item.raised_by, item.blocker_severity) == (None, None)
+    assert item.review_reasons == ('evidence_unverified', 'claim_uncertain')
+
+
+def test_decision_optional_clear_cannot_remove_text_repeated_in_core():
+    candidate = decision('Use PostgreSQL because For persistence')
+    _, mandatory = setup([], 'Use PostgreSQL because For persistence',
+        {'decisions[0].rationale': {'status': 'unsupported', 'reason': None}},
+        decisions=[candidate, decision('Use SQLite')])
+    result = GroupedPublicationSafeguardProcessor(resolver=TemporalResolver()).process(mandatory)
+    assert result.eligible_target_ids == ('decisions[1]',)
+    assert result.dispositions[0].target_id == 'decisions[0]'
+    assert result.dispositions[0].cause == 'unsafe_optional_removal'
+
+
+@pytest.mark.parametrize(('removed_field', 'retained_field', 'retained_value'), [
+    ('rationale', 'alternatives_considered', 'Choose the lower cost option'),
+    ('alternatives_considered', 'rationale', 'The lower cost option is preferred'),
+])
+def test_decision_optional_clear_cannot_leave_assertion_in_another_optional_field(
+        removed_field, retained_field, retained_value):
+    candidate = decision('Use PostgreSQL')
+    candidate[removed_field] = 'cost'
+    candidate[retained_field] = retained_value
+    _, mandatory = setup([], 'Use PostgreSQL',
+        {f'decisions[0].{removed_field}': {'status': 'unsupported', 'reason': None}},
+        decisions=[candidate, decision('Use SQLite')])
+
+    result = GroupedPublicationSafeguardProcessor(resolver=TemporalResolver()).process(mandatory)
+
+    assert result.eligible_target_ids == ('decisions[1]',)
+    assert result.dispositions[0].cause == 'unsafe_optional_removal'
+    assert result.dispositions[0].basis_claim_ids == (f'decisions[0].{removed_field}',)
+
+
+def test_decision_simultaneous_optional_clearing_uses_complete_removal_plan():
+    candidate = decision('Use PostgreSQL')
+    candidate['rationale'] = 'cost'
+    candidate['alternatives_considered'] = 'lower cost'
+    _, mandatory = setup([], 'Use PostgreSQL', {
+        'decisions[0].rationale': {'status': 'unsupported', 'reason': None},
+        'decisions[0].alternatives_considered': {'status': 'uncertain', 'reason': 'insufficient_context'},
+    }, decisions=[candidate])
+
+    result = GroupedPublicationSafeguardProcessor(resolver=TemporalResolver()).process(mandatory)
+
+    item, = result.decisions
+    assert (item.rationale, item.alternatives_considered) == (None, None)
+    assert item.review_reasons == ('evidence_unverified', 'claim_uncertain')
+
+
 def test_unsupported_core_missing_condition_is_rejected_by_f_b1():
     _, mandatory = setup([action('conditional work'), action('other')], 'work', {'actions[0].task': {'status': 'unsupported', 'reason': None}})
     result = GroupedPublicationSafeguardProcessor(resolver=TemporalResolver()).process(mandatory)
@@ -275,6 +423,14 @@ def test_uncertain_dependency_is_not_calendar_computed():
     assert result.actions[0].temporal.resolution.status == 'unresolved'
     assert result.actions[0].temporal.resolution.source_segment_ids == ('seg-a1',)
     assert result.actions[0].temporal_review_reasons == ('temporal_unresolved', 'claim_uncertain')
+
+
+def test_fc_d01_authorized_digest_matches_current_v15_resources():
+    from app.prompts.registry import PromptRegistry
+    from app.services.grouped_temporal import _FC_D01_BUNDLE_INTEGRITY
+
+    bundle = PromptRegistry().get_grouped_evidence()
+    assert bundle._integrity == _FC_D01_BUNDLE_INTEGRITY
 
 
 def test_supported_dependency_is_unresolved():

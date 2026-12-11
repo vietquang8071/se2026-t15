@@ -12,10 +12,11 @@ from app.services.validation_models import SourceValidationFailure
 
 
 FIXTURE = Path(__file__).parents[2] / 'fixtures/requests/summary_actions_request.json'
+DECISION_FIXTURE = Path(__file__).parents[2] / 'fixtures/requests/decision_only_request.json'
 
 
-def plan_for(modules):
-    data = json.loads(FIXTURE.read_text())
+def plan_for(modules, fixture=FIXTURE):
+    data = json.loads(fixture.read_text())
     data['extraction']['requested_modules'] = modules
     return GroupedExtractionPlan.prepare(ExtractionRequest.model_validate(data))
 
@@ -26,8 +27,17 @@ def action(sources, task='Task', **changes):
             'temporal_source_segment_ids': [], 'temporal_context_candidate': None, **changes}
 
 
-def group_a(actions):
-    return GroupACandidate.model_validate({'decision_log': None, 'open_issues': None, 'action_items': actions})
+def group_a(actions=None, decisions=None, issues=None):
+    return GroupACandidate.model_validate({'decision_log': decisions, 'open_issues': issues, 'action_items': actions})
+
+
+def decision(sources, name='Decision'):
+    return {'decision': name, 'rationale': None, 'alternatives_considered': None, 'source_segment_ids': sources}
+
+
+def issue(sources, content='Issue', **changes):
+    return {'issue_or_question': content, 'raised_by': None, 'blocker_severity': None,
+            'source_segment_ids': sources, **changes}
 
 
 def group_b(overview_sources, topics):
@@ -54,6 +64,58 @@ def test_actions_preserve_original_indexes_and_source_snapshot():
     copy = state.original_candidate
     copy.action_items[0].task = 'changed'
     assert state.original_candidate.action_items[0].task == 'one'
+
+
+def test_decisions_preserve_original_indexes_normalized_sources_and_source_dispositions():
+    plan = plan_for(['decision_log'], DECISION_FIXTURE)
+    original = group_a(decisions=[decision(['seg-d3', 'seg-d1'], 'active'),
+                                  decision(['unknown'], 'invalid'), decision(['seg-d2'], 'third')])
+    state = GroupedSourceValidator().validate(plan, 'group_a', original)
+    assert state.decision_indexes == (0, 2)
+    assert [item.decision for item in state.source_valid_candidate.decision_log] == ['active', 'third']
+    assert state.source_valid_candidate.decision_log[0].source_segment_ids == ['seg-d1', 'seg-d3']
+    assert state.original_candidate.decision_log[0].source_segment_ids == ['seg-d3', 'seg-d1']
+    assert [(item.target_id, item.kind) for item in state.dispositions] == [('decisions[1]', 'source_invalid')]
+    assert state.plan.request_id == 'req-decision-only-01'
+    assert state.plan.request.transcript.revision_id == 'decision-r1'
+    with pytest.raises(ValueError):
+        replace(state, decision_indexes=(0, 1))
+
+
+def test_issues_preserve_original_indexes_normalized_sources_and_source_dispositions():
+    plan = plan_for(['open_issues'])
+    original = group_a(issues=[issue(['seg-a2', 'seg-a1'], 'timeout remains'),
+                               issue(['unknown'], 'invalid'), issue(['seg-a2'], 'WAV still fails')])
+    state = GroupedSourceValidator().validate(plan, 'group_a', original)
+
+    assert state.issue_indexes == (0, 2)
+    assert [item.issue_or_question for item in state.source_valid_candidate.open_issues] == [
+        'timeout remains', 'WAV still fails']
+    assert state.source_valid_candidate.open_issues[0].source_segment_ids == ['seg-a1', 'seg-a2']
+    assert state.original_candidate.open_issues[0].source_segment_ids == ['seg-a2', 'seg-a1']
+    assert [(item.target_id, item.kind) for item in state.dispositions] == [('issues[1]', 'source_invalid')]
+    with pytest.raises(ValueError):
+        replace(state, issue_indexes=(0, 1))
+
+
+def test_issue_empty_and_all_invalid_have_distinct_outcomes():
+    plan = plan_for(['open_issues'])
+    empty = GroupedSourceValidator().validate(plan, 'group_a', group_a(issues=[]))
+    assert empty.source_valid_candidate.open_issues == []
+    assert empty.issue_indexes == () and empty.dispositions == ()
+    with pytest.raises(SourceValidationFailure) as error:
+        GroupedSourceValidator().validate(plan, 'group_a', group_a(issues=[issue(['unknown'])]))
+    assert error.value.code == 'UNVERIFIED_EVIDENCE'
+
+
+def test_decision_empty_and_all_invalid_have_distinct_outcomes():
+    plan = plan_for(['decision_log'], DECISION_FIXTURE)
+    empty = GroupedSourceValidator().validate(plan, 'group_a', group_a(decisions=[]))
+    assert empty.source_valid_candidate.decision_log == []
+    assert empty.decision_indexes == () and empty.dispositions == ()
+    with pytest.raises(SourceValidationFailure) as error:
+        GroupedSourceValidator().validate(plan, 'group_a', group_a(decisions=[decision(['unknown'])]))
+    assert error.value.code == 'UNVERIFIED_EVIDENCE'
 
 
 def test_action_empty_and_all_invalid_have_distinct_outcomes():
@@ -113,6 +175,7 @@ def test_disposition_and_index_tampering_rejected():
         group_a([action(['seg-a1']), action(['unknown']), action(['seg-a2'])]))
     for changes in ({'dispositions': ()}, {'dispositions': state.dispositions * 2},
                     {'action_indexes': (0, 1)}, {'action_indexes': (0,)},
+                    {'issue_indexes': (0, 1)}, {'issue_indexes': (0,)},
                     {'source_segments': state.source_segments[:-1]}):
         with pytest.raises(ValueError):
             replace(state, **changes)
@@ -206,6 +269,10 @@ def test_source_preparation_does_not_log_sensitive_text(caplog):
 @pytest.mark.parametrize(('field', 'indexes'), [
     ('action_indexes', (False, 1)), ('action_indexes', (0, True)),
     ('action_indexes', (0.0, 1)), ('action_indexes', (0, 1.0)),
+    ('decision_indexes', (False, 1)), ('decision_indexes', (0, True)),
+    ('decision_indexes', (0.0, 1)), ('decision_indexes', (0, 1.0)),
+    ('issue_indexes', (False, 1)), ('issue_indexes', (0, True)),
+    ('issue_indexes', (0.0, 1)), ('issue_indexes', (0, 1.0)),
     ('topic_indexes', (False, 1)), ('topic_indexes', (0, True)),
     ('topic_indexes', (0.0, 1)), ('topic_indexes', (0, 1.0)),
 ])
@@ -213,6 +280,12 @@ def test_index_element_types_rejected_at_construction_and_consumption(field, ind
     if field == 'action_indexes':
         state = GroupedSourceValidator().validate(plan_for(['action_items']), 'group_a',
             group_a([action(['seg-a1']), action(['seg-a2'])]))
+    elif field == 'decision_indexes':
+        state = GroupedSourceValidator().validate(plan_for(['decision_log'], DECISION_FIXTURE), 'group_a',
+            group_a(decisions=[decision(['seg-d1']), decision(['seg-d2'])]))
+    elif field == 'issue_indexes':
+        state = GroupedSourceValidator().validate(plan_for(['open_issues']), 'group_a',
+            group_a(issues=[issue(['seg-a1']), issue(['seg-a2'])]))
     else:
         state = GroupedSourceValidator().validate(plan_for(['meeting_summary']), 'group_b',
             group_b(['seg-a1'], [topic(['seg-a1']), topic(['seg-a2'])]))
@@ -236,7 +309,7 @@ def test_source_index_type_corruption_rejected(wrong):
         state.validate()
 
 
-@pytest.mark.parametrize('field', ['_valid_json', '_original_json', '_plan_binding', '_original_binding', 'mask', 'action_indexes', 'source_segments', 'dispositions'])
+@pytest.mark.parametrize('field', ['_valid_json', '_original_json', '_plan_binding', '_original_binding', 'mask', 'decision_indexes', 'issue_indexes', 'action_indexes', 'source_segments', 'dispositions'])
 def test_mutable_or_incompatible_storage_rejected(field):
     state = GroupedSourceValidator().validate(plan_for(['action_items']), 'group_a', group_a([action(['seg-a1'], 'PRIVATE_SENTINEL')]))
     current = getattr(state, field)

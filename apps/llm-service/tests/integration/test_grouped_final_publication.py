@@ -6,7 +6,7 @@ from app.services.grouped_publication import GroupedPublicationProcessor
 from app.services.temporal_resolver import TemporalResolver
 from app.services.validation_models import EvidenceVerificationFailure
 from test_grouped_execution import action
-from test_grouped_safeguards import setup
+from test_grouped_safeguards import decision, issue, setup
 from test_grouped_conflicts import relation
 
 
@@ -28,6 +28,114 @@ def test_complete_pipeline_has_exact_original_dispositions():
     ]
     assert len(provider.calls) == 2
     state.validate()
+
+
+def test_decision_dispositions_use_mandatory_basis_and_original_indexes():
+    invalid = decision('invalid')
+    invalid['source_segment_ids'] = ['missing']
+    first, second = decision('first'), decision('second')
+    first['source_segment_ids'], second['source_segment_ids'] = ['seg-a2'], ['seg-a1']
+    edge = relation('duplicate', 'decisions[1].decision', 'decisions[2].decision')
+    _, mandatory = setup([], 'meeting', relationships=[edge], decisions=[invalid, first, second])
+    state = GroupedPublicationProcessor(resolver=TemporalResolver()).process(mandatory.verified)
+    assert state.retained_target_ids == ('decisions[2]',)
+    assert [(d.target_id, d.kind, d.basis_claim_ids, d.representative_target_id) for d in state.dispositions] == [
+        ('decisions[0]', 'source_invalid', (), None),
+        ('decisions[1]', 'duplicate_suppressed', ('decisions[1].decision', 'decisions[2].decision'), 'decisions[2]'),
+        ('decisions[2]', 'retained', ('decisions[2].decision', 'decisions[2].active_state'), None),
+    ]
+
+
+def test_issue_final_accounting_uses_exact_core_basis_and_original_indexes():
+    invalid = issue('invalid source')
+    invalid['source_segment_ids'] = ['missing']
+    later, earlier = issue('database timeout'), issue('database timeout')
+    later['source_segment_ids'], earlier['source_segment_ids'] = ['seg-a2'], ['seg-a1']
+    candidates = [invalid, issue('unsupported question'), issue('resolved question'), later, earlier]
+    edge = relation('duplicate', 'issues[3].issue_or_question', 'issues[4].issue_or_question')
+    statuses = {
+        'issues[1].issue_or_question': {'status': 'unsupported', 'reason': None},
+        'issues[2].unresolved_state': {'status': 'unsupported', 'reason': 'resolved'},
+    }
+    _, mandatory = setup([], 'meeting', statuses, [edge], modules=['open_issues'], issues=candidates)
+
+    state = GroupedPublicationProcessor(resolver=TemporalResolver()).process(mandatory.verified)
+
+    assert state.retained_target_ids == ('issues[4]',)
+    assert [(d.target_id, d.kind, d.basis_claim_ids, d.representative_target_id) for d in state.dispositions] == [
+        ('issues[0]', 'source_invalid', (), None),
+        ('issues[1]', 'rejected', ('issues[1].issue_or_question',), None),
+        ('issues[2]', 'lifecycle_excluded', ('issues[2].unresolved_state',), None),
+        ('issues[3]', 'duplicate_suppressed', ('issues[3].issue_or_question', 'issues[4].issue_or_question'), 'issues[4]'),
+        ('issues[4]', 'retained', ('issues[4].issue_or_question', 'issues[4].unresolved_state'), None),
+    ]
+    assert len(state.issues) == 1 and state.issues[0].target_id == 'issues[4]'
+    state.validate()
+
+
+def test_mixed_group_a_final_publication_accounts_every_original_target_and_basis():
+    actions = [action('invalid source', 'missing'), action('negated work'), action('publishable action')]
+    decisions = [decision('superseded choice'), decision('publishable choice')]
+    issues = [issue('resolved issue'), issue('publishable issue')]
+    statuses = {
+        'actions[1].task': {'status': 'unsupported', 'reason': 'negated'},
+        'decisions[0].active_state': {'status': 'unsupported', 'reason': 'superseded'},
+        'issues[0].unresolved_state': {'status': 'unsupported', 'reason': 'resolved'},
+    }
+    _, mandatory = setup(actions, 'meeting', statuses, modules=['action_items', 'decision_log', 'open_issues'],
+                         decisions=decisions, issues=issues)
+
+    state = GroupedPublicationProcessor(resolver=TemporalResolver()).process(mandatory.verified)
+
+    assert state.original_target_ids == (
+        'actions[0]', 'actions[1]', 'actions[2]',
+        'decisions[0]', 'decisions[1]', 'issues[0]', 'issues[1]',
+    )
+    assert state.retained_target_ids == ('actions[2]', 'decisions[1]', 'issues[1]')
+    assert [(item.target_id, item.kind, item.basis_claim_ids, item.representative_target_id)
+            for item in state.dispositions] == [
+        ('actions[0]', 'source_invalid', (), None),
+        ('actions[1]', 'rejected', ('actions[1].task',), None),
+        ('actions[2]', 'retained', ('actions[2].task',), None),
+        ('decisions[0]', 'lifecycle_excluded', ('decisions[0].active_state',), None),
+        ('decisions[1]', 'retained', ('decisions[1].decision', 'decisions[1].active_state'), None),
+        ('issues[0]', 'lifecycle_excluded', ('issues[0].unresolved_state',), None),
+        ('issues[1]', 'retained', ('issues[1].issue_or_question', 'issues[1].unresolved_state'), None),
+    ]
+    state.validate()
+
+
+def test_final_issue_payload_tampering_is_internal():
+    _, mandatory = setup([], 'meeting', modules=['open_issues'], issues=[issue()])
+    state = GroupedPublicationProcessor(resolver=TemporalResolver()).process(mandatory.verified)
+
+    with pytest.raises(EvidenceVerificationFailure) as error:
+        replace(state, issues=(replace(state.issues[0], issue_or_question='fabricated'),))
+
+    assert error.value.code == 'INTERNAL_ERROR'
+
+
+def test_original_empty_issues_remain_verified_empty_through_final_state():
+    _, mandatory = setup([], 'meeting', modules=['open_issues'], issues=[])
+    state = GroupedPublicationProcessor(resolver=TemporalResolver()).process(mandatory.verified)
+
+    assert state.verified_empty_issues is True
+    assert state.issues == state.original_target_ids == state.dispositions == ()
+
+
+def test_original_empty_decisions_remain_a_verified_empty_list():
+    _, mandatory = setup([], 'meeting', decisions=[])
+    state = GroupedPublicationProcessor(resolver=TemporalResolver()).process(mandatory.verified)
+    assert state.verified_empty_decisions is True
+    assert state.decisions == state.original_target_ids == state.dispositions == ()
+
+
+def test_final_decision_payload_tampering_is_internal():
+    _, mandatory = setup([], 'meeting', decisions=[decision()])
+    state = GroupedPublicationProcessor(resolver=TemporalResolver()).process(mandatory.verified)
+    with pytest.raises(EvidenceVerificationFailure) as error:
+        replace(state, decisions=(replace(state.decisions[0], rationale='fabricated'),))
+    assert error.value.code == 'INTERNAL_ERROR'
 
 
 def test_forged_final_state_is_internal():
@@ -224,7 +332,8 @@ def test_fabricated_state_with_matching_digest_still_fails_recomputation(final_d
     forged = copy(state)
     altered = (replace(state.actions[0], owner='fabricated'),)
     values = (state.original_target_ids, state.retained_target_ids, state.summary, state.topics,
-              altered, state.dispositions, state.verified_empty_actions)
+              altered, state.decisions, state.dispositions, state.verified_empty_actions,
+              state.verified_empty_decisions)
     object.__setattr__(forged, 'actions', altered)
     object.__setattr__(forged, '_integrity', _digest(state.verified, state.selection, values, state._resolver_identity))
     with pytest.raises(EvidenceVerificationFailure) as error:

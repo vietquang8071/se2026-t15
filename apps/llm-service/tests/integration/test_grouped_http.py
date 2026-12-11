@@ -1,15 +1,14 @@
 import asyncio
 import json
 from datetime import date
-from itertools import combinations
 
 import httpx
 import pytest
 
 from app.application import create_app
 from app.core.config import Settings
-from app.services.factory import create_grouped_extraction_service
-from app.services.pipeline_profile import FOUR_MODULE_PROFILE
+from app.services.factory import create_grouped_extraction_service, create_verified_extraction_service
+from app.services.pipeline_profile import FOUR_MODULE_PROFILE, TEMPORAL_PROFILE
 from test_grouped_execution import action, request
 from test_grouped_publication import PublicationProvider
 from test_grouped_safeguards import dated
@@ -26,19 +25,53 @@ async def call(provider, modules, *, notifier=None, req=None, timeout=180):
                                  headers={'Authorization': 'Bearer secret'})
 
 
-@pytest.mark.parametrize('modules,count', [(['meeting_summary'], 2), (['action_items'], 2),
-                                          (['meeting_summary', 'action_items'], 3)])
+@pytest.mark.parametrize('modules,count', [
+    (['meeting_summary'], 2), (['action_items'], 2), (['decision_log'], 2), (['open_issues'], 2),
+    (['action_items', 'decision_log'], 2), (['decision_log', 'open_issues'], 2),
+    (['action_items', 'open_issues'], 2),
+    (['meeting_summary', 'action_items'], 3), (['meeting_summary', 'decision_log'], 3),
+    (['meeting_summary', 'open_issues'], 3),
+    (['meeting_summary', 'action_items', 'decision_log'], 3),
+    (['action_items', 'decision_log', 'open_issues'], 2),
+    (['meeting_summary', 'action_items', 'decision_log', 'open_issues'], 3),
+])
 def test_real_http_composition(modules, count):
     provider = PublicationProvider()
     response = asyncio.run(call(provider, modules))
     assert response.status_code == 200, response.text
     data = response.json()
     assert len(provider.calls) == count
+    expected_stages = (['group_a'] if set(modules) & {'action_items', 'decision_log', 'open_issues'} else [])
+    if 'meeting_summary' in modules:
+        expected_stages.append('group_b')
+    expected_stages.append('verification')
+    observed_stages = [
+        'group_a' if call.messages[1].content.startswith('# Group A\n')
+        else 'group_b' if call.messages[1].content.startswith('# Group B\n')
+        else 'verification' if call.messages[1].content.startswith('Request context (untrusted JSON):')
+        else 'unknown'
+        for call in provider.calls
+    ]
+    assert observed_stages == expected_stages
+    if 'meeting_summary' not in modules:
+        assert 'group_b' not in observed_stages
     assert set(data['modules']) == {'meeting_summary', 'action_items', 'decision_log', 'open_issues', 'follow_up_items', 'timeline_events'}
     assert data['modules']['meeting_summary'] is not None if 'meeting_summary' in modules else data['modules']['meeting_summary'] is None
     if 'action_items' in modules:
         assert data['modules']['action_items'][0]['id'] == 'ACT-001'
         assert data['modules']['action_items'][0]['task'] == 'work'
+    else:
+        assert data['modules']['action_items'] is None
+    if 'decision_log' in modules:
+        assert data['modules']['decision_log'][0]['id'] == 'DEC-001'
+        assert data['modules']['decision_log'][0]['decision'] == 'Use PostgreSQL'
+    else:
+        assert data['modules']['decision_log'] is None
+    if 'open_issues' in modules:
+        assert data['modules']['open_issues'][0]['id'] == 'ISS-001'
+        assert data['modules']['open_issues'][0]['status'] == 'Unresolved'
+    else:
+        assert data['modules']['open_issues'] is None
 
 
 def test_supported_empty_actions():
@@ -49,18 +82,41 @@ def test_supported_empty_actions():
     assert len(provider.calls) == 2
 
 
-def test_all_unsupported_masks_rejected_without_generation():
-    names = ['meeting_summary', 'action_items', 'decision_log', 'open_issues', 'follow_up_items', 'timeline_events']
+def test_supported_empty_decisions():
+    provider = PublicationProvider(decisions=[])
+    response = asyncio.run(call(provider, ['decision_log']))
+    assert response.status_code == 200, response.text
+    assert response.json()['modules']['decision_log'] == []
+    assert len(provider.calls) == 2
+
+
+def test_deferred_module_masks_rejected_without_generation():
     async def run():
         provider = PublicationProvider()
-        for size in range(1, 7):
-            for mask in combinations(names, size):
-                if set(mask) <= {'meeting_summary', 'action_items'}:
-                    continue
-                response = await call(provider, list(mask))
-                assert response.status_code == 400, response.text
+        for mask in (['follow_up_items'], ['timeline_events'],
+                     ['open_issues', 'follow_up_items'],
+                     ['meeting_summary', 'action_items', 'decision_log', 'timeline_events']):
+            response = await call(provider, list(mask))
+            assert response.status_code == 400, response.text
         assert provider.calls == []
     asyncio.run(run())
+
+
+@pytest.mark.parametrize('module', ['decision_log', 'open_issues'])
+def test_historical_group_a_requests_remain_blocked_before_generation(module):
+    settings = Settings(openrouter_model='model', llm_service_token='secret')
+    provider = PublicationProvider()
+    service = create_verified_extraction_service(settings, provider=provider, provider_name='fake',
+                                                 profile=TEMPORAL_PROFILE)
+    app = create_app(settings=settings, extraction_service=service, profile=TEMPORAL_PROFILE)
+    async def send():
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url='http://test') as client:
+            return await client.post('/v1/extractions', json=request([module]).model_dump(mode='json'),
+                                     headers={'Authorization': 'Bearer secret'})
+    response = asyncio.run(send())
+    assert response.status_code == 400
+    assert response.json()['code'] == 'VALIDATION_ERROR'
+    assert provider.calls == []
 
 
 class TemporalProvider(PublicationProvider):
@@ -101,6 +157,53 @@ def test_exhausted_actions_fail_and_do_not_notify():
     response = asyncio.run(call(provider, ['action_items'], notifier=notifier))
     assert response.status_code == 502
     assert response.json()['code'] == 'UNVERIFIED_EVIDENCE'
+    assert notifier.events == []
+
+
+@pytest.mark.parametrize('module,empty_field,absence_claim', [
+    ('action_items', 'actions', 'actions.absence'),
+    ('decision_log', 'decisions', 'decisions.absence'),
+    ('open_issues', 'issues', 'issues.absence'),
+])
+@pytest.mark.parametrize('status', ['uncertain', 'unsupported'])
+def test_mixed_http_absence_failure_has_no_partial_response_or_notification(module, empty_field, absence_claim, status):
+    class Notifier:
+        def __init__(self): self.events = []
+        async def dispatch(self, event): self.events.append(event)
+
+    notifier = Notifier()
+    provider = PublicationProvider(**{empty_field: [], 'verdicts': {absence_claim: (status, None)}})
+    modules = ['meeting_summary', 'action_items', 'decision_log', 'open_issues']
+
+    response = asyncio.run(call(provider, modules, notifier=notifier))
+
+    assert response.status_code == 502
+    assert response.json()['code'] == 'UNVERIFIED_EVIDENCE'
+    assert 'modules' not in response.json()
+    assert len(provider.calls) == 3
+    assert notifier.events == []
+
+
+@pytest.mark.parametrize('module,mandatory_claim', [
+    ('action_items', 'actions[0].task'),
+    ('decision_log', 'decisions[0].decision'),
+    ('open_issues', 'issues[0].issue_or_question'),
+])
+def test_mixed_http_exhausted_group_a_module_has_no_partial_response_or_notification(module, mandatory_claim):
+    class Notifier:
+        def __init__(self): self.events = []
+        async def dispatch(self, event): self.events.append(event)
+
+    notifier = Notifier()
+    provider = PublicationProvider(verdicts={mandatory_claim: ('unsupported', 'negated')})
+    modules = ['meeting_summary', 'action_items', 'decision_log', 'open_issues']
+
+    response = asyncio.run(call(provider, modules, notifier=notifier))
+
+    assert response.status_code == 502
+    assert response.json()['code'] == 'UNVERIFIED_EVIDENCE'
+    assert 'modules' not in response.json()
+    assert len(provider.calls) == 3
     assert notifier.events == []
 
 

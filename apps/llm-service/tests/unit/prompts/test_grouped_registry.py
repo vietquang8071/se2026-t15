@@ -18,13 +18,29 @@ def test_grouped_bundle_versions_and_order():
 @pytest.mark.parametrize(('version', 'stage', 'modules'), [
     ('extract-v1.1', 'group_a', ('action_items',)),
     ('extract-v1.2', '../group_a', ('action_items',)),
-    ('extract-v1.2', 'group_a', ('decision_log',)),
     ('extract-v1.2', 'group_b', ('action_items',)),
     ('extract-v1.2', 'group_a', ()),
 ])
 def test_invalid_grouped_resources_rejected(version, stage, modules):
     with pytest.raises(PromptRegistryError):
         PromptRegistry().get_grouped(version, stage, modules)
+
+
+def test_decision_resource_is_registered_for_group_a():
+    bundle = PromptRegistry().get_grouped('extract-v1.2', 'group_a', ('decision_log',))
+    assert tuple(name for name, _ in bundle.module_templates) == ('decision_log',)
+    assert 'finalized' in bundle.module_templates[0][1]
+
+
+def test_open_issue_resource_covers_lifecycle_and_attribution_rules():
+    bundle = PromptRegistry().get_grouped('extract-v1.2', 'group_a', ('open_issues',))
+    instructions, = (text for name, text in bundle.module_templates if name == 'open_issues')
+
+    for phrase in ('unresolved at the end of the meeting', 'assignment to investigate',
+                   'choosing a solution', 'remaining unresolved scope', 'reopened',
+                   'deferred', 'first confirmed person clearly evidenced as raising',
+                   'not the person assigned to resolve it', 'severity must be explicit'):
+        assert phrase in instructions.lower()
 
 
 def test_missing_resources_are_rejected(tmp_path: Path):
