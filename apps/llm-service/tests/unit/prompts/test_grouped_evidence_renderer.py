@@ -43,7 +43,7 @@ from app.prompts.grouped_evidence_renderer import project_grouped_evidence
 from app.schemas.candidates import GroupBCandidate
 
 
-def build(modules, actions=None, topics=None, *, text='hello', decisions=None, fixture=None):
+def build(modules, actions=None, topics=None, *, text='hello', decisions=None, issues=None, fixture=None):
     path = fixture or (Path(__file__).parents[2] / 'fixtures/requests/summary_actions_request.json')
     data = json.loads(path.read_text())
     data['extraction']['requested_modules'] = modules
@@ -51,10 +51,10 @@ def build(modules, actions=None, topics=None, *, text='hello', decisions=None, f
     plan = GroupedExtractionPlan.prepare(ExtractionRequest.model_validate(data))
     validator = GroupedSourceValidator()
     groups = {}
-    if 'action_items' in modules or 'decision_log' in modules:
+    if 'action_items' in modules or 'decision_log' in modules or 'open_issues' in modules:
         candidate = GroupACandidate.model_validate({
             'decision_log': (decisions if decisions is not None else []) if 'decision_log' in modules else None,
-            'open_issues': None,
+            'open_issues': (issues if issues is not None else []) if 'open_issues' in modules else None,
             'action_items': (actions if actions is not None else []) if 'action_items' in modules else None,
         })
         groups['group_a'] = validator.validate(plan, 'group_a', candidate)
@@ -79,6 +79,11 @@ def action(task, sources, **changes):
 
 def decision(text, sources, **changes):
     return {'decision': text, 'rationale': None, 'alternatives_considered': None,
+            'source_segment_ids': sources, **changes}
+
+
+def issue(text, sources, **changes):
+    return {'issue_or_question': text, 'raised_by': None, 'blocker_severity': None,
             'source_segment_ids': sources, **changes}
 
 
@@ -132,6 +137,36 @@ def test_decision_contexts_keep_original_indexes_and_bind_absence_to_module():
     assert contexts == {'decisions': {'module': 'decision_log'}}
     assert [(item['claim_id'], item['target_id'], item['source_segment_ids']) for item in claims] == [
         ('decisions.absence', 'decisions', [])]
+
+
+def test_issue_contexts_keep_original_indexes_and_bind_absence_to_module():
+    populated = build(['open_issues'], issues=[issue('first', ['seg-a2']),
+        issue('invalid', ['missing']), issue('third', ['seg-a1'])])
+    contexts, claims = project_grouped_evidence(populated)
+
+    assert list(contexts) == ['issues[0]', 'issues[2]']
+    assert [item['claim_id'] for item in claims] == [
+        'issues[0].issue_or_question', 'issues[0].unresolved_state',
+        'issues[2].issue_or_question', 'issues[2].unresolved_state']
+    assert 'actions' not in contexts
+
+    empty = build(['open_issues'], issues=[])
+    contexts, claims = project_grouped_evidence(empty)
+    assert contexts == {'issues': {'module': 'open_issues'}}
+    assert [(item['claim_id'], item['target_id'], item['source_segment_ids']) for item in claims] == [
+        ('issues.absence', 'issues', [])]
+
+
+def test_issue_verification_prompt_covers_unresolved_lifecycle_and_fields():
+    bundle = PromptRegistry().get_grouped_evidence()
+
+    for phrase in ('Open Issue content:', 'unresolved at meeting end', 'assignment to investigate',
+                   'selected or proposed solution does not prove resolution', 'partial resolution',
+                   'reopened', 'deferred', 'raised_by is not the assigned owner',
+                   'blocker_severity requires explicit evidence', 'issues.absence'):
+        assert phrase.lower() in bundle.system_template.lower()
+    assert 'Issue unresolved_state:' in bundle.system_template
+    assert 'Issue raised_by and blocker_severity:' in bundle.system_template
 
 
 def test_render_preserves_request_transcript_and_literal_injection():

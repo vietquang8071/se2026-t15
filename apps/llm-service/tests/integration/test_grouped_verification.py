@@ -240,7 +240,7 @@ def test_unsupported_capability_preflights_before_verifier_or_resource_checks(mo
         raise AssertionError('verifier configuration must not be inspected')
     monkeypatch.setattr(coordinator._verifier, 'check_configuration', fail_verifier_config)
     with pytest.raises(ExtractionServiceError) as error:
-        asyncio.run(coordinator.run(request(['open_issues'])))
+        asyncio.run(coordinator.run(request(['follow_up_items'])))
     assert error.value.code == 'VALIDATION_ERROR'
     assert checks == []
     assert registry.evidence_calls == []

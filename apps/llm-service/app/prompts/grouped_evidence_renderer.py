@@ -42,6 +42,12 @@ def project_grouped_evidence(extraction: GroupedExecutionResult) -> tuple[dict, 
             if decisions is not None:
                 for index, decision in zip(group.decision_indexes, decisions, strict=True):
                     contexts[f'decisions[{index}]'] = decision.model_dump(mode='json')
+            issues = group.source_valid_candidate.open_issues
+            if group.original_candidate.open_issues is not None and not group.original_candidate.open_issues:
+                contexts['issues'] = {'module': 'open_issues'}
+            if issues is not None:
+                for index, issue in zip(group.issue_indexes, issues, strict=True):
+                    contexts[f'issues[{index}]'] = issue.model_dump(mode='json')
         claims = [{'claim_id': c.claim_id, 'target_id': c.target_id, 'claim_type': c.claim_type,
                    'content': c.content, 'source_segment_ids': list(c.source_segment_ids)} for c in state.claims]
         if set(contexts) != {claim['target_id'] for claim in claims}:
