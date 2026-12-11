@@ -1,7 +1,9 @@
 # LLM-05.2C Implementation Report
 
-**Branch:** `feature/llm-05-group-a`  
-**Baseline:** `dc55cbe`  
+**Branch:** `feature/llm-05-group-a`
+
+**Baseline:** `dc55cbe`
+
 **Scope:** Group A qualification acceptance, integrated masks, mixed publication coverage, and offline milestone regression
 
 ## Outcome
