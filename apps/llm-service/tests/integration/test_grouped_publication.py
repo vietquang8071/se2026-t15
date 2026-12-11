@@ -121,7 +121,11 @@ def test_original_empty_actions_preserves_distinct_state():
     assert result.eligible_target_ids == result.dispositions == ()
 
 
-@pytest.mark.parametrize('status,reason', [('uncertain',None), ('unsupported',None), ('unsupported','cancelled')])
+@pytest.mark.parametrize('status,reason', [
+    ('uncertain', None), ('uncertain', 'insufficient_context'),
+    ('uncertain', 'conflicting_statements'), ('unsupported', None),
+    ('unsupported', 'cancelled'),
+])
 def test_nonempty_actions_cannot_become_empty(status, reason):
     _, verified = run(['action_items'], verdicts={'actions[0].task': (status, reason)})
     with pytest.raises(EvidenceVerificationFailure) as exc:
@@ -217,6 +221,31 @@ def test_original_empty_issues_preserves_distinct_state():
     result = GroupedMandatoryPublicationProcessor().process(verified)
     assert result.verified_empty_issues is True
     assert result.eligible_target_ids == result.dispositions == ()
+
+
+def test_group_a_mixed_publication_tracks_empty_and_populated_modules():
+    _, verified = run(['action_items', 'decision_log', 'open_issues'], actions=[],
+                      decisions=[decision('Use PostgreSQL')], issues=[])
+
+    result = GroupedMandatoryPublicationProcessor().process(verified)
+
+    assert result.eligible_target_ids == ('decisions[0]',)
+    assert (result.verified_empty_actions, result.verified_empty_decisions,
+            result.verified_empty_issues) == (True, False, True)
+    assert result.dispositions == ()
+
+
+@pytest.mark.parametrize('unrequested', ['action_items', 'decision_log', 'open_issues'])
+def test_unrequested_group_a_module_has_no_absence_claim_or_artifact_target(unrequested):
+    modules = [module for module in ('action_items', 'decision_log', 'open_issues') if module != unrequested]
+    _, verified = run(modules)
+    aggregate = verified.extraction.source_validated
+    absence_target = {'action_items': 'actions', 'decision_log': 'decisions', 'open_issues': 'issues'}[unrequested]
+
+    assert f'{absence_target}.absence' not in {claim.claim_id for claim in aggregate.claims}
+    assert not any(target == absence_target or target.startswith(f'{absence_target}[')
+                   for target in aggregate.original_targets)
+    GroupedMandatoryPublicationProcessor().process(verified).validate()
 
 
 @pytest.mark.parametrize('reason', ['resolved', 'not_qualified'])
