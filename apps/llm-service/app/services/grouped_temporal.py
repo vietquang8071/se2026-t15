@@ -81,7 +81,7 @@ class GroupedTemporalResult:
 
 
 # Bind the clarified interpretation to the exact prepared verifier resources used.
-_FC_D01_BUNDLE_INTEGRITY = bytes.fromhex('bb469023cc73b6d02fec9f495a7ca1c98782fb3e8e98d38dd3bc38359d03bf42')
+_FC_D01_BUNDLE_INTEGRITY = bytes.fromhex('f7e3b3eeb5b77c5d19b3af1865e0dbd750d1b74f8973d78d87a1fcadab5be96b')
 
 
 def dependency_retention_authorized(mandatory, target_id):
