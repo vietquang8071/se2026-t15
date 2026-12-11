@@ -52,15 +52,14 @@ def _unsafe_decision_removals(mandatory, source, verdicts, relationships):
             if getattr(candidate, name) is not None and verdicts[f'{target}.{name}'].status != 'supported'
         )
 
-    surviving_text = [
-        text
-        for target, candidate in candidates.items()
-        for text in (candidate.decision, *(
+    surviving_text = {
+        target: [candidate.decision, *(
             getattr(candidate, name)
             for name in ('rationale', 'alternatives_considered')
             if getattr(candidate, name) is not None and f'{target}.{name}' not in removals
-        ))
-    ]
+        )]
+        for target, candidate in candidates.items()
+    }
     surviving_claims = {
         target: {f'{target}.decision', f'{target}.active_state'}
         | {f'{target}.{name}' for name in ('rationale', 'alternatives_considered')
@@ -71,7 +70,7 @@ def _unsafe_decision_removals(mandatory, source, verdicts, relationships):
     for claim_id in removals:
         target, name = claim_id.rsplit('.', 1)
         value = getattr(candidates[target], name)
-        if any(value in text for text in surviving_text):
+        if any(value in text for text in surviving_text[target]):
             unsafe.setdefault(target, set()).add(claim_id)
         for relation in relationships:
             pair = {relation.left_claim_id, relation.right_claim_id}

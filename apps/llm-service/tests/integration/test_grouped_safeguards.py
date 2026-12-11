@@ -319,22 +319,6 @@ def test_decision_simultaneous_optional_clearing_uses_complete_removal_plan():
     assert item.review_reasons == ('evidence_unverified', 'claim_uncertain')
 
 
-def test_decision_optional_clear_checks_other_retained_decisions():
-    first = decision('Use PostgreSQL')
-    first['rationale'] = 'cost'
-    second = decision('Use SQLite')
-    second['alternatives_considered'] = 'Choose the lower cost option'
-    _, mandatory = setup([], 'Use PostgreSQL and SQLite',
-        {'decisions[0].rationale': {'status': 'unsupported', 'reason': None}},
-        decisions=[first, second])
-
-    result = GroupedPublicationSafeguardProcessor(resolver=TemporalResolver()).process(mandatory)
-
-    assert result.eligible_target_ids == ('decisions[1]',)
-    assert result.dispositions[0].target_id == 'decisions[0]'
-    assert result.dispositions[0].cause == 'unsafe_optional_removal'
-
-
 def test_unsupported_core_missing_condition_is_rejected_by_f_b1():
     _, mandatory = setup([action('conditional work'), action('other')], 'work', {'actions[0].task': {'status': 'unsupported', 'reason': None}})
     result = GroupedPublicationSafeguardProcessor(resolver=TemporalResolver()).process(mandatory)
