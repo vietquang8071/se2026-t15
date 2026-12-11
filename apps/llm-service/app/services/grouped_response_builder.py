@@ -4,7 +4,7 @@ from dataclasses import asdict
 from datetime import datetime, timezone
 import json
 
-from app.schemas.response import (ActionItem, ExtractionModules, ExtractionResponse,
+from app.schemas.response import (ActionItem, DecisionArtifact, ExtractionModules, ExtractionResponse,
     KeyTopic, MeetingSummary, ProcessingMetadata, TokenUsage, validate_response_for_request)
 from app.services.grouped_final_publication import GroupedValidatedExtraction
 from app.services.response_builder import ResponseBuilder
@@ -55,6 +55,21 @@ class GroupedResponseBuilder:
                         due_date_resolution=resolution_data, priority=item.priority, context=item.context,
                         source_timestamp=ResponseBuilder._format_timestamp(start), source_segment_ids=sources,
                         needs_review=bool(item.review_reasons), review_reasons=list(item.review_reasons)))
+            decisions = None
+            if 'decision_log' in request.extraction.requested_modules:
+                starts = {segment.id: segment.start for segment in request.transcript.segments}
+                ordered = []
+                for item in extraction.decisions:
+                    sources = json.loads(item.source.original_candidate_json)['source_segment_ids']
+                    start = min(starts[source] for source in sources)
+                    index = int(item.target_id.removeprefix('decisions[').removesuffix(']'))
+                    ordered.append((start, index, item, sources))
+                ordered.sort(key=lambda x: (x[0], x[1]))
+                decisions = [DecisionArtifact(id=f'DEC-{number:03d}', decision=item.decision,
+                    rationale=item.rationale, alternatives_considered=item.alternatives_considered,
+                    source_timestamp=ResponseBuilder._format_timestamp(start), source_segment_ids=sources,
+                    needs_review=bool(item.review_reasons), review_reasons=list(item.review_reasons))
+                    for number, (start, _, item, sources) in enumerate(ordered, 1)]
             usage = None if any(s.token_usage is None for s in stages) else TokenUsage(
                 input_tokens=sum(s.token_usage.input_tokens for s in stages),
                 output_tokens=sum(s.token_usage.output_tokens for s in stages))
@@ -66,7 +81,7 @@ class GroupedResponseBuilder:
             response = ExtractionResponse(contract_version=request.contract_version, request_id=request.request_id,
                 status='completed', meeting_id=request.meeting.id, transcript_revision_id=request.transcript.revision_id,
                 requested_modules=list(request.extraction.requested_modules),
-                modules=ExtractionModules(meeting_summary=summary, action_items=actions, decision_log=None,
+                modules=ExtractionModules(meeting_summary=summary, action_items=actions, decision_log=decisions,
                     open_issues=None, follow_up_items=None, timeline_events=None), processing=processing)
             validate_response_for_request(request, response)
             response.processing.completed_at = max(datetime.now(timezone.utc), *(s.completed_at for s in stages))
