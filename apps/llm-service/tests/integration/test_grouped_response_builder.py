@@ -1,6 +1,7 @@
 from app.services.grouped_publication import GroupedPublicationProcessor
 from app.services.grouped_response_builder import GroupedResponseBuilder
 from app.services.temporal_resolver import TemporalResolver
+from test_grouped_execution import action
 from test_grouped_safeguards import decision, issue, setup
 
 
@@ -82,3 +83,23 @@ def test_empty_issue_response_requires_supported_original_absence():
             setup([], 'meeting', issues=[])[1].verified))
 
     assert response.modules.open_issues == []
+
+
+def test_mixed_group_a_response_keeps_ids_and_each_artifacts_own_sources():
+    action_item = action('Investigate timeout', 'seg-a2')
+    decision_item = decision('Use chunked uploads')
+    issue_item = issue('Legacy uploads still fail')
+    decision_item['source_segment_ids'] = ['seg-a1']
+    issue_item['source_segment_ids'] = ['seg-a2']
+    _, mandatory = setup([action_item], 'meeting', decisions=[decision_item],
+                         modules=['action_items', 'decision_log', 'open_issues'], issues=[issue_item])
+    state = GroupedPublicationProcessor(resolver=TemporalResolver()).process(mandatory.verified)
+
+    response = GroupedResponseBuilder().build(state)
+
+    assert [(item.id, item.source_segment_ids, item.source_timestamp)
+            for item in response.modules.action_items] == [('ACT-001', ['seg-a2'], '00:00:18.300')]
+    assert [(item.id, item.source_segment_ids, item.source_timestamp)
+            for item in response.modules.decision_log] == [('DEC-001', ['seg-a1'], '00:00:12.500')]
+    assert [(item.id, item.source_segment_ids, item.source_timestamp)
+            for item in response.modules.open_issues] == [('ISS-001', ['seg-a2'], '00:00:18.300')]
