@@ -699,7 +699,7 @@ def _validate_gold(
     return issues
 
 
-def _candidate_claim_ids(candidate: FourModuleCandidate) -> set[str]:
+def _candidate_claim_ids(candidate: FourModuleCandidate, requested: set[str]) -> set[str]:
     claim_ids: set[str] = set()
     if candidate.meeting_summary is not None:
         claim_ids.add("summary.overview")
@@ -716,30 +716,43 @@ def _candidate_claim_ids(candidate: FourModuleCandidate) -> set[str]:
                     if field_name == "raw_due_expression" and action.temporal_context_candidate is not None:
                         claim_ids.add(f"{prefix}.temporal_context")
     if candidate.decision_log is not None:
+        if "decision_log" in requested and not candidate.decision_log:
+            claim_ids.add("decisions.absence")
         for index, decision in enumerate(candidate.decision_log):
-            prefix = f"decision_log[{index}]"
+            prefix = f"decisions[{index}]"
             claim_ids.add(f"{prefix}.decision")
+            claim_ids.add(f"{prefix}.active_state")
             for field_name in ("rationale", "alternatives_considered"):
                 if getattr(decision, field_name) is not None:
                     claim_ids.add(f"{prefix}.{field_name}")
     if candidate.open_issues is not None:
+        if "open_issues" in requested and not candidate.open_issues:
+            claim_ids.add("issues.absence")
         for index, issue in enumerate(candidate.open_issues):
-            prefix = f"open_issues[{index}]"
+            prefix = f"issues[{index}]"
             claim_ids.add(f"{prefix}.issue_or_question")
+            claim_ids.add(f"{prefix}.unresolved_state")
             for field_name in ("raised_by", "blocker_severity"):
                 if getattr(issue, field_name) is not None:
                     claim_ids.add(f"{prefix}.{field_name}")
     return claim_ids
 
 
-def _candidate_target_ids(candidate: FourModuleCandidate) -> set[str]:
+def _candidate_target_ids(candidate: FourModuleCandidate, requested: set[str]) -> set[str]:
     ids: set[str] = set()
     if candidate.meeting_summary is not None:
         ids.add("summary")
         ids.update(f"summary.key_topics[{index}]" for index in range(len(candidate.meeting_summary.key_topics)))
-    for module_name, items in (("actions", candidate.action_items), ("decision_log", candidate.decision_log), ("open_issues", candidate.open_issues)):
-        if items is not None:
-            ids.update(f"{module_name}[{index}]" for index in range(len(items)))
+    if candidate.action_items is not None:
+        ids.update(f"actions[{index}]" for index in range(len(candidate.action_items)))
+    if candidate.decision_log is not None:
+        if "decision_log" in requested and not candidate.decision_log:
+            ids.add("decisions")
+        ids.update(f"decisions[{index}]" for index in range(len(candidate.decision_log)))
+    if candidate.open_issues is not None:
+        if "open_issues" in requested and not candidate.open_issues:
+            ids.add("issues")
+        ids.update(f"issues[{index}]" for index in range(len(candidate.open_issues)))
     return ids
 
 
@@ -769,13 +782,13 @@ def validate_probe(
             if item.temporal_context_candidate is not None:
                 candidate_sources.append((f"actions[{index}].temporal_context", item.temporal_context_candidate.source_segment_ids))
     if candidate.decision_log is not None:
-        candidate_sources.extend((f"decision_log[{i}]", item.source_segment_ids) for i, item in enumerate(candidate.decision_log))
+        candidate_sources.extend((f"decisions[{i}]", item.source_segment_ids) for i, item in enumerate(candidate.decision_log))
     if candidate.open_issues is not None:
-        candidate_sources.extend((f"open_issues[{i}]", item.source_segment_ids) for i, item in enumerate(candidate.open_issues))
+        candidate_sources.extend((f"issues[{i}]", item.source_segment_ids) for i, item in enumerate(candidate.open_issues))
     for path, ids in candidate_sources:
         _source_refs_known(ids, segment_ids, path, case_id, issues)
 
-    claim_ids = _candidate_claim_ids(candidate)
+    claim_ids = _candidate_claim_ids(candidate, requested)
     submitted_claim_ids = {item.claim_id for item in probe.expected_claims}
     if submitted_claim_ids != claim_ids:
         _add(issues, case_id, "probe_claims_invalid", "expected_claims", "Probe labels must cover the exact Candidate-v3 claim inventory.")
@@ -789,7 +802,7 @@ def validate_probe(
     if len(relation_ids) != len(set(relation_ids)):
         _add(issues, case_id, "probe_relationship_invalid", "expected_relationships", "Duplicate unordered relationship identity.")
 
-    targets = _candidate_target_ids(candidate)
+    targets = _candidate_target_ids(candidate, requested)
     publication = probe.expected_publication
     excluded_ids = {item.target_id for item in publication.excluded_targets}
     if not set(publication.retained_target_ids).issubset(targets) or not excluded_ids.issubset(targets):

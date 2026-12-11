@@ -16,7 +16,7 @@ The versioned `llm05-pilot-v1` foundation now has strict gold, manifest, rubric,
 
 - [evaluation/loader.py](../../../apps/llm-service/evaluation/loader.py) — explicit version dispatch; historical `load_dataset` remains the historical entrypoint.
 - [evaluation/llm05_schemas.py](../../../apps/llm-service/evaluation/llm05_schemas.py) — strict manifest, gold, rubric, coverage and holdout-freshness records.
-- [evaluation/llm05_validation.py](../../../apps/llm-service/evaluation/llm05_validation.py) — references, masks, evidence, temporal coherence, exact workload counts, pair equivalence, coverage quotas, freeze hash, historical binding and freshness checks.
+- [evaluation/llm05_validation.py](../../../apps/llm-service/evaluation/llm05_validation.py) — references, masks, evidence, temporal coherence, exact workload counts, pair equivalence, coverage quotas, probe claim/target inventory, freeze hash, historical binding and freshness checks.
 - [evaluation/llm05_loader.py](../../../apps/llm-service/evaluation/llm05_loader.py) — version-specific reads, duplicate-key rejection and validated typed load result.
 - [evaluation/rubrics/llm05-rubric-v1.json](../../../apps/llm-service/evaluation/rubrics/llm05-rubric-v1.json) — fixed formulas, denominators, scopes, applicability, thresholds and coverage plan.
 - [evaluation/README.md](../../../apps/llm-service/evaluation/README.md) — metric, annotation, provenance, freeze and CR-19 protocol documentation plus 05.4A handoff.
@@ -90,11 +90,17 @@ This report includes remediation for the findings against commit `46e3f68`:
 - Grouped/Combined pairing is one-to-one by development case. The normalized evaluation inputs and semantic gold must match; the two variant IDs and annotation provenance may differ.
 - Holdout eligibility now recomputes the canonical frozen payload digest and rejects any stale manifest before evaluating ledger records.
 
+## Probe inventory remediation
+
+The verifier-probe validator now follows TC-03.3–03.5 and TC-10.13 for populated Decision and Issue candidates: claim IDs use `decisions[i]` and `issues[i]`, and every item includes mandatory `active_state` or `unresolved_state` claims. Existing optional claim creation remains limited to non-null candidate fields; Summary and Action inventory behavior is preserved.
+
+For Decision and Issue modules, absence claims and module targets (`decisions` / `issues`) are created only when the request includes that module and its candidate-snapshot array is empty. The validator does not derive absence from a post-publication or filtered result. Per TC-10.13, curation must supply the original Candidate-v3 snapshot; this validator cannot reconstruct pre-snapshot arrays if an author filters them before writing the snapshot. Independent fixtures exercise populated modules, both requested-empty arrays, unrequested null slots, the invalid empty-unrequested mask, canonical target IDs, and rejection of old aliases or missing lifecycle claims.
+
 ## Validation results
 
-- `uv run --locked --extra test pytest -q tests/evaluation/test_llm05_loader.py tests/evaluation` — **42 passed**.
+- `uv run --locked --extra test pytest -q tests/evaluation/test_llm05_loader.py tests/evaluation` — **50 passed** after probe inventory remediation.
 - `uv run --locked --extra test python -m evaluation.runner validate-dataset` — **valid: 16 cases (10 development, 6 holdout)**.
-- `uv run --locked --extra test pytest -q` — **2,704 passed in 287.34s**.
+- `uv run --locked --extra test pytest -q` — **2,704 passed in 287.34s** on the preceding G-A/G-B acceptance revision; the full suite was not rerun for this narrow remediation.
 - `git diff --check` — passed with no whitespace errors.
 - Conflict-marker scan over changed evaluation, test and documentation paths — no markers found.
 - Historical `llm-03.7-evaluation` assets show no changed files. No historical scoring, overlay or fingerprint code was modified beyond explicit dataset dispatch in the historical loader module.

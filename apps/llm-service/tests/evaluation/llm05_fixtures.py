@@ -228,8 +228,10 @@ def _candidate(action_count: int = 1, *, empty_actions: bool = False, include_du
 def _probe(probe_id: str, snapshot_ref: str, *, two_actions: bool = False, empty_actions: bool = False) -> dict[str, Any]:
     claims = [
         {"claim_id": "summary.overview", "expected_status": "supported", "accepted_reasons": [], "reference_kind": None, "temporal_orientation": None, "source_segment_ids": ["seg-001"], "rationale": "Nhãn độc lập cho Summary."},
-        {"claim_id": "decision_log[0].decision", "expected_status": "supported", "accepted_reasons": [], "reference_kind": None, "temporal_orientation": None, "source_segment_ids": ["seg-001"], "rationale": "Nhãn độc lập cho Decision."},
-        {"claim_id": "open_issues[0].issue_or_question", "expected_status": "supported", "accepted_reasons": [], "reference_kind": None, "temporal_orientation": None, "source_segment_ids": ["seg-003"], "rationale": "Nhãn độc lập cho Issue."},
+        {"claim_id": "decisions[0].decision", "expected_status": "supported", "accepted_reasons": [], "reference_kind": None, "temporal_orientation": None, "source_segment_ids": ["seg-001"], "rationale": "Nhãn độc lập cho Decision."},
+        {"claim_id": "decisions[0].active_state", "expected_status": "supported", "accepted_reasons": [], "reference_kind": None, "temporal_orientation": None, "source_segment_ids": ["seg-001"], "rationale": "Nhãn độc lập cho trạng thái Decision."},
+        {"claim_id": "issues[0].issue_or_question", "expected_status": "supported", "accepted_reasons": [], "reference_kind": None, "temporal_orientation": None, "source_segment_ids": ["seg-003"], "rationale": "Nhãn độc lập cho Issue."},
+        {"claim_id": "issues[0].unresolved_state", "expected_status": "supported", "accepted_reasons": [], "reference_kind": None, "temporal_orientation": None, "source_segment_ids": ["seg-003"], "rationale": "Nhãn độc lập cho trạng thái Issue."},
     ]
     if empty_actions:
         claims.append({"claim_id": "actions.absence", "expected_status": "supported", "accepted_reasons": [], "reference_kind": None, "temporal_orientation": None, "source_segment_ids": [], "rationale": "Danh sách Action trống được gán độc lập."})
@@ -253,7 +255,7 @@ def _probe(probe_id: str, snapshot_ref: str, *, two_actions: bool = False, empty
         "expected_relationships": relationships,
         "expected_publication": {
             "outcome": "publishable",
-            "retained_target_ids": ["summary", "decision_log[0]", "open_issues[0]"] + ([] if empty_actions else ["actions[0]"]),
+            "retained_target_ids": ["summary", "decisions[0]", "issues[0]"] + ([] if empty_actions else ["actions[0]"]),
             "excluded_targets": [],
             "expected_representatives": [] if not two_actions else [{"suppressed_target_id": "actions[1]", "representative_target_id": "actions[0]"}],
         },
