@@ -209,6 +209,15 @@ def test_decision_prompt_resources_preserve_fc_d01_and_bind_digest():
     assert renderer.render(state, bundle)._integrity != renderer.render(state, changed)._integrity
 
 
+def test_decision_core_instructions_require_truthful_standalone_content():
+    instructions = PromptRegistry().get_grouped_evidence().system_template
+
+    assert 'a self-contained choice that preserves its complete material meaning, scope, temporary duration, conditions and exceptions in the choice itself' in instructions
+    assert 'remain complete and truthful as standalone content after unverified rationale and alternatives are removed' in instructions
+    assert 'Do not rely on either optional field to supply an essential qualifier' in instructions
+    assert 'the core choice is not supported' in instructions
+
+
 def test_settings_snapshot_and_rendered_mutations_are_detected():
     settings = Settings(openrouter_verifier_max_output_tokens=777)
     renderer = GroupedEvidenceRenderer(settings)
