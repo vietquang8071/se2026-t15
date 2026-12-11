@@ -7,7 +7,7 @@ from app.services.grouped_duplicates import GroupedDuplicateProcessor
 from app.services.validation_models import EvidenceVerificationFailure
 from test_grouped_execution import action
 from test_grouped_conflicts import relation, verified_state
-from test_grouped_safeguards import decision
+from test_grouped_safeguards import decision, issue
 
 
 def processed(candidates, edges, statuses=None):
@@ -21,6 +21,16 @@ def duplicate(i, j):
 
 def decision_duplicate(i, j):
     return relation('duplicate', f'decisions[{i}].decision', f'decisions[{j}].decision')
+
+
+def issue_duplicate(i, j):
+    return relation('duplicate', f'issues[{i}].issue_or_question', f'issues[{j}].issue_or_question')
+
+
+def issue_processed(issues, edges, statuses=None):
+    provider, safeguarded = verified_state([], 'meeting', edges, statuses,
+        modules=['open_issues'], issues=issues)
+    return provider, GroupedConflictProcessor().process(safeguarded)
 
 
 def test_direct_duplicate_selects_one_and_preserves_original():
@@ -44,6 +54,54 @@ def test_decision_duplicate_keeps_supported_rationale_and_direct_provenance():
     assert result.survivor_target_ids == ('decisions[0]',)
     assert [(item.suppressed_target_id, item.representative_target_id) for item in result.duplicate_mappings] == [
         ('decisions[1]', 'decisions[0]')]
+
+
+def test_issue_duplicate_preserves_supported_attribution_and_severity():
+    richer = issue(raised_by='Lan', blocker_severity='High')
+    leaner = issue()
+    _, state = issue_processed([richer, leaner], [issue_duplicate(0, 1)])
+
+    result = GroupedDuplicateProcessor().process(state)
+
+    assert result.survivor_target_ids == ('issues[0]',)
+    assert [(item.suppressed_target_id, item.representative_target_id) for item in result.duplicate_mappings] == [
+        ('issues[1]', 'issues[0]')]
+
+
+@pytest.mark.parametrize('fields', [
+    ({'raised_by': 'Lan'}, {'blocker_severity': 'High'}),
+    ({'blocker_severity': 'High'}, {'raised_by': 'Lan'}),
+])
+def test_issue_duplicate_does_not_merge_complementary_optional_information(fields):
+    a, b = issue(**fields[0]), issue(**fields[1])
+    _, state = issue_processed([a, b], [issue_duplicate(0, 1)])
+
+    with pytest.raises(EvidenceVerificationFailure) as error:
+        GroupedDuplicateProcessor().process(state)
+
+    assert error.value.code == 'UNVERIFIED_EVIDENCE'
+
+
+def test_uncertain_issue_attribution_cannot_be_replaced_by_supported_value():
+    candidates = [issue(raised_by='Lan'), issue(raised_by='Lan')]
+    _, state = issue_processed(candidates, [issue_duplicate(0, 1)], {
+        'issues[0].raised_by': {'status': 'uncertain', 'reason': 'insufficient_context'}})
+
+    with pytest.raises(EvidenceVerificationFailure) as error:
+        GroupedDuplicateProcessor().process(state)
+
+    assert error.value.code == 'UNVERIFIED_EVIDENCE'
+
+
+def test_issue_duplicate_tie_breaks_by_earliest_numeric_source_timestamp():
+    later, earlier = issue(), issue()
+    later['source_segment_ids'], earlier['source_segment_ids'] = ['seg-a2'], ['seg-a1']
+    _, state = issue_processed([later, earlier], [issue_duplicate(0, 1)])
+
+    result = GroupedDuplicateProcessor().process(state)
+
+    assert result.survivor_target_ids == ('issues[1]',)
+    assert result.duplicate_mappings[0].suppressed_target_id == 'issues[0]'
 
 
 def test_decision_duplicates_with_complementary_optional_information_fail_closed():

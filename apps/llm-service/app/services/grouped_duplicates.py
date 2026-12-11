@@ -36,6 +36,7 @@ def _derive(processed):
     verdicts = {v.claim.claim_id: v for v in verified.verdicts}
     actions = {item.target_id: item for item in processed.actions}
     decisions = {item.target_id: item for item in processed.decisions}
+    issues = {item.target_id: item for item in processed.issues}
     starts = {item.segment_id: item.start for item in source.source_segments}
     conflict_neighbors = {}
     temporal_neighbors = {}
@@ -61,7 +62,7 @@ def _derive(processed):
             continue
         if (a.module != b.module or (a.module, a.claim_type, b.claim_type) not in {
                 ('meeting_summary', 'key_topic', 'key_topic'), ('action_items', 'task', 'task'),
-                ('decision_log', 'decision', 'decision')}):
+                ('decision_log', 'decision', 'decision'), ('open_issues', 'issue_or_question', 'issue_or_question')}):
             raise ValueError()
         graph[a.target_id].add(b.target_id)
         graph[b.target_id].add(a.target_id)
@@ -109,6 +110,23 @@ def _derive(processed):
         except (AttributeError, IndexError, KeyError, ValueError, TypeError):
             return False
 
+    def issue_core_is_bound(target):
+        try:
+            index = int(target.removeprefix('issues[').removesuffix(']'))
+            position = source.group_a.issue_indexes.index(index)
+            candidate = source_valid.open_issues[position]
+            verdict = verdicts[f'{target}.issue_or_question']
+            claim = verdict.claim
+            request = verified.extraction.plan.request
+            return (verdict.status == 'supported' and claim.module == 'open_issues'
+                    and claim.claim_type == 'issue_or_question' and claim.target_id == target
+                    and claim.request_id == request.request_id
+                    and claim.transcript_revision_id == request.transcript.revision_id
+                    and claim.content == candidate.issue_or_question
+                    and claim.source_segment_ids == tuple(candidate.source_segment_ids))
+        except (AttributeError, IndexError, KeyError, ValueError, TypeError):
+            return False
+
     def covers(rep, current):
         if rep.startswith('decisions['):
             pair = frozenset((rep, current))
@@ -120,6 +138,36 @@ def _derive(processed):
             r, c = decisions[rep], decisions[current]
             ro, co = original.decision_log[int(rep[10:-1])], original.decision_log[int(current[10:-1])]
             for name in ('rationale', 'alternatives_considered'):
+                rv, cv = getattr(r, name), getattr(c, name)
+                r_original, c_original = getattr(ro, name), getattr(co, name)
+                rs, cs = status(rep, name), status(current, name)
+                if cv is not None and (rv != cv or rs != cs):
+                    return False
+                if c_original is not None and cs == 'uncertain':
+                    if (r_original != c_original or rs != cs or rv != cv
+                            or 'claim_uncertain' not in c.review_reasons
+                            or 'claim_uncertain' not in r.review_reasons
+                            or conflict_neighbors.get(f'{current}.{name}', set())
+                               != conflict_neighbors.get(f'{rep}.{name}', set())):
+                        return False
+                if c_original is not None and cs == 'supported' and cv is None:
+                    if (r_original != c_original or rs != cs or rv is not None
+                            or not conflict_neighbors.get(f'{current}.{name}')
+                            or conflict_neighbors.get(f'{current}.{name}')
+                               != conflict_neighbors.get(f'{rep}.{name}')
+                            or 'conflicting_statements' not in r.review_reasons):
+                        return False
+            return True
+        if rep.startswith('issues['):
+            pair = frozenset((rep, current))
+            relationship = edges.get(pair)
+            if (relationship is None or {relationship.left_claim_id, relationship.right_claim_id} != {
+                    f'{rep}.issue_or_question', f'{current}.issue_or_question'}
+                    or not issue_core_is_bound(rep) or not issue_core_is_bound(current)):
+                return False
+            r, c = issues[rep], issues[current]
+            ro, co = original.open_issues[int(rep[7:-1])], original.open_issues[int(current[7:-1])]
+            for name in ('raised_by', 'blocker_severity'):
                 rv, cv = getattr(r, name), getattr(c, name)
                 r_original, c_original = getattr(ro, name), getattr(co, name)
                 rs, cs = status(rep, name), status(current, name)
@@ -208,7 +256,8 @@ def _derive(processed):
 
     def rank(target):
         claim_id = (f'{target}.task' if target.startswith('actions[') else
-                    f'{target}.decision' if target.startswith('decisions[') else target)
+                    f'{target}.decision' if target.startswith('decisions[') else
+                    f'{target}.issue_or_question' if target.startswith('issues[') else target)
         claim = verdicts[claim_id].claim
         timestamp = min(starts[source_id] for source_id in claim.source_segment_ids)
         count = 0
@@ -220,6 +269,10 @@ def _derive(processed):
             decision = decisions[target]
             count = sum(getattr(decision, name) is not None and status(target, name) == 'supported'
                         for name in ('rationale', 'alternatives_considered'))
+        elif target.startswith('issues['):
+            issue = issues[target]
+            count = sum(getattr(issue, name) is not None and status(target, name) == 'supported'
+                        for name in ('raised_by', 'blocker_severity'))
         return (-count, timestamp, int(target[target.rfind('[') + 1:-1]))
 
     visited, suppressed = set(), {}
@@ -255,6 +308,8 @@ def _derive(processed):
         raise EvidenceVerificationFailure('UNVERIFIED_EVIDENCE', 'No surviving Action Item.')
     if original.decision_log and not any(item.startswith('decisions[') for item in survivors):
         raise EvidenceVerificationFailure('UNVERIFIED_EVIDENCE', 'No surviving Decision.')
+    if original.open_issues and not any(item.startswith('issues[') for item in survivors):
+        raise EvidenceVerificationFailure('UNVERIFIED_EVIDENCE', 'No surviving Open Issue.')
     return survivors, mappings
 
 
@@ -308,6 +363,11 @@ class GroupedDuplicateSelectedExtraction:
     def verified_empty_decisions(self):
         self.validate()
         return self.conflict_processed.verified_empty_decisions
+
+    @property
+    def verified_empty_issues(self):
+        self.validate()
+        return self.conflict_processed.verified_empty_issues
 
 
 class GroupedDuplicateProcessor:
