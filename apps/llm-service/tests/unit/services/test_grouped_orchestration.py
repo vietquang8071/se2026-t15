@@ -81,7 +81,7 @@ def test_every_unsupported_subset_fails_before_provider_call():
     counts = {'supported': 0, 'deferred': 0, 'pending': 0}
     for n in range(1, 7):
         for group in itertools.combinations(modules, n):
-            if set(group) <= {'action_items', 'meeting_summary'}:
+            if set(group) <= {'action_items', 'meeting_summary', 'decision_log'}:
                 counts['supported'] += 1
                 continue
             category = 'deferred' if set(group) & {'follow_up_items', 'timeline_events'} else 'pending'
@@ -91,7 +91,7 @@ def test_every_unsupported_subset_fails_before_provider_call():
                 asyncio.run(make(provider).run(request(list(group))))
             assert error.value.code == 'VALIDATION_ERROR'
             assert provider.calls == []
-    assert counts == {'supported': 3, 'deferred': 48, 'pending': 12}
+    assert counts == {'supported': 7, 'deferred': 48, 'pending': 8}
 
 
 @pytest.mark.parametrize('bad,error,category,code', [
