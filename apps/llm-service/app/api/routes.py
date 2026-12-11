@@ -16,7 +16,7 @@ from app.api.dependencies import (
     require_service_token,
 )
 from app.core.config import Settings
-from app.core.errors import ExtractionRequestTimeoutError
+from app.core.errors import ExtractionRequestTimeoutError, ExtractionServiceError
 from app.schemas.errors import ErrorEnvelope
 from app.schemas.request import ExtractionRequest
 from app.schemas.response import ExtractionResponse
@@ -26,6 +26,7 @@ from app.services.notification import (
     CompletionNotifier,
     dispatch_completion_safely,
 )
+from app.services.preflight import SUPPORTED_MODULES
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
@@ -78,6 +79,8 @@ async def create_extraction(
     """Validate and delegate an extraction request to the application service."""
 
     http_request.state.request_id = request.request_id
+    if not set(request.extraction.requested_modules) <= SUPPORTED_MODULES:
+        raise ExtractionServiceError(code="VALIDATION_ERROR")
     try:
         async with asyncio.timeout(settings.llm_service_request_timeout_seconds):
             response = await service.extract(request)

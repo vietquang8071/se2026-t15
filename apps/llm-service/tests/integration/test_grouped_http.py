@@ -63,6 +63,14 @@ def test_all_unsupported_masks_rejected_without_generation():
     asyncio.run(run())
 
 
+def test_incomplete_decision_requests_remain_blocked_at_http_boundary():
+    provider = PublicationProvider()
+    response = asyncio.run(call(provider, ['decision_log']))
+    assert response.status_code == 400
+    assert response.json()['code'] == 'VALIDATION_ERROR'
+    assert provider.calls == []
+
+
 class TemporalProvider(PublicationProvider):
     def __init__(self, *args, relationships=(), **kwargs):
         super().__init__(*args, **kwargs)
