@@ -1,8 +1,11 @@
 # LLM-05.2A-2 Implementation Report
 
-**Branch:** `feature/llm-05-group-a`  
-**Baseline:** `fc5ca57fd90c6b44fff0e2d2e08e6c5593796983`  
-**Scope:** Decision Log publication through explicit FOUR_MODULE HTTP composition  
+**Branch:** `feature/llm-05-group-a`
+
+**Baseline:** `fc5ca57fd90c6b44fff0e2d2e08e6c5593796983`
+
+**Scope:** Decision Log publication through explicit FOUR_MODULE HTTP composition
+
 **Status:** Implemented; targeted and affected offline validation passed. Full offline regression remains assigned to 05.2C.
 
 ## Delivery summary
