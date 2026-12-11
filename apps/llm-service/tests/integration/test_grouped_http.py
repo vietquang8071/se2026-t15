@@ -8,8 +8,8 @@ import pytest
 
 from app.application import create_app
 from app.core.config import Settings
-from app.services.factory import create_grouped_extraction_service
-from app.services.pipeline_profile import FOUR_MODULE_PROFILE
+from app.services.factory import create_grouped_extraction_service, create_verified_extraction_service
+from app.services.pipeline_profile import FOUR_MODULE_PROFILE, TEMPORAL_PROFILE
 from test_grouped_execution import action, request
 from test_grouped_publication import PublicationProvider
 from test_grouped_safeguards import dated
@@ -26,8 +26,12 @@ async def call(provider, modules, *, notifier=None, req=None, timeout=180):
                                  headers={'Authorization': 'Bearer secret'})
 
 
-@pytest.mark.parametrize('modules,count', [(['meeting_summary'], 2), (['action_items'], 2),
-                                          (['meeting_summary', 'action_items'], 3)])
+@pytest.mark.parametrize('modules,count', [
+    (['meeting_summary'], 2), (['action_items'], 2), (['decision_log'], 2),
+    (['action_items', 'decision_log'], 2),
+    (['meeting_summary', 'action_items'], 3), (['meeting_summary', 'decision_log'], 3),
+    (['meeting_summary', 'action_items', 'decision_log'], 3),
+])
 def test_real_http_composition(modules, count):
     provider = PublicationProvider()
     response = asyncio.run(call(provider, modules))
@@ -39,6 +43,13 @@ def test_real_http_composition(modules, count):
     if 'action_items' in modules:
         assert data['modules']['action_items'][0]['id'] == 'ACT-001'
         assert data['modules']['action_items'][0]['task'] == 'work'
+    else:
+        assert data['modules']['action_items'] is None
+    if 'decision_log' in modules:
+        assert data['modules']['decision_log'][0]['id'] == 'DEC-001'
+        assert data['modules']['decision_log'][0]['decision'] == 'Use PostgreSQL'
+    else:
+        assert data['modules']['decision_log'] is None
 
 
 def test_supported_empty_actions():
@@ -49,13 +60,21 @@ def test_supported_empty_actions():
     assert len(provider.calls) == 2
 
 
+def test_supported_empty_decisions():
+    provider = PublicationProvider(decisions=[])
+    response = asyncio.run(call(provider, ['decision_log']))
+    assert response.status_code == 200, response.text
+    assert response.json()['modules']['decision_log'] == []
+    assert len(provider.calls) == 2
+
+
 def test_all_unsupported_masks_rejected_without_generation():
     names = ['meeting_summary', 'action_items', 'decision_log', 'open_issues', 'follow_up_items', 'timeline_events']
     async def run():
         provider = PublicationProvider()
         for size in range(1, 7):
             for mask in combinations(names, size):
-                if set(mask) <= {'meeting_summary', 'action_items'}:
+                if set(mask) <= {'meeting_summary', 'action_items', 'decision_log'}:
                     continue
                 response = await call(provider, list(mask))
                 assert response.status_code == 400, response.text
@@ -63,9 +82,17 @@ def test_all_unsupported_masks_rejected_without_generation():
     asyncio.run(run())
 
 
-def test_incomplete_decision_requests_remain_blocked_at_http_boundary():
+def test_historical_decision_requests_remain_blocked_before_generation():
+    settings = Settings(openrouter_model='model', llm_service_token='secret')
     provider = PublicationProvider()
-    response = asyncio.run(call(provider, ['decision_log']))
+    service = create_verified_extraction_service(settings, provider=provider, provider_name='fake',
+                                                 profile=TEMPORAL_PROFILE)
+    app = create_app(settings=settings, extraction_service=service, profile=TEMPORAL_PROFILE)
+    async def send():
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url='http://test') as client:
+            return await client.post('/v1/extractions', json=request(['decision_log']).model_dump(mode='json'),
+                                     headers={'Authorization': 'Bearer secret'})
+    response = asyncio.run(send())
     assert response.status_code == 400
     assert response.json()['code'] == 'VALIDATION_ERROR'
     assert provider.calls == []
