@@ -37,6 +37,50 @@ class SafeguardedDecision:
     original_candidate_json: str = field(repr=False)
 
 
+def _unsafe_decision_removals(mandatory, source, verdicts, relationships):
+    candidates, removals = {}, set()
+    for target in mandatory.eligible_target_ids:
+        if not target.startswith('decisions['):
+            continue
+        index = int(target.removeprefix('decisions[').removesuffix(']'))
+        position = source.group_a.decision_indexes.index(index)
+        candidate = source.source_valid_candidate.decision_log[position]
+        candidates[target] = candidate
+        removals.update(
+            f'{target}.{name}'
+            for name in ('rationale', 'alternatives_considered')
+            if getattr(candidate, name) is not None and verdicts[f'{target}.{name}'].status != 'supported'
+        )
+
+    surviving_text = [
+        text
+        for target, candidate in candidates.items()
+        for text in (candidate.decision, *(
+            getattr(candidate, name)
+            for name in ('rationale', 'alternatives_considered')
+            if getattr(candidate, name) is not None and f'{target}.{name}' not in removals
+        ))
+    ]
+    surviving_claims = {
+        target: {f'{target}.decision', f'{target}.active_state'}
+        | {f'{target}.{name}' for name in ('rationale', 'alternatives_considered')
+           if getattr(candidate, name) is not None and f'{target}.{name}' not in removals}
+        for target, candidate in candidates.items()
+    }
+    unsafe = {}
+    for claim_id in removals:
+        target, name = claim_id.rsplit('.', 1)
+        value = getattr(candidates[target], name)
+        if any(value in text for text in surviving_text):
+            unsafe.setdefault(target, set()).add(claim_id)
+        for relation in relationships:
+            pair = {relation.left_claim_id, relation.right_claim_id}
+            if (relation.kind == 'conflict' and claim_id in pair
+                    and bool((pair - {claim_id}) & surviving_claims[target])):
+                unsafe.setdefault(target, set()).add(claim_id)
+    return unsafe
+
+
 def _derive(mandatory, resolver):
     if type(mandatory) is not GroupedMandatoryValidatedExtraction:
         raise ValueError()
@@ -48,33 +92,27 @@ def _derive(mandatory, resolver):
     verdicts = {v.claim.claim_id: v for v in all_verdicts}
     relationships = verified.relationships
     decided = {d.target_id: d for d in mandatory.dispositions}
+    unsafe_decisions = _unsafe_decision_removals(mandatory, source, verdicts, relationships)
     eligible, actions, decisions = [], [], []
     for target in mandatory.eligible_target_ids:
         if target.startswith('decisions['):
+            if target in unsafe_decisions:
+                unsafe = unsafe_decisions[target]
+                basis = tuple(v.claim.claim_id for v in all_verdicts if v.claim.claim_id in unsafe)
+                decided[target] = ArtifactDisposition(target, 'rejected', 'unsafe_optional_removal', basis, None)
+                continue
             index = int(target.removeprefix('decisions[').removesuffix(']'))
             position = source.group_a.decision_indexes.index(index)
             candidate = source.source_valid_candidate.decision_log[position]
             values = {name: getattr(candidate, name) for name in ('rationale', 'alternatives_considered')}
-            reasons, removed, unsafe = set(), [], set()
+            reasons = set()
             for name, value in values.items():
                 if value is None:
                     continue
                 verdict = verdicts[f'{target}.{name}']
                 if verdict.status != 'supported':
                     values[name] = None
-                    removed.append(f'{target}.{name}')
                     reasons.add('claim_uncertain' if verdict.status == 'uncertain' else 'evidence_unverified')
-                    if value in candidate.decision:
-                        unsafe.add(f'{target}.{name}')
-            surviving = {v.claim.claim_id for v in all_verdicts if v.claim.target_id == target} - set(removed)
-            for relation in relationships:
-                pair = {relation.left_claim_id, relation.right_claim_id}
-                if relation.kind == 'conflict' and pair.intersection(removed) and pair.intersection(surviving):
-                    unsafe.update(pair.intersection(removed))
-            if unsafe:
-                basis = tuple(v.claim.claim_id for v in all_verdicts if v.claim.claim_id in unsafe)
-                decided[target] = ArtifactDisposition(target, 'rejected', 'unsafe_optional_removal', basis, None)
-                continue
             decisions.append(SafeguardedDecision(target, candidate.decision, values['rationale'],
                 values['alternatives_considered'], tuple(item for item in REVIEW_REASON_ORDER if item in reasons),
                 candidate.model_dump_json()))

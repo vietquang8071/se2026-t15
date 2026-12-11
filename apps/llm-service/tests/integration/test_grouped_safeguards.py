@@ -283,6 +283,58 @@ def test_decision_optional_clear_cannot_remove_text_repeated_in_core():
     assert result.dispositions[0].cause == 'unsafe_optional_removal'
 
 
+@pytest.mark.parametrize(('removed_field', 'retained_field', 'retained_value'), [
+    ('rationale', 'alternatives_considered', 'Choose the lower cost option'),
+    ('alternatives_considered', 'rationale', 'The lower cost option is preferred'),
+])
+def test_decision_optional_clear_cannot_leave_assertion_in_another_optional_field(
+        removed_field, retained_field, retained_value):
+    candidate = decision('Use PostgreSQL')
+    candidate[removed_field] = 'cost'
+    candidate[retained_field] = retained_value
+    _, mandatory = setup([], 'Use PostgreSQL',
+        {f'decisions[0].{removed_field}': {'status': 'unsupported', 'reason': None}},
+        decisions=[candidate, decision('Use SQLite')])
+
+    result = GroupedPublicationSafeguardProcessor(resolver=TemporalResolver()).process(mandatory)
+
+    assert result.eligible_target_ids == ('decisions[1]',)
+    assert result.dispositions[0].cause == 'unsafe_optional_removal'
+    assert result.dispositions[0].basis_claim_ids == (f'decisions[0].{removed_field}',)
+
+
+def test_decision_simultaneous_optional_clearing_uses_complete_removal_plan():
+    candidate = decision('Use PostgreSQL')
+    candidate['rationale'] = 'cost'
+    candidate['alternatives_considered'] = 'lower cost'
+    _, mandatory = setup([], 'Use PostgreSQL', {
+        'decisions[0].rationale': {'status': 'unsupported', 'reason': None},
+        'decisions[0].alternatives_considered': {'status': 'uncertain', 'reason': 'insufficient_context'},
+    }, decisions=[candidate])
+
+    result = GroupedPublicationSafeguardProcessor(resolver=TemporalResolver()).process(mandatory)
+
+    item, = result.decisions
+    assert (item.rationale, item.alternatives_considered) == (None, None)
+    assert item.review_reasons == ('evidence_unverified', 'claim_uncertain')
+
+
+def test_decision_optional_clear_checks_other_retained_decisions():
+    first = decision('Use PostgreSQL')
+    first['rationale'] = 'cost'
+    second = decision('Use SQLite')
+    second['alternatives_considered'] = 'Choose the lower cost option'
+    _, mandatory = setup([], 'Use PostgreSQL and SQLite',
+        {'decisions[0].rationale': {'status': 'unsupported', 'reason': None}},
+        decisions=[first, second])
+
+    result = GroupedPublicationSafeguardProcessor(resolver=TemporalResolver()).process(mandatory)
+
+    assert result.eligible_target_ids == ('decisions[1]',)
+    assert result.dispositions[0].target_id == 'decisions[0]'
+    assert result.dispositions[0].cause == 'unsafe_optional_removal'
+
+
 def test_unsupported_core_missing_condition_is_rejected_by_f_b1():
     _, mandatory = setup([action('conditional work'), action('other')], 'work', {'actions[0].task': {'status': 'unsupported', 'reason': None}})
     result = GroupedPublicationSafeguardProcessor(resolver=TemporalResolver()).process(mandatory)
