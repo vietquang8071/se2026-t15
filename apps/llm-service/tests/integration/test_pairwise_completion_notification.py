@@ -208,6 +208,7 @@ def _request_payload(index: int) -> dict[str, Any]:
     payload = json.loads(
         (FIXTURES / "requests" / "full_valid_request.json").read_text(encoding="utf-8")
     )
+    payload["extraction"]["requested_modules"] = ["meeting_summary", "action_items"]
     payload["request_id"] = f"pairwise-request-{index:02d}"
     payload["meeting"]["id"] = f"pairwise-meeting-{index:02d}"
     payload["transcript"]["segments"][0]["text"] = TRANSCRIPT_CANARY

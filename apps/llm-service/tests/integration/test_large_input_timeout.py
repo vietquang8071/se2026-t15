@@ -57,6 +57,7 @@ def compact_json_bytes(value: object) -> bytes:
 
 def make_near_limit_body(max_request_bytes: int) -> tuple[dict[str, Any], bytes]:
     payload = json.loads(REQUEST_FIXTURE.read_text(encoding="utf-8"))
+    payload["extraction"]["requested_modules"] = ["meeting_summary", "action_items"]
     payload["request_id"] = "vt058-n18-large-timeout-request"
     payload["meeting"]["id"] = "vt058-n18-large-timeout-meeting"
     target_bytes = max_request_bytes - 512

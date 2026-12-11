@@ -27,6 +27,12 @@ def load_json(path: Path) -> dict[str, Any]:
     return json.loads(path.read_text(encoding="utf-8"))
 
 
+def load_supported_request() -> dict[str, Any]:
+    request = load_json(FIXTURES / "requests" / "full_valid_request.json")
+    request["extraction"]["requested_modules"] = ["meeting_summary", "action_items"]
+    return request
+
+
 def make_app(
     request_payload: dict[str, Any],
     response_payload: dict[str, Any],
@@ -138,7 +144,7 @@ class ShortNotificationTimeoutSettings(Settings):
 def test_notifier_exception_preserves_response_and_safe_diagnostics(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    request_payload = load_json(FIXTURES / "requests" / "full_valid_request.json")
+    request_payload = load_supported_request()
     response_payload = load_json(FIXTURES / "responses" / "full_valid_response.json")
     transcript_canary = "TRANSCRIPT-PRIVACY-CANARY-58"
     token_canary = "BEARER-PRIVACY-CANARY-58"
@@ -231,7 +237,7 @@ def test_notification_timeout_setting_rejects_invalid_values(
 def test_notifier_timeout_is_bounded_and_cancels_dispatch(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    request_payload = load_json(FIXTURES / "requests" / "full_valid_request.json")
+    request_payload = load_supported_request()
     response_payload = load_json(FIXTURES / "responses" / "full_valid_response.json")
 
     class WaitingNotifier(RecordingNotifier):
@@ -307,7 +313,7 @@ def test_task_scheduling_failure_preserves_response_and_safe_diagnostics(
     monkeypatch: pytest.MonkeyPatch,
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    request_payload = load_json(FIXTURES / "requests" / "full_valid_request.json")
+    request_payload = load_supported_request()
     response_payload = load_json(FIXTURES / "responses" / "full_valid_response.json")
     control_notifier = RecordingNotifier()
     control_app, control_service, control_request_model = make_app(

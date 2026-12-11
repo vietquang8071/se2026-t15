@@ -76,7 +76,9 @@ def create_test_app(
 
 @pytest.fixture
 def full_request() -> dict[str, Any]:
-    return load_json(FIXTURES / "requests" / "full_valid_request.json")
+    payload = load_json(FIXTURES / "requests" / "full_valid_request.json")
+    payload["extraction"]["requested_modules"] = ["meeting_summary", "action_items"]
+    return payload
 
 
 @pytest.fixture
