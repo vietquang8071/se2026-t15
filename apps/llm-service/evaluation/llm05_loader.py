@@ -225,6 +225,7 @@ def load_llm05_dataset(root: str | Path) -> LLM05DatasetLoadResult:
 
     variants: list[LLM05Variant] = []
     loaded_gold: dict[tuple[str, str], GoldDocument] = {}
+    request_by_variant: dict[str, ExtractionRequest] = {}
     gold_by_variant: dict[str, GoldDocument] = {}
     for record in manifest.request_variants:
         case = case_by_id.get(record.case_id)
@@ -232,6 +233,8 @@ def load_llm05_dataset(root: str | Path) -> LLM05DatasetLoadResult:
             continue
         raw_request = _read_json_path(dataset_root, record.request_ref, case_id=record.case_id, label="request_invalid", issues=issues)
         request = _validate_model(ExtractionRequest, raw_request, case_id=record.case_id, label="request", issues=issues) if raw_request is not None else None
+        if request is not None:
+            request_by_variant[record.variant_id] = request
         raw_gold = _read_json_path(dataset_root, record.gold_ref, case_id=record.case_id, label="gold", issues=issues)
         gold = _validate_model(GoldDocument, raw_gold, case_id=record.case_id, label="gold", issues=issues) if raw_gold is not None else None
         if gold is not None:
@@ -283,6 +286,6 @@ def load_llm05_dataset(root: str | Path) -> LLM05DatasetLoadResult:
         if actual_payload_hash != manifest.freeze_record.manifest_payload_sha256:
             _issue(issues, "dataset", "freeze_invalid", "manifest_payload_sha256 does not match the canonical manifest payload.", "freeze_record.manifest_payload_sha256")
         if rubric is not None:
-            issues.extend(validate_frozen_coverage(manifest, gold_by_variant, rubric))
+            issues.extend(validate_frozen_coverage(manifest, request_by_variant, gold_by_variant, rubric))
 
     return LLM05DatasetLoadResult(dataset_root, manifest, rubric, tuple(variants), tuple(probes), tuple(issues))

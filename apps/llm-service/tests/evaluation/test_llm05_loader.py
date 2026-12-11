@@ -9,7 +9,7 @@ from evaluation.loader import DATASET_DIR, DatasetLoadResult, load_versioned_dat
 from llm05_fixtures import create_dataset, refresh_digests, write_manifest
 from evaluation.llm05_loader import LLM05DatasetLoadResult
 from evaluation.llm05_schemas import HoldoutFreshnessLedger, HoldoutFreshnessRecord, PilotManifest, RequestVariantRecord
-from evaluation.llm05_validation import resolve_dataset_path, validate_holdout_freshness
+from evaluation.llm05_validation import resolve_dataset_path, validate_combined_pairs, validate_holdout_freshness
 
 
 @pytest.fixture
@@ -315,6 +315,7 @@ def test_frozen_manifest_digest_uses_canonical_payload_without_freeze_record(tmp
     valid = load_versioned_dataset(root)
     assert not valid.valid
     assert any(issue.code == "coverage_review_incomplete" for issue in valid.issues)
+    assert any(issue.code == "workload_count_mismatch" for issue in valid.issues)
     assert not any("manifest_payload_sha256" in issue.message for issue in valid.issues)
 
     manifest_path = root / "dataset-manifest.json"
@@ -370,6 +371,61 @@ def test_resolver_allows_only_the_immutable_historical_sibling(tmp_path: Path) -
         resolve_dataset_path(dataset_root, "../outside.json")
 
 
+def _combined_pair_fixture(pilot_dataset: Path):
+    dataset = load_versioned_dataset(pilot_dataset)
+    grouped = dataset.variant("variant-1")
+    assert grouped is not None
+    combined_record = grouped.record.model_copy(update={
+        "variant_id": "combined-1",
+        "strategy": "combined",
+        "acceptance_scope": "combined_comparison",
+    })
+    combined_request = grouped.request.model_copy(update={"request_id": "combined-request"})
+    combined_gold = grouped.gold.model_copy(update={"request_variant_id": "combined-1"})
+    manifest = dataset.manifest.model_copy(update={"request_variants": [grouped.record, combined_record]})
+    requests = {grouped.record.variant_id: grouped.request, combined_record.variant_id: combined_request}
+    gold = {grouped.record.variant_id: grouped.gold, combined_record.variant_id: combined_gold}
+    return manifest, grouped, combined_record, requests, gold
+
+
+def test_combined_pair_requires_equivalent_inputs_and_semantic_gold(pilot_dataset: Path) -> None:
+    manifest, grouped, combined_record, requests, gold = _combined_pair_fixture(pilot_dataset)
+    assert validate_combined_pairs(manifest, requests, gold, expected_pairs=1) == []
+
+    changed_request = requests[combined_record.variant_id].model_copy(update={
+        "meeting": requests[combined_record.variant_id].meeting.model_copy(update={"title": "Different meeting"})
+    })
+    issues = validate_combined_pairs(
+        manifest,
+        {**requests, combined_record.variant_id: changed_request},
+        gold,
+        expected_pairs=1,
+    )
+    assert any(issue.code == "variant_input_mismatch" for issue in issues)
+
+    combined_gold = gold[combined_record.variant_id]
+    changed_action = combined_gold.modules.action_items[0].model_copy(update={"core": "Different action"})
+    changed_modules = combined_gold.modules.model_copy(update={"action_items": [changed_action]})
+    changed_gold = combined_gold.model_copy(update={"modules": changed_modules})
+    issues = validate_combined_pairs(
+        manifest,
+        requests,
+        {**gold, combined_record.variant_id: changed_gold},
+        expected_pairs=1,
+    )
+    assert any(issue.code == "variant_gold_mismatch" for issue in issues)
+
+
+def test_combined_pair_is_one_to_one_per_development_case(pilot_dataset: Path) -> None:
+    manifest, grouped, combined_record, requests, gold = _combined_pair_fixture(pilot_dataset)
+    duplicate = combined_record.model_copy(update={"variant_id": "combined-2"})
+    manifest = manifest.model_copy(update={"request_variants": [grouped.record, combined_record, duplicate]})
+
+    issues = validate_combined_pairs(manifest, requests, gold, expected_pairs=1)
+
+    assert any(issue.code == "variant_pairing_invalid" for issue in issues)
+
+
 def _freshness_fixture_manifest(tmp_path: Path) -> PilotManifest:
     root = create_dataset(tmp_path / "freshness", frozen=True)
     manifest_path = root / "dataset-manifest.json"
@@ -409,6 +465,17 @@ def test_holdout_freshness_requires_digest_bound_review_and_first_inference(tmp_
     before_run = validate_holdout_freshness(manifest, _freshness_ledger(manifest), after_inference=False)
     assert before_run.valid
     assert before_run.eligible_case_ids == frozenset({"DEV-02"})
+
+    drifted_manifest = manifest.model_copy(deep=True)
+    drifted_manifest.cases[0].coverage_tags.append("genuine_absence")
+    stale_freeze = validate_holdout_freshness(
+        drifted_manifest,
+        _freshness_ledger(manifest),
+        after_inference=False,
+    )
+    assert not stale_freeze.valid
+    assert not stale_freeze.eligible_case_ids
+    assert any(issue.code == "freshness_invalid" and "manifest_payload_sha256" in issue.path for issue in stale_freeze.issues)
 
     mismatched_ledger_data = _freshness_ledger(manifest).model_dump(mode="json")
     mismatched_ledger_data["dataset_revision"] = "e" * 64

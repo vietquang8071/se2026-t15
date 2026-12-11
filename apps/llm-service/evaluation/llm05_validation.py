@@ -28,6 +28,7 @@ from evaluation.llm05_schemas import (
     RequestVariantRecord,
     RubricDocument,
 )
+from evaluation.provenance import canonical_sha256
 
 
 @dataclass(frozen=True)
@@ -59,6 +60,10 @@ def validate_holdout_freshness(
         return HoldoutFreshnessValidation(frozenset(), tuple(issues))
 
     revision = manifest.freeze_record.manifest_payload_sha256
+    current_payload_digest = canonical_sha256(manifest.model_dump(mode="json", exclude={"freeze_record"}))
+    if current_payload_digest != revision:
+        _add(issues, "dataset", "freshness_invalid", "freeze_record.manifest_payload_sha256", "The current canonical manifest payload no longer matches its frozen digest.")
+        return HoldoutFreshnessValidation(frozenset(), tuple(issues))
     if ledger.dataset_revision != revision:
         _add(issues, "dataset", "freshness_invalid", "dataset_revision", "Freshness ledger is bound to a different frozen manifest revision.")
 
@@ -92,6 +97,79 @@ def validate_holdout_freshness(
     if issues:
         eligible.clear()
     return HoldoutFreshnessValidation(frozenset(eligible), tuple(issues))
+
+
+def _evaluation_input(request: ExtractionRequest) -> dict[str, Any]:
+    return {
+        "contract_version": request.contract_version,
+        "meeting": request.meeting.model_dump(mode="json"),
+        "transcript": request.transcript.model_dump(mode="json"),
+        "output_language": request.extraction.output_language,
+        "requested_modules": sorted(request.extraction.requested_modules),
+    }
+
+
+def _semantic_gold(gold: GoldDocument) -> dict[str, Any]:
+    return gold.model_dump(
+        mode="json",
+        include={
+            "schema_version",
+            "case_id",
+            "transcript_sha256",
+            "modules",
+            "forbidden_artifacts",
+            "expected_relationships",
+        },
+    )
+
+
+def validate_combined_pairs(
+    manifest: PilotManifest,
+    request_by_variant: dict[str, ExtractionRequest],
+    gold_by_variant: dict[str, GoldDocument],
+    *,
+    expected_pairs: int,
+) -> list[ValidationIssue]:
+    """Validate one-to-one development pairs with identical inputs and gold."""
+    issues: list[ValidationIssue] = []
+    development_ids = {case.case_id for case in manifest.cases if case.split == "development"}
+    grouped_by_case: dict[str, list[RequestVariantRecord]] = {}
+    combined_by_case: dict[str, list[RequestVariantRecord]] = {}
+    for variant in manifest.request_variants:
+        if variant.case_id not in development_ids:
+            continue
+        if variant.acceptance_scope == "primary_all_four":
+            grouped_by_case.setdefault(variant.case_id, []).append(variant)
+        elif variant.acceptance_scope == "combined_comparison":
+            combined_by_case.setdefault(variant.case_id, []).append(variant)
+
+    if (
+        len(combined_by_case) != expected_pairs
+        or set(combined_by_case) != set(grouped_by_case)
+        or any(len(variants) != 1 for variants in (*grouped_by_case.values(), *combined_by_case.values()))
+    ):
+        _add(issues, "dataset", "variant_pairing_invalid", "request_variants", "Each planned development case must have exactly one Grouped primary and one Combined comparison variant.")
+
+    for case_id in sorted(set(grouped_by_case) | set(combined_by_case)):
+        grouped = grouped_by_case.get(case_id, [])
+        combined = combined_by_case.get(case_id, [])
+        if len(grouped) != 1 or len(combined) != 1:
+            continue
+        grouped_record, combined_record = grouped[0], combined[0]
+        grouped_request = request_by_variant.get(grouped_record.variant_id)
+        combined_request = request_by_variant.get(combined_record.variant_id)
+        if grouped_request is None or combined_request is None:
+            _add(issues, case_id, "variant_pairing_invalid", "request_variants", "Both variants in each Grouped/Combined pair must have valid requests.")
+        elif _evaluation_input(grouped_request) != _evaluation_input(combined_request):
+            _add(issues, case_id, "variant_input_mismatch", "request_variants", "Grouped and Combined requests must use equivalent meeting, transcript, language and module inputs.")
+
+        grouped_gold = gold_by_variant.get(grouped_record.variant_id)
+        combined_gold = gold_by_variant.get(combined_record.variant_id)
+        if grouped_gold is None or combined_gold is None:
+            _add(issues, case_id, "variant_pairing_invalid", "request_variants", "Both variants in each Grouped/Combined pair must have valid gold.")
+        elif _semantic_gold(grouped_gold) != _semantic_gold(combined_gold):
+            _add(issues, case_id, "variant_gold_mismatch", "request_variants", "Grouped and Combined variants must have identical semantic gold.")
+    return issues
 
 
 def resolve_dataset_path(root: Path, reference: str) -> Path:
@@ -317,6 +395,7 @@ def validate_coverage_observations(
 
 def validate_frozen_coverage(
     manifest: PilotManifest,
+    request_by_variant: dict[str, ExtractionRequest],
     gold_by_variant: dict[str, GoldDocument],
     rubric: RubricDocument,
 ) -> list[ValidationIssue]:
@@ -329,7 +408,7 @@ def validate_frozen_coverage(
             key = (check.scope.measure, check.scope.split, check.scope.module)
             scope_checks.setdefault(key, []).append(check)
 
-    required_checks: list[tuple[str, str | None, str | None, int]] = [
+    exact_workload_checks: list[tuple[str, str | None, str | None, int]] = [
         ("case_count", None, None, plan.total_unique_meetings),
         ("case_count", "historical_regression", None, plan.historical_meetings),
         ("case_count", "development", None, plan.new_development_meetings),
@@ -344,14 +423,42 @@ def validate_frozen_coverage(
         ("subset_check_variant_count", None, None, plan.subset_checks),
         ("probe_count", None, None, len(plan.verifier_probes)),
     ]
+    for measure, split, module, expected in exact_workload_checks:
+        matching = scope_checks.get((measure, split, module), [])
+        if len(matching) != 1:
+            _add(issues, "dataset", "coverage_review_incomplete", "coverage_review.checks", f"Frozen workload requires exactly one check for {measure}/{split}/{module}.")
+            continue
+        check = matching[0]
+        actual = _aggregate_coverage_count(manifest, gold_by_variant, check.scope)
+        if (
+            check.status != "passed"
+            or check.required_minimum != expected
+            or check.observed_count != expected
+            or actual != expected
+        ):
+            _add(issues, "dataset", "workload_count_mismatch", "coverage_review.checks", f"Frozen workload {measure}/{split}/{module} must equal {expected}; review says {check.observed_count}, manifest derives {actual}.")
+
+    if len(manifest.request_variants) != plan.full_requests:
+        _add(issues, "dataset", "workload_count_mismatch", "request_variants", f"Frozen workload must contain exactly {plan.full_requests} full requests; manifest contains {len(manifest.request_variants)}.")
+    planned_generations = len(manifest.probes)
+    for variant in manifest.request_variants:
+        if variant.strategy == "combined":
+            planned_generations += 2
+        else:
+            modules = set(variant.requested_modules)
+            planned_generations += 1 + int("meeting_summary" in modules) + int(bool(modules & {"action_items", "decision_log", "open_issues"}))
+    if planned_generations != plan.planned_application_generations:
+        _add(issues, "dataset", "workload_count_mismatch", "request_variants", f"Frozen workload must derive exactly {plan.planned_application_generations} application generations; manifest derives {planned_generations}.")
+
+    minimum_coverage_checks: list[tuple[str, str | None, str | None, int]] = []
     list_modules = ("action_items", "decision_log", "open_issues")
     for module in list_modules:
-        required_checks.extend((
+        minimum_coverage_checks.extend((
             ("qualifying_gold_artifact_count", "fresh_holdout", module, plan.fresh_minimum_qualifying_artifacts_per_list_module),
             ("genuine_empty_requested_module_count", "fresh_holdout", module, plan.fresh_minimum_genuine_empty_instances_per_list_module),
         ))
     for split in (None, "fresh_holdout"):
-        required_checks.extend((
+        minimum_coverage_checks.extend((
             ("summary_required_fact_count", split, "meeting_summary", 1),
             ("non_null_field_slot_count", split, None, plan.required_field_slot_denominator_minimum),
             ("null_field_slot_count", split, None, plan.required_field_slot_denominator_minimum),
@@ -365,19 +472,19 @@ def validate_frozen_coverage(
                 "dependency_only": "temporal_dependency_only_target_count",
                 "missing": "temporal_missing_target_count",
             }[state]
-            required_checks.append((state_measure, split, "action_items", 1))
+            minimum_coverage_checks.append((state_measure, split, "action_items", 1))
     for measure in (
         "probe_supported_claim_count",
         "probe_uncertain_claim_count",
         "probe_unsupported_claim_count",
     ):
-        required_checks.append((measure, None, None, rubric.probe_thresholds.minimum_claims_per_status))
-    required_checks.extend((
+        minimum_coverage_checks.append((measure, None, None, rubric.probe_thresholds.minimum_claims_per_status))
+    minimum_coverage_checks.extend((
         ("probe_positive_relationship_count", None, None, rubric.probe_thresholds.minimum_positive_relationship_labels),
         ("probe_negative_relationship_count", None, None, rubric.probe_thresholds.minimum_negative_relationship_labels),
     ))
 
-    for measure, split, module, minimum in required_checks:
+    for measure, split, module, minimum in minimum_coverage_checks:
         matching = scope_checks.get((measure, split, module), [])
         if len(matching) != 1:
             _add(issues, "dataset", "coverage_review_incomplete", "coverage_review.checks", f"Frozen coverage requires exactly one check for {measure}/{split}/{module}.")
@@ -413,13 +520,12 @@ def validate_frozen_coverage(
             missing_tags = sorted(set(scenario.coverage_tags) - set(case.coverage_tags))
             _add(issues, case.case_id, "coverage_quota_failed", "cases.coverage_tags", f"Planned development scenario is missing approved tags: {', '.join(missing_tags)}.")
 
-    primary_dev_ids = {
-        item.case_id for item in variants_by_scope.get("primary_all_four", [])
-        if case_by_id.get(item.case_id) is not None and case_by_id[item.case_id].split == "development"
-    }
-    combined_dev_ids = {item.case_id for item in variants_by_scope.get("combined_comparison", [])}
-    if len(combined_dev_ids) != plan.combined_development_pairs or not combined_dev_ids.issubset(primary_dev_ids):
-        _add(issues, "dataset", "variant_coverage_invalid", "request_variants", "Combined comparison must pair with primary Grouped outputs on the planned development cases.")
+    issues.extend(validate_combined_pairs(
+        manifest,
+        request_by_variant,
+        gold_by_variant,
+        expected_pairs=plan.combined_development_pairs,
+    ))
 
     subset_masks = [frozenset(item.requested_modules) for item in variants_by_scope.get("subset_check", [])]
     expected_subset_masks = {

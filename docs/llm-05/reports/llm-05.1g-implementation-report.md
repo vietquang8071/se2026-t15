@@ -16,7 +16,7 @@ The versioned `llm05-pilot-v1` foundation now has strict gold, manifest, rubric,
 
 - [evaluation/loader.py](../../../apps/llm-service/evaluation/loader.py) — explicit version dispatch; historical `load_dataset` remains the historical entrypoint.
 - [evaluation/llm05_schemas.py](../../../apps/llm-service/evaluation/llm05_schemas.py) — strict manifest, gold, rubric, coverage and holdout-freshness records.
-- [evaluation/llm05_validation.py](../../../apps/llm-service/evaluation/llm05_validation.py) — references, masks, evidence, temporal coherence, coverage quotas, freeze hash, historical binding and freshness checks.
+- [evaluation/llm05_validation.py](../../../apps/llm-service/evaluation/llm05_validation.py) — references, masks, evidence, temporal coherence, exact workload counts, pair equivalence, coverage quotas, freeze hash, historical binding and freshness checks.
 - [evaluation/llm05_loader.py](../../../apps/llm-service/evaluation/llm05_loader.py) — version-specific reads, duplicate-key rejection and validated typed load result.
 - [evaluation/rubrics/llm05-rubric-v1.json](../../../apps/llm-service/evaluation/rubrics/llm05-rubric-v1.json) — fixed formulas, denominators, scopes, applicability, thresholds and coverage plan.
 - [evaluation/README.md](../../../apps/llm-service/evaluation/README.md) — metric, annotation, provenance, freeze and CR-19 protocol documentation plus 05.4A handoff.
@@ -43,7 +43,7 @@ The versioned `llm05-pilot-v1` foundation now has strict gold, manifest, rubric,
 - The user-approved separate-module design is retained: `load_versioned_dataset()` dispatches by manifest schema identity; historical `load_dataset()` remains unchanged for historical callers.
 - Strict models reject coercion, undeclared keys, missing nullable fields, invalid enum/value types, duplicate identities and duplicate JSON object keys. Gold uses four active module objects and retains both deferred public slots as explicit nulls.
 - Aggregate `CoverageCheck.scope` is typed by measure and required nullable split/module dimensions. Field scope identifies exactly one variant, supported module, gold artifact and existing gold field key. Field-level coverage must observe its single field and set a positive minimum.
-- Combined comparison variants are constrained to the four requested modules and an expected HTTP 200 / null error outcome. They remain paired, evaluation-only comparison records.
+- Combined comparison variants are constrained to the four requested modules and an expected HTTP 200 / null error outcome. Each of the six development cases has exactly one Grouped primary and one Combined record. Their normalized requests must match on meeting, transcript, output language and module mask (request IDs may differ); semantic gold compares every gold payload field except variant identity and annotation provenance.
 - `not_applicable` is accepted only when the exact variant/module/gold/field has rubric permission and a passing matching field-coverage review with rationale. Existing gold field keys are preserved.
 - `manifest_payload_sha256` is `canonical_sha256` over the strictly validated manifest JSON payload with the complete `freeze_record` key excluded. Referenced asset digests remain SHA-256 over exact bytes.
 - Temporal raw-expression value/null slots contribute to field denominators. Coverage counts are independently derived from typed records, not trusted from reviewer-entered `observed_count`.
@@ -66,7 +66,7 @@ Success-only metrics are diagnostic. End-to-end includes the complete planned ex
 | Standalone verifier probes | 4 |
 | Total unique meetings / full requests / planned generations | 28 / 52 / 152 |
 
-The rubric names six development scenarios and all approved coverage dimensions. Frozen validation requires a primary all-four Grouped request for every case, exact historical-original pairing, six paired Combined development cases and one Summary-only plus one Group-A-only subset check. Each fresh list module needs at least eight qualifying artifacts and two genuinely empty requested-module cases. Primary and fresh scopes each require non-null and null field slots, mandatory Action temporal targets and all five approved mandatory temporal states. Probe plans require at least eight claims per verdict status, at least one positive and one negative relationship label, and retain the approved four probes in order.
+The rubric names six development scenarios and all approved coverage dimensions. Frozen validation checks exact case split counts, per-scope variant counts, four probes, 52 full requests and 152 planned application generations independently from minimum coverage quotas. The generation total is derived from request masks/strategy plus one generation per standalone probe. It also requires a primary all-four Grouped request for every case, exact historical-original pairing, six one-to-one equivalent Grouped/Combined development pairs, and one Summary-only plus one Group-A-only subset check. Each fresh list module needs at least eight qualifying artifacts and two genuinely empty requested-module cases. Primary and fresh scopes each require non-null and null field slots, mandatory Action temporal targets and all five approved mandatory temporal states. Probe plans require at least eight claims per verdict status, at least one positive and one negative relationship label, and retain the approved four probes in order.
 
 Approved primary/fresh thresholds are: clean completion 28/28 and fresh 6/6; each list-module F1 and recall ≥90%; macro F1 ≥90%; Summary required-fact coverage ≥95%; faithfulness ≥4.5/5; applicable non-null and correct-null accuracy ≥90% independently; genuine absence and mandatory temporal correctness 100%. Contract, source/identity and review completeness are 100%. Unsupported claims, fabricated temporal resolutions, incorrect mandatory lifecycle, false absence, unsafe condition removal, published semantic duplicates, false merges, unresolved contradictions, pending semantic adjudications and provenance mismatches must each be zero. Historical and verifier-probe thresholds remain encoded exactly in the rubric.
 
@@ -80,13 +80,21 @@ Hash exact bytes for dataset assets, bind transcript/request/gold/rubric referen
 
 The user approved a restricted holdout custodian, ACL snapshot and append-only access/inference ledgers. Development/tuning identities must not have read access. An independent reviewer records the frozen dataset revision and evidence digests per fresh case and confirms no development exposure. Record `unseen` only when all evidence agrees; record `exposed` for established exposure and `unknown` for missing or contradictory evidence. Only `unseen` qualifies. After final inference, record the first inference timestamp and ledger digest; any later development exposure invalidates fresh status.
 
-`unseen` additionally requires an explicit strict-boolean reviewer confirmation of no development exposure. `validate_holdout_freshness()` checks exact fresh-case coverage, digest binding, timestamp coherence, evidence consistency and the final-run inference observation. It clears eligibility on any ledger validation error. This code validates evidence supplied by the custodian; it does not provision restricted storage, ACLs or append-only ledger infrastructure. No real holdout dataset or freshness evidence is present, so no case is asserted unseen.
+`unseen` additionally requires an explicit strict-boolean reviewer confirmation of no development exposure. Before determining eligibility, `validate_holdout_freshness()` recomputes `canonical_sha256` over the typed manifest payload excluding the complete `freeze_record`; a stale or edited manifest makes all cases ineligible. It also checks exact fresh-case coverage, ledger digest binding, timestamp coherence, evidence consistency and the final-run inference observation. It clears eligibility on any validation error. This code validates evidence supplied by the custodian; it does not provision restricted storage, ACLs or append-only ledger infrastructure. No real holdout dataset or freshness evidence is present, so no case is asserted unseen.
+
+## Review remediation
+
+This report includes remediation for the findings against commit `46e3f68`:
+
+- Exact approved frozen case, split, variant, request, probe and planned-generation counts are enforced as equality checks. Artifact, empty-module, field, temporal and probe-label coverage remain minimum quotas and cannot substitute for workload equality.
+- Grouped/Combined pairing is one-to-one by development case. The normalized evaluation inputs and semantic gold must match; the two variant IDs and annotation provenance may differ.
+- Holdout eligibility now recomputes the canonical frozen payload digest and rejects any stale manifest before evaluating ledger records.
 
 ## Validation results
 
-- `uv run --locked --extra test pytest -q tests/evaluation/test_llm05_loader.py tests/evaluation` — **40 passed**.
+- `uv run --locked --extra test pytest -q tests/evaluation/test_llm05_loader.py tests/evaluation` — **42 passed**.
 - `uv run --locked --extra test python -m evaluation.runner validate-dataset` — **valid: 16 cases (10 development, 6 holdout)**.
-- `uv run --locked --extra test pytest -q` — **2,702 passed in 276.77s**.
+- `uv run --locked --extra test pytest -q` — **2,704 passed in 287.34s**.
 - `git diff --check` — passed with no whitespace errors.
 - Conflict-marker scan over changed evaluation, test and documentation paths — no markers found.
 - Historical `llm-03.7-evaluation` assets show no changed files. No historical scoring, overlay or fingerprint code was modified beyond explicit dataset dispatch in the historical loader module.
