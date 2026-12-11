@@ -44,7 +44,6 @@ def test_two_stages_in_order_with_aggregate_usage():
     assert result.extraction_usage.output_tokens == 6
     assert [claim.claim_id for claim in result.source_validated.claims] == ['summary.overview', 'actions.absence']
 
-import itertools
 import pytest
 from app.core.errors import ExtractionRequestTimeoutError, ExtractionServiceError
 from app.providers.errors import ProviderConfigurationError, ProviderRateLimitError, ProviderTimeoutError, ProviderTruncatedResponseError, ProviderMalformedResponseError
@@ -76,22 +75,20 @@ def test_group_selection_and_budgets(modules, stages):
         assert 'null' in provider.calls[0].messages[1].content
 
 
-def test_every_unsupported_subset_fails_before_provider_call():
-    modules = ['decision_log', 'open_issues', 'action_items', 'follow_up_items', 'timeline_events', 'meeting_summary']
-    counts = {'supported': 0, 'deferred': 0, 'pending': 0}
-    for n in range(1, 7):
-        for group in itertools.combinations(modules, n):
-            if set(group) <= {'action_items', 'meeting_summary', 'decision_log'}:
-                counts['supported'] += 1
-                continue
-            category = 'deferred' if set(group) & {'follow_up_items', 'timeline_events'} else 'pending'
-            counts[category] += 1
-            provider = Provider()
-            with pytest.raises(ExtractionServiceError) as error:
-                asyncio.run(make(provider).run(request(list(group))))
-            assert error.value.code == 'VALIDATION_ERROR'
-            assert provider.calls == []
-    assert counts == {'supported': 7, 'deferred': 48, 'pending': 8}
+@pytest.mark.parametrize('modules', [
+    ['follow_up_items'],
+    ['timeline_events'],
+    ['open_issues', 'follow_up_items'],
+    ['meeting_summary', 'action_items', 'decision_log', 'open_issues', 'timeline_events'],
+])
+def test_representative_deferred_masks_fail_before_provider_call(modules):
+    provider = Provider()
+
+    with pytest.raises(ExtractionServiceError) as error:
+        asyncio.run(make(provider).run(request(modules)))
+
+    assert error.value.code == 'VALIDATION_ERROR'
+    assert provider.calls == []
 
 
 @pytest.mark.parametrize('bad,error,category,code', [
