@@ -15,8 +15,10 @@ REQUIRED_DIMENSIONS = {
 def test_independent_group_a_review_fixture_covers_action_lifecycle_and_module_overlap():
     fixture = json.loads(FIXTURE.read_text(encoding='utf-8'))
     assert fixture['schema_version'] == 'group-a-publication-review-v1'
-    assert fixture['review_status'] == 'pending_human_review'
+    assert fixture['review_status'] == 'approved'
     assert 'no extraction or verification predictions' in fixture['annotation_basis']
+    assert 'do not assert a successful verified absence' in fixture['annotation_basis']
+    assert 'Unrequested module arrays are empty masked slots' in fixture['annotation_basis']
     assert len({case['case_id'] for case in fixture['cases']}) == len(fixture['cases'])
     assert REQUIRED_DIMENSIONS <= {dimension for case in fixture['cases'] for dimension in case['dimensions']}
 
@@ -35,6 +37,21 @@ def test_independent_group_a_review_fixture_covers_action_lifecycle_and_module_o
                 assert artifact['content'].strip()
                 assert artifact['source_segment_ids']
                 assert set(artifact['source_segment_ids']) <= set(source_ids)
+                if 'raw_due_expression' in artifact:
+                    temporal_sources = artifact['temporal_source_segment_ids']
+                    assert artifact['raw_due_expression'].strip()
+                    assert temporal_sources
+                    assert set(temporal_sources) <= set(source_ids)
+                    assert set(temporal_sources) <= set(artifact['source_segment_ids'])
+                    assert all(
+                        artifact['raw_due_expression'] in segment['text']
+                        for segment in case['transcript']
+                        if segment['id'] in temporal_sources
+                    )
+                    assert 'due_date' not in artifact
+                    assert 'due_date_resolution' not in artifact
+                else:
+                    assert 'temporal_source_segment_ids' not in artifact
         for forbidden in case['forbidden_artifacts']:
             assert forbidden['module'] in case['requested_modules']
             assert forbidden['content'].strip() and forbidden['reason'].strip()
@@ -58,3 +75,10 @@ def test_independent_group_a_review_fixture_covers_action_lifecycle_and_module_o
     assert proposal['gold_decisions'] == []
     assert proposal['gold_issues']
     assert any(item['module'] == 'decision_log' for item in proposal['forbidden_artifacts'])
+    for case_id, expression in (
+        ('pending-commitment', 'before Friday'),
+        ('deferment', 'next sprint'),
+    ):
+        action, = cases[case_id]['gold_actions']
+        assert action['raw_due_expression'] == expression
+        assert action['temporal_source_segment_ids'] == ['seg-001']

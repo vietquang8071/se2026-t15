@@ -1,7 +1,7 @@
 {
   "schema_version": "group-a-publication-review-v1",
-  "review_status": "pending_human_review",
-  "annotation_basis": "Independently hand-authored from transcript text for contract coverage; no extraction or verification predictions were used to create these labels.",
+  "review_status": "approved",
+  "annotation_basis": "Independently hand-authored from transcript text for contract coverage; no extraction or verification predictions were used to create these labels. For requested modules, empty gold lists mean no qualifying transcript artifact and do not assert a successful verified absence. Unrequested module arrays are empty masked slots.",
   "cases": [
     {
       "case_id": "pending-commitment",
@@ -11,7 +11,7 @@
         {"id": "seg-001", "text": "The group assigns Nam to complete the PostgreSQL migration before Friday."}
       ],
       "gold_actions": [
-        {"content": "Complete the PostgreSQL migration", "owner": "Nam", "source_segment_ids": ["seg-001"]}
+        {"content": "Complete the PostgreSQL migration", "owner": "Nam", "raw_due_expression": "before Friday", "temporal_source_segment_ids": ["seg-001"], "source_segment_ids": ["seg-001"]}
       ],
       "gold_decisions": [],
       "gold_issues": [],
@@ -91,7 +91,7 @@
         {"id": "seg-001", "text": "The group explicitly assigns Lan to complete the training video next sprint and confirms the task remains active."}
       ],
       "gold_actions": [
-        {"content": "Complete the training video next sprint", "owner": "Lan", "source_segment_ids": ["seg-001"]}
+        {"content": "Complete the training video next sprint", "owner": "Lan", "raw_due_expression": "next sprint", "temporal_source_segment_ids": ["seg-001"], "source_segment_ids": ["seg-001"]}
       ],
       "gold_decisions": [],
       "gold_issues": [],
