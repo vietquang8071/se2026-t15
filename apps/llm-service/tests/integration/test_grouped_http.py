@@ -28,9 +28,11 @@ async def call(provider, modules, *, notifier=None, req=None, timeout=180):
 @pytest.mark.parametrize('modules,count', [
     (['meeting_summary'], 2), (['action_items'], 2), (['decision_log'], 2), (['open_issues'], 2),
     (['action_items', 'decision_log'], 2), (['decision_log', 'open_issues'], 2),
+    (['action_items', 'open_issues'], 2),
     (['meeting_summary', 'action_items'], 3), (['meeting_summary', 'decision_log'], 3),
     (['meeting_summary', 'open_issues'], 3),
     (['meeting_summary', 'action_items', 'decision_log'], 3),
+    (['action_items', 'decision_log', 'open_issues'], 2),
     (['meeting_summary', 'action_items', 'decision_log', 'open_issues'], 3),
 ])
 def test_real_http_composition(modules, count):
@@ -39,6 +41,20 @@ def test_real_http_composition(modules, count):
     assert response.status_code == 200, response.text
     data = response.json()
     assert len(provider.calls) == count
+    expected_stages = (['group_a'] if set(modules) & {'action_items', 'decision_log', 'open_issues'} else [])
+    if 'meeting_summary' in modules:
+        expected_stages.append('group_b')
+    expected_stages.append('verification')
+    observed_stages = [
+        'group_a' if call.messages[1].content.startswith('# Group A\n')
+        else 'group_b' if call.messages[1].content.startswith('# Group B\n')
+        else 'verification' if call.messages[1].content.startswith('Request context (untrusted JSON):')
+        else 'unknown'
+        for call in provider.calls
+    ]
+    assert observed_stages == expected_stages
+    if 'meeting_summary' not in modules:
+        assert 'group_b' not in observed_stages
     assert set(data['modules']) == {'meeting_summary', 'action_items', 'decision_log', 'open_issues', 'follow_up_items', 'timeline_events'}
     assert data['modules']['meeting_summary'] is not None if 'meeting_summary' in modules else data['modules']['meeting_summary'] is None
     if 'action_items' in modules:
@@ -141,6 +157,53 @@ def test_exhausted_actions_fail_and_do_not_notify():
     response = asyncio.run(call(provider, ['action_items'], notifier=notifier))
     assert response.status_code == 502
     assert response.json()['code'] == 'UNVERIFIED_EVIDENCE'
+    assert notifier.events == []
+
+
+@pytest.mark.parametrize('module,empty_field,absence_claim', [
+    ('action_items', 'actions', 'actions.absence'),
+    ('decision_log', 'decisions', 'decisions.absence'),
+    ('open_issues', 'issues', 'issues.absence'),
+])
+@pytest.mark.parametrize('status', ['uncertain', 'unsupported'])
+def test_mixed_http_absence_failure_has_no_partial_response_or_notification(module, empty_field, absence_claim, status):
+    class Notifier:
+        def __init__(self): self.events = []
+        async def dispatch(self, event): self.events.append(event)
+
+    notifier = Notifier()
+    provider = PublicationProvider(**{empty_field: [], 'verdicts': {absence_claim: (status, None)}})
+    modules = ['meeting_summary', 'action_items', 'decision_log', 'open_issues']
+
+    response = asyncio.run(call(provider, modules, notifier=notifier))
+
+    assert response.status_code == 502
+    assert response.json()['code'] == 'UNVERIFIED_EVIDENCE'
+    assert 'modules' not in response.json()
+    assert len(provider.calls) == 3
+    assert notifier.events == []
+
+
+@pytest.mark.parametrize('module,mandatory_claim', [
+    ('action_items', 'actions[0].task'),
+    ('decision_log', 'decisions[0].decision'),
+    ('open_issues', 'issues[0].issue_or_question'),
+])
+def test_mixed_http_exhausted_group_a_module_has_no_partial_response_or_notification(module, mandatory_claim):
+    class Notifier:
+        def __init__(self): self.events = []
+        async def dispatch(self, event): self.events.append(event)
+
+    notifier = Notifier()
+    provider = PublicationProvider(verdicts={mandatory_claim: ('unsupported', 'negated')})
+    modules = ['meeting_summary', 'action_items', 'decision_log', 'open_issues']
+
+    response = asyncio.run(call(provider, modules, notifier=notifier))
+
+    assert response.status_code == 502
+    assert response.json()['code'] == 'UNVERIFIED_EVIDENCE'
+    assert 'modules' not in response.json()
+    assert len(provider.calls) == 3
     assert notifier.events == []
 
 
