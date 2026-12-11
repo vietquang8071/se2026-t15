@@ -79,3 +79,30 @@ Each implementation commit includes its directly associated tests. The report is
 - 05.2C should run full Group A integration acceptance and full offline regression, including cross-module extraction/publication, the full independent evaluation workflow, historical profile regression, and all previously deferred acceptance checks.
 - Exhaustive 15-supported/48-unsupported HTTP mask acceptance remains assigned to 05.4D. This batch tests Issue-only, representative mixed masks, all-four composition, and selected deferred-module preflight cases.
 - No Open Issues pilot evaluation, deferred-module implementation, live provider use, production activation, or change to the TEMPORAL production default is included.
+
+## V15 Contract Alignment Remediation
+
+**Review baseline:** `b1ea91c` (`LLM-05.2B` delivery)
+
+The review found that the V15 prose combined the `R/I` and `P/S` dimensions and omitted approved CR-01 pairs, although the existing Python relationship validator already enforced the exact eight-family, 16-pair allowlist. The prompt now names each family independently, lists exactly the approved symmetric pairs, and explicitly forbids owner/raiser (`R-I`) and priority/severity (`P-S`) conflicts. The validator and relationship semantics were left unchanged.
+
+The Issue `unresolved_state` reason instructions now allow `conditional_only` for `unsupported`, as approved by TC-04.5. The existing Python reason validator already accepted this pair; no reason matrix, claim inventory, lifecycle disposition, or public schema changed.
+
+Each verifier-resource commit also updated `_FC_D01_BUNDLE_INTEGRITY` to the digest of that exact V15 bundle. Dependency-only retention, exact resource authorization, stale-resource rejection, and temporal review behavior remain unchanged. An independent prompt-contract regression test asserts the full family membership and pair matrix, the 20 forbidden pairs including both cross-dimension exclusions, and the Issue qualification reason text.
+
+### Remediation commits
+
+| Change | Commit |
+|---|---|
+| V15 conflict family alignment and exact FC-D01 digest | `76c8893e468eb9518a41208e3d85b44dc3004580` |
+| Issue reason compatibility and exact FC-D01 digest | `ea9fa29cab0fc5ee5034ee12147ab024f7d85ca8` |
+| Independent V15 prompt-contract regression coverage | `d58fe558ea3f33680f39abd2a98c7f779e3d8f12` |
+
+### Remediation validation
+
+| Command | Result |
+|---|---|
+| `uv run --locked --extra test pytest -q tests/unit/prompts/test_grouped_evidence_renderer.py tests/unit/services/test_grouped_verification_v15.py tests/integration/test_grouped_conflicts.py tests/integration/test_grouped_publication.py tests/integration/test_grouped_safeguards.py` | **926 passed** in 78.49s. Includes exact prompt matrix checks, V15 reason/relationship validation, conflict and mandatory publication behavior, FC-D01 digest match, authorized dependency retention, and stale-resource rejection. |
+| `git diff --check` | Passed. |
+
+No live providers, A-2 changes beyond this prompt alignment, Open Issues expansion, or production activation were performed. Full offline regression remains deferred to 05.2C.
