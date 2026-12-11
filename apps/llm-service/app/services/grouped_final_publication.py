@@ -12,7 +12,7 @@ from app.services.temporal_resolver import TemporalResolver, _ORIGINAL_RESOLVE_C
 from app.services.validation_models import EvidenceVerificationFailure
 
 if TYPE_CHECKING:
-    from app.services.grouped_conflicts import ConflictAction, ConflictDecision
+    from app.services.grouped_conflicts import ConflictAction, ConflictDecision, ConflictIssue
     from app.services.grouped_duplicates import GroupedDuplicateSelectedExtraction
 
 _RESOLVE_METHOD = _ORIGINAL_RESOLVE_METHOD
@@ -52,6 +52,7 @@ def _materialize(selected):
     relationships = verified.relationships
     verified_empty_actions = conflict.safeguarded.mandatory.verified_empty_actions
     verified_empty_decisions = conflict.safeguarded.mandatory.verified_empty_decisions
+    verified_empty_issues = conflict.safeguarded.mandatory.verified_empty_issues
     inventory = {claim.claim_id: i for i, claim in enumerate(claims)}
     by_target = {d.target_id: d for d in conflict.dispositions}
     survivors = selected.survivor_target_ids
@@ -62,6 +63,8 @@ def _materialize(selected):
             basis_ids = (f'{target}.task',)
         elif target.startswith('decisions['):
             basis_ids = (f'{target}.decision', f'{target}.active_state')
+        elif target.startswith('issues['):
+            basis_ids = (f'{target}.issue_or_question', f'{target}.unresolved_state')
         else:
             basis_ids = (target,)
         if any(claim_id not in inventory for claim_id in basis_ids) or target in by_target:
@@ -76,9 +79,11 @@ def _materialize(selected):
                 or relation not in relationships):
             raise ValueError()
         target_claim = (f'{target}.task' if target.startswith('actions[') else
-                        f'{target}.decision' if target.startswith('decisions[') else target)
+                        f'{target}.decision' if target.startswith('decisions[') else
+                        f'{target}.issue_or_question' if target.startswith('issues[') else target)
         rep_claim = (f'{representative}.task' if representative.startswith('actions[') else
-                     f'{representative}.decision' if representative.startswith('decisions[') else representative)
+                     f'{representative}.decision' if representative.startswith('decisions[') else
+                     f'{representative}.issue_or_question' if representative.startswith('issues[') else representative)
         if set((target_claim, rep_claim)) != set((relation.left_claim_id, relation.right_claim_id)):
             raise ValueError()
         basis = tuple(sorted((target_claim, rep_claim), key=inventory.__getitem__))
@@ -100,11 +105,14 @@ def _materialize(selected):
                        if f'summary.key_topics[{index}]' in survivors)
     actions = tuple(item for item in conflict.actions if item.target_id in survivors)
     decisions = tuple(item for item in conflict.decisions if item.target_id in survivors)
+    issues = tuple(item for item in conflict.issues if item.target_id in survivors)
     if tuple(t.target_id for t in topics) != tuple(t for t in survivors if t.startswith('summary.key_topics[')):
         raise ValueError()
     if tuple(a.target_id for a in actions) != tuple(t for t in survivors if t.startswith('actions[')):
         raise ValueError()
     if tuple(item.target_id for item in decisions) != tuple(t for t in survivors if t.startswith('decisions[')):
+        raise ValueError()
+    if tuple(item.target_id for item in issues) != tuple(t for t in survivors if t.startswith('issues[')):
         raise ValueError()
     original = source.original_candidate
     if original.action_items and not actions:
@@ -115,11 +123,15 @@ def _materialize(selected):
         raise EvidenceVerificationFailure('UNVERIFIED_EVIDENCE', 'No surviving Decision.')
     if original.decision_log == [] and not verified_empty_decisions:
         raise ValueError()
+    if original.open_issues and not issues:
+        raise EvidenceVerificationFailure('UNVERIFIED_EVIDENCE', 'No surviving Open Issue.')
+    if original.open_issues == [] and not verified_empty_issues:
+        raise ValueError()
     retained = tuple(d.target_id for d in dispositions if d.kind == 'retained')
     if retained != survivors:
         raise ValueError()
-    return (targets, survivors, summary, topics, actions, decisions, dispositions,
-            verified_empty_actions, verified_empty_decisions)
+    return (targets, survivors, summary, topics, actions, decisions, issues, dispositions,
+            verified_empty_actions, verified_empty_decisions, verified_empty_issues)
 
 
 def _pipeline(verified, resolver):
@@ -151,9 +163,11 @@ class GroupedValidatedExtraction:
     topics: tuple[RetainedTopic, ...] = field(repr=False)
     actions: tuple[ConflictAction, ...] = field(repr=False)
     decisions: tuple[ConflictDecision, ...] = field(repr=False)
+    issues: tuple[ConflictIssue, ...] = field(repr=False)
     dispositions: tuple[ArtifactDisposition, ...]
     verified_empty_actions: bool
     verified_empty_decisions: bool
+    verified_empty_issues: bool
     _resolver: TemporalResolver = field(repr=False, compare=False)
     _resolver_identity: int = field(repr=False)
     _integrity: bytes = field(repr=False)
@@ -163,7 +177,7 @@ class GroupedValidatedExtraction:
 
     def validate(self):
         from app.services.grouped_duplicates import GroupedDuplicateSelectedExtraction
-        from app.services.grouped_conflicts import ConflictAction, ConflictDecision
+        from app.services.grouped_conflicts import ConflictAction, ConflictDecision, ConflictIssue
         try:
             if (type(self.verified) is not GroupedEvidenceVerifiedExtraction
                     or type(self.selection) is not GroupedDuplicateSelectedExtraction
@@ -173,8 +187,10 @@ class GroupedValidatedExtraction:
                     or type(self.topics) is not tuple or any(type(x) is not RetainedTopic for x in self.topics)
                     or type(self.actions) is not tuple or any(type(x) is not ConflictAction for x in self.actions)
                     or type(self.decisions) is not tuple or any(type(x) is not ConflictDecision for x in self.decisions)
+                    or type(self.issues) is not tuple or any(type(x) is not ConflictIssue for x in self.issues)
                     or type(self.dispositions) is not tuple or any(type(x) is not ArtifactDisposition for x in self.dispositions)
                     or type(self.verified_empty_actions) is not bool or type(self.verified_empty_decisions) is not bool
+                    or type(self.verified_empty_issues) is not bool
                     or type(self._integrity) is not bytes
                     or type(self._resolver_identity) is not int or self._resolver_identity != id(self._resolver)):
                 raise ValueError()
@@ -182,8 +198,8 @@ class GroupedValidatedExtraction:
             self.selection.validate()
             selected, values = _pipeline(self.verified, self._resolver)
             actual = (self.original_target_ids, self.retained_target_ids, self.summary, self.topics,
-                      self.actions, self.decisions, self.dispositions, self.verified_empty_actions,
-                      self.verified_empty_decisions)
+                      self.actions, self.decisions, self.issues, self.dispositions, self.verified_empty_actions,
+                      self.verified_empty_decisions, self.verified_empty_issues)
             if (self.selection != selected or actual != values
                     or self._integrity != _digest(self.verified, self.selection, actual, self._resolver_identity)):
                 raise ValueError()
