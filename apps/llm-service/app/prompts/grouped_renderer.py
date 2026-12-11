@@ -63,7 +63,11 @@ def project_group_a_hints(plan: GroupedExtractionPlan, group_a: SourceValidatedG
                 DecisionHint(decision=item.decision, source_segment_ids=list(item.source_segment_ids))
                 for item in candidate.decision_log
             ],
-            open_issues=None,
+            open_issues=None if candidate.open_issues is None else [
+                OpenIssueHint(issue_or_question=item.issue_or_question,
+                              source_segment_ids=list(item.source_segment_ids))
+                for item in candidate.open_issues
+            ],
             actions=None if candidate.action_items is None else [
                 ActionHint(task=item.task, owner=item.owner,
                            raw_due_expression=item.raw_due_expression,

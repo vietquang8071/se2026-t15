@@ -4,7 +4,8 @@ from dataclasses import dataclass, field
 from hashlib import sha256
 
 from app.schemas.candidates import aggregate_group_candidates
-from app.services.grouped_claims import ABSENCE_PROPOSITION, DECISION_ACTIVE_STATE_PROPOSITION, GroupedClaimIdentity
+from app.services.grouped_claims import (ABSENCE_PROPOSITION, DECISION_ACTIVE_STATE_PROPOSITION,
+                                         ISSUE_UNRESOLVED_STATE_PROPOSITION, GroupedClaimIdentity)
 from app.services.grouped_planning import GroupedExtractionPlan
 from app.services.grouped_source_validation import (
     SourceValidatedGroup, _binding, _valid_dispositions, _valid_source_segments,
@@ -85,6 +86,21 @@ def _derive(plan, group_a, group_b):
                     value = getattr(decision, name)
                     if value is not None:
                         add(target, f'{target}.{name}', 'decision_log', name, value, decision.source_segment_ids)
+        if original.open_issues is not None:
+            for i in range(len(original.open_issues)):
+                targets.append(f'issues[{i}]')
+            if not original.open_issues:
+                add('issues', 'issues.absence', 'open_issues', 'absence', ABSENCE_PROPOSITION, ())
+            for i, issue in zip(group_a.issue_indexes, valid.open_issues, strict=True):
+                target = f'issues[{i}]'
+                add(target, f'{target}.issue_or_question', 'open_issues', 'issue_or_question',
+                    issue.issue_or_question, issue.source_segment_ids)
+                add(target, f'{target}.unresolved_state', 'open_issues', 'unresolved_state',
+                    ISSUE_UNRESOLVED_STATE_PROPOSITION, issue.source_segment_ids)
+                for name in ('raised_by', 'blocker_severity'):
+                    value = getattr(issue, name)
+                    if value is not None:
+                        add(target, f'{target}.{name}', 'open_issues', name, value, issue.source_segment_ids)
     return original, valid, sources, tuple(targets), tuple(claims), dispositions
 
 

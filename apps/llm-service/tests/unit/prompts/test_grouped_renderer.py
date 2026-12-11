@@ -277,6 +277,32 @@ def test_decision_hints_preserve_source_validity_and_null_empty_semantics():
     assert '"decisions"' in rendered.provider_request.messages[1].content
 
 
+def test_open_issue_hints_preserve_source_validity_and_null_empty_semantics():
+    from app.prompts.grouped_renderer import project_group_a_hints
+
+    plan = GroupedExtractionPlan.prepare(request_for(['open_issues', 'meeting_summary']))
+    candidate = GroupACandidate.model_validate({'decision_log': None, 'open_issues': [
+        {'issue_or_question': 'Timeout remains unresolved', 'raised_by': 'Lan', 'blocker_severity': None,
+         'source_segment_ids': ['seg-a2', 'seg-a1']}], 'action_items': None})
+    group = GroupedSourceValidator().validate(plan, 'group_a', candidate)
+    hints = project_group_a_hints(plan, group)
+    assert hints.model_dump() == {
+        'decisions': None,
+        'open_issues': [{'issue_or_question': 'Timeout remains unresolved',
+                         'source_segment_ids': ['seg-a1', 'seg-a2']}],
+        'actions': None}
+
+    empty = GroupACandidate.model_validate({'decision_log': None, 'open_issues': [], 'action_items': None})
+    empty_group = GroupedSourceValidator().validate(plan, 'group_a', empty)
+    assert project_group_a_hints(plan, empty_group).model_dump() == {
+        'decisions': None, 'open_issues': [], 'actions': None}
+
+    rendered = GroupedPromptRenderer(Settings()).render(
+        plan, PromptRegistry().get_grouped('extract-v1.2', 'group_b', ('meeting_summary',)), group_a=group)
+    assert 'Timeout remains unresolved' in rendered.provider_request.messages[1].content
+    assert '"open_issues"' in rendered.provider_request.messages[1].content
+
+
 def test_render_failure_does_not_expose_sensitive_hint():
     sentinel = 'sensitive-canary-raw-output'
     plan = GroupedExtractionPlan.prepare(request_for(['action_items', 'meeting_summary']))
