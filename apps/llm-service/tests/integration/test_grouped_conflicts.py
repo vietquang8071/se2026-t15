@@ -10,8 +10,8 @@ from test_grouped_execution import action
 from test_grouped_safeguards import dated, decision, setup
 
 
-def verified_state(candidates, text, relationships, statuses=None):
-    provider, mandatory = setup(candidates, text, statuses, relationships)
+def verified_state(candidates, text, relationships, statuses=None, *, decisions=None, modules=None):
+    provider, mandatory = setup(candidates, text, statuses, relationships, decisions, modules)
     return provider, GroupedPublicationSafeguardProcessor(resolver=TemporalResolver()).process(mandatory)
 
 

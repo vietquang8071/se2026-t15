@@ -7,6 +7,7 @@ from app.services.grouped_duplicates import GroupedDuplicateProcessor
 from app.services.validation_models import EvidenceVerificationFailure
 from test_grouped_execution import action
 from test_grouped_conflicts import relation, verified_state
+from test_grouped_safeguards import decision
 
 
 def processed(candidates, edges, statuses=None):
@@ -16,6 +17,10 @@ def processed(candidates, edges, statuses=None):
 
 def duplicate(i, j):
     return relation('duplicate', f'actions[{i}].task', f'actions[{j}].task')
+
+
+def decision_duplicate(i, j):
+    return relation('duplicate', f'decisions[{i}].decision', f'decisions[{j}].decision')
 
 
 def test_direct_duplicate_selects_one_and_preserves_original():
@@ -29,6 +34,51 @@ def test_direct_duplicate_selects_one_and_preserves_original():
     with pytest.raises(EvidenceVerificationFailure) as error:
         replace(result, survivor_target_ids=('actions[1]',))
     assert error.value.code == 'INTERNAL_ERROR'
+
+
+def test_decision_duplicate_keeps_supported_rationale_and_direct_provenance():
+    richer, leaner = decision(), decision()
+    leaner['rationale'] = None
+    _, state = verified_state([], 'meeting', [decision_duplicate(0, 1)], decisions=[richer, leaner])
+    result = GroupedDuplicateProcessor().process(GroupedConflictProcessor().process(state))
+    assert result.survivor_target_ids == ('decisions[0]',)
+    assert [(item.suppressed_target_id, item.representative_target_id) for item in result.duplicate_mappings] == [
+        ('decisions[1]', 'decisions[0]')]
+
+
+def test_decision_duplicates_with_complementary_optional_information_fail_closed():
+    a, b = decision(), decision()
+    a['alternatives_considered'] = None
+    b['rationale'] = None
+    _, state = verified_state([], 'meeting', [decision_duplicate(0, 1)], decisions=[a, b])
+    processed_state = GroupedConflictProcessor().process(state)
+    with pytest.raises(EvidenceVerificationFailure) as error:
+        GroupedDuplicateProcessor().process(processed_state)
+    assert error.value.code == 'UNVERIFIED_EVIDENCE'
+
+
+def test_uncertain_decision_optional_information_cannot_be_discarded():
+    a, b = decision(), decision()
+    a['rationale'] = None
+    statuses = {'decisions[0].alternatives_considered': {'status': 'uncertain', 'reason': 'insufficient_context'}}
+    _, state = verified_state([], 'meeting', [decision_duplicate(0, 1)], statuses,
+                              decisions=[a, b])
+    processed_state = GroupedConflictProcessor().process(state)
+    with pytest.raises(EvidenceVerificationFailure) as error:
+        GroupedDuplicateProcessor().process(processed_state)
+    assert error.value.code == 'UNVERIFIED_EVIDENCE'
+
+
+def test_decision_duplicate_preserves_original_indexes_after_source_rejection():
+    invalid = decision('invalid')
+    invalid['source_segment_ids'] = ['missing']
+    late, early = decision('first'), decision('second')
+    late['source_segment_ids'], early['source_segment_ids'] = ['seg-a2'], ['seg-a1']
+    _, state = verified_state([], 'meeting', [decision_duplicate(1, 2)], decisions=[invalid, late, early])
+    result = GroupedDuplicateProcessor().process(GroupedConflictProcessor().process(state))
+    assert result.survivor_target_ids == ('decisions[2]',)
+    assert [(item.target_id, item.kind) for item in result.dispositions] == [('decisions[0]', 'source_invalid')]
+    assert result.duplicate_mappings[0].suppressed_target_id == 'decisions[1]'
 
 
 def test_chain_requires_direct_central_representative():
