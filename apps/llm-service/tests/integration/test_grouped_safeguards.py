@@ -16,9 +16,9 @@ from test_grouped_verification import Provider
 
 
 class Scripted(Provider):
-    def __init__(self, actions, statuses, relationships=(), decisions=None):
+    def __init__(self, actions, statuses, relationships=(), decisions=None, issues=None):
         super().__init__()
-        self.actions, self.statuses, self.decisions = actions, statuses, decisions
+        self.actions, self.statuses, self.decisions, self.issues = actions, statuses, decisions, issues
         self.relationships = relationships
 
     async def generate(self, value):
@@ -39,13 +39,14 @@ class Scripted(Provider):
             payload = {'meeting_summary': {'overview': 'summary', 'source_segment_ids': ['seg-a1'], 'key_topics': []}}
         else:
             payload = {'decision_log': self.decisions if 'decision_log' in modules else None,
-                       'open_issues': None, 'action_items': self.actions if 'action_items' in modules else None}
+                       'open_issues': self.issues if 'open_issues' in modules else None,
+                       'action_items': self.actions if 'action_items' in modules else None}
         return ProviderResult(content=json.dumps(payload), model_id='model', finish_reason='stop', usage=ProviderUsage(input_tokens=0, output_tokens=2))
 
 
-def setup(actions, text, statuses=None, relationships=(), decisions=None, modules=None):
-    modules = modules or (['decision_log'] if decisions is not None else ['action_items'])
-    provider = Scripted(actions, statuses or {}, relationships, decisions)
+def setup(actions, text, statuses=None, relationships=(), decisions=None, modules=None, issues=None):
+    modules = modules or (['open_issues'] if issues is not None else ['decision_log'] if decisions is not None else ['action_items'])
+    provider = Scripted(actions, statuses or {}, relationships, decisions, issues)
     coordinator = create_grouped_verification_orchestrator(Settings(openrouter_model='model'), provider=provider, provider_name='fake', model_id='model')
     req = request(modules, text)
     from datetime import date
@@ -57,6 +58,11 @@ def setup(actions, text, statuses=None, relationships=(), decisions=None, module
 
 def decision(value='Use PostgreSQL'):
     return {'decision': value, 'rationale': 'For persistence', 'alternatives_considered': 'SQLite',
+            'source_segment_ids': ['seg-a1']}
+
+
+def issue(value='Database timeout remains unresolved', raised_by=None, blocker_severity=None):
+    return {'issue_or_question': value, 'raised_by': raised_by, 'blocker_severity': blocker_severity,
             'source_segment_ids': ['seg-a1']}
 
 
@@ -270,6 +276,66 @@ def test_supported_decision_optional_values_are_preserved():
     item, = result.decisions
     assert (item.decision, item.rationale, item.alternatives_considered, item.review_reasons) == (
         'Use PostgreSQL', 'For persistence', 'SQLite', ())
+
+
+@pytest.mark.parametrize(('name', 'status', 'reason', 'expected'), [
+    ('raised_by', 'uncertain', 'insufficient_context', 'claim_uncertain'),
+    ('raised_by', 'unsupported', 'negated', 'evidence_unverified'),
+    ('blocker_severity', 'uncertain', 'conflicting_statements', 'claim_uncertain'),
+    ('blocker_severity', 'unsupported', 'superseded', 'evidence_unverified'),
+])
+def test_issue_optional_values_are_safely_cleared_with_ordered_review(name, status, reason, expected):
+    candidate = issue(raised_by='Lan', blocker_severity='High')
+    _, mandatory = setup([], 'Database timeout remains unresolved',
+        {f'issues[0].{name}': {'status': status, 'reason': reason}}, issues=[candidate])
+
+    result = GroupedPublicationSafeguardProcessor(resolver=TemporalResolver()).process(mandatory)
+
+    item, = result.issues
+    assert getattr(item, name) is None
+    assert item.review_reasons == (expected,)
+    other = 'blocker_severity' if name == 'raised_by' else 'raised_by'
+    assert getattr(item, other) == candidate[other]
+
+
+def test_issue_supported_optional_values_are_preserved_and_null_raiser_is_reviewed():
+    _, mandatory = setup([], 'Database timeout remains unresolved',
+        issues=[issue(raised_by='Lan', blocker_severity='High')])
+    result = GroupedPublicationSafeguardProcessor(resolver=TemporalResolver()).process(mandatory)
+    item, = result.issues
+    assert (item.raised_by, item.blocker_severity, item.review_reasons) == ('Lan', 'High', ())
+
+    _, mandatory = setup([], 'Database timeout remains unresolved', issues=[issue()])
+    result = GroupedPublicationSafeguardProcessor(resolver=TemporalResolver()).process(mandatory)
+    assert result.issues[0].review_reasons == ('claim_uncertain',)
+
+
+@pytest.mark.parametrize(('removed', 'retained'), [('raised_by', 'blocker_severity'),
+                                                    ('blocker_severity', 'raised_by')])
+def test_issue_optional_removal_cannot_leave_assertion_in_another_field(removed, retained):
+    candidate = issue(raised_by='Low', blocker_severity='Low')
+    _, mandatory = setup([], 'Database timeout remains unresolved',
+        {f'issues[0].{removed}': {'status': 'unsupported', 'reason': None}}, issues=[candidate])
+
+    result = GroupedPublicationSafeguardProcessor(resolver=TemporalResolver()).process(mandatory)
+
+    assert result.eligible_target_ids == ()
+    assert result.dispositions[0].cause == 'unsafe_optional_removal'
+    assert result.dispositions[0].basis_claim_ids == (f'issues[0].{removed}',)
+
+
+def test_issue_simultaneous_optional_clearing_uses_complete_removal_plan():
+    candidate = issue(raised_by='Lan', blocker_severity='High')
+    _, mandatory = setup([], 'Database timeout remains unresolved', {
+        'issues[0].raised_by': {'status': 'unsupported', 'reason': None},
+        'issues[0].blocker_severity': {'status': 'uncertain', 'reason': 'insufficient_context'},
+    }, issues=[candidate])
+
+    result = GroupedPublicationSafeguardProcessor(resolver=TemporalResolver()).process(mandatory)
+
+    item, = result.issues
+    assert (item.raised_by, item.blocker_severity) == (None, None)
+    assert item.review_reasons == ('evidence_unverified', 'claim_uncertain')
 
 
 def test_decision_optional_clear_cannot_remove_text_repeated_in_core():

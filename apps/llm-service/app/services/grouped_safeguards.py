@@ -37,6 +37,16 @@ class SafeguardedDecision:
     original_candidate_json: str = field(repr=False)
 
 
+@dataclass(frozen=True, slots=True)
+class SafeguardedIssue:
+    target_id: str
+    issue_or_question: str = field(repr=False)
+    raised_by: str | None = field(repr=False)
+    blocker_severity: str | None = field(repr=False)
+    review_reasons: tuple[str, ...]
+    original_candidate_json: str = field(repr=False)
+
+
 def _unsafe_decision_removals(mandatory, source, verdicts, relationships):
     candidates, removals = {}, set()
     for target in mandatory.eligible_target_ids:
@@ -80,6 +90,47 @@ def _unsafe_decision_removals(mandatory, source, verdicts, relationships):
     return unsafe
 
 
+def _unsafe_issue_removals(mandatory, source, verdicts, relationships):
+    candidates, removals = {}, set()
+    for target in mandatory.eligible_target_ids:
+        if not target.startswith('issues['):
+            continue
+        index = int(target.removeprefix('issues[').removesuffix(']'))
+        position = source.group_a.issue_indexes.index(index)
+        candidate = source.source_valid_candidate.open_issues[position]
+        candidates[target] = candidate
+        removals.update(
+            f'{target}.{name}' for name in ('raised_by', 'blocker_severity')
+            if getattr(candidate, name) is not None and verdicts[f'{target}.{name}'].status != 'supported'
+        )
+
+    surviving_text = {
+        target: [candidate.issue_or_question, *(
+            getattr(candidate, name) for name in ('raised_by', 'blocker_severity')
+            if getattr(candidate, name) is not None and f'{target}.{name}' not in removals
+        )]
+        for target, candidate in candidates.items()
+    }
+    surviving_claims = {
+        target: {f'{target}.issue_or_question', f'{target}.unresolved_state'}
+        | {f'{target}.{name}' for name in ('raised_by', 'blocker_severity')
+           if getattr(candidate, name) is not None and f'{target}.{name}' not in removals}
+        for target, candidate in candidates.items()
+    }
+    unsafe = {}
+    for claim_id in removals:
+        target, name = claim_id.rsplit('.', 1)
+        value = getattr(candidates[target], name)
+        if any(value in text for text in surviving_text[target]):
+            unsafe.setdefault(target, set()).add(claim_id)
+        for relation in relationships:
+            pair = {relation.left_claim_id, relation.right_claim_id}
+            if (relation.kind == 'conflict' and claim_id in pair
+                    and bool((pair - {claim_id}) & surviving_claims[target])):
+                unsafe.setdefault(target, set()).add(claim_id)
+    return unsafe
+
+
 def _derive(mandatory, resolver):
     if type(mandatory) is not GroupedMandatoryValidatedExtraction:
         raise ValueError()
@@ -92,7 +143,8 @@ def _derive(mandatory, resolver):
     relationships = verified.relationships
     decided = {d.target_id: d for d in mandatory.dispositions}
     unsafe_decisions = _unsafe_decision_removals(mandatory, source, verdicts, relationships)
-    eligible, actions, decisions = [], [], []
+    unsafe_issues = _unsafe_issue_removals(mandatory, source, verdicts, relationships)
+    eligible, actions, decisions, issues = [], [], [], []
     for target in mandatory.eligible_target_ids:
         if target.startswith('decisions['):
             if target in unsafe_decisions:
@@ -114,6 +166,31 @@ def _derive(mandatory, resolver):
                     reasons.add('claim_uncertain' if verdict.status == 'uncertain' else 'evidence_unverified')
             decisions.append(SafeguardedDecision(target, candidate.decision, values['rationale'],
                 values['alternatives_considered'], tuple(item for item in REVIEW_REASON_ORDER if item in reasons),
+                candidate.model_dump_json()))
+            eligible.append(target)
+            continue
+        if target.startswith('issues['):
+            if target in unsafe_issues:
+                unsafe = unsafe_issues[target]
+                basis = tuple(v.claim.claim_id for v in all_verdicts if v.claim.claim_id in unsafe)
+                decided[target] = ArtifactDisposition(target, 'rejected', 'unsafe_optional_removal', basis, None)
+                continue
+            index = int(target.removeprefix('issues[').removesuffix(']'))
+            position = source.group_a.issue_indexes.index(index)
+            candidate = source.source_valid_candidate.open_issues[position]
+            values = {name: getattr(candidate, name) for name in ('raised_by', 'blocker_severity')}
+            reasons = set()
+            for name, value in values.items():
+                if value is None:
+                    if name == 'raised_by':
+                        reasons.add('claim_uncertain')
+                    continue
+                verdict = verdicts[f'{target}.{name}']
+                if verdict.status != 'supported':
+                    values[name] = None
+                    reasons.add('claim_uncertain' if verdict.status == 'uncertain' else 'evidence_unverified')
+            issues.append(SafeguardedIssue(target, candidate.issue_or_question, values['raised_by'],
+                values['blocker_severity'], tuple(item for item in REVIEW_REASON_ORDER if item in reasons),
                 candidate.model_dump_json()))
             eligible.append(target)
             continue
@@ -197,11 +274,11 @@ def _derive(mandatory, resolver):
     dispositions = tuple(decided[t] for t in source.original_targets if t in decided)
     if set(eligible) & set(decided) or set(eligible) | set(decided) != set(source.original_targets):
         raise ValueError()
-    return tuple(eligible), dispositions, tuple(actions), tuple(decisions)
+    return tuple(eligible), dispositions, tuple(actions), tuple(decisions), tuple(issues)
 
 
-def _digest(mandatory, eligible, dispositions, actions, decisions):
-    return sha256(pickle.dumps((mandatory, eligible, dispositions, actions, decisions), protocol=5)).digest()
+def _digest(mandatory, eligible, dispositions, actions, decisions, issues):
+    return sha256(pickle.dumps((mandatory, eligible, dispositions, actions, decisions, issues), protocol=5)).digest()
 
 
 @dataclass(frozen=True, slots=True)
@@ -211,6 +288,7 @@ class GroupedSafeguardedExtraction:
     dispositions: tuple[ArtifactDisposition, ...]
     actions: tuple[SafeguardedAction, ...] = field(repr=False)
     decisions: tuple[SafeguardedDecision, ...] = field(repr=False)
+    issues: tuple[SafeguardedIssue, ...] = field(repr=False)
     _integrity: bytes = field(repr=False)
 
     def __post_init__(self):
@@ -231,6 +309,11 @@ class GroupedSafeguardedExtraction:
         self.validate()
         return self.mandatory.verified_empty_decisions
 
+    @property
+    def verified_empty_issues(self):
+        self.validate()
+        return self.mandatory.verified_empty_issues
+
     def validate(self):
         try:
             if (type(self.mandatory) is not GroupedMandatoryValidatedExtraction
@@ -239,10 +322,12 @@ class GroupedSafeguardedExtraction:
                     or any(type(a) is not SafeguardedAction for a in self.actions)
                     or type(self.decisions) is not tuple
                     or any(type(item) is not SafeguardedDecision for item in self.decisions)
+                    or type(self.issues) is not tuple
+                    or any(type(item) is not SafeguardedIssue for item in self.issues)
                     or any(type(d) is not ArtifactDisposition for d in self.dispositions)):
                 raise ValueError()
             expected = _derive(self.mandatory, TemporalResolver())
-            if expected != (self.eligible_target_ids, self.dispositions, self.actions, self.decisions) or self._integrity != _digest(self.mandatory, *expected):
+            if expected != (self.eligible_target_ids, self.dispositions, self.actions, self.decisions, self.issues) or self._integrity != _digest(self.mandatory, *expected):
                 raise ValueError()
         except Exception:
             raise EvidenceVerificationFailure('INTERNAL_ERROR', 'Invalid grouped safeguard state.') from None
