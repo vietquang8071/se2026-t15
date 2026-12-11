@@ -73,6 +73,38 @@ def test_issue_final_accounting_uses_exact_core_basis_and_original_indexes():
     state.validate()
 
 
+def test_mixed_group_a_final_publication_accounts_every_original_target_and_basis():
+    actions = [action('invalid source', 'missing'), action('negated work'), action('publishable action')]
+    decisions = [decision('superseded choice'), decision('publishable choice')]
+    issues = [issue('resolved issue'), issue('publishable issue')]
+    statuses = {
+        'actions[1].task': {'status': 'unsupported', 'reason': 'negated'},
+        'decisions[0].active_state': {'status': 'unsupported', 'reason': 'superseded'},
+        'issues[0].unresolved_state': {'status': 'unsupported', 'reason': 'resolved'},
+    }
+    _, mandatory = setup(actions, 'meeting', statuses, modules=['action_items', 'decision_log', 'open_issues'],
+                         decisions=decisions, issues=issues)
+
+    state = GroupedPublicationProcessor(resolver=TemporalResolver()).process(mandatory.verified)
+
+    assert state.original_target_ids == (
+        'actions[0]', 'actions[1]', 'actions[2]',
+        'decisions[0]', 'decisions[1]', 'issues[0]', 'issues[1]',
+    )
+    assert state.retained_target_ids == ('actions[2]', 'decisions[1]', 'issues[1]')
+    assert [(item.target_id, item.kind, item.basis_claim_ids, item.representative_target_id)
+            for item in state.dispositions] == [
+        ('actions[0]', 'source_invalid', (), None),
+        ('actions[1]', 'rejected', ('actions[1].task',), None),
+        ('actions[2]', 'retained', ('actions[2].task',), None),
+        ('decisions[0]', 'lifecycle_excluded', ('decisions[0].active_state',), None),
+        ('decisions[1]', 'retained', ('decisions[1].decision', 'decisions[1].active_state'), None),
+        ('issues[0]', 'lifecycle_excluded', ('issues[0].unresolved_state',), None),
+        ('issues[1]', 'retained', ('issues[1].issue_or_question', 'issues[1].unresolved_state'), None),
+    ]
+    state.validate()
+
+
 def test_final_issue_payload_tampering_is_internal():
     _, mandatory = setup([], 'meeting', modules=['open_issues'], issues=[issue()])
     state = GroupedPublicationProcessor(resolver=TemporalResolver()).process(mandatory.verified)
