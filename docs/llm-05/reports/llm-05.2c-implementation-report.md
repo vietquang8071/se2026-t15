@@ -6,6 +6,8 @@
 
 **Scope:** Group A qualification acceptance, integrated masks, mixed publication coverage, and offline milestone regression
 
+**Final test remediation baseline:** `24fee422`
+
 ## Outcome
 
 The 05.2C acceptance gaps were test and fixture coverage gaps; the existing lifecycle gates, grouped processors, and HTTP capability boundary passed once the stale tests were aligned with the current profile contract. No production code, schema, prompt resource, or capability default changed.
@@ -21,8 +23,16 @@ The final full offline suite passed. Technical acceptance is verified. Independe
 | Group A execution composition | The actual HTTP composition now tests all seven nonempty Action/Decision/Issue masks. Every Group A-only request makes exactly two provider calls in `group_a` then verification order and makes no Group B call. Summary-only remains Group B plus verification (two calls); requests spanning both groups use Group A, Group B, then verification (three calls). |
 | TC-03.5, TC-06.3–06.7; strict absence | Mixed publication tests cover populated and original-empty Group A modules, and prove unrequested modules create neither absence claims nor artifact targets. HTTP tests exercise uncertain and unsupported absence for each Group A module, plus exhausted nonempty modules, in mixed FOUR_MODULE requests. Each returns `502 UNVERIFIED_EVIDENCE`, omits partial module output, and sends no completion notification. |
 | TC-05/06; mixed publication safety | Added all-Group-A final recomputation coverage for original target identity, source-invalid/rejected/lifecycle dispositions, exact mandatory basis IDs, and retained targets. Mixed response construction checks consecutive module IDs and each artifact's own source IDs and timestamp. Existing conflict, duplicate, optional-removal, tampering, and FC-D01 safeguards remain unchanged and are exercised by the full suite. |
-| Historical profile and capability boundaries | Updated older HTTP test inputs that used the six-module schema fixture to request only Summary and Actions through the historical TEMPORAL profile. The fixture itself and contract-schema tests remain unchanged. Replaced the stale pre-Open-Issues exhaustive grouped subset loop with representative deferred-mask checks; exhaustive 15-supported/48-unsupported acceptance remains assigned to 05.4D. Existing tests continue to reject historical Decision/Issue requests and deferred modules before generation. |
+| Historical profile and capability boundaries | Updated older HTTP test inputs that used the six-module schema fixture to request only Summary and Actions through the historical TEMPORAL profile. Their response fixtures now advertise that same mask and set unrequested module slots to null through a small projection helper. Canonical six-module JSON fixtures and contract-schema tests remain unchanged. Restored all 63 nonempty mask classifications at grouped orchestration preflight: 15 supported plans and 48 deferred requests rejected before provider calls. This is not exhaustive HTTP acceptance; exhaustive HTTP mask acceptance remains assigned to 05.4D. Existing tests continue to reject historical Decision/Issue requests and deferred modules before generation. |
 | TC-10 independent evaluation | Added `tests/evaluation/fixtures/group_a_publication_review.json`, with transcript-derived Action lifecycle and cross-module annotations explicitly marked `pending_human_review`. No production predictions were used as annotation inputs. Existing Decision and Issue review fixtures were read against their transcript text. |
+
+## Final test-correctness remediation
+
+The follow-up at baseline `24fee422` corrected test fixture masks only; production code, schemas, and runtime behavior did not change. Runtime, completion-notification, pairwise, and large-input timeout requests use the supported historical Summary+Action mask. Runtime, notification, and pairwise fake responses are projected to that request mask, preserving the requested artifacts and nulling unrequested module slots. The canonical six-module request and response JSON fixtures remain unchanged.
+
+Grouped orchestration preflight again classifies every nonempty subset of the six public modules. The test verifies 15 supported four-module plans and that all 48 deferred masks fail with `VALIDATION_ERROR` before any provider call. It does not add exhaustive HTTP acceptance.
+
+The delegated-authority Decision annotation remains pending human adjudication, and independent approval of the Group A review fixture remains pending. No review or approval is inferred from test results.
 
 ## Annotation review status
 
@@ -49,6 +59,8 @@ Commands ran in `apps/llm-service` with fake/scripted providers only; no live pr
 | Decision, Issue, and new Group A review-fixture structural checks | **3 passed** in 0.03s. |
 | Action lifecycle publication gates | **15 passed** in 2.80s. |
 | Historical HTTP, completion-notification, body-limit, and representative deferred-mask compatibility selection | **103 passed** in 1.80s. |
+| Final test-correctness remediation selection (`test_runtime.py`, `test_completion_notification.py`, `test_pairwise_completion_notification.py`, `test_large_input_timeout.py`, `test_grouped_orchestration.py`) | First run: **99 passed, 1 failed** in 2.15s because the mask iterator passed a tuple where the request schema requires a list; the fixture builder was corrected. Rerun: **100 passed** in 2.03s. This covers notification, timeout, privacy, concurrency, error handling, and the 15/48 orchestration preflight classification. |
+| Final `git diff --check` after test remediation | Passed. |
 | Initial full regression, before correcting stale test capabilities | **3,182 passed, 28 failed** in 421.66s. The failures were legacy HTTP tests sending deferred modules through the historical TEMPORAL profile and an outdated exhaustive grouped-mask expectation; no production behavior was changed to accommodate them. |
 | Final `uv run --locked --extra test pytest -q` | **3,213 passed** in 409.56s. |
 | `git diff --check dc55cbe..HEAD` | Passed. |
@@ -64,7 +76,9 @@ Commands ran in `apps/llm-service` with fake/scripted providers only; no live pr
 | Mixed response IDs and own-source provenance | `6beabadb9e6ffca7b7e580af84b78de00b10f2fe` |
 | Independent Action lifecycle and cross-module review fixtures | `ed7e7a8c8486bbb7ce41848404c06df138933c07` |
 | Historical HTTP tests use supported Summary/Action masks | `b8cda9e49b8b04c02dd73fc880f2d88392567cc4` |
-| Deferred capability tests remain representative pending 05.4D | `8c4095199a3d6820aedbe6f19288e0d7224487f1` |
+| Prior representative deferred-mask checks (superseded by exhaustive orchestration preflight below) | `8c4095199a3d6820aedbe6f19288e0d7224487f1` |
+| Historical HTTP request/response mask projection | `39d4b693d586d1c27b291a493c20a6c1319b2d0b` |
+| Exhaustive grouped deferred-capability preflight classification | `e2c98ec800f2266aca36a54734e0a0f4abe3c4f2` |
 
 The report is committed separately; its SHA is provided in the delivery message.
 
