@@ -1,7 +1,6 @@
 import asyncio
 import json
 from datetime import date
-from itertools import combinations
 
 import httpx
 import pytest
@@ -27,10 +26,12 @@ async def call(provider, modules, *, notifier=None, req=None, timeout=180):
 
 
 @pytest.mark.parametrize('modules,count', [
-    (['meeting_summary'], 2), (['action_items'], 2), (['decision_log'], 2),
-    (['action_items', 'decision_log'], 2),
+    (['meeting_summary'], 2), (['action_items'], 2), (['decision_log'], 2), (['open_issues'], 2),
+    (['action_items', 'decision_log'], 2), (['decision_log', 'open_issues'], 2),
     (['meeting_summary', 'action_items'], 3), (['meeting_summary', 'decision_log'], 3),
+    (['meeting_summary', 'open_issues'], 3),
     (['meeting_summary', 'action_items', 'decision_log'], 3),
+    (['meeting_summary', 'action_items', 'decision_log', 'open_issues'], 3),
 ])
 def test_real_http_composition(modules, count):
     provider = PublicationProvider()
@@ -50,6 +51,11 @@ def test_real_http_composition(modules, count):
         assert data['modules']['decision_log'][0]['decision'] == 'Use PostgreSQL'
     else:
         assert data['modules']['decision_log'] is None
+    if 'open_issues' in modules:
+        assert data['modules']['open_issues'][0]['id'] == 'ISS-001'
+        assert data['modules']['open_issues'][0]['status'] == 'Unresolved'
+    else:
+        assert data['modules']['open_issues'] is None
 
 
 def test_supported_empty_actions():
@@ -68,21 +74,20 @@ def test_supported_empty_decisions():
     assert len(provider.calls) == 2
 
 
-def test_all_unsupported_masks_rejected_without_generation():
-    names = ['meeting_summary', 'action_items', 'decision_log', 'open_issues', 'follow_up_items', 'timeline_events']
+def test_deferred_module_masks_rejected_without_generation():
     async def run():
         provider = PublicationProvider()
-        for size in range(1, 7):
-            for mask in combinations(names, size):
-                if set(mask) <= {'meeting_summary', 'action_items', 'decision_log'}:
-                    continue
-                response = await call(provider, list(mask))
-                assert response.status_code == 400, response.text
+        for mask in (['follow_up_items'], ['timeline_events'],
+                     ['open_issues', 'follow_up_items'],
+                     ['meeting_summary', 'action_items', 'decision_log', 'timeline_events']):
+            response = await call(provider, list(mask))
+            assert response.status_code == 400, response.text
         assert provider.calls == []
     asyncio.run(run())
 
 
-def test_historical_decision_requests_remain_blocked_before_generation():
+@pytest.mark.parametrize('module', ['decision_log', 'open_issues'])
+def test_historical_group_a_requests_remain_blocked_before_generation(module):
     settings = Settings(openrouter_model='model', llm_service_token='secret')
     provider = PublicationProvider()
     service = create_verified_extraction_service(settings, provider=provider, provider_name='fake',
@@ -90,7 +95,7 @@ def test_historical_decision_requests_remain_blocked_before_generation():
     app = create_app(settings=settings, extraction_service=service, profile=TEMPORAL_PROFILE)
     async def send():
         async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url='http://test') as client:
-            return await client.post('/v1/extractions', json=request(['decision_log']).model_dump(mode='json'),
+            return await client.post('/v1/extractions', json=request([module]).model_dump(mode='json'),
                                      headers={'Authorization': 'Bearer secret'})
     response = asyncio.run(send())
     assert response.status_code == 400
