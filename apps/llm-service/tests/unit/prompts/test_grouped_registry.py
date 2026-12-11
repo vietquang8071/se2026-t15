@@ -32,6 +32,17 @@ def test_decision_resource_is_registered_for_group_a():
     assert 'finalized' in bundle.module_templates[0][1]
 
 
+def test_open_issue_resource_covers_lifecycle_and_attribution_rules():
+    bundle = PromptRegistry().get_grouped('extract-v1.2', 'group_a', ('open_issues',))
+    instructions, = (text for name, text in bundle.module_templates if name == 'open_issues')
+
+    for phrase in ('unresolved at the end of the meeting', 'assignment to investigate',
+                   'choosing a solution', 'remaining unresolved scope', 'reopened',
+                   'deferred', 'first confirmed person clearly evidenced as raising',
+                   'not the person assigned to resolve it', 'severity must be explicit'):
+        assert phrase in instructions.lower()
+
+
 def test_missing_resources_are_rejected(tmp_path: Path):
     with pytest.raises(PromptRegistryError):
         PromptRegistry(template_root=tmp_path).get_grouped('extract-v1.2', 'group_a', ('action_items',))

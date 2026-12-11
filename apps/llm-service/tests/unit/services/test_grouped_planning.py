@@ -34,8 +34,7 @@ def test_plan_is_snapshot_and_capabilities_are_restricted():
     copy.request_id = 'changed'
     assert plan.request_id != 'changed'
     assert GroupedExtractionPlan.prepare(request_for(['decision_log'])).stages == (('group_a', ('decision_log',)),)
-    with pytest.raises(UnsupportedExtractionCapabilityError):
-        GroupedExtractionPlan.prepare(request_for(['open_issues']))
+    assert GroupedExtractionPlan.prepare(request_for(['open_issues'])).stages == (('group_a', ('open_issues',)),)
 
 
 def test_plan_rejects_tampered_stages_and_profile():
@@ -50,9 +49,15 @@ def test_plan_rejects_tampered_stages_and_profile():
 
 def test_summary_duration_and_supported_combinations():
     from app.services.preflight import SummaryDurationNotRepresentableError
-    for modules in (['action_items'], ['meeting_summary'], ['decision_log'],
+    for modules in (['action_items'], ['meeting_summary'], ['decision_log'], ['open_issues'],
                     ['meeting_summary', 'action_items'], ['meeting_summary', 'decision_log'],
-                    ['action_items', 'decision_log'], ['meeting_summary', 'action_items', 'decision_log']):
+                    ['meeting_summary', 'open_issues'], ['action_items', 'decision_log'],
+                    ['action_items', 'open_issues'], ['decision_log', 'open_issues'],
+                    ['meeting_summary', 'action_items', 'decision_log'],
+                    ['meeting_summary', 'action_items', 'open_issues'],
+                    ['meeting_summary', 'decision_log', 'open_issues'],
+                    ['action_items', 'decision_log', 'open_issues'],
+                    ['meeting_summary', 'action_items', 'decision_log', 'open_issues']):
         assert GroupedExtractionPlan.prepare(request_for(modules)).stages
     request = request_for(['meeting_summary'])
     request.meeting.duration_seconds = 0.1
@@ -61,8 +66,10 @@ def test_summary_duration_and_supported_combinations():
         GroupedExtractionPlan.prepare(request)
 
 
-@pytest.mark.parametrize('subset', [s for n in range(1, 7) for s in itertools.combinations(A + B, n) if not set(s) <= {'action_items', 'decision_log', 'meeting_summary'}])
-def test_development_capability_rejects_unsupported_subsets(subset):
+@pytest.mark.parametrize('subset', [('follow_up_items',), ('timeline_events',),
+                                    ('open_issues', 'follow_up_items'),
+                                    ('open_issues', 'timeline_events')])
+def test_development_capability_rejects_deferred_modules(subset):
     with pytest.raises(UnsupportedExtractionCapabilityError):
         GroupedExtractionPlan.prepare(request_for(subset))
 

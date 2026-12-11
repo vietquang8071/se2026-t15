@@ -8,7 +8,7 @@ from string import Template
 from app.schemas.candidates import GROUP_MODULES
 
 
-GROUPED_PROMPT_MODULES = frozenset({"action_items", "decision_log", "meeting_summary"})
+GROUPED_PROMPT_MODULES = frozenset({"action_items", "decision_log", "meeting_summary", "open_issues"})
 
 
 _PROMPT_FILES: dict[str, tuple[str, str, str]] = {

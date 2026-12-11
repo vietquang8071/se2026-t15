@@ -22,7 +22,7 @@ from app.services.preflight import (
 )
 
 # Grouped development capabilities are independent of historical composition.
-GROUPED_DEVELOPMENT_MODULES = frozenset({"action_items", "decision_log", "meeting_summary"})
+GROUPED_DEVELOPMENT_MODULES = frozenset({"action_items", "decision_log", "meeting_summary", "open_issues"})
 
 
 def plan_group_masks(request: ExtractionRequest) -> tuple[tuple[str, tuple[str, ...]], ...]:
