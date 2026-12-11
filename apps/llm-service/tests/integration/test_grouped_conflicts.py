@@ -77,6 +77,28 @@ def test_action_and_issue_overlap_remain_independent():
     assert len(result.actions) == len(result.issues) == 1
 
 
+def test_decision_and_issue_overlap_remain_independent():
+    _, state = verified_state([], 'shared evidence', [], decisions=[decision('Use chunked uploads for new files')],
+        modules=['decision_log', 'open_issues'], issues=[issue('Legacy backfills remain unresolved')])
+
+    result = GroupedConflictProcessor().process(state)
+
+    assert result.eligible_target_ids == ('decisions[0]', 'issues[0]')
+    assert len(result.decisions) == len(result.issues) == 1
+
+
+def test_action_decision_and_issue_overlap_remain_separate_with_shared_evidence():
+    _, state = verified_state([action('investigate write-request timeouts')], 'shared evidence', [],
+        decisions=[decision('Retry reads until investigation completes')],
+        modules=['action_items', 'decision_log', 'open_issues'],
+        issues=[issue('Write-request timeouts remain unresolved')])
+
+    result = GroupedConflictProcessor().process(state)
+
+    assert result.eligible_target_ids == ('actions[0]', 'decisions[0]', 'issues[0]')
+    assert (len(result.actions), len(result.decisions), len(result.issues)) == (1, 1, 1)
+
+
 @pytest.mark.parametrize('left,right', [
     ('decisions[0].decision', 'decisions[1].decision'),
     ('decisions[0].decision', 'decisions[0].rationale'),
