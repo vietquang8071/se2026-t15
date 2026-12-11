@@ -27,3 +27,10 @@ def test_independent_decision_publication_gold_and_forbidden_annotations_are_sou
         for gold in case['gold_decisions']:
             assert gold['rationale'] is None or gold['rationale'].strip()
             assert gold['alternatives_considered'] is None or gold['alternatives_considered'].strip()
+
+    authority = next(
+        case for case in fixture['cases']
+        if case['case_id'] == 'evidenced-delegated-authority'
+    )
+    assert authority['transcript'][1]['text'] == 'Lan xác nhận: Tôi chốt dùng Azure cho staging.'
+    assert authority['gold_decisions'][0]['source_segment_ids'] == ['seg-001', 'seg-002']

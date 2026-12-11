@@ -34,7 +34,7 @@
       "dimensions": ["authority"],
       "transcript": [
         {"id": "seg-001", "text": "Trong cuộc họp trước, nhóm giao Lan quyền chốt nhà cung cấp cho môi trường staging."},
-        {"id": "seg-002", "text": "Tôi chốt dùng Azure cho staging."}
+        {"id": "seg-002", "text": "Lan xác nhận: Tôi chốt dùng Azure cho staging."}
       ],
       "gold_decisions": [
         {"decision": "Dùng Azure cho môi trường staging", "rationale": null, "alternatives_considered": null, "source_segment_ids": ["seg-001", "seg-002"]}
