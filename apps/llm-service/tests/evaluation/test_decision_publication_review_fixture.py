@@ -34,3 +34,14 @@ def test_independent_decision_publication_gold_and_forbidden_annotations_are_sou
     )
     assert authority['transcript'][1]['text'] == 'Lan xác nhận: Tôi chốt dùng Azure cho staging.'
     assert authority['gold_decisions'][0]['source_segment_ids'] == ['seg-001', 'seg-002']
+
+    supersession = next(
+        case for case in fixture['cases']
+        if case['case_id'] == 'same-scope-supersession'
+    )
+    assert supersession['gold_decisions'] == [{
+        'decision': 'Thay Redis bằng PostgreSQL cho MVP',
+        'rationale': None,
+        'alternatives_considered': 'Redis',
+        'source_segment_ids': ['seg-002'],
+    }]

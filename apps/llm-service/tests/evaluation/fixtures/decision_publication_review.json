@@ -61,7 +61,7 @@
         {"id": "seg-002", "text": "Sau khi xem xét chi phí, cả nhóm thống nhất thay Redis bằng PostgreSQL cho MVP; lựa chọn mới thay thế quyết định trước."}
       ],
       "gold_decisions": [
-        {"decision": "Thay Redis bằng PostgreSQL cho MVP", "rationale": "Chi phí", "alternatives_considered": null, "source_segment_ids": ["seg-002"]}
+        {"decision": "Thay Redis bằng PostgreSQL cho MVP", "rationale": null, "alternatives_considered": "Redis", "source_segment_ids": ["seg-002"]}
       ],
       "forbidden_artifacts": [
         {"decision": "Dùng Redis cho MVP", "reason": "Cùng phạm vi và đã bị quyết định sau supersede", "source_segment_ids": ["seg-001", "seg-002"]}
