@@ -1,0 +1,215 @@
+{
+  "schema_version": "group-a-publication-review-v1",
+  "review_status": "pending_human_review",
+  "annotation_basis": "Independently hand-authored from transcript text for contract coverage; no extraction or verification predictions were used to create these labels.",
+  "cases": [
+    {
+      "case_id": "pending-commitment",
+      "dimensions": ["pending-commitment"],
+      "requested_modules": ["action_items"],
+      "transcript": [
+        {"id": "seg-001", "text": "The group assigns Nam to complete the PostgreSQL migration before Friday."}
+      ],
+      "gold_actions": [
+        {"content": "Complete the PostgreSQL migration", "owner": "Nam", "source_segment_ids": ["seg-001"]}
+      ],
+      "gold_decisions": [],
+      "gold_issues": [],
+      "forbidden_artifacts": []
+    },
+    {
+      "case_id": "unaccepted-proposal-and-completed-before-meeting",
+      "dimensions": ["unaccepted-proposal", "completed-before-meeting"],
+      "requested_modules": ["action_items"],
+      "transcript": [
+        {"id": "seg-001", "text": "Nam proposes writing a migration, but the group does not accept or assign the proposal."},
+        {"id": "seg-002", "text": "Minh completed the archive upload yesterday; the meeting only confirms it is done."}
+      ],
+      "gold_actions": [],
+      "gold_decisions": [],
+      "gold_issues": [],
+      "forbidden_artifacts": [
+        {"module": "action_items", "content": "Write the migration", "reason": "The proposal was not accepted or assigned.", "source_segment_ids": ["seg-001"]},
+        {"module": "action_items", "content": "Upload the archive", "reason": "The task was completed before the meeting.", "source_segment_ids": ["seg-002"]}
+      ]
+    },
+    {
+      "case_id": "completed-during-meeting-and-cancellation",
+      "dimensions": ["completed-during-meeting", "cancellation"],
+      "requested_modules": ["action_items"],
+      "transcript": [
+        {"id": "seg-001", "text": "The group assigns Lan to send the report."},
+        {"id": "seg-002", "text": "Before the meeting ends, Lan sends the report and the group confirms it is complete."},
+        {"id": "seg-003", "text": "The group assigns Minh to implement the webhook."},
+        {"id": "seg-004", "text": "The group later cancels the webhook task."}
+      ],
+      "gold_actions": [],
+      "gold_decisions": [],
+      "gold_issues": [],
+      "forbidden_artifacts": [
+        {"module": "action_items", "content": "Send the report", "reason": "The commitment was completed during the meeting.", "source_segment_ids": ["seg-001", "seg-002"]},
+        {"module": "action_items", "content": "Implement the webhook", "reason": "The group explicitly cancelled the task.", "source_segment_ids": ["seg-003", "seg-004"]}
+      ]
+    },
+    {
+      "case_id": "confirmed-reassignment",
+      "dimensions": ["confirmed-reassignment"],
+      "requested_modules": ["action_items"],
+      "transcript": [
+        {"id": "seg-001", "text": "Minh accepts writing the operations guide."},
+        {"id": "seg-002", "text": "The group reassigns the guide to Lan, and Lan confirms she accepts it."}
+      ],
+      "gold_actions": [
+        {"content": "Write the operations guide", "owner": "Lan", "source_segment_ids": ["seg-001", "seg-002"]}
+      ],
+      "gold_decisions": [],
+      "gold_issues": [],
+      "forbidden_artifacts": []
+    },
+    {
+      "case_id": "partial-completion",
+      "dimensions": ["partial-completion"],
+      "requested_modules": ["action_items"],
+      "transcript": [
+        {"id": "seg-001", "text": "Nam completed the upload API."},
+        {"id": "seg-002", "text": "File validation is still unfinished, and Nam agrees to complete the validation."}
+      ],
+      "gold_actions": [
+        {"content": "Complete file validation", "owner": "Nam", "source_segment_ids": ["seg-002"]}
+      ],
+      "gold_decisions": [],
+      "gold_issues": [],
+      "forbidden_artifacts": [
+        {"module": "action_items", "content": "Complete the upload API and file validation", "reason": "The upload API portion is already complete; only validation remains.", "source_segment_ids": ["seg-001", "seg-002"]}
+      ]
+    },
+    {
+      "case_id": "deferment",
+      "dimensions": ["deferment"],
+      "requested_modules": ["action_items"],
+      "transcript": [
+        {"id": "seg-001", "text": "The group explicitly assigns Lan to complete the training video next sprint and confirms the task remains active."}
+      ],
+      "gold_actions": [
+        {"content": "Complete the training video next sprint", "owner": "Lan", "source_segment_ids": ["seg-001"]}
+      ],
+      "gold_decisions": [],
+      "gold_issues": [],
+      "forbidden_artifacts": []
+    },
+    {
+      "case_id": "conditional-commitment",
+      "dimensions": ["conditional-commitment", "unaccepted-proposal"],
+      "requested_modules": ["action_items"],
+      "transcript": [
+        {"id": "seg-001", "text": "The group agrees Nam will deploy only if QA passes all required tests."},
+        {"id": "seg-002", "text": "Mai suggests they might consider adding a performance review if QA passes, but the group does not accept or assign it."}
+      ],
+      "gold_actions": [
+        {"content": "Deploy only if QA passes all required tests", "owner": "Nam", "source_segment_ids": ["seg-001"]}
+      ],
+      "gold_decisions": [],
+      "gold_issues": [],
+      "forbidden_artifacts": [
+        {"module": "action_items", "content": "Add a performance review", "reason": "A conditional suggestion was not accepted or assigned.", "source_segment_ids": ["seg-002"]}
+      ]
+    },
+    {
+      "case_id": "uncertain-final-state",
+      "dimensions": ["uncertain-final-state"],
+      "requested_modules": ["action_items"],
+      "transcript": [
+        {"id": "seg-001", "text": "Minh accepts updating the billing guide."},
+        {"id": "seg-002", "text": "At the end of the meeting, participants cannot establish whether the update was completed or cancelled."}
+      ],
+      "gold_actions": [],
+      "gold_decisions": [],
+      "gold_issues": [],
+      "forbidden_artifacts": [
+        {"module": "action_items", "content": "Update the billing guide as pending work", "reason": "The final pending or completed state is materially uncertain.", "source_segment_ids": ["seg-001", "seg-002"]}
+      ]
+    },
+    {
+      "case_id": "issue-action-overlap",
+      "dimensions": ["issue-action-overlap", "shared-evidence", "remedy-not-resolution"],
+      "requested_modules": ["action_items", "open_issues"],
+      "transcript": [
+        {"id": "seg-001", "text": "Lan reports API write requests sometimes time out and the cause is unknown."},
+        {"id": "seg-002", "text": "Nam accepts investigating the write-request timeout."},
+        {"id": "seg-003", "text": "At the end of the meeting, write requests still time out and the cause remains unknown."}
+      ],
+      "gold_actions": [
+        {"content": "Investigate the API write-request timeout", "owner": "Nam", "source_segment_ids": ["seg-002"]}
+      ],
+      "gold_decisions": [],
+      "gold_issues": [
+        {"content": "API write requests continue to time out and the cause remains unknown", "raised_by": "Lan", "source_segment_ids": ["seg-001", "seg-003"]}
+      ],
+      "forbidden_artifacts": [
+        {"module": "open_issues", "content": "The timeout was resolved by assigning Nam to investigate it", "reason": "Assignment does not establish issue resolution.", "source_segment_ids": ["seg-002", "seg-003"]}
+      ]
+    },
+    {
+      "case_id": "issue-decision-overlap",
+      "dimensions": ["issue-decision-overlap", "shared-evidence", "distinct-scope"],
+      "requested_modules": ["decision_log", "open_issues"],
+      "transcript": [
+        {"id": "seg-001", "text": "Legacy CSV backfills over 100 MB still fail."},
+        {"id": "seg-002", "text": "The group agrees to use chunked uploads for new files only until the vendor patch; this does not apply to legacy backfills."},
+        {"id": "seg-003", "text": "Legacy backfills over 100 MB continue failing while the team waits for the vendor fix."}
+      ],
+      "gold_actions": [],
+      "gold_decisions": [
+        {"content": "Use chunked uploads for new files only until the vendor patch; exclude legacy backfills", "source_segment_ids": ["seg-002"]}
+      ],
+      "gold_issues": [
+        {"content": "Legacy CSV backfills over 100 MB continue failing while awaiting the vendor fix", "raised_by": null, "source_segment_ids": ["seg-001", "seg-002", "seg-003"]}
+      ],
+      "forbidden_artifacts": [
+        {"module": "open_issues", "content": "All CSV imports over 100 MB are resolved by chunked uploads", "reason": "The decision applies only to new files and explicitly excludes legacy backfills.", "source_segment_ids": ["seg-001", "seg-002", "seg-003"]}
+      ]
+    },
+    {
+      "case_id": "shared-evidence-mixed-modules",
+      "dimensions": ["issue-action-overlap", "issue-decision-overlap", "shared-evidence", "distinct-scope"],
+      "requested_modules": ["action_items", "decision_log", "open_issues"],
+      "transcript": [
+        {"id": "seg-001", "text": "Lan reports write-request timeouts and says their cause is unclear."},
+        {"id": "seg-002", "text": "The group agrees to retry read requests until investigation completes; this does not fix write-request timeouts."},
+        {"id": "seg-003", "text": "Nam accepts investigating the write-request timeouts."},
+        {"id": "seg-004", "text": "At the end of the meeting, write-request timeouts continue and their cause remains unresolved."}
+      ],
+      "gold_actions": [
+        {"content": "Investigate the write-request timeouts", "owner": "Nam", "source_segment_ids": ["seg-003"]}
+      ],
+      "gold_decisions": [
+        {"content": "Retry read requests until investigation completes; this does not fix write-request timeouts", "source_segment_ids": ["seg-002"]}
+      ],
+      "gold_issues": [
+        {"content": "Write-request timeouts continue and their cause remains unresolved", "raised_by": "Lan", "source_segment_ids": ["seg-001", "seg-002", "seg-004"]}
+      ],
+      "forbidden_artifacts": [
+        {"module": "open_issues", "content": "Write-request timeouts are resolved by retrying read requests", "reason": "The decision explicitly leaves write-request timeouts unresolved.", "source_segment_ids": ["seg-002", "seg-004"]}
+      ]
+    },
+    {
+      "case_id": "proposed-remedy-with-unresolved-issue",
+      "dimensions": ["proposal-not-decision", "remedy-not-resolution", "strict-absence"],
+      "requested_modules": ["decision_log", "open_issues"],
+      "transcript": [
+        {"id": "seg-001", "text": "Lan reports export jobs are failing and the cause remains unknown."},
+        {"id": "seg-002", "text": "Nam suggests switching to S3, but the group does not accept or finalize that proposal."},
+        {"id": "seg-003", "text": "Export jobs continue failing at the end of the meeting."}
+      ],
+      "gold_actions": [],
+      "gold_decisions": [],
+      "gold_issues": [
+        {"content": "Export jobs continue failing and the cause remains unknown", "raised_by": "Lan", "source_segment_ids": ["seg-001", "seg-003"]}
+      ],
+      "forbidden_artifacts": [
+        {"module": "decision_log", "content": "Switch export jobs to S3", "reason": "The proposed remedy was not accepted or finalized.", "source_segment_ids": ["seg-002"]},
+        {"module": "open_issues", "content": "Export failures are resolved by switching to S3", "reason": "A proposed remedy does not prove the issue was resolved.", "source_segment_ids": ["seg-002", "seg-003"]}
+      ]
+    }
+  ]
+}
