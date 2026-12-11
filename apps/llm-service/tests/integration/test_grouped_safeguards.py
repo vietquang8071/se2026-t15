@@ -277,6 +277,14 @@ def test_uncertain_dependency_is_not_calendar_computed():
     assert result.actions[0].temporal_review_reasons == ('temporal_unresolved', 'claim_uncertain')
 
 
+def test_fc_d01_authorized_digest_matches_current_v15_resources():
+    from app.prompts.registry import PromptRegistry
+    from app.services.grouped_temporal import _FC_D01_BUNDLE_INTEGRITY
+
+    bundle = PromptRegistry().get_grouped_evidence()
+    assert bundle._integrity == _FC_D01_BUNDLE_INTEGRITY
+
+
 def test_supported_dependency_is_unresolved():
     _, mandatory = setup([dated('sau khi có dữ liệu')], 'sau khi có dữ liệu')
     result = GroupedPublicationSafeguardProcessor(resolver=TemporalResolver()).process(mandatory)
