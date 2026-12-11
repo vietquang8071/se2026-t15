@@ -76,7 +76,6 @@ def _derive(plan, group_a, group_b):
             for i in range(len(original.decision_log)):
                 targets.append(f'decisions[{i}]')
             if not original.decision_log:
-                targets.append('decisions')
                 add('decisions', 'decisions.absence', 'decision_log', 'absence', ABSENCE_PROPOSITION, ())
             for i, decision in zip(group_a.decision_indexes, valid.decision_log, strict=True):
                 target = f'decisions[{i}]'

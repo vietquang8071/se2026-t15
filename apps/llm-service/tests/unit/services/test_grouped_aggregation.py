@@ -109,7 +109,8 @@ def test_decision_only_inventory_and_empty_absence_are_request_bound():
     claim, = empty.claims
     assert (claim.claim_id, claim.target_id, claim.module, claim.claim_type, claim.content, claim.source_segment_ids) == (
         'decisions.absence', 'decisions', 'decision_log', 'absence', ABSENCE_PROPOSITION, ())
-    assert empty.original_targets == ('decisions',) and empty.dispositions == ()
+    assert empty.original_targets == () and empty.dispositions == ()
+    assert empty.claims[0].target_id == 'decisions'
     assert empty.source_valid_candidate.decision_log == []
 
 
