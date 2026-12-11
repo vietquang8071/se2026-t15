@@ -1,4 +1,5 @@
 import json
+import re
 from datetime import datetime, timezone, timedelta
 from pathlib import Path
 
@@ -294,3 +295,42 @@ def test_same_identifiers_with_different_content_reject_render_replacement(varia
     rendered = GroupedEvidenceRenderer(Settings()).render(original, PromptRegistry().get_grouped_evidence())
     with pytest.raises(PromptRendererError):
         replace(rendered, extraction=other)
+
+
+def test_v15_prompt_conflict_families_and_pairs_match_approved_matrix():
+    instructions = PromptRegistry().get_grouped_evidence().system_template
+    match = re.search(
+        r'The eight exact conflict families are (.*?). The only permitted symmetric family pairs are exactly (.*?); all other pairs are forbidden\.',
+        instructions,
+    )
+    assert match is not None
+    families, pair_text = match.groups()
+    assert dict(item.split('=', 1) for item in families.split('; ')) == {
+        'N': 'Summary overview/key_topic, Action context, Decision rationale/alternatives_considered',
+        'B': 'Action task, Decision decision/active_state, Issue issue_or_question/unresolved_state',
+        'R': 'Action owner',
+        'I': 'Issue raised_by',
+        'P': 'Action priority',
+        'S': 'Issue blocker_severity',
+        'E': 'Action raw_due_expression',
+        'C': 'Action temporal_context',
+    }
+    allowed = {frozenset(pair.split('-')) for pair in pair_text.split(', ')}
+    assert allowed == {
+        frozenset(('N', 'N')), frozenset(('N', 'B')), frozenset(('N', 'R')), frozenset(('N', 'I')),
+        frozenset(('N', 'P')), frozenset(('N', 'S')), frozenset(('N', 'E')), frozenset(('N', 'C')),
+        frozenset(('B', 'B')), frozenset(('R', 'R')), frozenset(('I', 'I')), frozenset(('P', 'P')),
+        frozenset(('S', 'S')), frozenset(('E', 'E')), frozenset(('C', 'E')), frozenset(('C', 'C')),
+    }
+    all_pairs = {frozenset((left, right)) for left in 'NBIRPSEC' for right in 'NBIRPSEC'}
+    assert len(all_pairs - allowed) == 20
+    assert frozenset(('I', 'R')) not in allowed and frozenset(('P', 'S')) not in allowed
+    assert 'owner/raiser (R-I) conflicts are forbidden' in instructions
+    assert 'priority/severity (P-S) conflicts are forbidden' in instructions
+
+
+def test_v15_prompt_issue_unresolved_state_allows_conditional_only_when_unsupported():
+    instructions = PromptRegistry().get_grouped_evidence().system_template
+
+    assert ('Issue unresolved_state: uncertain permits insufficient_context, conflicting_statements or conditional_only; '
+            'unsupported permits negated, superseded, not_qualified, conditional_only or resolved.') in instructions
