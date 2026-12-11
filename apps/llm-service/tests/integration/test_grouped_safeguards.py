@@ -35,13 +35,16 @@ class Scripted(Provider):
         self.calls.append(value)
         modules = json.loads(next(line for line in value.messages[1].content.splitlines()
                                   if line.startswith('Requested modules: ')).split(': ', 1)[1])
-        payload = {'decision_log': self.decisions if 'decision_log' in modules else None,
-                   'open_issues': None, 'action_items': self.actions if 'action_items' in modules else None}
+        if 'meeting_summary' in modules:
+            payload = {'meeting_summary': {'overview': 'summary', 'source_segment_ids': ['seg-a1'], 'key_topics': []}}
+        else:
+            payload = {'decision_log': self.decisions if 'decision_log' in modules else None,
+                       'open_issues': None, 'action_items': self.actions if 'action_items' in modules else None}
         return ProviderResult(content=json.dumps(payload), model_id='model', finish_reason='stop', usage=ProviderUsage(input_tokens=0, output_tokens=2))
 
 
-def setup(actions, text, statuses=None, relationships=(), decisions=None):
-    modules = ['decision_log'] if decisions is not None else ['action_items']
+def setup(actions, text, statuses=None, relationships=(), decisions=None, modules=None):
+    modules = modules or (['decision_log'] if decisions is not None else ['action_items'])
     provider = Scripted(actions, statuses or {}, relationships, decisions)
     coordinator = create_grouped_verification_orchestrator(Settings(openrouter_model='model'), provider=provider, provider_name='fake', model_id='model')
     req = request(modules, text)

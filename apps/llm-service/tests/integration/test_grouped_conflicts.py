@@ -7,7 +7,7 @@ from app.services.grouped_safeguards import GroupedPublicationSafeguardProcessor
 from app.services.temporal_resolver import TemporalResolver
 from app.services.validation_models import EvidenceVerificationFailure
 from test_grouped_execution import action
-from test_grouped_safeguards import dated, setup
+from test_grouped_safeguards import dated, decision, setup
 
 
 def verified_state(candidates, text, relationships, statuses=None):
@@ -30,6 +30,58 @@ def test_conflicting_owners_are_both_cleared():
     assert state.actions[0].owner == 'Nam'
     assert len(provider.calls) == 2
     result.validate()
+
+
+def test_conflicting_decision_optional_fields_are_both_cleared():
+    a, b = decision('Use PostgreSQL'), decision('Use MySQL')
+    a['rationale'], b['rationale'] = 'Lower operational cost', 'Existing team expertise'
+    edge = relation('conflict', 'decisions[0].rationale', 'decisions[1].rationale')
+    _, mandatory = setup([], 'meeting', relationships=[edge], decisions=[a, b])
+    state = GroupedPublicationSafeguardProcessor(resolver=TemporalResolver()).process(mandatory)
+    result = GroupedConflictProcessor().process(state)
+    assert [item.rationale for item in result.decisions] == [None, None]
+    assert all('conflicting_statements' in item.review_reasons for item in result.decisions)
+
+
+@pytest.mark.parametrize('left,right', [
+    ('decisions[0].decision', 'decisions[1].decision'),
+    ('decisions[0].decision', 'decisions[0].rationale'),
+])
+def test_conflicts_involving_decision_core_fail_closed(left, right):
+    a, b = decision('Use PostgreSQL'), decision('Use MySQL')
+    edge = relation('conflict', left, right)
+    _, mandatory = setup([], 'meeting', relationships=[edge], decisions=[a, b])
+    state = GroupedPublicationSafeguardProcessor(resolver=TemporalResolver()).process(mandatory)
+    with pytest.raises(EvidenceVerificationFailure) as error:
+        GroupedConflictProcessor().process(state)
+    assert error.value.code == 'UNVERIFIED_EVIDENCE'
+
+
+def test_decision_and_action_optional_conflict_clears_both_from_snapshot():
+    candidate = action('work')
+    candidate['context'] = 'review in office'
+    proposed = decision('Use PostgreSQL')
+    proposed['rationale'] = 'review remotely'
+    edge = relation('conflict', 'decisions[0].rationale', 'actions[0].context')
+    _, mandatory = setup([candidate], 'meeting', relationships=[edge], decisions=[proposed],
+                         modules=['decision_log', 'action_items'])
+    state = GroupedPublicationSafeguardProcessor(resolver=TemporalResolver()).process(mandatory)
+    result = GroupedConflictProcessor().process(state)
+    assert result.decisions[0].rationale is None
+    assert result.actions[0].context is None
+    assert all('conflicting_statements' in item.review_reasons for item in (*result.decisions, *result.actions))
+
+
+def test_decision_and_summary_core_conflict_fails_closed():
+    proposed = decision('Use PostgreSQL')
+    proposed['rationale'] = 'No summary can support this alternative'
+    edge = relation('conflict', 'decisions[0].rationale', 'summary.overview')
+    _, mandatory = setup([], 'meeting', relationships=[edge], decisions=[proposed],
+                         modules=['decision_log', 'meeting_summary'])
+    state = GroupedPublicationSafeguardProcessor(resolver=TemporalResolver()).process(mandatory)
+    with pytest.raises(EvidenceVerificationFailure) as error:
+        GroupedConflictProcessor().process(state)
+    assert error.value.code == 'UNVERIFIED_EVIDENCE'
 
 
 def test_mandatory_conflict_is_terminal():
