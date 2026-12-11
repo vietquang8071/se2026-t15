@@ -7,11 +7,11 @@ from app.services.grouped_safeguards import GroupedPublicationSafeguardProcessor
 from app.services.temporal_resolver import TemporalResolver
 from app.services.validation_models import EvidenceVerificationFailure
 from test_grouped_execution import action
-from test_grouped_safeguards import dated, decision, setup
+from test_grouped_safeguards import dated, decision, issue, setup
 
 
-def verified_state(candidates, text, relationships, statuses=None, *, decisions=None, modules=None):
-    provider, mandatory = setup(candidates, text, statuses, relationships, decisions, modules)
+def verified_state(candidates, text, relationships, statuses=None, *, decisions=None, modules=None, issues=None):
+    provider, mandatory = setup(candidates, text, statuses, relationships, decisions, modules, issues)
     return provider, GroupedPublicationSafeguardProcessor(resolver=TemporalResolver()).process(mandatory)
 
 
@@ -41,6 +41,40 @@ def test_conflicting_decision_optional_fields_are_both_cleared():
     result = GroupedConflictProcessor().process(state)
     assert [item.rationale for item in result.decisions] == [None, None]
     assert all('conflicting_statements' in item.review_reasons for item in result.decisions)
+
+
+def test_conflicting_issue_raisers_are_both_cleared_from_immutable_snapshot():
+    edge = relation('conflict', 'issues[0].raised_by', 'issues[1].raised_by')
+    provider, state = verified_state([], 'database timeout', [edge], modules=['open_issues'],
+        issues=[issue(raised_by='Lan'), issue('Export failure remains unresolved', raised_by='Minh')])
+
+    result = GroupedConflictProcessor().process(state)
+
+    assert [item.raised_by for item in result.issues] == [None, None]
+    assert all(item.review_reasons == ('conflicting_statements',) for item in result.issues)
+    assert [item.raised_by for item in state.issues] == ['Lan', 'Minh']
+    assert len(provider.calls) == 2
+
+
+def test_issue_core_conflict_fails_closed():
+    edge = relation('conflict', 'issues[0].issue_or_question', 'issues[1].unresolved_state')
+    _, state = verified_state([], 'database timeout', [edge], modules=['open_issues'],
+        issues=[issue(), issue('A separate unresolved export failure')])
+
+    with pytest.raises(EvidenceVerificationFailure) as error:
+        GroupedConflictProcessor().process(state)
+
+    assert error.value.code == 'UNVERIFIED_EVIDENCE'
+
+
+def test_action_and_issue_overlap_remain_independent():
+    _, state = verified_state([action('investigate database timeout')], 'database timeout', [],
+        modules=['action_items', 'open_issues'], issues=[issue()])
+
+    result = GroupedConflictProcessor().process(state)
+
+    assert result.eligible_target_ids == ('actions[0]', 'issues[0]')
+    assert len(result.actions) == len(result.issues) == 1
 
 
 @pytest.mark.parametrize('left,right', [
