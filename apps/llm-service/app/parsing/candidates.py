@@ -1,10 +1,15 @@
 """Parse provider output into versioned internal candidate models."""
 
+import json
+
 from pydantic import ValidationError
 
 from app.schemas.candidates import (
     SummaryActionsCandidate,
     SummaryActionsCandidateV2,
+    GroupACandidate,
+    GroupBCandidate,
+    validate_group_mask,
     validate_candidate_for_request,
 )
 from app.schemas.request import ExtractionRequest
@@ -58,4 +63,38 @@ def parse_candidate(
             "Candidate modules do not match the extraction request."
         ) from None
 
+    return candidate
+
+
+def _unique_object(pairs: list[tuple[str, object]]) -> dict[str, object]:
+    result: dict[str, object] = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError("Duplicate JSON key.")
+        result[key] = value
+    return result
+
+
+def _reject_constant(value: str) -> None:
+    raise ValueError("Invalid JSON constant.")
+
+
+def parse_group_candidate(
+    content: str, request: ExtractionRequest, *, schema_version: str, stage: str
+) -> GroupACandidate | GroupBCandidate:
+    """Parse an explicitly selected group without repairing provider output."""
+    model = {"group_a": GroupACandidate, "group_b": GroupBCandidate}.get(stage)
+    if schema_version != "candidate-v3" or model is None:
+        raise CandidateFormatError("Unsupported candidate schema version or stage.")
+    try:
+        data = json.loads(content, object_pairs_hook=_unique_object, parse_constant=_reject_constant)
+        if not isinstance(data, dict):
+            raise ValueError("Expected JSON object.")
+        candidate = model.model_validate(data)
+    except (ValueError, TypeError, RecursionError):
+        raise CandidateFormatError("Candidate output does not match the selected schema.") from None
+    try:
+        validate_group_mask(candidate, request, stage)
+    except ValueError:
+        raise CandidateRequestMismatchError("Candidate modules do not match the extraction request.") from None
     return candidate

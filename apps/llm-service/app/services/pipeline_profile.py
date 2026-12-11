@@ -15,10 +15,13 @@ class PipelineProfile:
         if (self.extraction, self.candidate, self.evidence, self.verdict, self.temporal_policy) not in {
             ("extract-v1.0", "candidate-v1", "evidence-v1.3", "legacy", "legacy"),
             ("extract-v1.1", "candidate-v2", "evidence-v1.4", "v1.4", "v2"),
+            ("extract-v1.2", "candidate-v3", "evidence-v1.5", "v1.5", "v2"),
         }:
             raise ValueError("Incompatible pipeline profile.")
 
 
 LEGACY_PROFILE = PipelineProfile("extract-v1.0", "candidate-v1", "evidence-v1.3", "legacy", "legacy")
 TEMPORAL_PROFILE = PipelineProfile("extract-v1.1", "candidate-v2", "evidence-v1.4", "v1.4", "v2")
-PROFILES = (LEGACY_PROFILE, TEMPORAL_PROFILE)
+FOUR_MODULE_PROFILE = PipelineProfile("extract-v1.2", "candidate-v3", "evidence-v1.5", "v1.5", "v2")
+HISTORICAL_PROFILES = (LEGACY_PROFILE, TEMPORAL_PROFILE)
+PROFILES = (*HISTORICAL_PROFILES, FOUR_MODULE_PROFILE)

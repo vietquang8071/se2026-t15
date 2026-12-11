@@ -6,7 +6,7 @@ from datetime import date
 
 from app.schemas.temporal import TemporalResolution
 from app.schemas.candidates import ActionItemCandidate
-from app.services.pipeline_profile import PROFILES
+from app.services.pipeline_profile import HISTORICAL_PROFILES
 from app.services.temporal_resolver import TemporalResolver
 from app.services.temporal_resolution_v2 import resolve_verified_deadline
 from app.services.validation_models import (
@@ -36,7 +36,7 @@ class TemporalReviewProcessor:
         try:
             extraction.validate_invariants()
             version = extraction.source_validated.projected.prepared_extraction.candidate_schema_version
-            if (version, self._temporal_policy) not in {(p.candidate, p.temporal_policy) for p in PROFILES}:
+            if (version, self._temporal_policy) not in {(p.candidate, p.temporal_policy) for p in HISTORICAL_PROFILES}:
                 raise ValueError("Incompatible temporal policy.")
         except (AttributeError, TypeError, ValueError):
             raise TemporalSafeguardFailure("INTERNAL_ERROR", "Temporal verification state is invalid.") from None

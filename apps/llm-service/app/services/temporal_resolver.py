@@ -187,3 +187,8 @@ class TemporalResolver:
             sources = temporal_input.evidence_order
         status = "exact_date" if exact is not None else "date_range" if start is not None and end is not None else "unresolved"
         return TemporalResolution(status=status, resolved_date=exact.isoformat() if exact else None, start_date=start.isoformat() if start else None, end_date=end.isoformat() if end else None, needs_review=status != "exact_date", source_segment_ids=list(sources))
+
+
+# Capture the resolver before callers can replace its implementation.
+_ORIGINAL_RESOLVE_METHOD = TemporalResolver.resolve
+_ORIGINAL_RESOLVE_CODE = _ORIGINAL_RESOLVE_METHOD.__code__

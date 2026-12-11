@@ -31,7 +31,17 @@ def is_temporally_eligible(
             raise ValueError("Verdict identity is invalid.")
         if not verdict.claim_id.endswith(".raw_due_expression"):
             raise ValueError("Temporal verdict required.")
-        if verdict.status != VerificationStatus.SUPPORTED:
+        return _eligible(match, verdict.status, verdict.reference_kind, verdict.temporal_orientation,
+                         verdict.request_id, verdict.transcript_revision_id, verdict.claim_id,
+                         anchor_date, verified_context)
+    except (AttributeError, TypeError, ValueError):
+        raise ValueError("Temporal eligibility metadata is invalid.") from None
+
+
+def _eligible(match, status, reference_kind, temporal_orientation, request_id,
+              transcript_revision_id, claim_id, anchor_date, verified_context):
+    try:
+        if status != VerificationStatus.SUPPORTED:
             return False
         if match.family == "unknown":
             return False
@@ -43,20 +53,20 @@ def is_temporally_eligible(
             if not isinstance(verified_context, VerifiedTemporalContext):
                 raise ValueError("Invalid context.")
             verified_context.__post_init__()
-            target = verdict.claim_id.removesuffix(".raw_due_expression")
-            if (verified_context.request_id != verdict.request_id
-                or verified_context.transcript_revision_id != verdict.transcript_revision_id
+            target = claim_id.removesuffix(".raw_due_expression")
+            if (verified_context.request_id != request_id
+                or verified_context.transcript_revision_id != transcript_revision_id
                 or verified_context.target_id != target
-                or verified_context.temporal_claim_id != verdict.claim_id
+                or verified_context.temporal_claim_id != claim_id
                 or verified_context.context_claim_id != f"{target}.temporal_context"):
                 raise ValueError("Context identity does not match verdict.")
             return True
-        if verdict.reference_kind != "meeting_anchor":
+        if reference_kind != "meeting_anchor":
             return False
         if match.family == "weekday":
-            if verdict.temporal_orientation == "future":
+            if temporal_orientation == "future":
                 return True
-            return (verdict.temporal_orientation == "present"
+            return (temporal_orientation == "present"
                     and match.weekday_mode == "inclusive"
                     and match.weekday == anchor_date.weekday())
         if match.family == "relative_day":
@@ -66,18 +76,18 @@ def is_temporally_eligible(
                 index, token = next((i, token) for i, token in enumerate(match.groups[1:]) if token is not None)
                 offset = int(token) * (-1 if index in (2, 3) else 1)
             if offset < 0:
-                return verdict.temporal_orientation == "past"
+                return temporal_orientation == "past"
             if offset > 0:
-                return verdict.temporal_orientation == "future"
-            return verdict.temporal_orientation in ("present", "future")
+                return temporal_orientation == "future"
+            return temporal_orientation in ("present", "future")
         if match.family == "within_days":
-            return verdict.temporal_orientation in ("present", "future")
+            return temporal_orientation in ("present", "future")
         if match.family in ("week_range", "month_end"):
             next_period = match.normalized in (
                 "tuần sau", "next week", "cuối tháng sau", "end of next month"
             )
-            return (verdict.temporal_orientation == "future" if next_period
-                    else verdict.temporal_orientation in ("present", "future"))
+            return (temporal_orientation == "future" if next_period
+                    else temporal_orientation in ("present", "future"))
         return False
     except (AttributeError, TypeError, ValueError):
         raise ValueError("Temporal eligibility metadata is invalid.") from None

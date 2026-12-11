@@ -12,7 +12,7 @@ from app.prompts.renderer import PromptRenderer, PromptRendererError
 from app.providers.errors import ProviderConfigurationError
 from app.providers.protocol import LLMProvider
 from app.schemas.verification import EvidenceVerificationOutput, EvidenceVerificationOutputV14
-from app.services.pipeline_profile import PROFILES
+from app.services.pipeline_profile import HISTORICAL_PROFILES
 from app.services.validation_models import (
     EvidenceVerificationFailure,
     EvidenceVerifiedExtraction,
@@ -52,7 +52,7 @@ class EvidenceVerifier:
             extraction.validate_invariants()
             prepared = extraction.projected.prepared_extraction
             pair = (prepared.prompt_version, prepared.candidate_schema_version, self._prompt_version)
-            if pair not in {(profile.extraction, profile.candidate, profile.evidence) for profile in PROFILES}:
+            if pair not in {(profile.extraction, profile.candidate, profile.evidence) for profile in HISTORICAL_PROFILES}:
                 raise ValueError("Incompatible versions.")
         except (ValueError, ValidationError):
             raise EvidenceVerificationFailure("INTERNAL_ERROR", "Evidence verification state is invalid.") from None
@@ -86,7 +86,10 @@ class EvidenceVerifier:
         if result.model_id != prepared.model_id:
             raise ProviderConfigurationError
         try:
-            output_model = EvidenceVerificationOutputV14 if rendered.prompt_version == "evidence-v1.4" else EvidenceVerificationOutput
+            output_model = {
+                "evidence-v1.3": EvidenceVerificationOutput,
+                "evidence-v1.4": EvidenceVerificationOutputV14,
+            }[rendered.prompt_version]
             parsed = output_model.model_validate_json(result.content)
             verdicts = tuple(
                 VerificationVerdict(

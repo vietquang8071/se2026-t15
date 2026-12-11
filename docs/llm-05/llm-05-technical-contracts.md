@@ -1078,7 +1078,7 @@ The existing V14 enum has six reasons. Round 2 considered retaining those six pl
 | Reason | Meaning |
 |---|---|
 | `conditional_only` | Conditional mention is insufficient for the asserted qualification/time, or the claim fails to preserve conditional meaning. |
-| `dependency_only` | Time pertains to a dependency rather than the claimed target. |
+| `dependency_only` | Time pertains to a dependency rather than the claimed target; Action `uncertain` use is clarified by FC-D01 below. |
 | `negated` | Claim is negated. |
 | `superseded` | Claim or effective state has been replaced. |
 | `conflicting_deadlines` | Conflicting temporal information remains unestablished. |
@@ -1115,6 +1115,8 @@ Supported requires reason null. Null is legal with either non-supported status: 
 ### 5.5 TC-04.5 — Claim-type/reason compatibility
 
 **Status: Approved**
+
+**FC-D01 — owner-approved F-B2 clarification.** For Action `raw_due_expression`, `uncertain + dependency_only` means the verifier has established positive grounding in the expression's own cited evidence, the dependency belongs to the exact Action and has the correct temporal role, the raw expression preserves all material qualifiers, and retention does not misrepresent the established commitment. Remaining uncertainty concerns timing or temporal determination, not ownership, applicability or meaning. If any condition is unestablished, select another existing compatible status/reason according to evidence. This is a semantic assessment, not a formal entailment guarantee. Apply this interpretation only to a verdict bound to verifier resources containing the approved clarification. The owner approved FC-D01 and FC-D02 in the F-B2 final-closure instruction; the V15 schema, reason enum, claim inventory and version tuple remain unchanged. Earlier approval records remain historical.
 
 Use the exact approved TC-03 inventory. Python derives family/type from trusted typed claim identity, never model-provided type information. Family matrix:
 
@@ -1635,7 +1637,7 @@ No corresponding new public error enum. Distinguish evidenced lifecycle exclusio
 }
 ```
 
-Diagnostic subtype is read from bound verdict; no repeated subtype in disposition.
+Diagnostic subtype is read from bound verdict; no repeated subtype in disposition. FC-D02 requires `unsupported + negated` Action task to be rejected with the actual task claim as basis, regardless of candidate wording; preserve the original verdict. The exception is deferred to Post-MVP.
 
 | Situation | Disposition |
 |---|---|
@@ -1662,7 +1664,7 @@ Diagnostic subtype is read from bound verdict; no repeated subtype in dispositio
 | Core supported, state unsupported without sufficient exclusion evidence | rejected |
 | Core and state supported | Continue gates |
 
-Combined Action `.task`: `unsupported` with `completed`, `cancelled`, `superseded`, `not_qualified` and correctly grounded nonqualification → lifecycle_excluded. `negated` defaults to rejected unless evidenced nonqualification is established (TC-08.3); `uncertain` or `unsupported + null` → rejected. Do not guess subtype from text. Select only an actually encountered applicable primary cause; do not invent later failures. Full verdicts and secondary diagnostics remain. Request-level unsafe conflict/representative failure remains terminal; no obligation to fabricate complete dispositions for a failed request.
+Combined Action `.task`: `unsupported` with `completed`, `cancelled`, `superseded`, `not_qualified` and correctly grounded nonqualification → lifecycle_excluded. `unsupported + negated` always maps to `rejected / mandatory_not_supported` for FOUR_MODULE MVP (FC-D02; TC-08.3); `uncertain` or `unsupported + null` → rejected. Do not guess subtype from text. Select only an actually encountered applicable primary cause; do not invent later failures. Full verdicts and secondary diagnostics remain. Request-level unsafe conflict/representative failure remains terminal; no obligation to fabricate complete dispositions for a failed request.
 
 ### 7.3 TC-06.3 — Original candidate accounting
 
@@ -2484,7 +2486,7 @@ B3 does not resolve residual gaps by invention. CR-07 applicability gap historic
 |---|---|
 | CR-14 nested evaluation schemas | Required field inventories and common constraints are integrated, but exact types/nullability/enums for some payloads (e.g. `scope` encodings, `resolutions` adjudication entries, `RelationshipReview.assessment`, component enum, safety-finding affected identity encoding, `expected`/`observed` gate values, `effective_configuration`, `selected_executions`, capability attestation nested evidence) were not fully enumerated. Use existing explicitly approved semantics; request approval of additional field-specific constraints rather than arbitrary dictionaries or invented enums. |
 | CR-22 compact verifier absence context | Exact module key binding is mandatory, canonical proposition fixed; exact JSON wire shape of the module-level context beyond the approved compact layout is not explicitly frozen. Do not add claims or infer absence from missing context. |
-| CR-02 combined Action `negated` | Lifecycle exclusion requires evidenced nonqualification, otherwise rejected. Available combined verdict may not distinguish it from unsupported content in every case; no new semantic inference or reason code is authorized. |
+| CR-02 combined Action `negated` | FC-D02 resolves MVP classification as rejected; exceptional lifecycle-exclusion interpretation is deferred to Post-MVP. Combined-verdict semantic ambiguity and correlated verifier errors remain evaluation concerns. |
 | CR-03/05/07/17 semantic safety | No formal entailment proof or additional model-generated safety labels. Safe removal, duplicate equivalence, temporal role and conflict resolution still depend on independent verifier quality. If safety is not established, fail closed; test correlated errors in D15. |
 | CR-12 spending guard | Exact evaluation-only administrative-stop transport mechanism, safe remaining-budget evidence when cost telemetry is unavailable, reservation release/accounting across cancellations and replay identity are implementation details needing validation and, if changing authorization semantics, approval. No hard provider billing cap or new public error; do not proceed when safe budget cannot be established. |
 | CR-11 runtime/source digest and freeze | The approved generation fingerprint no longer hashes full manifest; actual runtime SHA is still bound. If an exploratory run and final freeze differ in Git/runtime identity (including data-only commits), exact reuse is not authorized simply because content appears equivalent. Exact digest inventory/canonical environment material must be validated; preserve actual provenance. |
@@ -2785,7 +2787,7 @@ Use TC-04.3–04.5 reason set and compatibility unchanged. No new claims or reas
 | Confirmed cancellation | unsupported, `cancelled` | lifecycle_excluded |
 | Confirmed completion | unsupported, `completed` | lifecycle_excluded |
 | Old commitment superseded | unsupported, `superseded` | lifecycle_excluded |
-| Explicit negation | unsupported, `negated` | lifecycle_excluded only if establishes non-qualification; otherwise rejected |
+| Explicit negation | unsupported, `negated` | rejected / mandatory_not_supported for FOUR_MODULE MVP; exception deferred Post-MVP (FC-D02) |
 | Final state unclear | uncertain, compatible reason or null | rejected |
 | Task lacks evidence | unsupported, null | rejected |
 
@@ -2891,7 +2893,7 @@ Separate raw grounding, correct semantic target/role and eligibility for determi
 | Invalid raw span | No resolution computation; TC-07 handling |
 | Invalid trusted binding | `500 INTERNAL_ERROR` |
 
-An uncertain expression does not justify a date belonging to a dependency or unknown target. Positive grounding for safe unresolved requires raw meaning and correct role, not merely presence of the words. Existing Action dependency-only R12 behavior is preserved as the specific case in TC-09.5; no new calendar date may be computed for that trigger. Final integration must reconcile the general unsupported row and any historical reason-specific Action handling, rather than silently broaden the exception (CR-10).
+An uncertain expression does not justify a date belonging to a dependency or unknown target. Positive grounding for safe unresolved requires raw meaning and correct role, not merely presence of the words. Existing Action dependency-only R12 behavior is preserved as the specific case in TC-09.5; no new calendar date may be computed for that trigger. FC-D01 defines the narrow Action uncertain dependency case under CR-10; unsupported expressions cannot use that exception. The existing historical behavior remains unchanged.
 
 | Grammar family | Eligibility direction (existing policy, not new rules) |
 |---|---|
@@ -3031,7 +3033,7 @@ Preserve independent attribution/other review contributions. Deduplicate and sor
 | unsupported / dependency_only | insufficient safe grounding or wrong role | Safe clear or reject |
 | unsupported / any compatible reason | any | No unresolved object to rescue unsupported claim |
 
-Supported means the raw dependency proposition is supported, not that it is a calendar deadline. Uncertain never exact-resolves even with a parseable substring. Safely cleared unsupported expression contributes `evidence_unverified`. Other review contributions remain. No change to V15 reason matrix or R12 historical behavior.
+FC-D01 constrains `uncertain + dependency_only` to the established own-target grounding, role, qualifier and commitment-preservation conditions in TC-04.5; stale resources do not establish this interpretation. Supported means the raw dependency proposition is supported, not that it is a calendar deadline. Uncertain never exact-resolves even with a parseable substring. Safely cleared unsupported expression contributes `evidence_unverified`. Other review contributions remain. No change to V15 reason matrix or R12 historical behavior.
 
 #### CR-18 — Context review contributions
 

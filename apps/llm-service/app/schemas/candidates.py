@@ -131,3 +131,82 @@ def validate_candidate_for_request(
         raise ValueError("Unrequested action_items module must be null.")
 
     return candidate
+
+
+class DecisionCandidate(_SourcedCandidate):
+    decision: NonBlankString
+    rationale: NonBlankString | None
+    alternatives_considered: NonBlankString | None
+
+
+class OpenIssueCandidate(_SourcedCandidate):
+    issue_or_question: NonBlankString
+    raised_by: NonBlankString | None
+    blocker_severity: Priority | None
+
+
+class GroupACandidate(ContractModel):
+    decision_log: list[DecisionCandidate] | None
+    open_issues: list[OpenIssueCandidate] | None
+    action_items: list[ActionItemCandidateV2] | None
+
+
+class GroupBCandidate(ContractModel):
+    meeting_summary: MeetingSummaryCandidate | None
+
+
+class FourModuleCandidate(ContractModel):
+    meeting_summary: MeetingSummaryCandidate | None
+    action_items: list[ActionItemCandidateV2] | None
+    decision_log: list[DecisionCandidate] | None
+    open_issues: list[OpenIssueCandidate] | None
+
+
+GROUP_MODULES = {
+    "group_a": ("decision_log", "open_issues", "action_items"),
+    "group_b": ("meeting_summary",),
+}
+
+
+def validate_group_mask(candidate: GroupACandidate | GroupBCandidate, request: ExtractionRequest, stage: str) -> None:
+    modules = GROUP_MODULES[stage]
+    requested = set(request.extraction.requested_modules)
+    if not requested.intersection(modules):
+        raise ValueError("Executed group has no requested modules.")
+    if any((getattr(candidate, name) is not None) != (name in requested) for name in modules):
+        raise ValueError("Group modules do not match request.")
+
+
+def _raw_candidate_data(value: object) -> object:
+    """Reconstruct model data without dropping fields introduced by unchecked copies."""
+    from pydantic import BaseModel
+    if isinstance(value, BaseModel):
+        data = {key: _raw_candidate_data(item) for key, item in value.__dict__.items()}
+        if value.__pydantic_extra__:
+            data.update({key: _raw_candidate_data(item) for key, item in value.__pydantic_extra__.items()})
+        return data
+    if isinstance(value, list):
+        return [_raw_candidate_data(item) for item in value]
+    if isinstance(value, dict):
+        return {key: _raw_candidate_data(item) for key, item in value.items()}
+    return value
+
+
+def aggregate_group_candidates(request: ExtractionRequest, group_a: GroupACandidate | None, group_b: GroupBCandidate | None) -> FourModuleCandidate:
+    requested = set(request.extraction.requested_modules)
+    values = {key: None for keys in GROUP_MODULES.values() for key in keys}
+    if not requested <= values.keys():
+        raise ValueError("Requested module is outside the grouped profile.")
+    for stage, group, model in (("group_a", group_a, GroupACandidate), ("group_b", group_b, GroupBCandidate)):
+        expected = bool(requested.intersection(GROUP_MODULES[stage]))
+        if expected != (group is not None) or (group is not None and type(group) is not model):
+            raise ValueError("Group presence or type does not match request.")
+        if group is not None:
+            validated = model.model_validate(_raw_candidate_data(group))
+            validate_group_mask(validated, request, stage)
+            for key in GROUP_MODULES[stage]:
+                values[key] = _raw_candidate_data(getattr(validated, key))
+    result = FourModuleCandidate.model_validate(values)
+    if any((getattr(result, key) is not None) != (key in requested) for key in values):
+        raise ValueError("Aggregate modules do not match request.")
+    return result
