@@ -12,7 +12,7 @@
 
 The 05.2C acceptance gaps were test and fixture coverage gaps; the existing lifecycle gates, grouped processors, and HTTP capability boundary passed once the stale tests were aligned with the current profile contract. No production code, schema, prompt resource, or capability default changed.
 
-The final full offline suite passed. Technical acceptance is verified. Independent annotation review remains pending human approval for one Decision authority case; no approval is claimed.
+The final full offline suite passed. The focused 29-case annotation review corrections were approved in the user's final correction instruction and applied below. No reviewer identity was supplied or recorded. These focused fixtures are not complete TC-10 pilot gold.
 
 ## Contract traceability
 
@@ -24,7 +24,7 @@ The final full offline suite passed. Technical acceptance is verified. Independe
 | TC-03.5, TC-06.3–06.7; strict absence | Mixed publication tests cover populated and original-empty Group A modules, and prove unrequested modules create neither absence claims nor artifact targets. HTTP tests exercise uncertain and unsupported absence for each Group A module, plus exhausted nonempty modules, in mixed FOUR_MODULE requests. Each returns `502 UNVERIFIED_EVIDENCE`, omits partial module output, and sends no completion notification. |
 | TC-05/06; mixed publication safety | Added all-Group-A final recomputation coverage for original target identity, source-invalid/rejected/lifecycle dispositions, exact mandatory basis IDs, and retained targets. Mixed response construction checks consecutive module IDs and each artifact's own source IDs and timestamp. Existing conflict, duplicate, optional-removal, tampering, and FC-D01 safeguards remain unchanged and are exercised by the full suite. |
 | Historical profile and capability boundaries | Updated older HTTP test inputs that used the six-module schema fixture to request only Summary and Actions through the historical TEMPORAL profile. Their response fixtures now advertise that same mask and set unrequested module slots to null through a small projection helper. Canonical six-module JSON fixtures and contract-schema tests remain unchanged. Restored all 63 nonempty mask classifications at grouped orchestration preflight: 15 supported plans and 48 deferred requests rejected before provider calls. This is not exhaustive HTTP acceptance; exhaustive HTTP mask acceptance remains assigned to 05.4D. Existing tests continue to reject historical Decision/Issue requests and deferred modules before generation. |
-| TC-10 independent evaluation | Added `tests/evaluation/fixtures/group_a_publication_review.json`, with transcript-derived Action lifecycle and cross-module annotations explicitly marked `pending_human_review`. No production predictions were used as annotation inputs. Existing Decision and Issue review fixtures were read against their transcript text. |
+| TC-10 independent evaluation | Added focused, transcript-derived Action lifecycle and cross-module review annotations without production predictions. The user-approved corrections are recorded in the final annotation section below. These review fixtures remain separate from complete TC-10 pilot gold and its required manifest, variants, and response-bound review records. |
 
 ## Final test-correctness remediation
 
@@ -32,17 +32,20 @@ The follow-up at baseline `24fee422` corrected test fixture masks only; producti
 
 Grouped orchestration preflight again classifies every nonempty subset of the six public modules. The test verifies 15 supported four-module plans and that all 48 deferred masks fail with `VALIDATION_ERROR` before any provider call. It does not add exhaustive HTTP acceptance.
 
-The delegated-authority Decision annotation remains pending human adjudication, and independent approval of the Group A review fixture remains pending. No review or approval is inferred from test results.
+## Final annotation corrections
 
-## Annotation review status
+At baseline `ff17d57`, the user approved the corrections from the independent 29-case review and directed that the other 25 cases remain unchanged. The approved changes are:
 
-The existing Issue fixture was reviewed against its transcript spans; no correction is proposed. The existing Decision fixture has one unresolved annotation:
+| Case | Applied annotation decision |
+|---|---|
+| `evidenced-delegated-authority` | Replaced `seg-002` with `Lan xác nhận: Tôi chốt dùng Azure cho staging.` and retained the positive Decision with its existing sources. |
+| `same-scope-supersession` | Kept the decision and `seg-002` source; set rationale to null and `alternatives_considered` to `Redis`. |
+| `pending-commitment` | Added raw due expression `before Friday` with temporal source `seg-001`. |
+| `deferment` | Added raw due expression `next sprint` with temporal source `seg-001`. |
 
-| Case | Finding | Proposal | Status |
-|---|---|---|---|
-| `evidenced-delegated-authority` | `seg-001` delegates staging-vendor authority to Lan. `seg-002` says “I decide” but carries no speaker identity or participant mapping, so the fixture does not establish that the speaker is Lan or otherwise authorized. | If transcript speaker metadata identifies Lan, include that identity binding in the review case. If it does not, reclassify the candidate as non-publishable rather than positive Decision gold. | Pending human adjudication; existing Decision annotation left unchanged. |
+The Issue fixture and all other reviewed cases were left unchanged. No due dates were inferred. The Group A review fixture records `review_status: approved`; its empty requested-module gold lists mean no qualifying transcript artifact, not a successful verified absence. Empty unrequested module arrays are masked slots. A successful verified absence would additionally require an original-empty candidate list and a supported absence claim, neither of which these transcript-only fixtures assert.
 
-The new Group A fixture is also pending independent human review. No reviewer identity, adjudication, or approval was fabricated. Do not use these annotations as approved pilot gold until reviewed.
+Approval source is the user's instruction at baseline `ff17d57`. No reviewer name or identifier was supplied, so none is recorded. The user-approved status applies to these focused review fixtures only; they are not complete `llm05-gold-v1` pilot gold.
 
 ## Validation
 
@@ -61,6 +64,8 @@ Commands ran in `apps/llm-service` with fake/scripted providers only; no live pr
 | Historical HTTP, completion-notification, body-limit, and representative deferred-mask compatibility selection | **103 passed** in 1.80s. |
 | Final test-correctness remediation selection (`test_runtime.py`, `test_completion_notification.py`, `test_pairwise_completion_notification.py`, `test_large_input_timeout.py`, `test_grouped_orchestration.py`) | First run: **99 passed, 1 failed** in 2.15s because the mask iterator passed a tuple where the request schema requires a list; the fixture builder was corrected. Rerun: **100 passed** in 2.03s. This covers notification, timeout, privacy, concurrency, error handling, and the 15/48 orchestration preflight classification. |
 | Final `git diff --check` after test remediation | Passed. |
+| `uv run --locked --extra test pytest -q tests/evaluation/test_decision_publication_review_fixture.py tests/evaluation/test_issue_publication_review_fixture.py tests/evaluation/test_group_a_publication_review_fixture.py` | **3 passed** in 0.05s. Validates focused structure and raw temporal source references; it does not establish pilot quality or perform temporal resolution. |
+| Final `git diff --check` after annotation corrections | Passed. |
 | Initial full regression, before correcting stale test capabilities | **3,182 passed, 28 failed** in 421.66s. The failures were legacy HTTP tests sending deferred modules through the historical TEMPORAL profile and an outdated exhaustive grouped-mask expectation; no production behavior was changed to accommodate them. |
 | Final `uv run --locked --extra test pytest -q` | **3,213 passed** in 409.56s. |
 | `git diff --check dc55cbe..HEAD` | Passed. |
@@ -79,13 +84,16 @@ Commands ran in `apps/llm-service` with fake/scripted providers only; no live pr
 | Prior representative deferred-mask checks (superseded by exhaustive orchestration preflight below) | `8c4095199a3d6820aedbe6f19288e0d7224487f1` |
 | Historical HTTP request/response mask projection | `39d4b693d586d1c27b291a493c20a6c1319b2d0b` |
 | Exhaustive grouped deferred-capability preflight classification | `e2c98ec800f2266aca36a54734e0a0f4abe3c4f2` |
+| Clarify Decision authority annotation | `1116f4e29be245417852dbfcb4af57bfac9ac00a` |
+| Correct Decision supersession annotation | `d0ab979db3f73001239db2e4bb5644db914394cd` |
+| Preserve Action temporal expectations and absence semantics | `5802f343cb2f1d36c1f54d41b3a263edb921a90e` |
 
 The report is committed separately; its SHA is provided in the delivery message.
 
 ## Exit status and limitations
 
 - Group A mask, lifecycle, mixed publication, strict absence, cross-module overlap, historical-profile, and full offline regression checks passed.
-- Human review is still needed for the delegated-authority Decision annotation and the new independent Group A fixture. This is the remaining acceptance limitation; no human approval is implied by the passing tests.
+- The user approved the focused 29-case annotation corrections; no reviewer identity was supplied. This does not constitute full TC-10 pilot evaluation approval.
 - V15 remains semantic verification, not formal entailment. No live-provider accuracy evaluation or paid evaluation was run.
-- Exhaustive 15-supported/48-unsupported mask acceptance, 05.4 pilot evaluation, and production activation remain out of scope. TEMPORAL remains the production default.
+- Remaining 05.4 work includes building and freezing complete `llm05-gold-v1` data with stable identities, full optional/temporal field expectations, request variants and expected outcomes; meeting fresh/historical/combined coverage requirements; completing response-bound human reviews, safety/absence/provenance metrics, and the approved pilot evaluation. Exhaustive HTTP mask acceptance and production activation remain out of scope here. TEMPORAL remains the production default.
 - 05.3 handoff: proceed with the approved Action temporal consolidation and cross-module relationship/diagnostic work, preserving the 05.2C provenance, lifecycle and independent-overlap fixtures. Follow-up and Timeline remain deferred.
