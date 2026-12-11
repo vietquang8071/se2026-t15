@@ -1,4 +1,4 @@
-"""Intermediate Action safeguards; later relationship gates remain mandatory."""
+"""Apply safe optional-field safeguards before relationship gates."""
 from copy import deepcopy
 from dataclasses import dataclass, field
 from hashlib import sha256
@@ -27,6 +27,16 @@ class SafeguardedAction:
     pending_relationships: tuple = field(repr=False)
 
 
+@dataclass(frozen=True, slots=True)
+class SafeguardedDecision:
+    target_id: str
+    decision: str = field(repr=False)
+    rationale: str | None = field(repr=False)
+    alternatives_considered: str | None = field(repr=False)
+    review_reasons: tuple[str, ...]
+    original_candidate_json: str = field(repr=False)
+
+
 def _derive(mandatory, resolver):
     if type(mandatory) is not GroupedMandatoryValidatedExtraction:
         raise ValueError()
@@ -38,8 +48,38 @@ def _derive(mandatory, resolver):
     verdicts = {v.claim.claim_id: v for v in all_verdicts}
     relationships = verified.relationships
     decided = {d.target_id: d for d in mandatory.dispositions}
-    eligible, actions = [], []
+    eligible, actions, decisions = [], [], []
     for target in mandatory.eligible_target_ids:
+        if target.startswith('decisions['):
+            index = int(target.removeprefix('decisions[').removesuffix(']'))
+            position = source.group_a.decision_indexes.index(index)
+            candidate = source.source_valid_candidate.decision_log[position]
+            values = {name: getattr(candidate, name) for name in ('rationale', 'alternatives_considered')}
+            reasons, removed, unsafe = set(), [], set()
+            for name, value in values.items():
+                if value is None:
+                    continue
+                verdict = verdicts[f'{target}.{name}']
+                if verdict.status != 'supported':
+                    values[name] = None
+                    removed.append(f'{target}.{name}')
+                    reasons.add('claim_uncertain' if verdict.status == 'uncertain' else 'evidence_unverified')
+                    if value in candidate.decision:
+                        unsafe.add(f'{target}.{name}')
+            surviving = {v.claim.claim_id for v in all_verdicts if v.claim.target_id == target} - set(removed)
+            for relation in relationships:
+                pair = {relation.left_claim_id, relation.right_claim_id}
+                if relation.kind == 'conflict' and pair.intersection(removed) and pair.intersection(surviving):
+                    unsafe.update(pair.intersection(removed))
+            if unsafe:
+                basis = tuple(v.claim.claim_id for v in all_verdicts if v.claim.claim_id in unsafe)
+                decided[target] = ArtifactDisposition(target, 'rejected', 'unsafe_optional_removal', basis, None)
+                continue
+            decisions.append(SafeguardedDecision(target, candidate.decision, values['rationale'],
+                values['alternatives_considered'], tuple(item for item in REVIEW_REASON_ORDER if item in reasons),
+                candidate.model_dump_json()))
+            eligible.append(target)
+            continue
         if not target.startswith('actions['):
             eligible.append(target)
             continue
@@ -115,14 +155,16 @@ def _derive(mandatory, resolver):
         eligible.append(target)
     if source.original_candidate.action_items and not any(t.startswith('actions[') for t in eligible):
         raise EvidenceVerificationFailure('UNVERIFIED_EVIDENCE', 'Mandatory evidence was not verified.')
+    if source.original_candidate.decision_log and not any(t.startswith('decisions[') for t in eligible):
+        raise EvidenceVerificationFailure('UNVERIFIED_EVIDENCE', 'Mandatory evidence was not verified.')
     dispositions = tuple(decided[t] for t in source.original_targets if t in decided)
     if set(eligible) & set(decided) or set(eligible) | set(decided) != set(source.original_targets):
         raise ValueError()
-    return tuple(eligible), dispositions, tuple(actions)
+    return tuple(eligible), dispositions, tuple(actions), tuple(decisions)
 
 
-def _digest(mandatory, eligible, dispositions, actions):
-    return sha256(pickle.dumps((mandatory, eligible, dispositions, actions), protocol=5)).digest()
+def _digest(mandatory, eligible, dispositions, actions, decisions):
+    return sha256(pickle.dumps((mandatory, eligible, dispositions, actions, decisions), protocol=5)).digest()
 
 
 @dataclass(frozen=True, slots=True)
@@ -131,6 +173,7 @@ class GroupedSafeguardedExtraction:
     eligible_target_ids: tuple[str, ...]
     dispositions: tuple[ArtifactDisposition, ...]
     actions: tuple[SafeguardedAction, ...] = field(repr=False)
+    decisions: tuple[SafeguardedDecision, ...] = field(repr=False)
     _integrity: bytes = field(repr=False)
 
     def __post_init__(self):
@@ -146,16 +189,23 @@ class GroupedSafeguardedExtraction:
         self.validate()
         return self.mandatory.verified_empty_actions
 
+    @property
+    def verified_empty_decisions(self):
+        self.validate()
+        return self.mandatory.verified_empty_decisions
+
     def validate(self):
         try:
             if (type(self.mandatory) is not GroupedMandatoryValidatedExtraction
                     or type(self.eligible_target_ids) is not tuple or type(self.dispositions) is not tuple
                     or type(self.actions) is not tuple or type(self._integrity) is not bytes
                     or any(type(a) is not SafeguardedAction for a in self.actions)
+                    or type(self.decisions) is not tuple
+                    or any(type(item) is not SafeguardedDecision for item in self.decisions)
                     or any(type(d) is not ArtifactDisposition for d in self.dispositions)):
                 raise ValueError()
             expected = _derive(self.mandatory, TemporalResolver())
-            if expected != (self.eligible_target_ids, self.dispositions, self.actions) or self._integrity != _digest(self.mandatory, *expected):
+            if expected != (self.eligible_target_ids, self.dispositions, self.actions, self.decisions) or self._integrity != _digest(self.mandatory, *expected):
                 raise ValueError()
         except Exception:
             raise EvidenceVerificationFailure('INTERNAL_ERROR', 'Invalid grouped safeguard state.') from None
