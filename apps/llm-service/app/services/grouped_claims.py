@@ -5,8 +5,10 @@ from dataclasses import dataclass, field
 from typing import Literal
 
 ClaimType = Literal['overview', 'key_topic', 'task', 'owner', 'priority', 'context',
-                    'raw_due_expression', 'temporal_context', 'absence']
+                    'raw_due_expression', 'temporal_context', 'decision', 'active_state',
+                    'rationale', 'alternatives_considered', 'absence']
 ABSENCE_PROPOSITION = 'No qualifying artifact for this requested module exists in the complete transcript under the applicable business rules.'
+DECISION_ACTIVE_STATE_PROPOSITION = 'The decision was finalized by evidenced authority or consensus and remains effective within its stated scope at the end of the meeting.'
 
 
 @dataclass(frozen=True, slots=True)
@@ -15,7 +17,7 @@ class GroupedClaimIdentity:
     transcript_revision_id: str
     claim_id: str
     target_id: str
-    module: Literal['meeting_summary', 'action_items']
+    module: Literal['meeting_summary', 'action_items', 'decision_log']
     claim_type: ClaimType
     content: str = field(repr=False)
     source_segment_ids: tuple[str, ...] = field(repr=False)
@@ -42,6 +44,15 @@ class GroupedClaimIdentity:
                 valid = (re.fullmatch(r'actions\[(0|[1-9][0-9]*)\]', self.target_id) is not None
                          and self.claim_type in {'task', 'owner', 'priority', 'context', 'raw_due_expression', 'temporal_context'}
                          and self.claim_id == f'{self.target_id}.{self.claim_type}')
+        elif self.module == 'decision_log':
+            if self.claim_type == 'absence':
+                valid = (self.target_id == 'decisions' and self.claim_id == 'decisions.absence'
+                         and self.content == ABSENCE_PROPOSITION and not self.source_segment_ids)
+            else:
+                valid = (re.fullmatch(r'decisions\[(0|[1-9][0-9]*)\]', self.target_id) is not None
+                         and self.claim_type in {'decision', 'active_state', 'rationale', 'alternatives_considered'}
+                         and self.claim_id == f'{self.target_id}.{self.claim_type}'
+                         and (self.claim_type != 'active_state' or self.content == DECISION_ACTIVE_STATE_PROPOSITION))
         else:
             valid = False
         if not valid or (self.claim_type != 'absence' and not self.source_segment_ids):
