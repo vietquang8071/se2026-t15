@@ -16,6 +16,7 @@ from app.core.config import Settings
 from app.main import create_app
 from app.schemas.request import ExtractionRequest
 from app.schemas.response import ExtractionResponse
+from fixture_projection import HISTORICAL_MODULES, project_response_to_request
 
 
 SERVICE_ROOT = Path(__file__).parents[2]
@@ -29,7 +30,7 @@ def load_json(path: Path) -> dict[str, Any]:
 
 def load_supported_request() -> dict[str, Any]:
     request = load_json(FIXTURES / "requests" / "full_valid_request.json")
-    request["extraction"]["requested_modules"] = ["meeting_summary", "action_items"]
+    request["extraction"]["requested_modules"] = list(HISTORICAL_MODULES)
     return request
 
 
@@ -145,7 +146,9 @@ def test_notifier_exception_preserves_response_and_safe_diagnostics(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     request_payload = load_supported_request()
-    response_payload = load_json(FIXTURES / "responses" / "full_valid_response.json")
+    response_payload = project_response_to_request(
+        load_json(FIXTURES / "responses" / "full_valid_response.json"), request_payload
+    )
     transcript_canary = "TRANSCRIPT-PRIVACY-CANARY-58"
     token_canary = "BEARER-PRIVACY-CANARY-58"
     provider_canary = "PROVIDER-RESPONSE-PRIVACY-CANARY-58"
@@ -238,7 +241,9 @@ def test_notifier_timeout_is_bounded_and_cancels_dispatch(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     request_payload = load_supported_request()
-    response_payload = load_json(FIXTURES / "responses" / "full_valid_response.json")
+    response_payload = project_response_to_request(
+        load_json(FIXTURES / "responses" / "full_valid_response.json"), request_payload
+    )
 
     class WaitingNotifier(RecordingNotifier):
         def __init__(self) -> None:
@@ -314,7 +319,9 @@ def test_task_scheduling_failure_preserves_response_and_safe_diagnostics(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     request_payload = load_supported_request()
-    response_payload = load_json(FIXTURES / "responses" / "full_valid_response.json")
+    response_payload = project_response_to_request(
+        load_json(FIXTURES / "responses" / "full_valid_response.json"), request_payload
+    )
     control_notifier = RecordingNotifier()
     control_app, control_service, control_request_model = make_app(
         request_payload,
