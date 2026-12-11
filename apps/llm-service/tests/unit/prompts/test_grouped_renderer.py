@@ -13,22 +13,30 @@ from app.services.grouped_source_validation import GroupedSourceValidator
 from app.schemas.candidates import GroupACandidate
 
 FIXTURE = Path(__file__).parents[2] / 'fixtures/requests/summary_actions_request.json'
+DECISION_FIXTURE = Path(__file__).parents[2] / 'fixtures/requests/decision_only_request.json'
+MIXED_FIXTURE = Path(__file__).parents[2] / 'fixtures/requests/decision_mixed_request.json'
 
 
-def request_for(modules):
-    data = json.loads(FIXTURE.read_text())
+def request_for(modules, fixture=FIXTURE):
+    data = json.loads(fixture.read_text())
     data['extraction']['requested_modules'] = modules
     return ExtractionRequest.model_validate(data)
 
 
 def source_group(plan, hints):
     actions = []
-    for item in hints.actions:
+    for item in hints.actions or []:
         actions.append({'task': item.task, 'owner': item.owner, 'raw_due_expression': item.raw_due_expression,
                         'priority': None, 'context': None, 'source_segment_ids': item.source_segment_ids,
                         'temporal_source_segment_ids': item.source_segment_ids if item.raw_due_expression else [],
                         'temporal_context_candidate': None})
-    candidate = GroupACandidate.model_validate({'decision_log': None, 'open_issues': None, 'action_items': actions})
+    decisions = None if hints.decisions is None else [
+        {'decision': item.decision, 'rationale': None, 'alternatives_considered': None,
+         'source_segment_ids': item.source_segment_ids}
+        for item in hints.decisions
+    ]
+    action_items = None if hints.actions is None else actions
+    candidate = GroupACandidate.model_validate({'decision_log': decisions, 'open_issues': None, 'action_items': action_items})
     return GroupedSourceValidator().validate(plan, 'group_a', candidate)
 
 
@@ -47,10 +55,11 @@ def test_both_groups_require_explicit_hints_and_respect_budgets():
     assert '"actions": []' in result.provider_request.messages[1].content
 
 
-@pytest.mark.parametrize('modules,stage', [(['action_items'], 'group_a'), (['meeting_summary'], 'group_b')])
+@pytest.mark.parametrize('modules,stage', [(['action_items'], 'group_a'), (['decision_log'], 'group_a'), (['meeting_summary'], 'group_b')])
 def test_single_group_rendering(modules, stage):
     plan = GroupedExtractionPlan.prepare(request_for(modules))
-    bundle = PromptRegistry().get_grouped('extract-v1.2', stage, tuple(modules))
+    mask = plan.stages[0][1]
+    bundle = PromptRegistry().get_grouped('extract-v1.2', stage, mask)
     renderer = GroupedPromptRenderer(Settings())
     result = renderer.render(plan, bundle)
     assert result.modules == tuple(modules)
@@ -242,6 +251,30 @@ def test_empty_and_skipped_hints_are_distinct_structured_values():
     user = renderer.render(both, bundle, group_a=source_group(both, hints)).provider_request.messages[1].content
     assert _rendered_json(user, 'unverified_group_a_hints (untrusted JSON): ') == {
         'decisions': None, 'open_issues': None, 'actions': []}
+
+
+def test_decision_hints_preserve_source_validity_and_null_empty_semantics():
+    from app.prompts.grouped_renderer import project_group_a_hints
+
+    plan = GroupedExtractionPlan.prepare(request_for(['decision_log', 'meeting_summary'], MIXED_FIXTURE))
+    candidate = GroupACandidate.model_validate({'decision_log': [
+        {'decision': 'Use PostgreSQL for MVP', 'rationale': None, 'alternatives_considered': None,
+         'source_segment_ids': ['seg-d2', 'seg-d1']}], 'open_issues': None, 'action_items': None})
+    group = GroupedSourceValidator().validate(plan, 'group_a', candidate)
+    hints = project_group_a_hints(plan, group)
+    assert hints.model_dump() == {
+        'decisions': [{'decision': 'Use PostgreSQL for MVP', 'source_segment_ids': ['seg-d1', 'seg-d2']}],
+        'open_issues': None, 'actions': None}
+
+    empty = GroupACandidate.model_validate({'decision_log': [], 'open_issues': None, 'action_items': None})
+    empty_group = GroupedSourceValidator().validate(plan, 'group_a', empty)
+    assert project_group_a_hints(plan, empty_group).model_dump() == {
+        'decisions': [], 'open_issues': None, 'actions': None}
+
+    rendered = GroupedPromptRenderer(Settings()).render(
+        plan, PromptRegistry().get_grouped('extract-v1.2', 'group_b', ('meeting_summary',)), group_a=group)
+    assert 'Use PostgreSQL for MVP' in rendered.provider_request.messages[1].content
+    assert '"decisions"' in rendered.provider_request.messages[1].content
 
 
 def test_render_failure_does_not_expose_sensitive_hint():

@@ -57,13 +57,20 @@ def project_group_a_hints(plan: GroupedExtractionPlan, group_a: SourceValidatedG
                 or group_a.plan._request_json != plan._request_json
                 or group_a.plan.bundles != plan.bundles):
             raise ValueError('Incompatible group.')
-        actions = group_a.source_valid_candidate.action_items
-        return GroupAHints(decisions=None, open_issues=None, actions=[
-            ActionHint(task=item.task, owner=item.owner,
-                       raw_due_expression=item.raw_due_expression,
-                       source_segment_ids=list(item.source_segment_ids))
-            for item in actions
-        ])
+        candidate = group_a.source_valid_candidate
+        return GroupAHints(
+            decisions=None if candidate.decision_log is None else [
+                DecisionHint(decision=item.decision, source_segment_ids=list(item.source_segment_ids))
+                for item in candidate.decision_log
+            ],
+            open_issues=None,
+            actions=None if candidate.action_items is None else [
+                ActionHint(task=item.task, owner=item.owner,
+                           raw_due_expression=item.raw_due_expression,
+                           source_segment_ids=list(item.source_segment_ids))
+                for item in candidate.action_items
+            ],
+        )
     except (ValueError, TypeError, AttributeError, KeyError):
         raise ValueError('Invalid grouped hint source.') from None
 
