@@ -5,7 +5,12 @@ from hashlib import sha256
 import pickle
 
 from app.services.grouped_publication_models import ArtifactDisposition, GroupedMandatoryValidatedExtraction
-from app.services.grouped_temporal import _action, dependency_retention_authorized, resolve_verified_temporal
+from app.services.grouped_temporal import (
+    _action,
+    conflicting_deadline_retention_authorized,
+    dependency_retention_authorized,
+    resolve_verified_temporal,
+)
 from app.services.raw_span_validation import raw_span_matches
 from app.services.temporal_resolver import TemporalResolver
 from app.services.validation_models import EvidenceVerificationFailure, REVIEW_REASON_ORDER
@@ -215,7 +220,7 @@ def _derive(mandatory, resolver):
                 name == 'raw_due_expression'
                 and verdict.status == 'uncertain'
                 and verdict.reason == 'conflicting_deadlines'
-                and raw_span_matches(value, verdict.claim.source_segment_ids, tuple(request.transcript.segments))
+                and conflicting_deadline_retention_authorized(mandatory, target)
             )
             if verdict.status != 'supported' and not retain_dependency and not retain_conflicting_deadline:
                 removed.append(f'{target}.{name}')

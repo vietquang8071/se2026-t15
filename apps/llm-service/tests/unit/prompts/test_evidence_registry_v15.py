@@ -6,6 +6,25 @@ def test_v15_resources_are_prepared_without_extraction():
     validate_grouped_evidence_bundle(bundle)
     assert bundle.prompt_version == 'evidence-v1.5'
 
+
+def test_conflicting_deadline_instruction_requires_same_action_semantics():
+    system = PromptRegistry().get_grouped_evidence().system_template
+
+    for text in (
+        'use uncertain with conflicting_deadlines only when all of these are established:',
+        'its own cited transcript evidence positively grounds the deadline expression',
+        'the expression belongs to this exact Action, including its target, scope, occurrence and temporal role',
+        'the original wording preserves every material condition, qualifier and negation',
+        'the conflicting temporal alternatives genuinely concern the same Action deadline',
+        'The remaining uncertainty must concern temporal determination, not grounding, ownership, applicability or semantic meaning',
+        'retaining the expression must not misrepresent the established Action commitment',
+        'A deadline belonging to a different task, dependency or unrelated event is not this Action\'s conflicting deadline',
+        'choose another compatible status and reason according to the evidence',
+    ):
+        assert text in system
+
+    assert 'Action raw_due_expression: uncertain permits insufficient_context, conflicting_deadlines, conditional_only or dependency_only' in system
+
 from dataclasses import replace
 from pathlib import Path
 from shutil import copytree

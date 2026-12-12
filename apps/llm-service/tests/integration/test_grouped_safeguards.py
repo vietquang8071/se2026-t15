@@ -44,10 +44,10 @@ class Scripted(Provider):
         return ProviderResult(content=json.dumps(payload), model_id='model', finish_reason='stop', usage=ProviderUsage(input_tokens=0, output_tokens=2))
 
 
-def setup(actions, text, statuses=None, relationships=(), decisions=None, modules=None, issues=None):
+def setup(actions, text, statuses=None, relationships=(), decisions=None, modules=None, issues=None, registry=None):
     modules = modules or (['open_issues'] if issues is not None else ['decision_log'] if decisions is not None else ['action_items'])
     provider = Scripted(actions, statuses or {}, relationships, decisions, issues)
-    coordinator = create_grouped_verification_orchestrator(Settings(openrouter_model='model'), provider=provider, provider_name='fake', model_id='model')
+    coordinator = create_grouped_verification_orchestrator(Settings(openrouter_model='model'), provider=provider, provider_name='fake', model_id='model', registry=registry)
     req = request(modules, text)
     from datetime import date
     req.meeting.anchor_date = date(2026, 12, 7)
@@ -88,22 +88,100 @@ def test_temporal_processing(raw, expected):
 
 def test_uncertain_conflicting_deadline_is_retained_as_unresolved():
     raw = '2026-12-15 hoặc 2026-12-20'
-    _, mandatory = setup([dated(raw)], raw, {
+    candidate = dated(raw)
+    candidate['task'] = 'Hoàn tất báo cáo'
+    provider, mandatory = setup([candidate], f'Nam cam kết hoàn tất báo cáo; hạn của báo cáo là {raw}, chưa thống nhất.', {
         'actions[0].raw_due_expression': {
             'status': 'uncertain',
             'reason': 'conflicting_deadlines',
         },
     })
 
-    result = GroupedPublicationSafeguardProcessor(resolver=TemporalResolver()).process(mandatory)
+    class Spy(TemporalResolver):
+        def resolve(self, value):
+            raise AssertionError('conflicting deadline uncertainty must not invoke calendar resolution')
+
+    result = GroupedPublicationSafeguardProcessor(resolver=Spy()).process(mandatory)
 
     item = result.actions[0]
     assert item.raw_due_expression == raw
-    assert item.temporal.resolution.status == 'unresolved'
-    assert item.temporal.resolution.source_segment_ids == ('seg-a1',)
+    assert (
+        item.temporal.resolution.status,
+        item.temporal.resolution.resolved_date,
+        item.temporal.resolution.start_date,
+        item.temporal.resolution.end_date,
+        item.temporal.resolution.needs_review,
+        item.temporal.resolution.source_segment_ids,
+    ) == ('unresolved', None, None, None, True, ('seg-a1',))
+    assert item.temporal.context_source_ids == ()
     assert item.temporal_review_reasons == (
         'temporal_unresolved', 'conflicting_statements', 'claim_uncertain',
     )
+    assert len(provider.calls) == 2
+
+
+@pytest.mark.parametrize(('text', 'status', 'reason', 'expected_review'), [
+    ('Nam cam kết gửi báo cáo; hạn của migration task khác là 2026-12-15 hoặc 2026-12-20.', 'unsupported', None, 'evidence_unverified'),
+    ('Nam cam kết gửi báo cáo sau khi nhà cung cấp giao hàng; deadline của nhà cung cấp là 2026-12-15 hoặc 2026-12-20.', 'unsupported', 'dependency_only', 'evidence_unverified'),
+    ('Nam sẽ hoàn tất báo cáo và migration; raw 2026-12-15 hoặc 2026-12-20 chưa rõ thuộc việc nào.', 'uncertain', 'insufficient_context', 'claim_uncertain'),
+    ('Nam chỉ gửi báo cáo nếu QA phê duyệt; raw 2026-12-15 hoặc 2026-12-20.', 'unsupported', 'conditional_only', 'evidence_unverified'),
+    ('Nam không cam kết gửi báo cáo vào 2026-12-15 hoặc 2026-12-20.', 'unsupported', 'negated', 'evidence_unverified'),
+])
+def test_unestablished_conflicting_deadline_semantics_are_safely_cleared(text, status, reason, expected_review):
+    raw = '2026-12-15 hoặc 2026-12-20'
+    _, mandatory = setup([dated(raw)], text, {
+        'actions[0].raw_due_expression': {'status': status, 'reason': reason},
+    })
+
+    result = GroupedPublicationSafeguardProcessor(resolver=TemporalResolver()).process(mandatory)
+
+    assert result.actions[0].raw_due_expression is None
+    assert result.actions[0].temporal is None
+    assert expected_review in result.actions[0].review_reasons
+
+
+def test_conflict_resource_without_exact_authorization_does_not_retain_expression():
+    from app.prompts.registry import GroupedEvidencePromptBundle, PromptRegistry, _evidence_digest
+
+    class Unapproved(PromptRegistry):
+        def get_grouped_evidence(self, prompt_version='evidence-v1.5'):
+            bundle = super().get_grouped_evidence(prompt_version)
+            system = bundle.system_template.replace(
+                'the conflicting temporal alternatives genuinely concern the same Action deadline',
+                'conflicting dates occur somewhere in the transcript',
+            )
+            assert system != bundle.system_template
+            return GroupedEvidencePromptBundle(
+                bundle.prompt_version,
+                system,
+                bundle.verification_template,
+                _evidence_digest(bundle.prompt_version, system, bundle.verification_template),
+            )
+
+    raw = '2026-12-15 hoặc 2026-12-20'
+    provider, mandatory = setup(
+        [dated(raw)],
+        f'Nam cam kết hoàn tất báo cáo; hạn do nhóm chưa thống nhất là {raw}.',
+        {'actions[0].raw_due_expression': {'status': 'uncertain', 'reason': 'conflicting_deadlines'}},
+        registry=Unapproved(),
+    )
+
+    result = GroupedPublicationSafeguardProcessor(resolver=TemporalResolver()).process(mandatory)
+
+    assert result.actions[0].raw_due_expression is None
+    assert result.actions[0].temporal is None
+    assert len(provider.calls) == 2
+
+
+def test_unsupported_action_core_is_rejected_when_deadline_is_not_publishable():
+    candidate = dated('2026-12-15')
+    candidate['task'] = 'Send the report'
+    with pytest.raises(EvidenceVerificationFailure) as error:
+        setup([candidate], 'Nam may send the report only if QA approves before 2026-12-15.', {
+            'actions[0].task': {'status': 'unsupported', 'reason': None},
+            'actions[0].raw_due_expression': {'status': 'unsupported', 'reason': 'conditional_only'},
+        })
+    assert error.value.code == 'UNVERIFIED_EVIDENCE'
 
 
 def test_uncertain_conflicting_deadline_without_own_raw_span_is_cleared():
@@ -465,10 +543,16 @@ def test_uncertain_dependency_is_not_calendar_computed():
 
 def test_fc_d01_authorized_digest_matches_current_v15_resources():
     from app.prompts.registry import PromptRegistry
-    from app.services.grouped_temporal import _FC_D01_BUNDLE_INTEGRITY
+    from app.services.grouped_temporal import (
+        _FC_D01_AUTHORIZED_BUNDLE_INTEGRITIES,
+        _CONFLICTING_DEADLINES_BUNDLE_INTEGRITY,
+        _FC_D01_BUNDLE_INTEGRITY,
+    )
 
     bundle = PromptRegistry().get_grouped_evidence()
-    assert bundle._integrity == _FC_D01_BUNDLE_INTEGRITY
+    assert _FC_D01_BUNDLE_INTEGRITY.hex() == '68a50ea81a6d9832a999f2fb59e6e1fe695b4687da800fb533337022b2bc355c'
+    assert bundle._integrity == _CONFLICTING_DEADLINES_BUNDLE_INTEGRITY
+    assert bundle._integrity in _FC_D01_AUTHORIZED_BUNDLE_INTEGRITIES
 
 
 def test_supported_dependency_is_unresolved():
