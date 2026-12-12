@@ -22,6 +22,7 @@ from app.services.grouped_publication_models import ArtifactDisposition
 from app.services.grouped_temporal import IndependentResolution
 from app.services.grouped_claims import GroupedClaimIdentity
 from app.services.validation_models import _validate_review_reasons
+from app.services.raw_span_validation import raw_span_matches
 from app.services.grouped_source_validation import _binding as _source_plan_binding
 from app.services.grouped_verification_models import (
     ValidatedVerificationRelationship,
@@ -64,7 +65,7 @@ def _temporal_values(section):
     if section is None:
         return None
     return tuple((item.target_id, item.raw_expression, item.resolution, item.expression_source_ids,
-                  item.context_source_ids, item.review_reasons) for item in section)
+                  item.context_source_ids, item.review_reasons, item.pending_relationships) for item in section)
 
 
 def _disposition_values(section):
@@ -151,6 +152,7 @@ class TemporalResultSnapshot:
     expression_source_ids: tuple[str, ...]
     context_source_ids: tuple[str, ...]
     review_reasons: tuple[str, ...]
+    pending_relationships: tuple[ValidatedVerificationRelationship, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -440,7 +442,23 @@ class EvaluationTraceSnapshot:
                     previous = target_positions[result.target_id]
                     original_action = action_candidates[result.target_id]
                     original_sources = tuple(original_action.temporal_source_segment_ids)
-                    if ((result.raw_expression is not None and result.expression_source_ids != original_sources)
+                    raw_id = f'{result.target_id}.raw_due_expression'
+                    pending = result.pending_relationships
+                    if type(pending) is not tuple:
+                        raise ValueError('Invalid pending relationships.')
+                    if pending:
+                        expected_pending = tuple(r for r in (self.relationships or ())
+                            if r.kind == 'conflict' and raw_id in (r.left_claim_id, r.right_claim_id))
+                        raw_claim = claim_by_id.get(raw_id)
+                        if (section is not self.independent_temporal_results or pending != expected_pending
+                                or raw_claim is None or result.raw_expression is None
+                                or result.resolution is not None or result.expression_source_ids or result.context_source_ids
+                                or not any(v.claim == raw_claim and v.status == 'supported' for v in (self.verdicts or ()))
+                                or raw_span_matches(result.raw_expression, raw_claim.source_segment_ids,
+                                                    tuple(request.transcript.segments))):
+                            raise ValueError('Invalid pending temporal conflict.')
+                    if ((result.raw_expression is not None and not pending and result.expression_source_ids != original_sources)
+                            or (result.raw_expression is not None and result.resolution is None and not pending)
                             or (result.raw_expression is None and result.expression_source_ids not in ((), original_sources))
                             or (result.raw_expression is None and result.resolution is not None)
                             or (original_action.raw_due_expression is None and
@@ -493,14 +511,22 @@ class EvaluationTraceSnapshot:
                         if result.raw_expression is None:
                             raise ValueError('A cleared temporal expression has a resolution.')
                     _validate_review_reasons(result.review_reasons)
-            if (self.independent_temporal_results is not None and self.publication_temporal_results is not None
-                    and tuple(item.target_id for item in self.independent_temporal_results)
-                    != tuple(item.target_id for item in self.publication_temporal_results)):
-                raise ValueError('Independent and publication temporal targets differ.')
             if self.independent_temporal_results is not None and self.publication_temporal_results is not None:
                 independent_by_target = {item.target_id: item for item in self.independent_temporal_results}
+                publication_targets = {item.target_id for item in self.publication_temporal_results}
+                if not publication_targets.issubset(independent_by_target):
+                    raise ValueError('Publication introduced a temporal target.')
+                for target in independent_by_target.keys() - publication_targets:
+                    disposition = next((item for item in (self.dispositions or ()) if item.target_id == target), None)
+                    if (disposition is None or disposition.kind != 'rejected'
+                            or disposition.cause != 'raw_evidence_invalid'
+                            or disposition.basis_claim_ids != (f'{target}.raw_due_expression',)
+                            or not independent_by_target[target].pending_relationships):
+                        raise ValueError('Temporal target removal lacks conflict rejection.')
                 for published in self.publication_temporal_results:
                     original = independent_by_target[published.target_id]
+                    if original.pending_relationships and (published.raw_expression is not None or published.resolution is not None):
+                        raise ValueError('Pending temporal conflict was not cleared.')
                     if (published.raw_expression is not None and (published.expression_source_ids != original.expression_source_ids
                             or published.context_source_ids != original.context_source_ids
                             or published.raw_expression != original.raw_expression)):
@@ -726,16 +752,16 @@ class EvaluationTraceSession:
         return ExecutionPlanSnapshot('grouped', tuple(plan.request.extraction.requested_modules), tuple(stages))
 
     @staticmethod
-    def _temporal_snapshot(target_id, raw, temporal):
+    def _temporal_snapshot(target_id, raw, temporal, pending_relationships=()):
         if temporal is None:
-            return TemporalResultSnapshot(target_id, raw, None, (), (), ())
+            return TemporalResultSnapshot(target_id, raw, None, (), (), (), pending_relationships)
         return TemporalResultSnapshot(target_id, raw, temporal.resolution, temporal.expression_source_ids,
                                       temporal.context_source_ids, temporal.review_reasons)
 
     def _temporal_sections(self):
         independent = publication = None
         if self._safeguarded is not None:
-            independent = tuple(self._temporal_snapshot(item.target_id, item.raw_due_expression, item.temporal)
+            independent = tuple(self._temporal_snapshot(item.target_id, item.raw_due_expression, item.temporal, item.pending_relationships)
                                 for item in self._safeguarded.actions)
         if self._conflict is not None:
             publication = tuple(TemporalResultSnapshot(item.target_id, item.raw_due_expression,

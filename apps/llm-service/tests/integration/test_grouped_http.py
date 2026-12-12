@@ -1030,6 +1030,64 @@ def test_conflicting_temporal_results_are_downgraded_in_http():
     assert all(item.resolution.status == 'unresolved' for item in trace.publication_temporal_results)
 
 
+@pytest.mark.parametrize('scenario', ['clear', 'reject', 'terminal'])
+def test_pending_invalid_raw_trace_and_business_equivalence(scenario):
+    from dataclasses import replace
+    from test_grouped_safeguards import Scripted
+
+    edge = relation('conflict', 'actions[0].raw_due_expression', 'actions[1].raw_due_expression')
+    candidates = [dated('Friday'), dated('Thứ Sáu')]
+    statuses = {}
+    if scenario != 'clear':
+        statuses['actions[1].task'] = {'status': 'unsupported', 'reason': None}
+    if scenario == 'reject':
+        candidates.append(action('other'))
+    req = request(['action_items'], 'Thứ Sáu')
+    req.meeting.anchor_date = date(2026, 12, 7)
+    traces = []
+    enabled = asyncio.run(call(Scripted(candidates, statuses, [edge]), ['action_items'], req=req,
+        evaluation_trace_sink=traces.append,
+        evaluation_authorization=SyntheticEvaluationAuthorization('pending conflict trace')))
+    disabled = asyncio.run(call(Scripted(candidates, statuses, [edge]), ['action_items'], req=req))
+    assert enabled.status_code == disabled.status_code
+    enabled_body, disabled_body = enabled.json(), disabled.json()
+    if enabled.status_code == 200:
+        for timestamp in ('started_at', 'completed_at'):
+            enabled_body['processing'].pop(timestamp)
+            disabled_body['processing'].pop(timestamp)
+    assert enabled_body == disabled_body
+    assert len(traces) == 1
+    trace = traces[0].validate()
+    pending = trace.independent_temporal_results[0]
+    assert pending.raw_expression == 'Friday' and pending.resolution is None
+    assert pending.expression_source_ids == pending.context_source_ids == ()
+    assert len(pending.pending_relationships) == 1
+    if scenario == 'clear':
+        assert enabled.status_code == 200
+        assert trace.publication_temporal_results[0].raw_expression is None
+        with pytest.raises(ValueError):
+            replace(trace, independent_temporal_results=(replace(pending, pending_relationships=()),
+                *trace.independent_temporal_results[1:])).validate()
+        with pytest.raises(ValueError):
+            replace(trace, publication_temporal_results=trace.publication_temporal_results[1:]).validate()
+        with pytest.raises(ValueError):
+            replace(trace, independent_temporal_results=(replace(pending,
+                pending_relationships=(replace(pending.pending_relationships[0], right_claim_id='actions[99].task'),)),
+                *trace.independent_temporal_results[1:])).validate()
+    elif scenario == 'reject':
+        assert enabled.status_code == 200
+        assert [item.target_id for item in trace.publication_temporal_results] == ['actions[2]']
+        disposition = next(item for item in trace.dispositions if item.target_id == 'actions[0]')
+        assert (disposition.kind, disposition.cause) == ('rejected', 'raw_evidence_invalid')
+        with pytest.raises(ValueError):
+            replace(trace, dispositions=tuple(replace(item, cause='mandatory_not_supported')
+                if item.target_id == 'actions[0]' else item for item in trace.dispositions)).validate()
+    else:
+        assert enabled.status_code == 502
+        assert trace.publication_temporal_results is None
+        assert trace.terminal_outcome.kind == 'failed'
+
+
 def test_builder_rejects_tampered_trusted_state():
     from app.services.grouped_publication import GroupedPublicationProcessor
     from app.services.grouped_response_builder import GroupedResponseBuilder

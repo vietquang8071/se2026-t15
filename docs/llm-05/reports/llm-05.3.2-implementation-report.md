@@ -18,6 +18,14 @@ Candidate content captured before source validation previously had only a snapsh
 
 Diagnostics-enabled HTTP tests assert sink delivery for context-assisted exact dates and ranges, unresolved deadlines, missing and safely cleared deadlines, and conflict downgrades. They exercise invalid provenance and failed-stage candidate substitution with a recomputed local binding. These scripted tests establish diagnostic behavior, not model semantic accuracy.
 
+### Pending temporal conflicts after `d895a67`
+
+The previous diagnostic validator assumed every non-null raw expression had verified expression sources and required identical independent and conflict-stage Action targets. A safeguarded Action can instead hold an invalid raw span temporarily while its verified conflict relationships are pending. Conflict processing may clear that expression or reject the Action, so either assumption could discard a valid trace.
+
+Independent temporal snapshots now capture the actual pending relationships from the safeguarded state without presenting candidate source references as verified temporal evidence. Validation binds them to the original Action and verified relationship inventory, supported raw claim, invalid own-source span, request and execution through the existing stage and publication bindings. A successful conflict stage must clear the pending expression or record rejection of that exact Action for invalid raw evidence; added or unexplained missing temporal targets are rejected. Partial failure traces retain the available independent state without fabricating a conflict outcome. This changes diagnostics only and does not rerun temporal or publication processing.
+
+Diagnostics-enabled HTTP cases reuse the pending conflict fixtures for safe clearing, rejection alongside another publishable Action, and terminal failure. They assert sink delivery, compare enabled and disabled business responses allowing actual processing timestamps to differ, and exercise substituted pending relationships, unexplained target removal and invalid dispositions. Scripted verdicts do not establish model semantic accuracy.
+
 ### Stage telemetry
 
 `GenerationStageMetadata` now records a unique stage execution ID, effective generation settings, monotonic elapsed time, finish/failure categories, separately reported reasoning tokens, reported cost, upstream route, artifact/source-valid counts, verifier claim/relationship counts, and a SHA-256 digest of the actual rendered messages. The observation binding includes these fields and the execution/stage association.
@@ -85,6 +93,14 @@ The mapping reports executed test nodes, not model semantic accuracy. HTTP accep
 ## Validation
 
 All Python checks ran from `apps/llm-service` in the locked offline environment.
+
+For the pending temporal correction, the three new diagnostics-enabled HTTP scenarios passed (**3 passed in 18.38s**). The affected HTTP, conflict, final-publication and diagnostics suites then ran together:
+
+```text
+env UV_CACHE_DIR=/tmp/llm-uv-cache uv run --locked --offline --extra test python -m pytest -q tests/integration/test_grouped_http.py tests/integration/test_grouped_conflicts.py tests/integration/test_grouped_final_publication.py tests/unit/services/test_grouped_diagnostics.py
+```
+
+Result: **173 passed in 381.85s**. No new full regression was run for this diagnostics-only correction; the 3,280-test full run and canonical mapping below are evidence from `d895a67`. N09 Follow-up and X13 remain deferred, and the scripted tests do not establish live model semantic accuracy.
 
 For the final diagnostics corrections, the affected diagnostics, HTTP and stage-model run passed **174 tests in 174.77s** before the final review-invariant additions. The focused temporal and candidate cases passed **14 tests in 66.38s** after those additions. An earlier full run was interrupted before completion to include the review-invariant additions. The final full run was:
 
