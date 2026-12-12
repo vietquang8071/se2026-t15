@@ -241,6 +241,50 @@ test(
       error: null,
     });
 
+    // APP-07: import immutable Revision 1 from real Audio Service and create
+    // Revision 2 with per-segment speaker split & text edit via Next.js rewrite.
+    const rev1Res = await fetch(`${meeting}/transcript`, { headers });
+    assert.equal(rev1Res.status, 200, await rev1Res.clone().text());
+    const rev1 = await rev1Res.json();
+    assert.equal(rev1.revision_number, 1);
+    assert.equal(rev1.segments.length, 1);
+    assert.equal(rev1.segments[0].text, "Xin chào");
+
+    const rev2Res = await fetch(`${meeting}/transcript/revisions`, {
+      method: "POST",
+      headers: { ...json, Cookie: owner },
+      body: JSON.stringify({
+        base_revision_id: rev1.revision_id,
+        segment_edits: [
+          {
+            segment_id: rev1.segments[0].id,
+            speaker: "speaker_2",
+            speaker_name: "Thành viên B",
+            text: "Xin chào nhóm dự án",
+          },
+        ],
+      }),
+    });
+    assert.equal(rev2Res.status, 201, await rev2Res.clone().text());
+    const rev2 = await rev2Res.json();
+    assert.equal(rev2.revision_number, 2);
+    assert.equal(rev2.parent_revision_id, rev1.revision_id);
+    assert.equal(rev2.segments[0].speaker, "speaker_2");
+    assert.equal(rev2.segments[0].text, "Xin chào nhóm dự án");
+    assert.equal(rev2.segments[0].start, rev1.segments[0].start);
+    assert.equal(rev2.segments[0].end, rev1.segments[0].end);
+
+    // Revision 1 in App and raw transcript in Audio Service remain immutable
+    const rev1Check = await (
+      await fetch(
+        `${meeting}/transcript?revision_id=${encodeURIComponent(rev1.revision_id)}`,
+        { headers },
+      )
+    ).json();
+    assert.equal(rev1Check.segments[0].text, "Xin chào");
+    const audioDirect = await audio.transcript(row.audioId);
+    assert.equal(audioDirect.segments[0].text, "Xin chào");
+
     const full = await fetch(`${meeting}/media`, { headers });
     assert.equal(full.status, 200);
     assert.equal(
