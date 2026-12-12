@@ -13,18 +13,32 @@ import { Prisma } from "../generated/prisma/client.js";
 import { PrismaService } from "../prisma.service.js";
 import { inspectAudio } from "./audio-inspection.js";
 import type { AudioMetadata } from "./audio-inspection.js";
-import { AudioServiceError } from "./audio-types.js";
-import type { AudioTranscript } from "./audio-types.js";
+import { AudioServiceError, positiveNumber } from "./audio-types.js";
+import type {
+  AudioTranscript,
+  TranscriptionOptions,
+} from "./audio-types.js";
 import { prepareAudio } from "./audio-media.js";
-import {
-  DIARIZATION_MODEL,
-  openAIKey,
-  transcribeWithDiarization,
-} from "./audio-provider.js";
+import { activeSttProvider } from "./audio-provider.js";
+import type { SpeechDiarizationProvider } from "./audio-provider.js";
 import { buildTranscript, validateDiarization } from "./audio-transcript.js";
 
 function json(value: unknown): Prisma.InputJsonValue {
   return JSON.parse(JSON.stringify(value));
+}
+
+function positiveInteger(name: string, fallback: number, max: number) {
+  const value = positiveNumber(name, fallback, max);
+  if (!Number.isInteger(value)) {
+    throw new Error(`Invalid configuration: ${name}`);
+  }
+  return value;
+}
+
+interface ActiveJob {
+  audioId: string;
+  controller: AbortController;
+  done: Promise<void>;
 }
 
 @Injectable()
@@ -38,13 +52,12 @@ export class AudioService implements OnModuleInit, OnModuleDestroy {
   private lock?: pg.Client;
   private timer?: NodeJS.Timeout;
   private tickPromise?: Promise<void>;
+  private lastCleanupAt = 0;
   private stopping = false;
-  private active?: {
-    audioId: string;
-    controller: AbortController;
-    done: Promise<void>;
-  };
-  provider = transcribeWithDiarization;
+  private readonly activeJobs = new Map<string, ActiveJob>();
+  private activePrepares = 0;
+  private readonly prepareWaiters: Array<() => void> = [];
+  provider?: SpeechDiarizationProvider["transcribe"];
   uploads = 0;
 
   constructor(private readonly prisma: PrismaService) {}
@@ -53,6 +66,63 @@ export class AudioService implements OnModuleInit, OnModuleDestroy {
   }
   get available() {
     return !this.stopping && Boolean(this.lock);
+  }
+  get sttProvider(): SpeechDiarizationProvider {
+    return activeSttProvider();
+  }
+  private get workerConcurrency() {
+    return positiveInteger("AUDIO_WORKER_CONCURRENCY", 3, 8);
+  }
+  private get prepareConcurrency() {
+    return positiveInteger("AUDIO_PREPARE_CONCURRENCY", 2, 4);
+  }
+
+  private async acquirePrepareSlot(signal: AbortSignal): Promise<() => void> {
+    signal.throwIfAborted();
+    if (this.activePrepares >= this.prepareConcurrency) {
+      await new Promise<void>((resolveSlot, rejectSlot) => {
+        const onAbort = () => {
+          const idx = this.prepareWaiters.indexOf(grant);
+          if (idx !== -1) this.prepareWaiters.splice(idx, 1);
+          rejectSlot(signal.reason);
+        };
+        const grant = () => {
+          signal.removeEventListener("abort", onAbort);
+          resolveSlot();
+        };
+        signal.addEventListener("abort", onAbort, { once: true });
+        this.prepareWaiters.push(grant);
+      });
+    }
+    this.activePrepares++;
+    let released = false;
+    return () => {
+      if (released) return;
+      released = true;
+      this.activePrepares = Math.max(0, this.activePrepares - 1);
+      const next = this.prepareWaiters.shift();
+      if (next) next();
+    };
+  }
+
+  private abortAllJobs() {
+    for (const active of this.activeJobs.values()) {
+      active.controller.abort();
+    }
+  }
+
+  private logEvent(
+    level: "log" | "warn" | "error",
+    event: string,
+    fields: Record<string, string | number | boolean | null | undefined>,
+  ) {
+    this.logger[level](
+      JSON.stringify({
+        event,
+        service: "audio",
+        ...fields,
+      }),
+    );
   }
 
   async onModuleInit() {
@@ -73,11 +143,14 @@ export class AudioService implements OnModuleInit, OnModuleDestroy {
         "Another audio service instance already owns this database",
       );
     }
-    this.lock.on("error", () => {
+    const handleLockLost = () => {
+      if (this.stopping) return;
       this.stopping = true;
-      this.active?.controller.abort();
-      this.logger.error("Audio worker database lock lost; restart the service");
-    });
+      this.abortAllJobs();
+      this.logEvent("error", "worker_lock_lost", {});
+    };
+    this.lock.on("error", handleLockLost);
+    this.lock.on("end", handleLockLost);
     await mkdir(this.incoming, { recursive: true });
     for (const file of await readdir(this.incoming))
       await rm(join(this.incoming, file), { recursive: true, force: true });
@@ -109,9 +182,11 @@ export class AudioService implements OnModuleInit, OnModuleDestroy {
   async onModuleDestroy() {
     this.stopping = true;
     if (this.timer) clearInterval(this.timer);
-    this.active?.controller.abort();
+    this.abortAllJobs();
     await this.tickPromise;
-    await this.active?.done;
+    await Promise.allSettled(
+      [...this.activeJobs.values()].map((active) => active.done),
+    );
     await this.lock?.end();
   }
 
@@ -131,7 +206,12 @@ export class AudioService implements OnModuleInit, OnModuleDestroy {
     return asset;
   }
 
-  async upload(file: Express.Multer.File, retention: unknown) {
+  async upload(
+    file: Express.Multer.File,
+    retention: unknown,
+    signal?: AbortSignal,
+  ) {
+    const startedAt = Date.now();
     try {
       if (retention !== "30" && retention !== "60")
         throw new AudioServiceError("INVALID_RETENTION_DAYS", 400);
@@ -145,6 +225,7 @@ export class AudioService implements OnModuleInit, OnModuleDestroy {
         {
           ffmpegPath: process.env.FFMPEG_PATH,
           ffprobePath: process.env.FFPROBE_PATH,
+          signal,
         },
       );
       const id = randomUUID();
@@ -165,6 +246,14 @@ export class AudioService implements OnModuleInit, OnModuleDestroy {
               createdAt.getTime() + Number(retention) * 86400_000,
             ),
           },
+        });
+        this.logEvent("log", "audio_uploaded", {
+          audio_id: id,
+          format: metadata.format,
+          size_bytes: metadata.size_bytes,
+          duration_sec: metadata.duration_sec,
+          retention_days: Number(retention),
+          duration_ms: Date.now() - startedAt,
         });
         return this.publicMetadata(asset.id);
       } catch (error) {
@@ -191,9 +280,14 @@ export class AudioService implements OnModuleInit, OnModuleDestroy {
     };
   }
 
-  async process(id: string, condition?: string) {
+  async process(
+    id: string,
+    condition?: string,
+    options?: TranscriptionOptions,
+  ) {
     await this.get(id);
-    if (!openAIKey()) throw new AudioServiceError("OPENAI_KEY_MISSING", 503);
+    const stt = this.sttProvider;
+    if (!stt.hasKey()) throw new AudioServiceError(stt.missingKeyCode(), 503);
     return this.db.$transaction(async (tx) => {
       // Lock the asset so DELETE and concurrent process requests serialize.
       await tx.$queryRaw`SELECT id FROM "AudioAsset" WHERE id = ${id}::uuid FOR UPDATE`;
@@ -214,12 +308,36 @@ export class AudioService implements OnModuleInit, OnModuleDestroy {
       if (job?.status === "failed") {
         if (job.attempts >= 3)
           throw new AudioServiceError("JOB_RETRY_LIMIT", 409);
+        const existingCheckpoints =
+          job.checkpoints &&
+          typeof job.checkpoints === "object" &&
+          !Array.isArray(job.checkpoints)
+            ? { ...(job.checkpoints as Record<string, unknown>) }
+            : {};
+        if (options && !existingCheckpoints.diarization) {
+          existingCheckpoints._options = options;
+        }
         job = await tx.audioJob.update({
           where: { id: job.id },
-          data: { status: "queued", stage: "queued", errorCode: null },
+          data: {
+            status: "queued",
+            stage: "queued",
+            errorCode: null,
+            ...(options &&
+              !existingCheckpoints.diarization && {
+                checkpoints: json(existingCheckpoints),
+              }),
+          },
         });
       }
-      if (!job) job = await tx.audioJob.create({ data: { audioId: id } });
+      if (!job) {
+        job = await tx.audioJob.create({
+          data: {
+            audioId: id,
+            ...(options && { checkpoints: json({ _options: options }) }),
+          },
+        });
+      }
       return { job_id: job.id, audio_id: id, status: job.status };
     });
   }
@@ -295,9 +413,10 @@ export class AudioService implements OnModuleInit, OnModuleDestroy {
         data: { status: "deleted", transcript: Prisma.DbNull },
       });
     });
-    if (this.active?.audioId === id) {
-      this.active.controller.abort();
-      await this.active.done;
+    const active = this.activeJobs.get(id);
+    if (active) {
+      active.controller.abort();
+      await active.done;
     }
     await rm(join(this.root, id), { recursive: true, force: true });
     await this.db.audioAsset.deleteMany({ where: { id, status: "deleted" } });
@@ -323,20 +442,35 @@ export class AudioService implements OnModuleInit, OnModuleDestroy {
   private async tick() {
     if (this.stopping) return;
     try {
-      // Expiry must run even while a long provider request is in flight.
-      await this.cleanup();
-      if (this.stopping || this.active) return;
-      const job = await this.db.audioJob.findFirst({
-        where: { status: "queued" },
+      // Expiry reads are blocked immediately in get(); run physical cleanup every 30s.
+      const now = Date.now();
+      if (now - this.lastCleanupAt >= 30_000) {
+        this.lastCleanupAt = now;
+        await this.cleanup();
+      }
+      const slots = this.workerConcurrency - this.activeJobs.size;
+      if (this.stopping || slots <= 0) return;
+      const activeIds = [...this.activeJobs.keys()];
+      const jobs = await this.db.audioJob.findMany({
+        where: {
+          status: "queued",
+          ...(activeIds.length > 0 && { audioId: { notIn: activeIds } }),
+        },
         orderBy: { createdAt: "asc" },
+        take: slots,
       });
-      if (!job || this.stopping) return;
-      const controller = new AbortController();
-      const done = this.run(job.id, job.audioId, controller.signal);
-      this.active = { audioId: job.audioId, controller, done };
-      void done.finally(() => {
-        if (this.active?.done === done) this.active = undefined;
-      });
+      for (const job of jobs) {
+        if (this.stopping || this.activeJobs.has(job.audioId)) continue;
+        const controller = new AbortController();
+        const done = this.run(job.id, job.audioId, controller.signal);
+        const entry: ActiveJob = { audioId: job.audioId, controller, done };
+        this.activeJobs.set(job.audioId, entry);
+        void done.finally(() => {
+          if (this.activeJobs.get(job.audioId) === entry) {
+            this.activeJobs.delete(job.audioId);
+          }
+        });
+      }
     } catch {
       this.logger.error("Audio worker tick failed; will retry");
     }
@@ -365,13 +499,17 @@ export class AudioService implements OnModuleInit, OnModuleDestroy {
           progress: 5,
         },
       });
+      const stt = this.sttProvider;
       const checkpoints = job.checkpoints as Record<string, unknown>;
       const configuration = JSON.stringify({
         version: 2,
-        model: DIARIZATION_MODEL,
+        provider: stt.id,
+        model: stt.model,
       });
       // A legacy checkpoint must never be treated as a v2 response.
-      const checkpointKeys = Object.keys(checkpoints);
+      const checkpointKeys = Object.keys(checkpoints).filter(
+        (key) => key !== "_options",
+      );
       if (
         checkpointKeys.some((key) => key.startsWith("whisper_")) ||
         (checkpointKeys.length > 0 && !checkpoints._configuration)
@@ -403,11 +541,30 @@ export class AudioService implements OnModuleInit, OnModuleDestroy {
       const directory = join(this.root, audioId, "processed");
       signal.throwIfAborted();
       preparedByThisRun = true;
-      const prepared = await prepareAudio(
-        join(this.root, asset.sourceKey),
-        directory,
-        signal,
-      );
+      const prepareStartedAt = Date.now();
+      const releasePrepare = await this.acquirePrepareSlot(signal);
+      let prepared;
+      try {
+        prepared = await prepareAudio(
+          join(this.root, asset.sourceKey),
+          directory,
+          signal,
+          {
+            format: stt.mediaFormat,
+            skipProviderMedia: Boolean(checkpoints.diarization),
+          },
+        );
+      } finally {
+        releasePrepare();
+      }
+      this.logEvent("log", "job_stage_prepared", {
+        audio_id: audioId,
+        job_id: jobId,
+        provider: stt.id,
+        model: stt.model,
+        reused_checkpoint: Boolean(checkpoints.diarization),
+        duration_ms: Date.now() - prepareStartedAt,
+      });
       const beforeCall = async () => {
         signal.throwIfAborted();
         await this.get(audioId);
@@ -429,12 +586,35 @@ export class AudioService implements OnModuleInit, OnModuleDestroy {
         where: { id: jobId },
         data: { stage: "transcribing_diarizing", progress: 30 },
       });
+      const providerStartedAt = Date.now();
+      const transcribeFn = this.provider ?? stt.transcribe;
+      const options = checkpoints._options as TranscriptionOptions | undefined;
       const turns = validateDiarization(
         checkpoints.diarization ??
-          (await this.provider(prepared.mp3, signal, beforeCall)),
+          (await transcribeFn(
+            prepared.providerMedia,
+            signal,
+            beforeCall,
+            options,
+          )),
         prepared.duration,
       );
-      if (!checkpoints.diarization) await save("diarization", turns);
+      if (!checkpoints.diarization) {
+        await save("diarization", turns);
+        this.logEvent("log", "job_stage_transcribed", {
+          audio_id: audioId,
+          job_id: jobId,
+          provider: stt.id,
+          model: stt.model,
+          segments: turns.segments.length,
+          duration_ms: Date.now() - providerStartedAt,
+        });
+      }
+      if (prepared.providerMedia !== prepared.wav) {
+        await rm(prepared.providerMedia, { force: true }).catch(
+          () => undefined,
+        );
+      }
       await this.db.audioJob.update({
         where: { id: jobId },
         data: { stage: "building_transcript", progress: 90 },
@@ -444,6 +624,7 @@ export class AudioService implements OnModuleInit, OnModuleDestroy {
         metadata.duration_sec,
         metadata.audio_start_sec ?? 0,
         turns,
+        stt.model,
       );
       signal.throwIfAborted();
       await this.db.$transaction(async (tx) => {
@@ -466,6 +647,14 @@ export class AudioService implements OnModuleInit, OnModuleDestroy {
           },
         });
       });
+      this.logEvent("log", "job_completed", {
+        audio_id: audioId,
+        job_id: jobId,
+        provider: stt.id,
+        model: stt.model,
+        segments: transcript.segments.length,
+        speakers: transcript.speakers.length,
+      });
     } catch (error) {
       if (signal.aborted && this.stopping) return; // startup recovers running jobs
       if (preparedByThisRun)
@@ -479,6 +668,11 @@ export class AudioService implements OnModuleInit, OnModuleDestroy {
           : signal.aborted
             ? "JOB_CANCELLED"
             : "AUDIO_JOB_FAILED";
+      this.logEvent("warn", "job_failed", {
+        audio_id: audioId,
+        job_id: jobId,
+        error_code: code,
+      });
       try {
         await this.db.audioJob.updateMany({
           where: { id: jobId },

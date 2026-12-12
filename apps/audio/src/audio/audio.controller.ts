@@ -32,6 +32,7 @@ import { AudioService } from "./audio.service.js";
 import { AudioInspectionError, MAX_AUDIO_BYTES } from "./audio-inspection.js";
 import type { AudioMetadata } from "./audio-inspection.js";
 import { AudioServiceError } from "./audio-types.js";
+import { parseProcessOptions } from "./audio-provider.js";
 import {
   exportTranscript,
   exportTypes,
@@ -96,6 +97,11 @@ export class AudioController {
       throw new AudioServiceError("UPLOAD_BUSY", 429, 2);
     this.audio.uploads++;
     const stagedPaths: string[] = [];
+    const uploadAbort = new AbortController();
+    const onAborted = () => {
+      if (!response.writableEnded) uploadAbort.abort();
+    };
+    response.once("close", onAborted);
     try {
       const handler = multer({
         storage: multer.diskStorage({
@@ -137,9 +143,11 @@ export class AudioController {
       const result = await this.audio.upload(
         request.file,
         request.body?.retention_days,
+        uploadAbort.signal,
       );
       response.status(201).json(result);
     } finally {
+      response.off("close", onAborted);
       this.audio.uploads--;
       if (request.file) stagedPaths.push(request.file.path);
       for (const path of new Set(stagedPaths)) await rm(path, { force: true });
@@ -161,11 +169,13 @@ export class AudioController {
   process(
     @Param("id") id: string,
     @Headers("x-audio-process-if") condition?: string,
+    @Body() body?: unknown,
   ) {
     if (condition !== undefined && !/^(new|[12])$/.test(condition)) {
       throw new AudioServiceError("INVALID_PROCESS_CONDITION", 400);
     }
-    return this.audio.process(id, condition);
+    const options = parseProcessOptions(body);
+    return this.audio.process(id, condition, options);
   }
 
   @Get(":id/transcript")
@@ -269,6 +279,10 @@ export class AudioController {
         .set("Content-Range", `bytes ${start}-${end}/${size}`);
     }
     response.set("Content-Length", String(end - start + 1));
+    if (request.method === "HEAD") {
+      response.end();
+      return;
+    }
     const stream = createReadStream(path, { start, end });
     stream.on("error", () => {
       if (!response.headersSent) response.status(404).end();

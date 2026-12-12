@@ -141,6 +141,7 @@ jobs:
     env:
       AUDIO_DATABASE_URL: postgresql://meeting_minutes:meeting_minutes@127.0.0.1:5432/meeting_minutes_audio?schema=public
       AUDIO_API_KEY: ci-audio-test-key-at-least-24-characters
+      ASSEMBLYAI_API_KEY: offline-test-no-real-provider
       OPENAI_API_KEY: offline-test-no-real-provider
       AUDIO_PDF_FONT: /usr/share/fonts/truetype/dejavu/DejaVuSans.ttf
     steps:

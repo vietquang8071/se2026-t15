@@ -1,6 +1,6 @@
 # Independent Audio API
 
-Service NestJS riêng cho upload → chuẩn hóa → OpenAI transcription +
+Service NestJS riêng cho upload → chuẩn hóa → AssemblyAI STT 3.7 (`assemblyai-stt-3-7`, mặc định; hỗ trợ fallback OpenAI `gpt-4o-transcribe-diarize`) transcription +
 diarization → transcript → export. Không khởi động App, không dùng model Meeting
 hoặc database của App, không chạy model/GPU local.
 
@@ -17,8 +17,8 @@ hoặc database của App, không chạy model/GPU local.
 ## Chạy local từ root repo
 
 Yêu cầu Node >=22.18, pnpm 11, PostgreSQL, FFmpeg/FFprobe và font DejaVu Sans.
-Giữ API key trong `.env` root; hỗ trợ cả `OPENAI_API_KEY` và `OpenAI_API_KEY`.
-`AUDIO_API_KEY` là secret **khác** với key OpenAI, tối thiểu 24 ký tự.
+Giữ API key trong `.env` root: `ASSEMBLYAI_API_KEY` cho provider mặc định `assemblyai` (và tùy chọn `OPENAI_API_KEY` nếu bật `AUDIO_STT_PROVIDER=openai`).
+`AUDIO_API_KEY` là secret **khác** với key provider, tối thiểu 24 ký tự.
 
 ```sh
 pnpm install
@@ -38,7 +38,16 @@ AUDIO_PORT=3002
 AUDIO_HOST=127.0.0.1
 AUDIO_DATABASE_URL=postgresql://meeting_minutes:meeting_minutes@localhost:5432/meeting_minutes_audio?schema=public
 AUDIO_API_KEY=<secret-rieng-toi-thieu-24-ky-tu>
-OPENAI_API_KEY=<openai-key>
+AUDIO_STT_PROVIDER=assemblyai
+ASSEMBLYAI_API_KEY=<assemblyai-key>
+# Tùy chọn nâng cao:
+# ASSEMBLYAI_MAX_SEGMENT_SEC=15
+# ASSEMBLYAI_PROMPT=
+# ASSEMBLYAI_KEYTERMS=
+# AUDIO_WORKER_CONCURRENCY=3
+# AUDIO_PREPARE_CONCURRENCY=2
+# Fallback khi đặt AUDIO_STT_PROVIDER=openai:
+# OPENAI_API_KEY=<openai-key>
 ```
 
 Mặc định media ở `data/audio` tại root repo, đã gitignore. Có thể đặt
@@ -72,6 +81,8 @@ Sau khi service sẵn sàng:
 
 ```sh
 pnpm audio:file /duong/dan/cuoc-hop.mp4 artifacts/private/audio-result 30
+# Kèm ngữ cảnh và từ khóa tên riêng hiếm (tùy chọn):
+pnpm audio:file /duong/dan/cuoc-hop.mp4 artifacts/private/audio-result 30 --prompt "Cuộc họp dự án X" --keyterms "ProjectX,OKR"
 # Tiếp tục poll/tải audio_id có sẵn, không upload bản mới:
 pnpm audio:file audio:<audio_id> artifacts/private/audio-result
 ```
@@ -97,37 +108,18 @@ App chịu trách nhiệm thông báo gần hạn.
 
 ## Pipeline và giới hạn
 
-1. Upload kiểm tra container/MIME/codec, một audio track và full decode trước persist.
-2. POST process trả 202 + job_id. Mỗi audio có một job, gọi lặp trả cùng ID.
-3. Worker tạo WAV PCM16 mono/16 kHz và MP3 32 kbps toàn audio; giữ file gốc.
-4. Một request `gpt-4o-transcribe-diarize` nhận MP3 với `diarized_json`,
-   `chunking_strategy=auto` và `language=vi`. Không chia audio thành nhiều
-   request trong ứng dụng. File MP3 phải nhỏ hơn 24.000.000 bytes, nếu không
-   service trả `PROVIDER_FILE_TOO_LARGE`.
-5. Validate segment, giữ text và ranh giới của provider, gán ID người nói theo
-   thứ tự xuất hiện, cộng source offset cho MP4. Transcript mới là schema v2,
-   có timestamp theo segment, không có timestamp theo từ.
-6. Lưu checkpoint và transcript trong PostgreSQL; các export dùng transcript
-   hiện tại nên đổi tên speaker phản ánh vào mọi định dạng.
+1. Upload kiểm tra container/MIME/codec, một audio track và full decode trước persist (tự hủy FFmpeg nếu client ngắt kết nối sớm).
+2. POST process trả 202 + job_id (hỗ trợ body JSON tùy chọn `{ prompt, keyterms, speaker_options }`). Mỗi audio có một job, gọi lặp trả cùng ID.
+3. Worker pool đồng thời có giới hạn (`AUDIO_WORKER_CONCURRENCY=3`, `AUDIO_PREPARE_CONCURRENCY=2`) tạo WAV PCM16 mono/16 kHz lossless cho AssemblyAI (bỏ qua bước nén MP3 lossy; chỉ tạo MP3 bitrate thích ứng `96k/64k/48k/32k` khi dùng fallback `openai` và dọn file MP3 tạm sau khi hoàn tất); giữ file gốc.
+4. Nhánh mặc định AssemblyAI tải WAV lên `/v2/upload`, gửi `speech_models: ["assemblyai-stt-3-7"]` với `language_code: "vi"`, `speaker_labels: true`, `punctuate: true`, `format_text: true`, poll `/v2/transcript/{id}`, tách các utterance nguyên khối dài vượt `ASSEMBLYAI_MAX_SEGMENT_SEC` (mặc định `15s`) dựa hoàn toàn trên mốc từ thực (`words[]`), và gửi best-effort `DELETE /v2/transcript/{id}` sau khi hoàn tất.
+5. Validate segment, chuẩn hóa Unicode NFC, cắt khoảng trắng thừa, làm tròn mốc thời gian mức mili-giây, gán ID người nói theo thứ tự xuất hiện và cộng source offset cho MP4. Transcript mới là schema v2, có timestamp theo segment, không lưu mảng `words`.
+6. Lưu checkpoint và transcript trong PostgreSQL; các export dùng transcript hiện tại nên đổi tên speaker phản ánh vào mọi định dạng.
 
-Provider timeout mặc định 600 giây/request, có thể đổi qua `OPENAI_TIMEOUT_MS`
-(tối đa 600 giây). Retry tối đa ba attempt cho lỗi network/429/5xx; auth,
-quota và request lỗi không retry âm thầm. Job thất bại có thể gọi process lại,
-tối đa ba lần chạy. Checkpoint được tái sử dụng khi retry/restart và
-`provider_calls` đếm từng attempt thật. Crash sau provider trả nhưng trước khi
-commit checkpoint có thể phải gọi lại; không cam kết exactly-once.
+Provider timeout mặc định 600 giây/request (`ASSEMBLYAI_TIMEOUT_MS` hoặc `OPENAI_TIMEOUT_MS`, tối đa 600 giây). Retry tối đa ba attempt có jitter cho lỗi network/429/5xx; auth, quota và request lỗi không retry âm thầm. Job thất bại có thể gọi process lại, tối đa ba lần chạy. Checkpoint được tái sử dụng khi retry/restart và `provider_calls` đếm từng attempt thật. Crash sau provider trả nhưng trước khi commit checkpoint có thể phải gọi lại; không cam kết exactly-once.
 
-Transcript v1 đã hoàn thành vẫn đọc, đổi tên và export theo cấu trúc cũ. Job
-cũ chưa hoàn thành có checkpoint không tương thích thất bại với
-`LEGACY_PIPELINE_CHECKPOINT`; file nguồn và checkpoint được giữ lại. Để chạy
-pipeline mới, upload lại file thành asset mới; không đổi cấu trúc dữ liệu cũ.
-Job v2 từ chối checkpoint cấu hình khác bằng `JOB_CONFIGURATION_CHANGED`.
+Transcript v1 đã hoàn thành vẫn đọc, đổi tên và export theo cấu trúc cũ. Job cũ chưa hoàn thành có checkpoint không tương thích thất bại với `LEGACY_PIPELINE_CHECKPOINT`; file nguồn và checkpoint được giữ lại. Để chạy pipeline mới, upload lại file thành asset mới; không đổi cấu trúc dữ liệu cũ. Job v2 từ chối checkpoint cấu hình khác bằng `JOB_CONFIGURATION_CHANGED`.
 
-Speaker là nhãn suy luận, không xác minh danh tính và có thể gán sai. Dữ liệu
-không chắc chắn cần được review; không có timestamp từng từ trong transcript v2.
-Model `gpt-4o-transcribe-diarize` đã được OpenAI thông báo ngừng hoạt động ngày
-26/02/2027. Đây là lựa chọn ngắn hạn; cần thay provider và kiểm thử contract
-trước thời điểm đó. [Tài liệu OpenAI](https://developers.openai.com/api/docs/guides/speech-to-text#speaker-diarization).
+Speaker là nhãn suy luận, không xác minh danh tính và có thể gán sai. Dữ liệu không chắc chắn cần được review. Nhánh fallback `AUDIO_STT_PROVIDER=openai` (`gpt-4o-transcribe-diarize`) chỉ giữ cho tương thích ngược trước mốc ngừng hoạt động 26/02/2027 của OpenAI.
 
 ## Kiểm thử
 

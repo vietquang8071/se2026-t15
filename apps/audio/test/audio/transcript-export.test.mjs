@@ -40,7 +40,7 @@ test("preserves provider text, segment boundaries, overlap and deterministic spe
   );
   assert.ok(result.segments.every((s) => !("words" in s)));
   assert.deepEqual(result.models, {
-    transcription_and_diarization: "gpt-4o-transcribe-diarize",
+    transcription_and_diarization: "assemblyai-stt-3-7",
   });
 });
 
@@ -279,6 +279,42 @@ test("rejects prototype keys and non-string export formats", async () => {
       code: "INVALID_EXPORT_FORMAT",
     });
   }
+});
+
+test("trims leading/trailing whitespace, normalizes NFC and rounds float timestamp noise to milliseconds", () => {
+  const data = validateDiarization(
+    {
+      segments: [
+        {
+          start: 2.1319999999999997,
+          end: 6.981999999999999,
+          speaker: "A",
+          text: "  Cha\u0300o m\u1ecdi ng\u01b0\u1eddi!  ",
+        },
+      ],
+    },
+    10,
+  );
+  const transcript = buildTranscript("a", 10, 0, data);
+  assert.equal(transcript.segments[0].start, 2.132);
+  assert.equal(transcript.segments[0].end, 6.982);
+  assert.equal(transcript.segments[0].text, "Chào mọi người!");
+  assert.equal(transcript.text, "Chào mọi người!");
+});
+
+test("Excel Metadata sheet includes schema_version, language, source_audio_start_sec and model", async () => {
+  const transcript = fixture();
+  const workbook = new ExcelJS.Workbook();
+  await workbook.xlsx.load(await exportTranscript(transcript, "xlsx"));
+  const rows = [];
+  workbook.getWorksheet("Metadata").eachRow((row) => {
+    rows.push([row.getCell(1).value, row.getCell(2).value]);
+  });
+  const map = Object.fromEntries(rows);
+  assert.equal(map.schema_version, 2);
+  assert.equal(map.language, "vi");
+  assert.equal(map.source_audio_start_sec, 1);
+  assert.equal(map.model, "assemblyai-stt-3-7");
 });
 
 test("positiveNumber falls back on blank env values and rejects invalid bounds", () => {

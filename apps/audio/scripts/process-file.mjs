@@ -2,11 +2,37 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { basename, resolve, join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 
+const rawArgs = process.argv.slice(2);
+const positionals = [];
+const processOptions = {};
+for (let i = 0; i < rawArgs.length; i++) {
+  const arg = rawArgs[i];
+  if (arg === "--prompt" && i + 1 < rawArgs.length) {
+    processOptions.prompt = rawArgs[++i];
+  } else if (arg === "--keyterms" && i + 1 < rawArgs.length) {
+    processOptions.keyterms = rawArgs[++i]
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean);
+  } else if (arg === "--min-speakers" && i + 1 < rawArgs.length) {
+    processOptions.speaker_options = {
+      ...processOptions.speaker_options,
+      min_speakers_expected: Number(rawArgs[++i]),
+    };
+  } else if (arg === "--max-speakers" && i + 1 < rawArgs.length) {
+    processOptions.speaker_options = {
+      ...processOptions.speaker_options,
+      max_speakers_expected: Number(rawArgs[++i]),
+    };
+  } else {
+    positionals.push(arg);
+  }
+}
 const [file, destination = "artifacts/private/audio-result", retention = "30"] =
-  process.argv.slice(2);
+  positionals;
 if (!file)
   throw new Error(
-    "Usage: pnpm audio:file /path/to/audio [output-directory] [30|60]",
+    "Usage: pnpm audio:file /path/to/audio [output-directory] [30|60] [--prompt ...] [--keyterms a,b] [--min-speakers N] [--max-speakers N]",
   );
 const base =
   process.env.AUDIO_BASE_URL ??
@@ -34,8 +60,15 @@ if (file.startsWith("audio:")) {
   ).json();
 }
 console.log(`audio_id: ${uploaded.audio_id}`);
+const hasProcessOptions = Object.keys(processOptions).length > 0;
 const started = await (
-  await request(`/api/audio/${uploaded.audio_id}/process`, { method: "POST" })
+  await request(`/api/audio/${uploaded.audio_id}/process`, {
+    method: "POST",
+    ...(hasProcessOptions && {
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(processOptions),
+    }),
+  })
 ).json();
 let job;
 const deadline = Date.now() + 30 * 60_000;

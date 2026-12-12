@@ -70,6 +70,11 @@ test(
         res.end(JSON.stringify({ error: { code: rejection } }));
         return;
       }
+      if (rejection === "INVALID_MULTIPART") {
+        res.writeHead(400, { "Content-Type": "application/json" });
+        res.end(JSON.stringify({ error: { code: rejection } }));
+        return;
+      }
       if (rejection) {
         res.writeHead(422, { "Content-Type": "application/json" });
         res.end(JSON.stringify({ error: { code: rejection } }));
@@ -219,9 +224,15 @@ test(
         null,
       );
     }
+    rejection = "INVALID_MULTIPART";
+    await expectError(await upload(cookie, "30"), 503, "SERVICE_UNAVAILABLE");
+    assert.equal(
+      await db.meetingAudio.findUnique({ where: { meetingId: id } }),
+      null,
+    );
     assert.deepEqual(
       received.map(({ retention }) => retention),
-      ["30", "30"],
+      ["30", "30", "30"],
     );
     for (const code of ["TIMEOUT", "CONNECTION", "MALFORMED"]) {
       rejection = code;

@@ -13,6 +13,6 @@
     "Nhãn người nói do model suy luận, không phải danh tính đã xác thực."
   ],
   "models": {
-    "transcription_and_diarization": "gpt-4o-transcribe-diarize"
+    "transcription_and_diarization": "assemblyai-stt-3-7"
   }
 }
