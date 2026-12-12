@@ -113,3 +113,31 @@ def test_prepared_extraction_rejects_incompatible_metadata(prompt, schema):
     with pytest.raises(ValueError):
         PreparedExtraction(request=make_request(), candidate=candidate, prompt_version=prompt,
                            candidate_schema_version=schema, model_id="model")
+
+
+def test_prepared_extraction_rejects_six_module():
+    candidate = SummaryActionsCandidate.model_validate({"meeting_summary": None, "action_items": []})
+    with pytest.raises(ValueError):
+        PreparedExtraction(request=make_request(), candidate=candidate,
+                           prompt_version="extract-v1.2", candidate_schema_version="candidate-v3", model_id="model")
+
+
+@pytest.mark.parametrize('candidate', [
+    pytest.param('a', id='group-a'),
+    pytest.param('b', id='group-b'),
+    pytest.param('aggregate', id='aggregate'),
+])
+@pytest.mark.parametrize(('prompt_version', 'candidate_schema_version'), [
+    pytest.param('extract-v1.0', 'candidate-v1', id='legacy-metadata'),
+    pytest.param('extract-v1.1', 'candidate-v2', id='temporal-metadata'),
+    pytest.param('extract-v1.2', 'candidate-v3', id='four-module-metadata'),
+])
+def test_prepared_extraction_rejects_v3_objects(candidate, prompt_version, candidate_schema_version):
+    from app.schemas.candidates import GroupACandidate, GroupBCandidate, FourModuleCandidate
+    models = {
+        'a': GroupACandidate(decision_log=[], open_issues=None, action_items=None),
+        'b': GroupBCandidate(meeting_summary=None),
+        'aggregate': FourModuleCandidate(meeting_summary=None, action_items=None, decision_log=[], open_issues=None),
+    }
+    with pytest.raises(ValueError):
+        PreparedExtraction(request=make_request(), candidate=models[candidate], prompt_version=prompt_version, candidate_schema_version=candidate_schema_version, model_id='model')

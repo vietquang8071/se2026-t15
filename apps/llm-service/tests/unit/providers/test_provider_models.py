@@ -12,6 +12,18 @@ def test_request_and_result_are_provider_neutral_and_typed():
     assert result.usage is None
 
 
+@pytest.mark.parametrize('cost', [0, 0.0, 1.25])
+def test_actual_cost_accepts_only_finite_nonnegative_reported_numbers(cost):
+    result = ProviderResult(content='{}', model_id='example/model', finish_reason='stop', actual_cost_usd=cost)
+    assert result.actual_cost_usd == cost
+
+
+@pytest.mark.parametrize('cost', [True, -1, float('nan'), float('inf')])
+def test_actual_cost_rejects_invalid_reported_numbers(cost):
+    with pytest.raises(ValidationError):
+        ProviderResult(content='{}', model_id='example/model', finish_reason='stop', actual_cost_usd=cost)
+
+
 @pytest.mark.parametrize("values", [
     {"messages": []},
     {"messages": [{"role": "other", "content": "Hello"}]},

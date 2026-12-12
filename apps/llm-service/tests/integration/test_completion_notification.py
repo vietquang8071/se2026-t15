@@ -16,6 +16,7 @@ from app.core.config import Settings
 from app.main import create_app
 from app.schemas.request import ExtractionRequest
 from app.schemas.response import ExtractionResponse
+from fixture_projection import HISTORICAL_MODULES, project_response_to_request
 
 
 SERVICE_ROOT = Path(__file__).parents[2]
@@ -25,6 +26,12 @@ TEST_TOKEN = "notification-integration-token-canary"
 
 def load_json(path: Path) -> dict[str, Any]:
     return json.loads(path.read_text(encoding="utf-8"))
+
+
+def load_supported_request() -> dict[str, Any]:
+    request = load_json(FIXTURES / "requests" / "full_valid_request.json")
+    request["extraction"]["requested_modules"] = list(HISTORICAL_MODULES)
+    return request
 
 
 def make_app(
@@ -138,8 +145,10 @@ class ShortNotificationTimeoutSettings(Settings):
 def test_notifier_exception_preserves_response_and_safe_diagnostics(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    request_payload = load_json(FIXTURES / "requests" / "full_valid_request.json")
-    response_payload = load_json(FIXTURES / "responses" / "full_valid_response.json")
+    request_payload = load_supported_request()
+    response_payload = project_response_to_request(
+        load_json(FIXTURES / "responses" / "full_valid_response.json"), request_payload
+    )
     transcript_canary = "TRANSCRIPT-PRIVACY-CANARY-58"
     token_canary = "BEARER-PRIVACY-CANARY-58"
     provider_canary = "PROVIDER-RESPONSE-PRIVACY-CANARY-58"
@@ -231,8 +240,10 @@ def test_notification_timeout_setting_rejects_invalid_values(
 def test_notifier_timeout_is_bounded_and_cancels_dispatch(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    request_payload = load_json(FIXTURES / "requests" / "full_valid_request.json")
-    response_payload = load_json(FIXTURES / "responses" / "full_valid_response.json")
+    request_payload = load_supported_request()
+    response_payload = project_response_to_request(
+        load_json(FIXTURES / "responses" / "full_valid_response.json"), request_payload
+    )
 
     class WaitingNotifier(RecordingNotifier):
         def __init__(self) -> None:
@@ -307,8 +318,10 @@ def test_task_scheduling_failure_preserves_response_and_safe_diagnostics(
     monkeypatch: pytest.MonkeyPatch,
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    request_payload = load_json(FIXTURES / "requests" / "full_valid_request.json")
-    response_payload = load_json(FIXTURES / "responses" / "full_valid_response.json")
+    request_payload = load_supported_request()
+    response_payload = project_response_to_request(
+        load_json(FIXTURES / "responses" / "full_valid_response.json"), request_payload
+    )
     control_notifier = RecordingNotifier()
     control_app, control_service, control_request_model = make_app(
         request_payload,

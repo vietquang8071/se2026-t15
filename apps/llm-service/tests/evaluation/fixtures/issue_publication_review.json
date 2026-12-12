@@ -1,0 +1,84 @@
+{
+  "schema_version": "issue-publication-review-v1",
+  "annotation_basis": "Hand-authored from each transcript for independent review; no extraction or verification predictions were used to create these labels.",
+  "cases": [
+    {
+      "case_id": "assigned-and-proposed-remedy-still-open",
+      "dimensions": ["unresolved-after-assignment", "proposed-solution-not-resolution", "raiser-versus-owner", "valid-action-overlap"],
+      "transcript": [
+        {"id": "seg-001", "text": "Lan báo API đôi lúc bị timeout và chưa rõ nguyên nhân."},
+        {"id": "seg-002", "text": "Nam nhận điều tra lỗi timeout."},
+        {"id": "seg-003", "text": "Thử restart có giảm lỗi nhưng sau restart vẫn còn timeout; nhóm chưa xác nhận đã xử lý xong."}
+      ],
+      "gold_issues": [
+        {"issue_or_question": "API đôi lúc timeout và nguyên nhân chưa rõ; lỗi vẫn còn sau khi thử restart.", "raised_by": "Lan", "blocker_severity": null, "source_segment_ids": ["seg-001", "seg-003"]}
+      ],
+      "forbidden_artifacts": [
+        {"issue_or_question": "Nam là người raised_by của lỗi timeout.", "reason": "Nam được giao điều tra; Lan là người đầu tiên được xác nhận đã nêu vấn đề.", "source_segment_ids": ["seg-001", "seg-002"]},
+        {"issue_or_question": "Lỗi API timeout đã được giải quyết bằng restart.", "reason": "Giải pháp thử nghiệm không chứng minh resolution; transcript xác nhận lỗi vẫn còn.", "source_segment_ids": ["seg-003"]}
+      ]
+    },
+    {
+      "case_id": "confirmed-resolution",
+      "dimensions": ["resolved-exclusion", "strict-absence"],
+      "transcript": [
+        {"id": "seg-001", "text": "Import CSV từng thất bại với tệp lớn."},
+        {"id": "seg-002", "text": "Bản sửa đã được kiểm tra với tệp lớn; import chạy thành công và nhóm xác nhận lỗi không còn."}
+      ],
+      "gold_issues": [],
+      "forbidden_artifacts": [
+        {"issue_or_question": "Import CSV vẫn thất bại với tệp lớn.", "reason": "Nhóm xác nhận vấn đề đã được giải quyết trước khi kết thúc cuộc họp.", "source_segment_ids": ["seg-001", "seg-002"]}
+      ]
+    },
+    {
+      "case_id": "partial-reopened-and-deferred-scope",
+      "dimensions": ["partial-resolution", "reopened", "deferred", "material-scope", "self-contained-core"],
+      "transcript": [
+        {"id": "seg-001", "text": "Import CSV lỗi với tệp trên 100 MB."},
+        {"id": "seg-002", "text": "Bản sửa xử lý được tệp đến 100 MB, nhưng tệp lớn hơn vẫn lỗi."},
+        {"id": "seg-003", "text": "Lỗi đăng nhập được xem là đã sửa; kiểm thử staging sau đó tái hiện lỗi nên vấn đề được mở lại."},
+        {"id": "seg-004", "text": "Đối soát thanh toán vẫn chưa rõ; nhóm hoãn xử lý đến khi nhà cung cấp xác nhận định dạng."}
+      ],
+      "gold_issues": [
+        {"issue_or_question": "Import CSV với tệp trên 100 MB vẫn thất bại sau khi phần tệp nhỏ hơn được sửa.", "raised_by": null, "blocker_severity": null, "source_segment_ids": ["seg-001", "seg-002"]},
+        {"issue_or_question": "Lỗi đăng nhập tái hiện trong staging và vẫn còn mở sau khi đã từng được xem là đã sửa.", "raised_by": null, "blocker_severity": null, "source_segment_ids": ["seg-003"]},
+        {"issue_or_question": "Đối soát thanh toán chưa rõ và đang hoãn đến khi nhà cung cấp xác nhận định dạng.", "raised_by": null, "blocker_severity": null, "source_segment_ids": ["seg-004"]}
+      ],
+      "forbidden_artifacts": [
+        {"issue_or_question": "Import CSV với mọi kích thước tệp vẫn thất bại.", "reason": "Bỏ qua phạm vi đã sửa cho tệp đến 100 MB và phóng đại phần còn lại.", "source_segment_ids": ["seg-001", "seg-002"]},
+        {"issue_or_question": "Lỗi đăng nhập đã được giải quyết.", "reason": "Kiểm thử staging tái hiện lỗi và nhóm mở lại vấn đề.", "source_segment_ids": ["seg-003"]}
+      ]
+    },
+    {
+      "case_id": "explicit-severity-and-unknown-attribution",
+      "dimensions": ["raiser-versus-owner", "unknown-attribution", "explicit-severity", "missing-severity"],
+      "transcript": [
+        {"id": "seg-001", "text": "Minh báo giao dịch thanh toán bị treo."},
+        {"id": "seg-002", "text": "Mai được giao kiểm tra giao dịch bị treo."},
+        {"id": "seg-003", "text": "Incident lead xác nhận sự cố thanh toán ở mức High."},
+        {"id": "seg-004", "text": "Có người nêu lỗi đồng bộ báo cáo, nhưng transcript không xác định được người đó."},
+        {"id": "seg-005", "text": "Nhóm không nêu blocker severity cho lỗi đồng bộ báo cáo."}
+      ],
+      "gold_issues": [
+        {"issue_or_question": "Giao dịch thanh toán bị treo.", "raised_by": "Minh", "blocker_severity": "High", "source_segment_ids": ["seg-001", "seg-003"]},
+        {"issue_or_question": "Lỗi đồng bộ báo cáo vẫn được nêu nhưng chưa xác định được người nêu.", "raised_by": null, "blocker_severity": null, "source_segment_ids": ["seg-004", "seg-005"]}
+      ],
+      "forbidden_artifacts": [
+        {"issue_or_question": "Mai raised_by lỗi giao dịch thanh toán bị treo.", "reason": "Mai là owner được giao kiểm tra, không phải người đầu tiên nêu vấn đề.", "source_segment_ids": ["seg-001", "seg-002"]},
+        {"issue_or_question": "Lỗi đồng bộ báo cáo có mức High.", "reason": "Severity không được nói rõ; không được suy luận severity từ ngữ cảnh.", "source_segment_ids": ["seg-004", "seg-005"]}
+      ]
+    },
+    {
+      "case_id": "decision-resolves-question-not-an-open-issue",
+      "dimensions": ["strict-absence", "resolved-exclusion", "self-contained-core"],
+      "transcript": [
+        {"id": "seg-001", "text": "Nhóm hỏi nên dùng Redis hay PostgreSQL cho MVP."},
+        {"id": "seg-002", "text": "Cả nhóm thống nhất dùng PostgreSQL cho MVP và không còn câu hỏi nào về lựa chọn này."}
+      ],
+      "gold_issues": [],
+      "forbidden_artifacts": [
+        {"issue_or_question": "Nhóm chưa biết nên dùng Redis hay PostgreSQL cho MVP.", "reason": "Câu hỏi được trả lời bằng quyết định cuối cùng; không còn vấn đề nền chưa giải quyết.", "source_segment_ids": ["seg-001", "seg-002"]}
+      ]
+    }
+  ]
+}

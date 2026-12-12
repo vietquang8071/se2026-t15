@@ -19,6 +19,7 @@ from app.schemas.errors import ErrorEnvelope
 from app.schemas.request import ExtractionRequest
 from app.schemas.response import ExtractionResponse
 from app.services.notification import CompletionEvent
+from fixture_projection import HISTORICAL_MODULES, project_response_to_request
 
 
 SERVICE_ROOT = Path(__file__).parents[2]
@@ -208,6 +209,7 @@ def _request_payload(index: int) -> dict[str, Any]:
     payload = json.loads(
         (FIXTURES / "requests" / "full_valid_request.json").read_text(encoding="utf-8")
     )
+    payload["extraction"]["requested_modules"] = list(HISTORICAL_MODULES)
     payload["request_id"] = f"pairwise-request-{index:02d}"
     payload["meeting"]["id"] = f"pairwise-meeting-{index:02d}"
     payload["transcript"]["segments"][0]["text"] = TRANSCRIPT_CANARY
@@ -241,8 +243,11 @@ def test_pairwise_completion_notification_scenario(
         ExtractionRequest.model_validate_json(body)
 
     response_template = ExtractionResponse.model_validate(
-        json.loads(
-            (FIXTURES / "responses" / "full_valid_response.json").read_text(encoding="utf-8")
+        project_response_to_request(
+            json.loads(
+                (FIXTURES / "responses" / "full_valid_response.json").read_text(encoding="utf-8")
+            ),
+            payloads[0],
         )
     )
     extraction_service = PairwiseExtractionService(

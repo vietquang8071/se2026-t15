@@ -2,10 +2,11 @@
 
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, StrictInt, StrictStr
+from pydantic import BaseModel, ConfigDict, Field, StrictFloat, StrictInt, StrictStr, field_validator
 
 StructuredOutputMode = Literal["text", "json_object"]
 NonNegativeInt = Annotated[StrictInt, Field(ge=0)]
+ActualCost = Annotated[StrictInt | StrictFloat, Field(ge=0, allow_inf_nan=False)]
 
 
 class ProviderModel(BaseModel):
@@ -27,6 +28,27 @@ class ProviderRequest(ProviderModel):
 class ProviderUsage(ProviderModel):
     input_tokens: NonNegativeInt
     output_tokens: NonNegativeInt
+    reasoning_tokens: NonNegativeInt | None = None
+
+
+class ProviderObservations(ProviderModel):
+    """Sanitized measurements captured even when a provider response is unusable."""
+
+    returned_model_id: StrictStr | None = None
+    input_tokens: NonNegativeInt | None = None
+    output_tokens: NonNegativeInt | None = None
+    reasoning_tokens: NonNegativeInt | None = None
+    actual_cost_usd: ActualCost | None = None
+    upstream_route: StrictStr | None = None
+    finish_category: Literal["stop", "length", "other", "unknown"] | None = None
+
+    @field_validator("returned_model_id", "upstream_route")
+    @classmethod
+    def validate_identity(cls, value):
+        if value is not None and (not value or value != value.strip()
+                                  or any(char.isspace() or ord(char) < 32 for char in value)):
+            raise ValueError("Invalid provider observation identity.")
+        return value
 
 
 class ProviderResult(ProviderModel):
@@ -34,3 +56,5 @@ class ProviderResult(ProviderModel):
     model_id: Annotated[StrictStr, Field(min_length=1)]
     finish_reason: StrictStr | None
     usage: ProviderUsage | None = None
+    actual_cost_usd: ActualCost | None = None
+    upstream_route: StrictStr | None = None

@@ -23,7 +23,7 @@ from app.providers.errors import (
     ProviderTruncatedResponseError,
     ProviderUnavailableError,
 )
-from app.providers.models import ProviderRequest, ProviderResult, ProviderUsage
+from app.providers.models import ProviderObservations, ProviderRequest, ProviderResult, ProviderUsage
 
 _MAX_RETRY_AFTER_SECONDS = 86400.0
 
@@ -74,6 +74,55 @@ def _endpoint_and_key(settings: Settings) -> tuple[str, str]:
     return f"{base.rstrip('/')}/chat/completions", key
 
 
+def _safe_identity(value):
+    return (value if type(value) is str and value and value == value.strip()
+            and not any(char.isspace() or ord(char) < 32 for char in value) else None)
+
+
+def _nonnegative_int(value):
+    return value if type(value) is int and value >= 0 else None
+
+
+def _safe_cost(value):
+    if type(value) not in (int, float):
+        return None
+    try:
+        numeric = float(value)
+    except (OverflowError, ValueError):
+        return None
+    return numeric if math.isfinite(numeric) and numeric >= 0 else None
+
+
+def _observations(data: dict) -> ProviderObservations:
+    model = _safe_identity(data.get("model"))
+    choice = None
+    choices = data.get("choices")
+    if isinstance(choices, list) and choices and isinstance(choices[0], dict):
+        choice = choices[0]
+    reason = choice.get("finish_reason") if choice is not None else None
+    finish = reason if reason in ("stop", "length") else "other" if type(reason) is str else "unknown"
+    usage = data.get("usage")
+    input_tokens = output_tokens = reasoning_tokens = actual_cost = None
+    if isinstance(usage, dict):
+        input_tokens = _nonnegative_int(usage.get("prompt_tokens"))
+        output_tokens = _nonnegative_int(usage.get("completion_tokens"))
+        details = usage.get("completion_tokens_details")
+        reasoning = usage.get("reasoning_tokens")
+        if reasoning is None and isinstance(details, dict):
+            reasoning = details.get("reasoning_tokens")
+        reasoning_tokens = _nonnegative_int(reasoning)
+        actual_cost = _safe_cost(usage.get("cost"))
+    return ProviderObservations(
+        returned_model_id=model,
+        input_tokens=input_tokens,
+        output_tokens=output_tokens,
+        reasoning_tokens=reasoning_tokens,
+        actual_cost_usd=actual_cost,
+        upstream_route=_safe_identity(data.get("provider")),
+        finish_category=finish,
+    )
+
+
 def _normalize_response(response: httpx.Response) -> ProviderResult:
     try:
         data = response.json()
@@ -81,8 +130,9 @@ def _normalize_response(response: httpx.Response) -> ProviderResult:
         data = None
     if not isinstance(data, dict):
         raise ProviderMalformedResponseError()
+    observations = _observations(data)
     if data.get("error") is not None:
-        raise ProviderFailureError()
+        raise ProviderFailureError(observations=observations)
     choices = data.get("choices")
     model = data.get("model")
     if (
@@ -92,36 +142,49 @@ def _normalize_response(response: httpx.Response) -> ProviderResult:
         or not choices
         or not isinstance(choices[0], dict)
     ):
-        raise ProviderMalformedResponseError()
+        raise ProviderMalformedResponseError(observations=observations)
     choice = choices[0]
     if choice.get("error") is not None:
-        raise ProviderFailureError()
+        raise ProviderFailureError(observations=observations)
     reason = choice.get("finish_reason")
     if reason == "length":
-        raise ProviderTruncatedResponseError()
+        raise ProviderTruncatedResponseError(observations=observations)
     if reason != "stop":
-        raise ProviderMalformedResponseError()
+        raise ProviderMalformedResponseError(observations=observations)
     message = choice.get("message")
     if not isinstance(message, dict) or message.get("role") != "assistant":
-        raise ProviderMalformedResponseError()
+        raise ProviderMalformedResponseError(observations=observations)
     content = message.get("content")
     if not isinstance(content, str) or not content.strip():
-        raise ProviderEmptyContentError()
+        raise ProviderEmptyContentError(observations=observations)
     usage_data = data.get("usage")
     usage = None
+    actual_cost = None
     if usage_data is not None:
         if not isinstance(usage_data, dict):
-            raise ProviderMalformedResponseError()
+            raise ProviderMalformedResponseError(observations=observations)
         try:
+            details = usage_data.get("completion_tokens_details")
+            reasoning_tokens = usage_data.get("reasoning_tokens")
+            if reasoning_tokens is None and isinstance(details, dict):
+                reasoning_tokens = details.get("reasoning_tokens")
+            if type(reasoning_tokens) is not int or reasoning_tokens < 0:
+                reasoning_tokens = None
             usage = ProviderUsage(
                 input_tokens=usage_data.get("prompt_tokens"),
                 output_tokens=usage_data.get("completion_tokens"),
+                reasoning_tokens=reasoning_tokens,
             )
         except ValidationError:
             usage = None
         if usage is None:
-            raise ProviderMalformedResponseError()
-    return ProviderResult(content=content, model_id=model, finish_reason=reason, usage=usage)
+            raise ProviderMalformedResponseError(observations=observations)
+        actual_cost = observations.actual_cost_usd
+    else:
+        actual_cost = None
+    route = observations.upstream_route
+    return ProviderResult(content=content, model_id=model, finish_reason=reason, usage=usage,
+                          actual_cost_usd=actual_cost, upstream_route=route)
 
 
 class OpenRouterAdapter:

@@ -45,8 +45,12 @@ class ExtractionPreflight:
         registry: PromptRegistry | None = None,
         renderer: PromptRenderer | None = None,
         prompt_version: str | None = None,
+        supported_modules: frozenset[str] | None = None,
     ) -> None:
         self._prompt_version = prompt_version or APPROVED_PROMPT_VERSION
+        self._supported_modules = (
+            SUPPORTED_MODULES if supported_modules is None else frozenset(supported_modules)
+        )
         self._registry = registry if registry is not None else PromptRegistry()
         self._renderer = renderer if renderer is not None else PromptRenderer()
 
@@ -60,7 +64,7 @@ class ExtractionPreflight:
             raise SummaryDurationNotRepresentableError
 
         if any(
-            module not in SUPPORTED_MODULES
+            module not in self._supported_modules
             for module in request.extraction.requested_modules
         ):
             raise UnsupportedExtractionCapabilityError
