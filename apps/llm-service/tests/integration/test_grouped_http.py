@@ -571,11 +571,16 @@ def test_source_failure_keeps_candidate_content_binding_at_observation_boundary(
     assert stage.outcome == 'failed' and stage.failure_category == 'source_validation_failed'
     assert candidate.stage_id == stage.stage_id and len(candidate.candidate_binding) == 32
     assert stage.candidate_binding is None
+    assert stage.candidate_observation_binding is not None
     from dataclasses import replace
     altered = json.loads(candidate.payload_json)
     altered['action_items'][0]['task'] = 'substituted content'
+    from app.services.grouped_diagnostics import _candidate_binding
+    from app.schemas.candidates import GroupACandidate
+    altered_json = GroupACandidate.model_validate(altered).model_dump_json()
     with pytest.raises(ValueError):
-        replace(trace, original_candidates=(replace(candidate, payload_json=json.dumps(altered)),)).validate()
+        replace(trace, original_candidates=(replace(candidate, payload_json=altered_json,
+            candidate_binding=_candidate_binding(stage.plan, stage.stage, altered_json)),)).validate()
 
 
 def test_request_timeout_and_cancellation_are_recorded_without_fake_stages():
@@ -769,8 +774,13 @@ def test_action_temporal_http_matches_explicit_temporal_profile(raw, status, rea
         actions=[dated(raw)],
         verdicts=grouped_statuses,
     )
-    grouped_response = asyncio.run(call(grouped_provider, ['action_items'], req=grouped_request))
+    traces = []
+    grouped_response = asyncio.run(call(grouped_provider, ['action_items'], req=grouped_request,
+        evaluation_trace_sink=traces.append,
+        evaluation_authorization=SyntheticEvaluationAuthorization('temporal state evidence')))
     assert grouped_response.status_code == 200, grouped_response.text
+    assert len(traces) == 1
+    assert traces[0].validate().independent_temporal_results[0].resolution.status == expected[0]
 
     def projection(response):
         item = response.json()['modules']['action_items'][0]
@@ -794,11 +804,29 @@ def test_action_temporal_http_matches_explicit_temporal_profile(raw, status, rea
     assert projection(grouped_response) == expected_projection
 
 
-def test_action_temporal_context_union_matches_explicit_temporal_profile():
-    raw = 'ngày 15'
+@pytest.mark.parametrize('has_deadline', [False, True])
+def test_missing_or_safely_cleared_deadline_produces_trace(has_deadline):
+    candidate = dated('Thứ Sáu') if has_deadline else action('work')
+    verdicts = {'actions[0].raw_due_expression': ('unsupported', 'dependency_only')} if has_deadline else {}
+    traces = []
+    response = asyncio.run(call(TemporalProvider(actions=[candidate], verdicts=verdicts), ['action_items'],
+        req=request(['action_items'], 'Thứ Sáu'), evaluation_trace_sink=traces.append,
+        evaluation_authorization=SyntheticEvaluationAuthorization('cleared temporal evidence')))
+    assert response.status_code == 200, response.text
+    assert len(traces) == 1
+    trace = traces[0].validate()
+    assert trace.independent_temporal_results[0].raw_expression is None
+    assert trace.independent_temporal_results[0].resolution is None
+
+
+@pytest.mark.parametrize('raw,expected_date,status,start,end,review', [
+    ('ngày 15', '2026-12-15', 'exact_date', None, None, ()),
+    ('từ ngày 10 đến ngày 15', None, 'date_range', '2026-12-10', '2026-12-15', ('date_range_needs_confirmation',)),
+])
+def test_action_temporal_context_union_matches_explicit_temporal_profile(raw, expected_date, status, start, end, review):
     segments = [
         {'id': 'seg-a1', 'start': 1.0, 'end': 2.0, 'speaker_id': 'speaker_1',
-         'text': 'Nam xác nhận gửi ghi chú ngày 15.'},
+         'text': f'Nam xác nhận gửi ghi chú {raw}.'},
         {'id': 'seg-a2', 'start': 2.2, 'end': 3.0, 'speaker_id': 'speaker_1',
          'text': 'Hạn của ghi chú là tháng 12 năm 2026.'},
     ]
@@ -832,10 +860,24 @@ def test_action_temporal_context_union_matches_explicit_temporal_profile():
         'source_segment_ids': ['seg-a1', 'seg-a2'],
         'temporal_context_candidate': context_candidate,
     })
+    traces = []
     grouped_response = asyncio.run(call(
         TemporalProvider(actions=[grouped_action]), ['action_items'], req=grouped_request,
+        evaluation_trace_sink=traces.append,
+        evaluation_authorization=SyntheticEvaluationAuthorization('context evidence'),
     ))
     assert grouped_response.status_code == 200, grouped_response.text
+    assert len(traces) == 1
+    trace = traces[0].validate()
+    temporal = trace.independent_temporal_results[0]
+    assert temporal.resolution.source_segment_ids == ('seg-a1', 'seg-a2')
+    from dataclasses import replace
+    for sources in (('seg-a1',), ('seg-a2', 'seg-a1'), ('seg-a1', 'foreign')):
+        altered = replace(temporal, resolution=replace(temporal.resolution, source_segment_ids=sources))
+        with pytest.raises(ValueError):
+            replace(trace, independent_temporal_results=(altered,)).validate()
+    with pytest.raises(ValueError):
+        replace(trace, independent_temporal_results=(replace(temporal, context_source_ids=('seg-a1',)),)).validate()
 
     def temporal_projection(response):
         item = response.json()['modules']['action_items'][0]
@@ -851,8 +893,8 @@ def test_action_temporal_context_union_matches_explicit_temporal_profile():
         )
 
     expected = (
-        raw, '2026-12-15', 'exact_date', '2026-12-15', None, None,
-        False, ('seg-a1', 'seg-a2'), (),
+        raw, expected_date, status, expected_date, start, end,
+        status != 'exact_date', ('seg-a1', 'seg-a2'), review,
     )
     assert temporal_projection(explicit_response) == expected
     assert temporal_projection(grouped_response) == expected
@@ -973,13 +1015,19 @@ def test_conflicting_temporal_results_are_downgraded_in_http():
     provider = TemporalProvider(actions=[dated('2026-12-11'), dated('2026-12-14')], relationships=edges)
     req = request(['action_items'], '2026-12-11 and 2026-12-14')
     req.meeting.anchor_date = date(2026, 12, 7)
-    response = asyncio.run(call(provider, ['action_items'], req=req))
+    traces = []
+    response = asyncio.run(call(provider, ['action_items'], req=req, evaluation_trace_sink=traces.append,
+        evaluation_authorization=SyntheticEvaluationAuthorization('conflict temporal evidence')))
     assert response.status_code == 200, response.text
     items = response.json()['modules']['action_items']
     assert [item['due_date'] for item in items] == [None, None]
     assert [item['due_date_resolution']['status'] for item in items] == ['unresolved', 'unresolved']
     assert all(item['due_date_resolution']['source_segment_ids'] == ['seg-a1'] for item in items)
     assert all('conflicting_statements' in item['review_reasons'] for item in items)
+    assert len(traces) == 1
+    trace = traces[0].validate()
+    assert all(item.resolution.status == 'exact_date' for item in trace.independent_temporal_results)
+    assert all(item.resolution.status == 'unresolved' for item in trace.publication_temporal_results)
 
 
 def test_builder_rejects_tampered_trusted_state():

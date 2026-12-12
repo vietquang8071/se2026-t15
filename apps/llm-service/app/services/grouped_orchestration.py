@@ -24,7 +24,7 @@ from app.services.grouped_aggregation import GroupedSourceAggregator
 from app.services.grouped_execution_models import (
     EffectiveGenerationSettings, ExecutedExtractionGroup, GenerationStageMetadata,
     GroupedExecutionResult, RequestExecutionContext, RequestStageDiagnostics,
-    UsageSnapshot, _identity,
+    UsageSnapshot, _identity, candidate_observation_binding,
 )
 from app.services.grouped_planning import GroupedExtractionPlan
 from app.services.grouped_source_validation import GroupedSourceValidator, SourceValidatedGroup, _binding
@@ -305,6 +305,7 @@ class GroupedExtractionOrchestrator:
         category = 'internal_invariant'
         source = None
         candidate = None
+        observed_candidate = None
         caught = None
         try:
             result = await ProviderTimeoutBound(self._provider, timeout_seconds=settings.provider_timeout_seconds).generate(provider_request)
@@ -318,9 +319,10 @@ class GroupedExtractionOrchestrator:
             except CandidateParseError:
                 category, code = 'candidate_schema_invalid', 'INVALID_STRUCTURED_OUTPUT'
                 raise ExtractionServiceError(code=code) from None
+            original_json = candidate.model_dump_json()
+            observed_candidate = candidate_observation_binding(context, stage, stage_id, original_json)
             if collector is not None:
                 collector.record_candidate(stage, candidate, stage_id)
-            original_json = candidate.model_dump_json()
             _check_deadline(deadline)
             try:
                 source = self._source_validator.validate(plan, stage, candidate)
@@ -375,7 +377,7 @@ class GroupedExtractionOrchestrator:
         try:
             metadata = GenerationStageMetadata.create(
                 context, stage, source_validated=source if outcome == 'succeeded' else None,
-                stage_id=stage_id,
+                stage_id=stage_id, candidate_observation_binding=observed_candidate,
                 provider=self._provider_name, requested_model_id=self._model_id,
                 returned_model_id=returned_model, started_at=started, completed_at=completed,
                 token_usage=usage, effective_settings=settings, outcome=outcome, error_code=code,
@@ -390,7 +392,7 @@ class GroupedExtractionOrchestrator:
                 completed = max(datetime.now(timezone.utc), started)
                 elapsed = max(0.0, asyncio.get_running_loop().time() - start_tick)
                 metadata = GenerationStageMetadata.create(
-                    context, stage, stage_id=stage_id, provider=self._provider_name, requested_model_id=self._model_id,
+                    context, stage, stage_id=stage_id, candidate_observation_binding=observed_candidate, provider=self._provider_name, requested_model_id=self._model_id,
                     returned_model_id=returned_model, started_at=started, completed_at=completed,
                     token_usage=usage, effective_settings=settings, outcome='failed', error_code='REQUEST_TIMEOUT',
                     finish_category=finish, failure_category='request_timeout', elapsed_seconds=elapsed,

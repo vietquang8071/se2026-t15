@@ -16,10 +16,12 @@ from app.services.grouped_execution_models import (
     GenerationStageMetadata,
     RequestExecutionContext,
     RequestStageDiagnostics,
+    candidate_observation_binding,
 )
 from app.services.grouped_publication_models import ArtifactDisposition
 from app.services.grouped_temporal import IndependentResolution
 from app.services.grouped_claims import GroupedClaimIdentity
+from app.services.validation_models import _validate_review_reasons
 from app.services.grouped_source_validation import _binding as _source_plan_binding
 from app.services.grouped_verification_models import (
     ValidatedVerificationRelationship,
@@ -284,10 +286,18 @@ class EvaluationTraceSnapshot:
                     raise ValueError('Candidate snapshot stage binding mismatch.')
                 if item.candidate_binding != _candidate_binding(stage_record.plan, item.stage, item.payload_json):
                     raise ValueError('Candidate content binding mismatch.')
+                if stage_record.candidate_observation_binding != candidate_observation_binding(
+                        stage_record.context, item.stage, item.stage_id, item.payload_json):
+                    raise ValueError('Candidate differs from the stage observation.')
                 model = GroupACandidate if item.stage == 'group_a' else GroupBCandidate
                 model.model_validate_json(item.payload_json)
                 if stage_record.outcome == 'succeeded' and item.candidate_binding != stage_record.candidate_binding:
                     raise ValueError('Candidate snapshot differs from validated source candidate.')
+        observed_stage_ids = {stage.stage_id for stage in self.executed_stages
+                              if stage.candidate_observation_binding is not None}
+        snapshot_stage_ids = {item.stage_id for item in (self.original_candidates or ())}
+        if observed_stage_ids != snapshot_stage_ids:
+            raise ValueError('Candidate observations and snapshots differ.')
         if self.execution_plan is not None:
             if type(self.execution_plan) is not ExecutionPlanSnapshot:
                 raise ValueError('Invalid execution plan snapshot.')
@@ -430,7 +440,11 @@ class EvaluationTraceSnapshot:
                     previous = target_positions[result.target_id]
                     original_action = action_candidates[result.target_id]
                     original_sources = tuple(original_action.temporal_source_segment_ids)
-                    if (result.expression_source_ids != original_sources
+                    if ((result.raw_expression is not None and result.expression_source_ids != original_sources)
+                            or (result.raw_expression is None and result.expression_source_ids not in ((), original_sources))
+                            or (result.raw_expression is None and result.resolution is not None)
+                            or (original_action.raw_due_expression is None and
+                                (result.raw_expression is not None or result.expression_source_ids or result.context_source_ids))
                             or not set(result.expression_source_ids).issubset(segment_ids)
                             or not set(result.context_source_ids).issubset(segment_ids)
                             or (result.raw_expression is not None
@@ -440,16 +454,24 @@ class EvaluationTraceSnapshot:
                         context_claim = claim_by_id.get(f'{result.target_id}.temporal_context')
                         if (context_claim is None or context_claim.module != 'action_items'
                                 or context_claim.claim_type != 'temporal_context'
-                                or result.context_source_ids != context_claim.source_segment_ids):
+                                or result.context_source_ids != context_claim.source_segment_ids
+                                or not any(v.claim == context_claim and v.status == 'supported' for v in (self.verdicts or ()))
+                                or not any(v.claim.claim_id == f'{result.target_id}.raw_due_expression' and v.status == 'supported'
+                                           for v in (self.verdicts or ()))):
                             raise ValueError('Temporal context is not bound to its own claim.')
                     resolution = result.resolution
                     if resolution is not None:
                         if (type(resolution) is not IndependentResolution
                                 or resolution.status not in ('exact_date', 'date_range', 'unresolved')
                                 or type(resolution.needs_review) is not bool
-                                or type(resolution.source_segment_ids) is not tuple
-                                or resolution.source_segment_ids != result.expression_source_ids):
+                                or type(resolution.source_segment_ids) is not tuple):
                             raise ValueError('Invalid temporal resolution snapshot.')
+                        expected_sources = result.expression_source_ids
+                        if resolution.status != 'unresolved' and result.context_source_ids:
+                            order = {s.id: (s.start, index) for index, s in enumerate(request.transcript.segments)}
+                            expected_sources = tuple(sorted(set(result.expression_source_ids) | set(result.context_source_ids), key=order.__getitem__))
+                        if resolution.source_segment_ids != expected_sources:
+                            raise ValueError('Temporal resolution provenance differs from used evidence.')
                         fields = (resolution.resolved_date, resolution.start_date, resolution.end_date)
                         if any(value is not None and type(value) is not str for value in fields):
                             raise ValueError('Invalid temporal date snapshot.')
@@ -461,13 +483,16 @@ class EvaluationTraceSnapshot:
                                 and (resolution.resolved_date is not None or resolution.start_date is None
                                      or resolution.end_date is None or not resolution.needs_review)):
                             raise ValueError('Invalid date-range resolution snapshot.')
+                        if resolution.status == 'date_range' and 'date_range_needs_confirmation' not in result.review_reasons:
+                            raise ValueError('Date-range result lacks review reason.')
                         if (resolution.status == 'unresolved'
-                                and any(value is not None for value in fields)):
+                                and (any(value is not None for value in fields) or not resolution.needs_review)):
                             raise ValueError('Unresolved temporal result contains a computed date.')
+                        if resolution.status == 'unresolved' and 'temporal_unresolved' not in result.review_reasons:
+                            raise ValueError('Unresolved temporal result lacks review reason.')
                         if result.raw_expression is None:
                             raise ValueError('A cleared temporal expression has a resolution.')
-                    if len(set(result.review_reasons)) != len(result.review_reasons):
-                        raise ValueError('Temporal review reasons are duplicated.')
+                    _validate_review_reasons(result.review_reasons)
             if (self.independent_temporal_results is not None and self.publication_temporal_results is not None
                     and tuple(item.target_id for item in self.independent_temporal_results)
                     != tuple(item.target_id for item in self.publication_temporal_results)):
@@ -476,10 +501,9 @@ class EvaluationTraceSnapshot:
                 independent_by_target = {item.target_id: item for item in self.independent_temporal_results}
                 for published in self.publication_temporal_results:
                     original = independent_by_target[published.target_id]
-                    if (published.expression_source_ids != original.expression_source_ids
+                    if (published.raw_expression is not None and (published.expression_source_ids != original.expression_source_ids
                             or published.context_source_ids != original.context_source_ids
-                            or (published.raw_expression is not None
-                                and published.raw_expression != original.raw_expression)):
+                            or published.raw_expression != original.raw_expression)):
                         raise ValueError('Publication temporal result changed its independent provenance.')
                     if published.raw_expression is None:
                         if published.resolution is not None:
@@ -491,6 +515,7 @@ class EvaluationTraceSnapshot:
                                 or any(value is not None for value in (downgraded.resolved_date,
                                                                        downgraded.start_date, downgraded.end_date))
                                 or not downgraded.needs_review
+                                or 'temporal_unresolved' not in published.review_reasons
                                 or 'conflicting_statements' not in published.review_reasons):
                             raise ValueError('Publication temporal result is not a safe downgrade.')
             if self.published_target_map is not None:

@@ -2,13 +2,21 @@
 
 ## Consolidated LLM-05.3 exit assessment
 
-The 05.3.1 report documents the Action temporal adapter, cross-module relationship safeguards, publication revalidation, and P1 conflicting-deadline correction. This increment completes 05.3E request-scoped diagnostics and the four-module scripted HTTP acceptance scenario, then corrects the P1 provider-failure telemetry loss and two P2 trace-binding/fingerprint findings from `c8ae189`. The final locked offline regression passed with 3,277 tests.
+The 05.3.1 report documents the Action temporal adapter, cross-module relationship safeguards, publication revalidation, and P1 conflicting-deadline correction. This increment completes 05.3E request-scoped diagnostics and the four-module scripted HTTP acceptance scenario, then corrects the findings from `c8ae189` and the final diagnostics findings from `e15ec0c`. The latest locked offline regression passed with 3,280 tests.
 
 Canonical temporal evidence is now reconciled against the actual full-suite JUnit nodes. N09 Action is required and passed. N09 Follow-up and X13 remain deferred as required, so this report does not claim complete canonical temporal acceptance.
 
 The combined 05.3 implementation is complete for the in-scope work, with N09 Follow-up and X13 applicability explicitly deferred and no claim of model semantic accuracy. TEMPORAL remains the production default. There was no Contract v1 change, live provider call, paid evaluation, production activation, or merge.
 
 ## Changes
+
+### Final diagnostics corrections after `e15ec0c`
+
+Temporal trace validation had assumed every resolution used only expression sources and that every snapshot retained the candidate's original temporal sources. This discarded valid traces when verified context contributed to an exact date or range, or when a deadline was safely cleared. Validation now checks the transcript-ordered union for resolved expressions using supported context, expression-only provenance for unresolved results, and the separate independent and publication states for conflicts and clearing. It does not recompute dates or rerun publication.
+
+Candidate content captured before source validation previously had only a snapshot-local digest. A failed stage could therefore be paired with substituted content and a recomputed local digest. The generation stage now records a separate digest over the execution, plan, stage identity and parsed content immediately after parsing. The existing stage observation integrity covers it; snapshot validation reconciles it with the candidate. The existing source-validated candidate binding remains separate, and parsing failures have no candidate observation.
+
+Diagnostics-enabled HTTP tests assert sink delivery for context-assisted exact dates and ranges, unresolved deadlines, missing and safely cleared deadlines, and conflict downgrades. They exercise invalid provenance and failed-stage candidate substitution with a recomputed local binding. These scripted tests establish diagnostic behavior, not model semantic accuracy.
 
 ### Stage telemetry
 
@@ -48,6 +56,8 @@ Existing HTTP mask tests exercise three calls when both generation groups are ne
 
 | Contract | Evidence |
 |---|---|
+| TC-09; CR-17 | Diagnostic temporal snapshots preserve independent results and validate context source order, unresolved expression-only sources, safe clearing, and conflict downgrades. The HTTP tests assert an authorized sink receives the trace. |
+| TC-10.10; CR-14; CR-20 | The stage observation integrity binds the parsed candidate to the request execution and stage before source validation, including failed-stage observations. Substitution with a recomputed snapshot-local binding is rejected. |
 | TC-10.10, CR-14, CR-20 | Stage identity and configuration binding, actual-only measurements, prompt digest, sanitized failure categories, started-stage accounting, terminal outcome, response digest, and typed request-local snapshots. See `grouped_execution_models.py`, `grouped_orchestration.py`, `grouped_evidence.py`, and `grouped_diagnostics.py`. |
 | TC-10.10 diagnostic authorization and isolation | Factory requires both an explicit synthetic authorization and a sink; default composition has no trace factory. Concurrency, sink failure, notification failure, and response equivalence are covered in `test_grouped_http.py`. |
 | Partial failure behavior | Provider failure, timeout, cancellation, truncation, invalid output, Strict Absence, and internal publication errors preserve only available state. Existing error codes/statuses and fail-fast behavior remain in force. |
@@ -76,6 +86,16 @@ The mapping reports executed test nodes, not model semantic accuracy. HTTP accep
 
 All Python checks ran from `apps/llm-service` in the locked offline environment.
 
+For the final diagnostics corrections, the affected diagnostics, HTTP and stage-model run passed **174 tests in 174.77s** before the final review-invariant additions. The focused temporal and candidate cases passed **14 tests in 66.38s** after those additions. An earlier full run was interrupted before completion to include the review-invariant additions. The final full run was:
+
+```text
+env UV_CACHE_DIR=/tmp/llm-uv-cache uv run --locked --offline --extra test python -m pytest -q --junitxml=/tmp/llm-05.3.2-final-diagnostics.xml
+```
+
+It completed with **3,280 passed in 510.04s**. Reconciliation of the 100 canonical rows against this JUnit matched 110 referenced test nodes with none missing; N09 Action's `test_matrix_safeguard_and_contract[N09-due]` passed. N09 Follow-up and X13 applicability remain deferred. `git diff --check` was run after the report update.
+
+The following results describe the preceding corrective batch at `e15ec0c`:
+
 The affected targeted run covered provider observations, trace binding, grouped HTTP, verifier, and stage metadata tests:
 
 ```text
@@ -97,7 +117,7 @@ env UV_CACHE_DIR=/tmp/llm-uv-cache uv run --locked --offline --extra test python
 
 Final result: **3,277 passed in 565.56s**. JUnit contained 3,277 test nodes. The 100 canonical ID mappings referenced 110 unique JUnit nodes; all were present and passed. N09 Action was explicitly required and passed at `test_matrix_safeguard_and_contract[N09-due]`. N09 Follow-up remains deferred, and the generic X13 resolver node ran and passed but does not establish Follow-up applicability; X13 remains deferred.
 
-`git diff --check` passed before the full regression and will be rerun after this report update.
+`git diff --check` passed for that corrective batch.
 
 ## Limitations and remaining 05.4 work
 

@@ -102,7 +102,7 @@ def _observations(values):
     settings = values['effective_settings']
     usage = values['token_usage']
     profile = values['profile']
-    material = (values.get('stage_id'), values['association_binding'], values['requested_modules'],
+    material = (values.get('stage_id'), values['association_binding'], values.get('candidate_observation_binding'), values['requested_modules'],
                 tuple(getattr(profile, name) for name in ('extraction', 'candidate', 'evidence', 'verdict', 'temporal_policy')),
                 values['provider'], values['requested_model_id'], values['returned_model_id'],
                 values['started_at'].isoformat(), values['completed_at'].isoformat(), values.get('elapsed_seconds'),
@@ -118,6 +118,10 @@ def _observations(values):
                 values.get('source_valid_count'), values.get('claim_count'), values.get('relationship_count'),
                 values.get('prompt_input_sha256'))
     return sha256(repr(material).encode('utf-8')).digest()
+
+
+def candidate_observation_binding(context, stage, stage_id, payload_json):
+    return sha256(repr((context.execution_id, _binding(context.plan), stage, stage_id, payload_json)).encode()).digest()
 
 
 @dataclass(frozen=True, slots=True)
@@ -178,6 +182,7 @@ class GenerationStageMetadata:
     relationship_count: int | None = None
     prompt_input_sha256: str | None = None
     candidate_binding: bytes | None = field(default=None, repr=False)
+    candidate_observation_binding: bytes | None = field(default=None, repr=False)
     plan_binding: bytes = field(default=b'', repr=False)
     association_binding: bytes = field(default=b'', repr=False)
     verification_binding: bytes | None = field(default=None, repr=False)
@@ -245,6 +250,8 @@ class GenerationStageMetadata:
                          any(c not in '0123456789abcdef' for c in self.prompt_input_sha256)))
                     or type(self.effective_settings) is not EffectiveGenerationSettings
                     or (self.candidate_binding is not None and type(self.candidate_binding) is not bytes)
+                    or (self.candidate_observation_binding is not None and
+                        (type(self.candidate_observation_binding) is not bytes or len(self.candidate_observation_binding) != 32))
                     or (self.verification_binding is not None and type(self.verification_binding) is not bytes)
                     or (self.prompt_binding is not None and type(self.prompt_binding) is not bytes)
                     or type(self.association_binding) is not bytes
