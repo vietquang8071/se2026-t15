@@ -213,13 +213,30 @@ def create_grouped_verification_orchestrator(
 
 
 def create_grouped_extraction_service(settings: Settings, *, provider: LLMProvider | None = None,
-                                      provider_name: str | None = None, model_id: str | None = None):
+                                      provider_name: str | None = None, model_id: str | None = None,
+                                      evaluation_trace_sink=None, evaluation_authorization=None,
+                                      runtime_sha256: str | None = None):
     """Explicit development/test composition; never selected by environment startup."""
     from app.services.grouped_extraction_service import GroupedExtractionService
     from app.services.grouped_publication import GroupedPublicationProcessor
     from app.services.grouped_response_builder import GroupedResponseBuilder
+    trace_factory = None
+    if evaluation_trace_sink is not None or evaluation_authorization is not None or runtime_sha256 is not None:
+        from app.services.grouped_diagnostics import EvaluationTraceSession, SyntheticEvaluationAuthorization
+        if (not callable(evaluation_trace_sink) or type(evaluation_authorization) is not SyntheticEvaluationAuthorization
+                or evaluation_authorization.runtime_kind != 'synthetic_evaluation'):
+            raise ValueError('Evaluation diagnostics require explicit synthetic runtime authorization and a sink.')
+        budgets = {
+            'group_a': settings.openrouter_group_a_max_output_tokens,
+            'group_b': settings.openrouter_group_b_max_output_tokens,
+            'verification': settings.openrouter_verifier_max_output_tokens,
+        }
+        trace_factory = lambda request: EvaluationTraceSession(
+            request, evaluation_authorization, sink=evaluation_trace_sink,
+            runtime_sha256=runtime_sha256, stage_budgets=budgets)
     orchestrator = create_grouped_verification_orchestrator(settings, provider=provider,
         provider_name=provider_name, model_id=model_id)
     return GroupedExtractionService(verification_orchestrator=orchestrator,
         publication_processor=GroupedPublicationProcessor(resolver=TemporalResolver()),
-        response_builder=GroupedResponseBuilder(), timeout_seconds=settings.llm_service_request_timeout_seconds)
+        response_builder=GroupedResponseBuilder(), timeout_seconds=settings.llm_service_request_timeout_seconds,
+        evaluation_trace_factory=trace_factory)

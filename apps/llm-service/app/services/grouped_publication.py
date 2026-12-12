@@ -85,19 +85,22 @@ def _derive(verified):
     empty = original.action_items is not None and not original.action_items
     if empty:
         if verdicts['actions.absence'].status != 'supported':
-            raise EvidenceVerificationFailure('UNVERIFIED_EVIDENCE', 'Mandatory evidence was not verified.')
+            raise EvidenceVerificationFailure('UNVERIFIED_EVIDENCE', 'Mandatory evidence was not verified.',
+                                              diagnostic_category='strict_absence_failed')
     elif original.action_items is not None and not any(t.startswith('actions[') for t in eligible):
         raise EvidenceVerificationFailure('UNVERIFIED_EVIDENCE', 'Mandatory evidence was not verified.')
     empty_decisions = original.decision_log is not None and not original.decision_log
     if empty_decisions:
         if verdicts['decisions.absence'].status != 'supported':
-            raise EvidenceVerificationFailure('UNVERIFIED_EVIDENCE', 'Mandatory evidence was not verified.')
+            raise EvidenceVerificationFailure('UNVERIFIED_EVIDENCE', 'Mandatory evidence was not verified.',
+                                              diagnostic_category='strict_absence_failed')
     elif original.decision_log is not None and not any(t.startswith('decisions[') for t in eligible):
         raise EvidenceVerificationFailure('UNVERIFIED_EVIDENCE', 'Mandatory evidence was not verified.')
     empty_issues = original.open_issues is not None and not original.open_issues
     if empty_issues:
         if verdicts['issues.absence'].status != 'supported':
-            raise EvidenceVerificationFailure('UNVERIFIED_EVIDENCE', 'Mandatory evidence was not verified.')
+            raise EvidenceVerificationFailure('UNVERIFIED_EVIDENCE', 'Mandatory evidence was not verified.',
+                                              diagnostic_category='strict_absence_failed')
     elif original.open_issues is not None and not any(t.startswith('issues[') for t in eligible):
         raise EvidenceVerificationFailure('UNVERIFIED_EVIDENCE', 'Mandatory evidence was not verified.')
     return tuple(eligible), tuple(decided), empty, empty_decisions, empty_issues
@@ -126,11 +129,23 @@ class GroupedPublicationProcessor:
         self._resolver = resolver
 
     def process(self, verified: GroupedEvidenceVerifiedExtraction) -> GroupedValidatedExtraction:
+        return self._process(verified, diagnostics=None)
+
+    def process_with_diagnostics(self, verified: GroupedEvidenceVerifiedExtraction, diagnostics) -> GroupedValidatedExtraction:
+        return self._process(verified, diagnostics=diagnostics)
+
+    def _process(self, verified, diagnostics):
         try:
             _check_resolver(self._resolver)
-            selected, values = _pipeline(verified, self._resolver)
-            return GroupedValidatedExtraction(verified, selected, *values, self._resolver, id(self._resolver),
-                                              _digest(verified, selected, values, id(self._resolver)))
+            selected, values = _pipeline(verified, self._resolver, diagnostics=diagnostics)
+            result = GroupedValidatedExtraction(verified, selected, *values, self._resolver, id(self._resolver),
+                                                _digest(verified, selected, values, id(self._resolver)))
+            if diagnostics is not None:
+                try:
+                    diagnostics.record_publication_stage('validated', result)
+                except Exception:
+                    pass
+            return result
         except EvidenceVerificationFailure as error:
             if error.code == 'UNVERIFIED_EVIDENCE':
                 raise

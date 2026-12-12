@@ -65,6 +65,42 @@ def test_success_request_normalization_and_configuration(monkeypatch):
     assert len(attempts) == 1
 
 
+def test_reported_reasoning_cost_and_upstream_route_are_preserved(monkeypatch):
+    config = settings(monkeypatch)
+    body = envelope(usage={
+        "prompt_tokens": 12,
+        "completion_tokens": 9,
+        "completion_tokens_details": {"reasoning_tokens": 4},
+        "cost": 0.0035,
+    }, provider="upstream/example")
+    result = invoke(config, lambda _: httpx.Response(200, json=body))
+    assert result.usage.reasoning_tokens == 4
+    assert result.actual_cost_usd == 0.0035
+    assert result.upstream_route == "upstream/example"
+
+
+def test_invalid_optional_provider_measurements_remain_unavailable(monkeypatch):
+    config = settings(monkeypatch)
+    body = envelope(usage={
+        "prompt_tokens": 12,
+        "completion_tokens": 9,
+        "reasoning_tokens": "unknown",
+        "cost": "not-reported",
+    }, provider="  private route ")
+    result = invoke(config, lambda _: httpx.Response(200, json=body))
+    assert result.usage.reasoning_tokens is None
+    assert result.actual_cost_usd is None
+    assert result.upstream_route is None
+
+
+def test_unrepresentably_large_reported_cost_remains_unavailable(monkeypatch):
+    config = settings(monkeypatch)
+    body = envelope(usage={"prompt_tokens": 12, "completion_tokens": 9, "cost": 10**400})
+    result = invoke(config, lambda _: httpx.Response(200, json=body))
+    assert result.usage.input_tokens == 12
+    assert result.actual_cost_usd is None
+
+
 def test_request_values_override_defaults_and_text_mode(monkeypatch):
     config = settings(monkeypatch, openrouter_require_parameters=False)
     def handler(upstream):

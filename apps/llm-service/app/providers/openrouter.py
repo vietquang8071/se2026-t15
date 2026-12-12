@@ -109,19 +109,41 @@ def _normalize_response(response: httpx.Response) -> ProviderResult:
         raise ProviderEmptyContentError()
     usage_data = data.get("usage")
     usage = None
+    actual_cost = None
     if usage_data is not None:
         if not isinstance(usage_data, dict):
             raise ProviderMalformedResponseError()
         try:
+            details = usage_data.get("completion_tokens_details")
+            reasoning_tokens = usage_data.get("reasoning_tokens")
+            if reasoning_tokens is None and isinstance(details, dict):
+                reasoning_tokens = details.get("reasoning_tokens")
+            if type(reasoning_tokens) is not int or reasoning_tokens < 0:
+                reasoning_tokens = None
             usage = ProviderUsage(
                 input_tokens=usage_data.get("prompt_tokens"),
                 output_tokens=usage_data.get("completion_tokens"),
+                reasoning_tokens=reasoning_tokens,
             )
         except ValidationError:
             usage = None
         if usage is None:
             raise ProviderMalformedResponseError()
-    return ProviderResult(content=content, model_id=model, finish_reason=reason, usage=usage)
+        cost = usage_data.get("cost")
+        if type(cost) in (int, float):
+            try:
+                numeric_cost = float(cost)
+            except (OverflowError, ValueError):
+                numeric_cost = None
+            if numeric_cost is not None and math.isfinite(numeric_cost) and numeric_cost >= 0:
+                actual_cost = numeric_cost
+    else:
+        actual_cost = None
+    route = data.get("provider")
+    if type(route) is not str or not route or route != route.strip() or any(c.isspace() or ord(c) < 32 for c in route):
+        route = None
+    return ProviderResult(content=content, model_id=model, finish_reason=reason, usage=usage,
+                          actual_cost_usd=actual_cost, upstream_route=route)
 
 
 class OpenRouterAdapter:

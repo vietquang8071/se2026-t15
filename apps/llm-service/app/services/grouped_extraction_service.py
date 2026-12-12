@@ -14,23 +14,49 @@ from app.services.verified_extraction import VerifiedExtractionService
 class GroupedExtractionService:
     _profile = FOUR_MODULE_PROFILE
 
-    def __init__(self, *, verification_orchestrator, publication_processor, response_builder, timeout_seconds):
+    def __init__(self, *, verification_orchestrator, publication_processor, response_builder, timeout_seconds,
+                 evaluation_trace_factory=None):
         self._verification_orchestrator = verification_orchestrator
         self._publication_processor = publication_processor
         self._response_builder = response_builder
         self._timeout_seconds = timeout_seconds
+        self._evaluation_trace_factory = evaluation_trace_factory
 
     async def extract(self, request):
         deadline = asyncio.get_running_loop().time() + self._timeout_seconds
+        trace = self._evaluation_trace_factory(request) if self._evaluation_trace_factory is not None else None
         try:
-            async with asyncio.timeout_at(deadline):
-                verified = await self._verification_orchestrator.run(request, deadline=deadline)
-                _check_deadline(deadline)
-                validated = self._publication_processor.process(verified)
-                _check_deadline(deadline)
-                response = self._response_builder.build(validated)
-                _check_deadline(deadline)
-                return response
+            try:
+                async with asyncio.timeout_at(deadline):
+                    if trace is None:
+                        verified = await self._verification_orchestrator.run(request, deadline=deadline)
+                    else:
+                        verified = await self._verification_orchestrator.run(
+                            request, deadline=deadline, diagnostics_factory=trace.make_stage_diagnostics)
+                    _check_deadline(deadline)
+                    process_with_diagnostics = getattr(self._publication_processor, 'process_with_diagnostics', None)
+                    validated = (process_with_diagnostics(verified, trace) if trace is not None and callable(process_with_diagnostics)
+                                 else self._publication_processor.process(verified))
+                    _check_deadline(deadline)
+                    response = self._response_builder.build(validated)
+                    _check_deadline(deadline)
+                    if trace is not None:
+                        try:
+                            trace.finish_success(validated, response)
+                        except Exception:
+                            pass
+                    return response
+            except BaseException as error:
+                if trace is not None:
+                    try:
+                        trace_error = error
+                        if (isinstance(error, (asyncio.CancelledError, TimeoutError))
+                                and asyncio.get_running_loop().time() >= deadline):
+                            trace_error = ExtractionRequestTimeoutError('Request deadline exceeded.')
+                        trace.finish_failure(trace_error)
+                    except Exception:
+                        pass
+                raise
         except TimeoutError:
             raise ExtractionRequestTimeoutError from None
         except (SummaryDurationNotRepresentableError, UnsupportedExtractionCapabilityError):

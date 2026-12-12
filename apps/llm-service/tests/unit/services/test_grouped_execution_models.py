@@ -103,6 +103,23 @@ def test_snapshot_isolated_and_strict():
         UsageSnapshot.from_provider(original)
 
 
+def test_actual_stage_measurements_are_bound_and_reasoning_stays_separate():
+    plan = prepare(('action_items',))
+    group = source(plan, 'group_a')
+    measured_usage = UsageSnapshot.from_provider(ProviderUsage(input_tokens=10, output_tokens=7, reasoning_tokens=3))
+    assert measured_usage == UsageSnapshot(10, 7, 3)
+    record = metadata(plan, 'group_a', group, token_usage=measured_usage, actual_cost_usd=0.002,
+                      upstream_route='upstream/model', artifact_count=1, source_valid_count=1,
+                      claim_count=2, relationship_count=0, prompt_input_sha256='a' * 64)
+    assert record.stage_id and len(record.stage_id) == 32
+    assert record.actual_cost_usd == 0.002
+    assert record.upstream_route == 'upstream/model'
+    assert (record.artifact_count, record.source_valid_count, record.claim_count, record.relationship_count) == (1, 1, 2, 0)
+    assert record.prompt_input_sha256 == 'a' * 64
+    with pytest.raises(ValueError):
+        replace(record, actual_cost_usd=0.0)
+
+
 def test_failed_records_and_diagnostic_isolation():
     plan = prepare()
     group = source(plan, 'group_a')

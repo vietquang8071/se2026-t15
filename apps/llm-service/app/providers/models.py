@@ -2,10 +2,11 @@
 
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, StrictInt, StrictStr
+from pydantic import BaseModel, ConfigDict, Field, StrictFloat, StrictInt, StrictStr
 
 StructuredOutputMode = Literal["text", "json_object"]
 NonNegativeInt = Annotated[StrictInt, Field(ge=0)]
+ActualCost = Annotated[StrictInt | StrictFloat, Field(ge=0, allow_inf_nan=False)]
 
 
 class ProviderModel(BaseModel):
@@ -27,6 +28,7 @@ class ProviderRequest(ProviderModel):
 class ProviderUsage(ProviderModel):
     input_tokens: NonNegativeInt
     output_tokens: NonNegativeInt
+    reasoning_tokens: NonNegativeInt | None = None
 
 
 class ProviderResult(ProviderModel):
@@ -34,3 +36,5 @@ class ProviderResult(ProviderModel):
     model_id: Annotated[StrictStr, Field(min_length=1)]
     finish_reason: StrictStr | None
     usage: ProviderUsage | None = None
+    actual_cost_usd: ActualCost | None = None
+    upstream_route: StrictStr | None = None

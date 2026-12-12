@@ -77,7 +77,8 @@ def _derive(state):
     same_pairs = {frozenset((r.left_claim_id, r.right_claim_id)) for r in relationships if r.kind == 'same_temporal_target'}
 
     def _unsafe():
-        raise EvidenceVerificationFailure('UNVERIFIED_EVIDENCE', 'Conflicting evidence cannot be safely published.')
+        raise EvidenceVerificationFailure('UNVERIFIED_EVIDENCE', 'Conflicting evidence cannot be safely published.',
+                                          diagnostic_category='unsafe_conflict')
 
     def present(claim):
         if claim.target_id not in eligible:

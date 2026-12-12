@@ -7,8 +7,13 @@ import pytest
 
 from app.application import create_app
 from app.core.config import Settings
+from app.providers.errors import ProviderFailureError
+from app.providers.models import ProviderResult, ProviderUsage
+from app.schemas.request import TranscriptSegment
 from app.services.factory import create_grouped_extraction_service, create_verified_extraction_service
+from app.services.grouped_execution_models import UsageSnapshot
 from app.services.pipeline_profile import FOUR_MODULE_PROFILE, TEMPORAL_PROFILE
+from app.services.grouped_diagnostics import SyntheticEvaluationAuthorization
 from test_grouped_execution import action, request
 from test_grouped_publication import PublicationProvider
 from test_grouped_safeguards import dated
@@ -17,9 +22,11 @@ from test_temporal_runtime_b4 import base_action, candidate_for, checks_for, exc
 from test_verified_extraction_service import make_request as make_temporal_request
 
 
-async def call(provider, modules, *, notifier=None, req=None, timeout=180):
+async def call(provider, modules, *, notifier=None, req=None, timeout=180,
+               evaluation_trace_sink=None, evaluation_authorization=None):
     settings = Settings(openrouter_model='model', llm_service_token='secret', llm_service_request_timeout_seconds=timeout)
-    service = create_grouped_extraction_service(settings, provider=provider, provider_name='fake', model_id='model')
+    service = create_grouped_extraction_service(settings, provider=provider, provider_name='fake', model_id='model',
+        evaluation_trace_sink=evaluation_trace_sink, evaluation_authorization=evaluation_authorization)
     app = create_app(settings=settings, extraction_service=service, profile=FOUR_MODULE_PROFILE,
                      completion_notifier=notifier)
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url='http://test') as client:
@@ -74,6 +81,389 @@ def test_real_http_composition(modules, count):
         assert data['modules']['open_issues'][0]['status'] == 'Unresolved'
     else:
         assert data['modules']['open_issues'] is None
+
+
+def _overview_acceptance_request():
+    req = request(['meeting_summary', 'action_items', 'decision_log', 'open_issues'])
+    req.meeting.anchor_date = date(2026, 12, 7)
+    req.meeting.participants[0].display_name = 'Nam'
+    speaker_id = req.transcript.segments[0].speaker_id
+    req.transcript.segments = [
+        TranscriptSegment(id='seg-001', start=0, end=1, speaker_id=speaker_id, text='Hôm qua nhóm đã hoàn thành Backend API.'),
+        TranscriptSegment(id='seg-002', start=2, end=3, speaker_id=speaker_id, text='API vẫn bị timeout khi xử lý transcript dài, chưa rõ nguyên nhân.'),
+        TranscriptSegment(id='seg-003', start=4, end=5, speaker_id=speaker_id, text='Cả nhóm thống nhất triển khai text windowing cho LLM Service.'),
+        TranscriptSegment(id='seg-004', start=6, end=7, speaker_id=speaker_id, text='Nam sẽ hoàn thành module chunking vào Thứ Sáu.'),
+        TranscriptSegment(id='seg-005', start=8, end=9, speaker_id=speaker_id, text='Có thể xem lại benchmark vào thứ Hai tuần sau, chưa chốt người thực hiện hay cam kết.'),
+        TranscriptSegment(id='seg-006', start=10, end=11, speaker_id=speaker_id, text='Việc xem lại hallucination phụ thuộc transcript mới từ Audio team; chưa giao hay cam kết.'),
+        TranscriptSegment(id='seg-007', start=12, end=13, speaker_id=speaker_id, text='Minh nói có lẽ nhóm nên release vào thứ Tư, chưa chốt.'),
+    ]
+    return req
+
+
+class OverviewAcceptanceProvider(PublicationProvider):
+    def __init__(self):
+        super().__init__()
+        self.group_b_prompt = None
+
+    async def generate(self, value):
+        prompt = value.messages[1].content
+        if prompt.startswith('# Group A\n'):
+            self.calls.append(value)
+            payload = {
+                'action_items': [
+                    {
+                        'task': 'Nam hoàn thành module chunking', 'owner': 'Nam', 'raw_due_expression': 'Thứ Sáu',
+                        'priority': None, 'context': None, 'source_segment_ids': ['seg-004'],
+                        'temporal_source_segment_ids': ['seg-004'], 'temporal_context_candidate': None,
+                    },
+                    {
+                        'task': 'Release vào Thứ Tư', 'owner': 'Minh', 'raw_due_expression': 'Thứ Tư',
+                        'priority': None, 'context': None, 'source_segment_ids': ['seg-007'],
+                        'temporal_source_segment_ids': ['seg-007'], 'temporal_context_candidate': None,
+                    },
+                ],
+                'decision_log': [{'decision': 'Triển khai text windowing cho LLM Service', 'rationale': None,
+                                  'alternatives_considered': None, 'source_segment_ids': ['seg-003']}],
+                'open_issues': [{'issue_or_question': 'API timeout khi xử lý transcript dài, chưa rõ nguyên nhân',
+                                 'raised_by': 'Nam', 'blocker_severity': None, 'source_segment_ids': ['seg-002']}],
+            }
+            return ProviderResult(content=json.dumps(payload), model_id='model', finish_reason='stop',
+                                  usage=ProviderUsage(input_tokens=10, output_tokens=8))
+        if prompt.startswith('# Group B\n'):
+            self.calls.append(value)
+            self.group_b_prompt = prompt
+            payload = {'meeting_summary': {
+                'overview': 'Backend API đã hoàn thành; API vẫn timeout với transcript dài và chưa rõ nguyên nhân. Nhóm chốt text windowing; Nam sẽ hoàn thành chunking vào Thứ Sáu. Minh chỉ nêu khả năng release vào Thứ Tư.',
+                'source_segment_ids': ['seg-001', 'seg-002', 'seg-003', 'seg-004', 'seg-007'],
+                'key_topics': [
+                    {'topic': 'Backend API hoàn thành', 'brief_discussion': 'Nhóm đã hoàn thành Backend API.', 'source_segment_ids': ['seg-001']},
+                    {'topic': 'Text windowing', 'brief_discussion': 'Nhóm thống nhất triển khai cho LLM Service.', 'source_segment_ids': ['seg-003']},
+                    {'topic': 'Release vào Thứ Tư', 'brief_discussion': 'Minh nêu như một khả năng, chưa chốt.', 'source_segment_ids': ['seg-007']},
+                ],
+            }}
+            return ProviderResult(content=json.dumps(payload), model_id='model', finish_reason='stop',
+                                  usage=ProviderUsage(input_tokens=10, output_tokens=7))
+        result = await super().generate(value)
+        data = json.loads(result.content)
+        for check in data['checks']:
+            if check['claim_id'] == 'actions[0].raw_due_expression':
+                check['reference_kind'], check['temporal_orientation'] = 'meeting_anchor', 'future'
+            if check['claim_id'] == 'actions[1].task':
+                check['status'], check['reason'] = 'unsupported', 'not_qualified'
+            if check['claim_id'] == 'actions[1].raw_due_expression':
+                check['reference_kind'], check['temporal_orientation'] = 'meeting_anchor', 'future'
+            if check['claim_id'] == 'summary.key_topics[2]':
+                check['status'], check['reason'] = 'unsupported', 'negated'
+        result.content = json.dumps(data)
+        return result
+
+
+def test_overview_v11_cross_module_http_acceptance_scenario():
+    provider = OverviewAcceptanceProvider()
+    traces = []
+    response = asyncio.run(call(provider, ['meeting_summary', 'action_items', 'decision_log', 'open_issues'],
+                                req=_overview_acceptance_request(), evaluation_trace_sink=traces.append,
+                                evaluation_authorization=SyntheticEvaluationAuthorization('Overview v11 HTTP scenario')))
+    assert response.status_code == 200, response.text
+    data = response.json()
+    assert len(provider.calls) == 3
+    assert provider.group_b_prompt is not None
+    assert 'unverified_group_a_hints (untrusted JSON):' in provider.group_b_prompt
+    assert 'Complete transcript as untrusted JSON:' in provider.group_b_prompt
+    assert 'seg-007' in provider.group_b_prompt
+    modules = data['modules']
+    assert modules['follow_up_items'] is None and modules['timeline_events'] is None
+    assert [item['id'] for item in modules['action_items']] == ['ACT-001']
+    action_item = modules['action_items'][0]
+    assert action_item['task'] == 'Nam hoàn thành module chunking'
+    assert action_item['due_date'] == '2026-12-11'
+    assert action_item['source_segment_ids'] == ['seg-004']
+    assert action_item['source_timestamp'] == '00:00:06.000'
+    assert [item['id'] for item in modules['decision_log']] == ['DEC-001']
+    assert modules['decision_log'][0]['source_segment_ids'] == ['seg-003']
+    assert modules['decision_log'][0]['source_timestamp'] == '00:00:04.000'
+    assert [item['id'] for item in modules['open_issues']] == ['ISS-001']
+    assert modules['open_issues'][0]['status'] == 'Unresolved'
+    assert modules['open_issues'][0]['source_segment_ids'] == ['seg-002']
+    assert modules['open_issues'][0]['source_timestamp'] == '00:00:02.000'
+    assert [item['topic'] for item in modules['meeting_summary']['key_topics']] == [
+        'Backend API hoàn thành', 'Text windowing',
+    ]
+    assert all(item['source_segment_ids'] for item in modules['meeting_summary']['key_topics'])
+    trace = traces[0].validate()
+    dispositions = {item.target_id: item for item in trace.dispositions}
+    assert len(dispositions) == 8
+    assert dispositions['actions[1]'].kind == 'lifecycle_excluded'
+    assert dispositions['summary.key_topics[2]'].kind == 'rejected'
+    assert {(item.public_id, item.target_id) for item in trace.published_target_map} == {
+        ('meeting_summary', 'summary'),
+        ('meeting_summary.key_topics[0]', 'summary.key_topics[0]'),
+        ('meeting_summary.key_topics[1]', 'summary.key_topics[1]'),
+        ('ACT-001', 'actions[0]'), ('DEC-001', 'decisions[0]'), ('ISS-001', 'issues[0]'),
+    }
+
+
+def test_authorized_evaluation_trace_is_typed_request_bound_and_response_equivalent():
+    settings = Settings(openrouter_model='model', llm_service_token='secret')
+    authorization = SyntheticEvaluationAuthorization('offline synthetic HTTP acceptance')
+    traces = []
+    enabled = create_grouped_extraction_service(
+        settings, provider=PublicationProvider(), provider_name='fake', model_id='model',
+        evaluation_trace_sink=traces.append, evaluation_authorization=authorization,
+        runtime_sha256='a' * 64)
+    disabled = create_grouped_extraction_service(
+        settings, provider=PublicationProvider(), provider_name='fake', model_id='model')
+    request_enabled = request(['meeting_summary', 'action_items'])
+    request_disabled = request(['meeting_summary', 'action_items'])
+
+    async def run_pair():
+        return await asyncio.gather(enabled.extract(request_enabled), disabled.extract(request_disabled))
+
+    response_enabled, response_disabled = asyncio.run(run_pair())
+    assert response_enabled.modules.model_dump(mode='json') == response_disabled.modules.model_dump(mode='json')
+    assert len(traces) == 1
+    trace = traces[0].validate()
+    assert trace.schema_version == 'llm05-trace-v1'
+    assert (trace.request_id, trace.meeting_id, trace.transcript_revision_id) == (
+        request_enabled.request_id, request_enabled.meeting.id, request_enabled.transcript.revision_id)
+    assert trace.execution_plan is not None
+    assert [item.stage for item in trace.executed_stages] == ['group_a', 'group_b', 'verification']
+    assert len({item.stage_id for item in trace.executed_stages}) == 3
+    assert all(item.prompt_input_sha256 and len(item.prompt_input_sha256) == 64 for item in trace.executed_stages)
+    assert trace.original_candidates is not None and {item.stage for item in trace.original_candidates} == {'group_a', 'group_b'}
+    assert trace.claim_inventory and trace.verdicts is not None and trace.relationships == ()
+    assert trace.independent_temporal_results and trace.publication_temporal_results
+    assert trace.dispositions and {item.target_id for item in trace.dispositions} == {'summary', 'actions[0]'}
+    assert {item.public_id for item in trace.published_target_map} == {'meeting_summary', 'ACT-001'}
+    assert trace.terminal_outcome.kind == 'succeeded' and trace.response_sha256
+    assert trace.runtime_sha256 == 'a' * 64 and len(trace.generation_fingerprint) == 64
+    assert all(item.actual_cost_usd is None and item.upstream_route is None for item in trace.executed_stages)
+
+
+def test_evaluation_trace_authorization_is_required_and_sink_failure_is_isolated():
+    settings = Settings(openrouter_model='model')
+    with pytest.raises(ValueError):
+        create_grouped_extraction_service(settings, provider=PublicationProvider(), provider_name='fake',
+                                          model_id='model', evaluation_trace_sink=lambda _: None)
+
+    def failing_sink(_trace):
+        raise RuntimeError('synthetic sink failure')
+
+    service = create_grouped_extraction_service(
+        settings, provider=PublicationProvider(), provider_name='fake', model_id='model',
+        evaluation_trace_sink=failing_sink,
+        evaluation_authorization=SyntheticEvaluationAuthorization('sink isolation test'))
+    response = asyncio.run(service.extract(request(['action_items'])))
+    assert response.modules.action_items[0].id == 'ACT-001'
+
+
+def test_concurrent_evaluation_traces_do_not_cross_request_bindings():
+    settings = Settings(openrouter_model='model')
+    traces = []
+    service = create_grouped_extraction_service(
+        settings, provider=PublicationProvider(), provider_name='fake', model_id='model',
+        evaluation_trace_sink=traces.append,
+        evaluation_authorization=SyntheticEvaluationAuthorization('concurrent isolation test'))
+    first = request(['action_items'])
+    first.request_id, first.meeting.id, first.transcript.revision_id = 'req-alpha', 'meeting-alpha', 'rev-alpha'
+    second = request(['action_items'])
+    second.request_id, second.meeting.id, second.transcript.revision_id = 'req-beta', 'meeting-beta', 'rev-beta'
+
+    async def run():
+        return await asyncio.gather(service.extract(first), service.extract(second))
+
+    responses = asyncio.run(run())
+    assert all(response.modules.action_items[0].id == 'ACT-001' for response in responses)
+    assert {(trace.request_id, trace.meeting_id, trace.transcript_revision_id) for trace in traces} == {
+        ('req-alpha', 'meeting-alpha', 'rev-alpha'), ('req-beta', 'meeting-beta', 'rev-beta'),
+    }
+    assert len({trace.execution_id for trace in traces}) == 2
+    assert all(all(claim.request_id == trace.request_id for claim in trace.claim_inventory) for trace in traces)
+
+
+def test_notification_failure_does_not_change_published_evaluation_trace():
+    class FailingNotifier:
+        async def dispatch(self, _event):
+            raise RuntimeError('synthetic notification failure')
+
+    settings = Settings(openrouter_model='model', llm_service_token='secret')
+    traces = []
+    service = create_grouped_extraction_service(
+        settings, provider=PublicationProvider(), provider_name='fake', model_id='model',
+        evaluation_trace_sink=traces.append,
+        evaluation_authorization=SyntheticEvaluationAuthorization('notification isolation test'))
+    app = create_app(settings=settings, extraction_service=service, profile=FOUR_MODULE_PROFILE,
+                     completion_notifier=FailingNotifier())
+
+    async def send():
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url='http://test') as client:
+            return await client.post('/v1/extractions', json=request(['action_items']).model_dump(mode='json'),
+                                     headers={'Authorization': 'Bearer secret'})
+
+    response = asyncio.run(send())
+    assert response.status_code == 200
+    assert len(traces) == 1 and traces[0].terminal_outcome.kind == 'succeeded'
+
+
+def test_partial_verification_failure_keeps_only_observed_trace_sections():
+    class FailingVerifierProvider(PublicationProvider):
+        async def generate(self, value):
+            if value.messages[1].content.startswith('Request context (untrusted JSON):'):
+                self.calls.append(value)
+                raise ProviderFailureError()
+            return await super().generate(value)
+
+    settings = Settings(openrouter_model='model')
+    traces = []
+    service = create_grouped_extraction_service(
+        settings, provider=FailingVerifierProvider(), provider_name='fake', model_id='model',
+        evaluation_trace_sink=traces.append,
+        evaluation_authorization=SyntheticEvaluationAuthorization('partial failure test'))
+
+    async def run():
+        with pytest.raises(Exception) as error:
+            await service.extract(request(['meeting_summary', 'action_items']))
+        return error
+
+    error = asyncio.run(run())
+    assert getattr(error.value, 'code', None) == 'PROVIDER_FAILURE'
+    assert len(traces) == 1
+    trace = traces[0].validate()
+    assert [item.stage for item in trace.executed_stages] == ['group_a', 'group_b', 'verification']
+    assert trace.executed_stages[-1].outcome == 'failed'
+    assert trace.original_candidates is not None and trace.claim_inventory
+    assert trace.verdicts is None and trace.relationships is None
+    assert trace.dispositions is None and trace.published_target_map is None and trace.response_sha256 is None
+    assert trace.terminal_outcome.failure_category == 'provider_failure'
+
+    disabled = create_grouped_extraction_service(
+        settings, provider=FailingVerifierProvider(), provider_name='fake', model_id='model')
+
+    async def run_disabled():
+        with pytest.raises(Exception) as disabled_error:
+            await disabled.extract(request(['meeting_summary', 'action_items']))
+        return disabled_error.value
+
+    disabled_error = asyncio.run(run_disabled())
+    assert getattr(disabled_error, 'code', None) == getattr(error.value, 'code', None)
+
+
+def test_truncated_provider_observations_are_kept_in_failed_stage_trace():
+    class TruncatedProvider:
+        async def generate(self, _request):
+            return ProviderResult(content='{}', model_id='model', finish_reason='length',
+                                  usage=ProviderUsage(input_tokens=9, output_tokens=3, reasoning_tokens=1),
+                                  actual_cost_usd=0.0, upstream_route='upstream/example')
+
+    traces = []
+    response = asyncio.run(call(
+        TruncatedProvider(), ['action_items'], evaluation_trace_sink=traces.append,
+        evaluation_authorization=SyntheticEvaluationAuthorization('truncation trace test')))
+    assert response.status_code == 502 and response.json()['code'] == 'PROVIDER_FAILURE'
+    trace = traces[0].validate()
+    assert len(trace.executed_stages) == 1
+    stage = trace.executed_stages[0]
+    assert (stage.stage, stage.outcome, stage.finish_category, stage.failure_category) == (
+        'group_a', 'failed', 'length', 'provider_truncated')
+    assert stage.token_usage == UsageSnapshot(9, 3, 1)
+    assert stage.actual_cost_usd == 0.0 and stage.upstream_route == 'upstream/example'
+    assert trace.original_candidates is None
+    assert trace.terminal_outcome.failure_category == 'provider_truncated'
+
+
+def test_invalid_candidate_output_records_failed_stage_without_candidate_snapshot():
+    class InvalidCandidateProvider:
+        async def generate(self, _request):
+            return ProviderResult(content='{}', model_id='model', finish_reason='stop',
+                                  usage=ProviderUsage(input_tokens=5, output_tokens=1))
+
+    traces = []
+    response = asyncio.run(call(
+        InvalidCandidateProvider(), ['action_items'], evaluation_trace_sink=traces.append,
+        evaluation_authorization=SyntheticEvaluationAuthorization('invalid candidate trace test')))
+    assert response.status_code == 502 and response.json()['code'] == 'INVALID_STRUCTURED_OUTPUT'
+    trace = traces[0].validate()
+    assert len(trace.executed_stages) == 1
+    stage = trace.executed_stages[0]
+    assert (stage.outcome, stage.error_code, stage.failure_category, stage.finish_category) == (
+        'failed', 'INVALID_STRUCTURED_OUTPUT', 'candidate_schema_invalid', 'stop')
+    assert trace.original_candidates is None and trace.claim_inventory is None
+    assert trace.terminal_outcome.failure_category == 'candidate_schema_invalid'
+
+
+def test_request_timeout_and_cancellation_are_recorded_without_fake_stages():
+    class SlowProvider:
+        def __init__(self):
+            self.started = asyncio.Event()
+
+        async def generate(self, _request):
+            self.started.set()
+            await asyncio.sleep(0.2)
+
+    timeout_traces = []
+    timeout_response = asyncio.run(call(
+        SlowProvider(), ['action_items'], timeout=0.02, evaluation_trace_sink=timeout_traces.append,
+        evaluation_authorization=SyntheticEvaluationAuthorization('request timeout trace test')))
+    assert timeout_response.status_code == 504
+    timeout_trace = timeout_traces[0].validate()
+    assert [stage.stage for stage in timeout_trace.executed_stages] == ['group_a']
+    assert timeout_trace.executed_stages[0].failure_category == 'request_timeout'
+    assert timeout_trace.terminal_outcome.failure_category == 'request_timeout'
+
+    provider = SlowProvider()
+    traces = []
+    service = create_grouped_extraction_service(
+        Settings(openrouter_model='model'), provider=provider, provider_name='fake', model_id='model',
+        evaluation_trace_sink=traces.append,
+        evaluation_authorization=SyntheticEvaluationAuthorization('cancellation trace test'))
+
+    async def cancel_started_request():
+        task = asyncio.create_task(service.extract(request(['action_items'])))
+        await provider.started.wait()
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+
+    asyncio.run(cancel_started_request())
+    cancellation_trace = traces[0].validate()
+    assert [stage.stage for stage in cancellation_trace.executed_stages] == ['group_a']
+    assert cancellation_trace.executed_stages[0].failure_category == 'cancelled'
+    assert cancellation_trace.terminal_outcome.kind == 'cancelled'
+
+
+def test_strict_absence_publication_failure_is_bound_to_its_trace():
+    class UncertainAbsenceProvider(PublicationProvider):
+        def __init__(self):
+            super().__init__(actions=[])
+
+        async def generate(self, value):
+            result = await super().generate(value)
+            if value.messages[1].content.startswith('Request context (untrusted JSON):'):
+                data = json.loads(result.content)
+                for check in data['checks']:
+                    if check['claim_id'] == 'actions.absence':
+                        check['status'], check['reason'] = 'uncertain', 'insufficient_context'
+                result.content = json.dumps(data)
+            return result
+
+    traces = []
+    service = create_grouped_extraction_service(
+        Settings(openrouter_model='model'), provider=UncertainAbsenceProvider(), provider_name='fake',
+        model_id='model', evaluation_trace_sink=traces.append,
+        evaluation_authorization=SyntheticEvaluationAuthorization('Strict Absence trace test'))
+
+    async def run():
+        with pytest.raises(Exception) as error:
+            await service.extract(request(['action_items']))
+        return error
+
+    error = asyncio.run(run())
+    assert getattr(error.value, 'code', None) == 'UNVERIFIED_EVIDENCE'
+    trace = traces[0].validate()
+    assert [item.stage for item in trace.executed_stages] == ['group_a', 'verification']
+    assert all(item.outcome == 'succeeded' for item in trace.executed_stages)
+    assert trace.dispositions is None and trace.published_target_map is None
+    assert trace.terminal_outcome.failure_category == 'strict_absence_failed'
 
 
 def test_supported_empty_actions():
