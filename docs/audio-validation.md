@@ -61,7 +61,24 @@
   - *Nhược điểm ASR còn tồn tại:* Cụm nói xen tiếng Anh có trọng âm Việt (`"limited resources"` → `"limit vì sụt"`), đoạn nói nhanh có tiếng cười (`"mặt bằng chung"` → `"mặt quần chúng"`, `"chị Hiền nói cụ thể"` → `"thực hiện cái tự thế"`), tên người không đưa vào `keyterms` (`"Việt Anh"` → `"vì anh"` ở vài vị trí), và mật độ dấu câu ở lượt nói dài tiếng Việt vẫn còn thưa.
 - **Đánh giá chung và hướng cải thiện tiếp theo:**
   - Pipeline `apps/audio` với AssemblyAI STT 3.7 và các tối ưu Vòng 2 đã cải thiện rõ rệt so với baseline OpenAI trước đó trên mọi trục chính: độ chính xác (WER VietMed 16,76% → 12,08%), tách người nói cùng giới tính (3/3 trên cả clip ngắn lẫn hội thoại 11 phút có nhạc nền), độ trễ (nhanh hơn 3,4–4,1 lần; chạy đồng thời 3 job nhanh hơn 2,25 lần), độ mịn segment (`max <= 20s` bằng word timestamps thực) và loại bỏ rủi ro ngừng hỗ trợ model vào 26/02/2027.
-  - Các hướng tiếp theo ưu tiên cho giai đoạn tích hợp hệ thống: (1) truyền danh sách thuật ngữ hiếm/dự án từ tầng App vào `keyterms` của `POST /api/audio/:id/process` (tránh từ ngắn dễ đụng âm), (2) hỗ trợ sửa/tách nhãn speaker theo từng segment trong revision transcript ở App (`APP-07`/`APP-10`) trước khi gọi LLM, (3) đồng bộ mã `INVALID_MULTIPART` / `PROVIDER_KEY_MISSING` trong `apps/api/src/audio/audio-client.ts`, và (4) chạy benchmark sức bền 1 mẫu dài 45–60 phút trên môi trường staging.
+
+## Benchmark sức bền 55 phút (gần trần 60 phút) và sửa revision tầng App — 12/12/2026
+
+- **Nguồn mẫu sức bền:** Video Creative Commons `R55XdLVenQA`, cắt liên tục **55 phút** (`00:30–55:30`, `3.300,024s` — 91,7% giới hạn 60 phút, `52,80 MB` MP3 → `105,60 MB` WAV 16 kHz PCM16 mono lossless). Lưu cục bộ tại `artifacts/private/assemblyai-endurance-55m-20261212/` (không commit).
+- **Thời gian từng bước và biên an toàn timeout:**
+  - Upload + kiểm tra full decode FFmpeg/FFprobe (`52,80 MB`): **4,06s** (inspect `3,85s`, chỉ dùng **6,4%** trần decode `60s`).
+  - Chuẩn hóa WAV lossless (`105,60 MB`): **5,21s** (chỉ dùng **2,9%** trần `AUDIO_FFMPEG_TIMEOUT_MS=180s`).
+  - AssemblyAI STT 3.7 (`assemblyai-stt-3-7`, **1 provider call**, upload WAV `105,60 MB` bằng stream `openAsBlob`): **70,27s** (**~47,0x realtime**, chỉ dùng **11,7%** trần `ASSEMBLYAI_TIMEOUT_MS=600s`).
+  - Tổng thời gian end-to-end (upload + job + xuất đủ 6 định dạng): **80,71 giây**.
+- **Bộ nhớ tiến trình `apps/audio` (lấy mẫu `/proc/<pid>/status` mỗi 1 giây, 80 mẫu):**
+  - `VmRSS` nhàn rỗi: `168,3 MiB`; trung bình: `228,7 MiB`; **đỉnh `VmRSS`: `266,0 MiB`** (**đỉnh `VmHWM`: `285,1 MiB`**) — xác nhận stream đĩa và `openAsBlob` giữ bộ nhớ dưới `300 MiB` kể cả khi xử lý WAV >105 MB.
+- **Tốc độ xuất 6 định dạng trên 289 segment (12.449 từ tiếng Việt):**
+  - `JSON`: `21 ms` (`177,3 KB`), `TXT`: `14 ms` (`77,2 KB`), `SRT`: `11 ms` (`82,9 KB`), `MD`: `11 ms` (`84,8 KB`), `XLSX`: `55 ms` (`38,2 KB`, 2 sheet `Transcript`/`Metadata`), **`PDF`: `144 ms` (`75,9 KB`, 20 trang nhúng font tiếng Việt)**.
+- **Tính toàn vẹn Transcript v2 (55 phút):** **289 segments**, **2 speakers** nữ tách ổn định xuyên suốt 55 phút (`speaker_1`: 86,2%, `speaker_2`: 10,3%); độ dài segment `avg = 11,02s`, `p95 = 18,33s`, `max = 20,40s`, `> 25s: 0`; `0` lỗi timestamp, `0` segment đảo chiều, `0` khoảng trắng thừa, `0` nhiễu float.
+- **Cập nhật liên dịch vụ App API (`APP-07` & đồng bộ lỗi):**
+  - Bổ sung bảng `TranscriptRevision` (migration cộng thêm `20261212150000_transcript_revisions`) và các route `GET /api/meetings/:id/transcript`, `GET /api/meetings/:id/transcript/revisions`, `POST /api/meetings/:id/transcript/revisions`: giữ bản gốc Audio (Revision 1) hoàn toàn bất biến, cho phép tách/gán lại speaker theo từng segment, đổi tên speaker và chỉnh nhẹ text (giữ nguyên `id`/`start`/`end`), chặn ghi đè đồng thời bằng `409 REVISION_CONFLICT`, kiểm tra chủ sở hữu (`404`) và hạn lưu (`410 AUDIO_EXPIRED`).
+  - Đồng bộ `INVALID_MULTIPART` (400 pre-creation rejection) và nhận diện `PROVIDER_KEY_MISSING`/`OPENAI_KEY_MISSING` (503) trong `apps/api/src/audio/audio-client.ts`.
+  - Giới hạn môi trường: benchmark 55 phút chạy trên instance Audio độc lập ở local với PostgreSQL 17 và AssemblyAI API thật (chưa đo qua ingress/reverse proxy staging từ xa).
 
 ## Cập nhật kiểm chứng contract v2 và tích hợp liên dịch vụ — 10/12/2026
 

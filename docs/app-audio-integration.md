@@ -22,9 +22,11 @@ fails after Audio returns a valid ID, the App checks for a committed row
 before attempting to delete the upstream asset.
 
 A confirmed pre-creation rejection releases the reservation. This includes
-Audio's `UPLOAD_BUSY`, validated multipart and media errors, and explicit
+Audio's `UPLOAD_BUSY`, `INVALID_MULTIPART`, validated multipart and media errors, and explicit
 inspection timeouts or missing tools. App returns `503 SERVICE_UNAVAILABLE`
-for busy Audio and forwards a valid seconds-based `Retry-After`. A crash
+for busy Audio and forwards a valid seconds-based `Retry-After`. Upstream
+`503 PROVIDER_KEY_MISSING` / `OPENAI_KEY_MISSING` errors map to `503 SERVICE_UNAVAILABLE`
+without leaking internal credential names. A crash
 or lost response can leave a reservation with no upstream ID.
 An ambiguous upload is never replayed automatically. An operator must
 check the internal Audio inventory before clearing an unresolved
@@ -66,6 +68,30 @@ accept. It can resume an existing retry authorization. A new retry
 authorization still requires the retry endpoint. Clients must repeat the
 POST to recover an unsent intent because the App has no background
 dispatcher. No database transaction spans an upstream request.
+
+## APP-07 immutable transcript revisions
+
+Migration `20261212150000_transcript_revisions` adds the `TranscriptRevision`
+table to store versioned meeting transcripts in App PostgreSQL while keeping
+the upstream Audio Service transcript immutable:
+
+- `GET /api/meetings/{id}/transcript` imports and persists Revision 1 once from
+  Audio (`GET /api/audio/{audioId}/transcript`) when ready, then serves the
+  latest revision (or a specific historical revision when `?revision_id=...` is
+  supplied).
+- `GET /api/meetings/{id}/transcript/revisions` lists revision history metadata
+  in ascending `revision_number` order.
+- `POST /api/meetings/{id}/transcript/revisions` (JSON body with
+  `speaker_renames`, `segment_edits`, and optional `base_revision_id`) creates
+  a new immutable revision under a `Meeting` row lock:
+  - Supports splitting merged speakers by reassigning individual `segment_id`
+    entries to an existing or newly introduced speaker ID (`speaker_name`) and
+    making light text corrections before LLM extraction.
+  - Preserves segment `id`, `start`, and `end` timestamps verbatim to protect
+    source-timeline evidence grounding.
+  - Rejects stale `base_revision_id` with `409 REVISION_CONFLICT`, unknown
+    revisions with `404 TRANSCRIPT_NOT_FOUND`, and expired attachments with
+    `410 AUDIO_EXPIRED`.
 
 ## APP-09 playback
 
