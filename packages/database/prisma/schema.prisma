@@ -19,6 +19,7 @@ model Meeting {
 
   audio MeetingAudio?
   processingJob ProcessingJob?
+  transcriptRevisions TranscriptRevision[]
 
   @@index([ownerId, anchorDate, id])
 }
@@ -74,4 +75,24 @@ model ProcessingJob {
   version        Int      @default(0)
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
+}
+
+model TranscriptRevision {
+  id                  String   @id @default(cuid())
+  meetingId           String
+  meeting             Meeting  @relation(fields: [meetingId], references: [id], onDelete: Cascade)
+  revisionNumber      Int
+  parentRevisionId    String?
+  sourceAudioId       String
+  language            String
+  timeline            String
+  sourceAudioStartSec Float    @default(0)
+  durationSec         Float
+  speakers            Json
+  segments            Json
+  warnings            String[] @default([])
+  createdAt           DateTime @default(now())
+
+  @@unique([meetingId, revisionNumber])
+  @@index([meetingId, createdAt])
 }
