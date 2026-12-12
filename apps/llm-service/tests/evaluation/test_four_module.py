@@ -75,10 +75,14 @@ def test_probes(tmp_path):
 
 
 def test_pairs_and_strict_root():
+    from evaluation.four_module_data import PAIRS
     freeze,jobs = plan('paired')
     assert len(jobs)==27 and freeze['planned_generations']==75
-    request = jobs['MEDIUM-03-combined'][0]
-    assert request==jobs['MEDIUM-03-grouped'][0]
+    assert {name for name in jobs if name.endswith('-combined')} == {case+'-combined' for case in PAIRS}
+    request = jobs[PAIRS[0]+'-combined'][0]
+    for case in PAIRS:
+        assert jobs[case+'-combined'][0] == jobs[case+'-grouped'][0]
+        assert jobs[case+'-combined'][2] == jobs[case+'-grouped'][2]
     for raw in (json.dumps(A),json.dumps(A|B|{'extra':None}), '{"open_issues":[],'+json.dumps(A|B)[1:]):
         with pytest.raises(ValueError):
             prepare(request,raw)
@@ -262,10 +266,12 @@ def test_paired_membership_latency_and_overlap():
     from evaluation.four_module_scoring import report
     from evaluation.four_module_data import PAIRS
     _, jobs = plan('paired')
+    assert 'MEDIUM-03-grouped-en' in jobs
     records = {name: dict(entry=dict(strategy='combined' if name.endswith('-combined') else 'grouped'),
                           outcome='completed', response=None, trace={}, error=None, calls=[],
                           seconds=2 if name.endswith('-combined') else 1) for name in jobs}
     result = report(jobs, records, {})
+    assert result['results']['grouped']['operational']['planned'] == 21
     assert result['results']['grouped/paired']['operational']['planned'] == 6
     assert result['results']['combined/paired']['operational']['planned'] == 6
     assert result['results']['grouped/english_variant']['operational']['planned'] == 1
@@ -300,6 +306,51 @@ def test_curated_relationships_and_suppressed_candidates():
     counts = relationship_counts(gold,trace,review)
     assert counts['duplicate_tp'] == 1 and counts['conflict_fp'] == 1
     assert scores(counts)['duplicate.recall'] == 1
+    assert scores(counts)['relationship.precision'] == 0.5
+    assert scores(counts)['relationship.recall'] == 1
+    missing = relationship_counts(gold, dict(trace, relationships=[]), review)
+    assert missing['duplicate_fn'] == 1 and scores(missing)['duplicate.recall'] == 0
+    trace['relationships'].append(dict(kind='same_temporal_target', left_claim_id='actions[0].task',
+                                       right_claim_id='actions[1].task'))
+    review['relationship_reviews']['same_temporal_target|actions[0].task|actions[1].task'] = dict(assessment=True)
+    counts = relationship_counts(gold,trace,review)
+    assert counts['same_temporal_target_outside_supported'] == 1
+    assert scores(counts)['same_temporal_target.precision'] == 0
+    assert scores(counts)['same_temporal_target.recall'] is None
+    assert scores(counts)['relationship.precision'] == 2 / 3
+    review['relationship_reviews']['same_temporal_target|actions[0].task|actions[1].task']['assessment'] = False
+    counts = relationship_counts(gold,trace,review)
+    assert counts['same_temporal_target_fp'] == 1
     review['candidate_gold_mappings']['actions[1].task']['gold_id'] = None
     counts = relationship_counts(gold,trace,review)
     assert counts['duplicate_fn'] == 1 and counts['duplicate_tp'] == 0
+    assert counts['duplicate_fp'] == 1 and counts['duplicate_unresolved_mapping'] == 1
+
+
+def test_relationship_emissions_are_scored_after_failed_publication_without_curated_labels():
+    from evaluation.four_module_scoring import report, templates
+    freeze, jobs = plan('smoke')
+    name = next(iter(jobs))
+    request, candidate, gold = jobs[name]
+    jobs[name] = (request, candidate, dict(gold, expected_relationships=[]))
+    trace = dict(claim_inventory=[dict(claim_id='actions[0].task', module='action_items'),
+                                  dict(claim_id='decisions[0].decision', module='decision_log')],
+                 verdicts=[dict(claim_id='actions[0].task')],
+                 relationships=[dict(kind='duplicate', left_claim_id='actions[0].task',
+                                     right_claim_id='decisions[0].decision')])
+    records = {name: dict(entry=freeze['entries'][name], outcome='failed', response=None,
+                          trace=trace, error='PUBLICATION_FAILED', calls=[], seconds=1)}
+    review = templates(jobs, records)[name]
+    review.update(reviewer_id='synthetic-reviewer', reviewed_at='2026-12-11T00:00:00Z',
+                  rationale='Synthetic failure-path regression.', safety_reviewed=True)
+    for mapping in review['candidate_gold_mappings'].values():
+        mapping.update(gold_id=None, rationale='Identity unresolved from failed trace.')
+    for relationship in review['relationship_reviews'].values():
+        relationship.update(assessment=False, rationale='Unsupported emitted relationship.')
+
+    result = report(jobs, records, {name: review})
+    counts = result['results'][name]['counts']
+    assert result['pending_review'] == []
+    assert counts['duplicate_fp'] == 1
+    assert counts['duplicate_unresolved_mapping'] == 1
+    assert counts['relationship_review_pending'] == 0

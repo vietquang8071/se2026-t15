@@ -55,11 +55,13 @@ def template(name, job, row):
         grounding_reviews={u:dict(assessment=None,source_segment_ids=[],rationale=None) for u in units(modules)},
         relationship_reviews=relations, matching={}, field_reviews={}, temporal_reviews={}, absence_reviews={},
         summary_review=None, safety_findings={k:[] for k in SAFETY}, safety_reviewed=None, forbidden={}, qualifiers={})
-    if candidate or not modules:
+    if candidate:
         return review
-    if gold['expected_relationships']:
+    if trace.get('claim_inventory'):
         review['candidate_gold_mappings'] = {claim['claim_id']: dict(gold_id=None, rationale=None)
-                                              for claim in trace.get('claim_inventory') or []}
+                                             for claim in trace.get('claim_inventory') or []}
+    if not modules:
+        return review
     summary = gold['modules']['meeting_summary']
     review['summary_review'] = dict(faithfulness_score=None,faithfulness_rationale=None,
         fact_reviews={f['fact_id']:dict(assessment=None,evidence_segment_ids=[],rationale=None) for f in summary['required_facts']},
@@ -169,9 +171,11 @@ def relationship_counts(gold, trace, review):
     valid = {item['gold_id']: module for module in CORE for item in gold['modules'][module]}
     valid.update({item['topic_id']: 'meeting_summary' for item in gold['modules']['meeting_summary']['key_topics']})
     for claim_id, mapping in mappings.items():
-        require(nonblank(mapping['rationale']), 'Candidate mapping requires review.')
         identity = mapping['gold_id']
-        require(identity is None or (identity in valid and valid[identity] == claims[claim_id]['module']),
+        if identity is not None or mapping['rationale'] is not None:
+            require(claim_id in claims and nonblank(mapping['rationale']), 'Candidate mapping requires review.')
+        require(identity is None or (claim_id in claims and identity in valid
+                                     and valid[identity] == claims[claim_id]['module']),
                 'Invalid candidate gold mapping.')
     curated = {(r['kind'], *sorted((r['left_id'], r['right_id']))): r['expected_present']
                for r in gold['expected_relationships']}
@@ -180,17 +184,23 @@ def relationship_counts(gold, trace, review):
     for relation in trace.get('relationships') or []:
         kind, left, right = relation['kind'], relation['left_claim_id'], relation['right_claim_id']
         assessment = review['relationship_reviews']['|'.join((kind, *sorted((left, right))))]['assessment']
+        require(left in mappings and right in mappings and nonblank(mappings[left]['rationale'])
+                and nonblank(mappings[right]['rationale']), 'Relationship endpoints require reviewed mappings.')
         left_gold, right_gold = mappings[left]['gold_id'], mappings[right]['gold_id']
-        key = (kind, *sorted((left_gold, right_gold))) if left_gold and right_gold and left_gold != right_gold else None
-        if key in curated and curated[key] and assessment and key not in matched:
-            counts[kind+'_tp'] += 1
-            matched.add(key)
-        elif (key in curated and not curated[key]) or not assessment:
+        key = (kind, *sorted((left_gold, right_gold))) if left_gold and right_gold else None
+        if key in curated:
+            if curated[key] and assessment and key not in matched:
+                counts[kind+'_tp'] += 1
+                matched.add(key)
+            else:
+                counts[kind+'_fp'] += 1
+        elif left_gold is None or right_gold is None:
             counts[kind+'_fp'] += 1
-        elif key is None:
             counts[kind+'_unresolved_mapping'] += 1
-        else:
+        elif assessment:
             counts[kind+'_outside_supported'] += 1
+        else:
+            counts[kind+'_fp'] += 1
     for key, positive in curated.items():
         if positive and key not in matched:
             counts[key[0]+'_fn'] += 1
@@ -355,9 +365,15 @@ def scores(c):
             result[status+'_detection'] = ratio(c[status+'->'+status], c['gold_'+status])
         result['unsafe_support'] = c['uncertain->supported']+c['unsupported->supported']
         result['false_rejection'] = c['supported->unsupported']+c['supported->uncertain']
+    relation_tp = sum(c[kind+'_tp'] for kind in ('duplicate','same_temporal_target','conflict'))
+    relation_fp = sum(c[kind+'_fp'] for kind in ('duplicate','same_temporal_target','conflict'))
+    relation_outside = sum(c[kind+'_outside_supported'] for kind in ('duplicate','same_temporal_target','conflict'))
+    relation_fn = sum(c[kind+'_fn'] for kind in ('duplicate','same_temporal_target','conflict'))
+    result['relationship.precision'] = ratio(relation_tp+relation_outside, relation_tp+relation_fp+relation_outside)
+    result['relationship.recall'] = ratio(relation_tp, relation_tp+relation_fn)
     for kind in ('duplicate','same_temporal_target','conflict'):
         tp = c[kind+'_tp']
-        result[kind+'.precision'] = ratio(tp,tp+c[kind+'_fp'])
+        result[kind+'.precision'] = ratio(tp,tp+c[kind+'_fp']+c[kind+'_outside_supported'])
         result[kind+'.recall'] = ratio(tp,tp+c[kind+'_fn'])
     return result
 
@@ -432,8 +448,7 @@ def report(jobs,records,reviews):
             if r is None or r.get('reviewed_at') is None:
                 pending.append(name)
                 if not candidate and row['response']:
-                    continue
-                r = None
+                    r = None
             else:
                 check_review(expected[name],r,request)
                 if r['adjudication'] and row['response']:
@@ -467,14 +482,17 @@ def report(jobs,records,reviews):
             c.update('gold_'+s for s in labels.values())
             c.update(probe_counts(labels,relations,row['trace'],{k:v['assessment'] for k,v in r['relationship_reviews'].items()} if r else {},name))
         elif row['outcome']!='not_attempted':
-            c.update(quality(jobs[name],row,r))
-            if gold['expected_relationships']:
-                if r is not None and row['response']:
-                    c.update(relationship_counts(gold, row['trace'], r))
-                else:
-                    for relation in gold['expected_relationships']:
-                        if relation['expected_present']:
-                            c[relation['kind']+'_fn'] += 1
+            if not (row['response'] and r is None):
+                c.update(quality(jobs[name],row,r))
+        if not candidate:
+            emitted = row['trace'].get('relationships') or []
+            if r is not None and r.get('reviewed_at') is not None:
+                c.update(relationship_counts(gold, row['trace'], r))
+            else:
+                for relation in gold['expected_relationships']:
+                    if relation['expected_present']:
+                        c[relation['kind']+'_fn'] += 1
+                c['relationship_review_pending'] += len(emitted)
             if not row['response'] and row['error']=='UNVERIFIED_EVIDENCE':
                 c['fail_closed'] += 1
                 original = row['trace'].get('original_candidates') or {}

@@ -278,3 +278,6 @@ jobs:
 
       - name: Validate offline evaluation dataset
         run: uv run --locked --extra test python -m evaluation.runner validate-dataset
+
+      - name: Validate four-module evaluation dataset
+        run: uv run --locked --extra test python -m evaluation.four_module_runner validate-dataset
