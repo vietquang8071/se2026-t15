@@ -121,9 +121,18 @@ export async function exportTranscript(
     }
     const metadata = workbook.addWorksheet("Metadata");
     metadata.addRows([
+      ["schema_version", transcript.schema_version],
       ["audio_id", transcript.audio_id],
-      ["timeline", "source"],
+      ["language", transcript.language],
+      ["timeline", transcript.timeline],
+      ["source_audio_start_sec", transcript.source_audio_start_sec],
       ["duration_sec", transcript.duration_sec],
+      [
+        "model",
+        transcript.schema_version === 2
+          ? transcript.models.transcription_and_diarization
+          : `${transcript.models.transcription}+${transcript.models.diarization}`,
+      ],
       ...transcript.warnings.map((warning) => ["warning", warning]),
     ]);
     return Buffer.from(await workbook.xlsx.writeBuffer());
