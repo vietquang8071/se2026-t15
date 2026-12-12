@@ -1,9 +1,12 @@
 """Internal, sequential grouped extraction with request-scoped diagnostics."""
 
 import asyncio
+import json
 import logging
 import math
+import secrets
 from datetime import datetime, timezone
+from hashlib import sha256
 
 from app.core.errors import ExtractionRequestTimeoutError, ExtractionServiceError
 from app.parsing.candidates import CandidateParseError, parse_group_candidate
@@ -14,14 +17,14 @@ from app.providers.errors import (
     ProviderMalformedResponseError, ProviderRateLimitError, ProviderTimeoutError,
     ProviderTruncatedResponseError,
 )
-from app.providers.models import ProviderMessage, ProviderRequest, ProviderResult
+from app.providers.models import ProviderMessage, ProviderObservations, ProviderRequest, ProviderResult
 from app.providers.openrouter import OpenRouterAdapter
 from app.providers.timeout import ProviderTimeoutBound
 from app.services.grouped_aggregation import GroupedSourceAggregator
 from app.services.grouped_execution_models import (
     EffectiveGenerationSettings, ExecutedExtractionGroup, GenerationStageMetadata,
     GroupedExecutionResult, RequestExecutionContext, RequestStageDiagnostics,
-    UsageSnapshot, _identity,
+    UsageSnapshot, _identity, candidate_observation_binding,
 )
 from app.services.grouped_planning import GroupedExtractionPlan
 from app.services.grouped_source_validation import GroupedSourceValidator, SourceValidatedGroup, _binding
@@ -73,6 +76,8 @@ def _observe_result(result):
     model = None
     usage = None
     finish = None
+    actual_cost = None
+    upstream_route = None
     if type(result) is ProviderResult:
         raw = result.__dict__
         if _identity(raw.get('model_id')):
@@ -86,11 +91,33 @@ def _observe_result(result):
             finish = raw['finish_reason'] if raw['finish_reason'] in ('stop', 'length') else 'other'
         elif 'finish_reason' in raw and raw['finish_reason'] is None:
             finish = 'unknown'
-    return model, usage, finish
+        cost = raw.get('actual_cost_usd')
+        if type(cost) in (int, float):
+            try:
+                numeric_cost = float(cost)
+            except (OverflowError, ValueError):
+                numeric_cost = None
+            if numeric_cost is not None and math.isfinite(numeric_cost) and numeric_cost >= 0:
+                actual_cost = numeric_cost
+        route = raw.get('upstream_route')
+        if _identity(route):
+            upstream_route = route
+    return model, usage, finish, actual_cost, upstream_route
+
+
+def _observe_provider_error(error):
+    observations = getattr(error, 'observations', None)
+    if type(observations) is not ProviderObservations:
+        return None, None, None, None, None, None
+    usage = (UsageSnapshot(observations.input_tokens, observations.output_tokens,
+                           observations.reasoning_tokens)
+             if observations.input_tokens is not None and observations.output_tokens is not None else None)
+    return (observations.returned_model_id, usage, observations.finish_category,
+            observations.actual_cost_usd, observations.upstream_route, observations)
 
 
 def _validate_result(result, model, usage, finish):
-    if (type(result) is not ProviderResult or not _clean_model(result, ('content', 'model_id', 'finish_reason', 'usage'))
+    if (type(result) is not ProviderResult or not _clean_model(result, ('content', 'model_id', 'finish_reason', 'usage', 'actual_cost_usd', 'upstream_route'))
             or type(result.content) is not str or not result.content.strip() or model is None
             or (result.usage is not None and usage is None)):
         raise ProviderMalformedResponseError()
@@ -98,6 +125,29 @@ def _validate_result(result, model, usage, finish):
         raise ProviderTruncatedResponseError()
     if finish != 'stop':
         raise ProviderMalformedResponseError()
+
+
+def _prompt_input_digest(provider_request):
+    messages = [{'role': message.role, 'content': message.content} for message in provider_request.messages]
+    encoded = json.dumps(messages, ensure_ascii=False, sort_keys=True, separators=(',', ':'), allow_nan=False).encode('utf-8')
+    return sha256(encoded).hexdigest()
+
+
+def _artifact_counts(stage, original, source_valid=None):
+    if original is None:
+        return None, None
+    if stage == 'group_a':
+        count = sum(len(getattr(original, name) or ()) for name in ('action_items', 'decision_log', 'open_issues'))
+        if source_valid is None:
+            return count, None
+        valid = sum(len(getattr(source_valid, name) or ()) for name in ('action_items', 'decision_log', 'open_issues'))
+        return count, valid
+    summary = original.meeting_summary
+    if summary is None:
+        return 0, 0 if source_valid is not None else None
+    count = 1 + len(summary.key_topics)
+    valid = None if source_valid is None else 1 + len(source_valid.meeting_summary.key_topics)
+    return count, valid
 
 
 class GroupedExtractionOrchestrator:
@@ -210,6 +260,8 @@ class GroupedExtractionOrchestrator:
                     completed = max(datetime.now(timezone.utc), last_completed)
                     result = GroupedExecutionResult(aggregate, tuple(executed), completed)
                     result.validate()
+                    if collector is not None:
+                        collector.record_extraction(result)
                 except ExtractionRequestTimeoutError:
                     raise
                 except Exception:
@@ -241,17 +293,23 @@ class GroupedExtractionOrchestrator:
         if last_completed is not None:
             started = max(started, last_completed)
         start_tick = asyncio.get_running_loop().time()
+        stage_id = secrets.token_hex(16)
         returned_model = None
         usage = None
         finish = None
+        actual_cost = None
+        upstream_route = None
+        provider_observations = None
         outcome = 'failed'
         code = None
         category = 'internal_invariant'
         source = None
+        candidate = None
+        observed_candidate = None
         caught = None
         try:
             result = await ProviderTimeoutBound(self._provider, timeout_seconds=settings.provider_timeout_seconds).generate(provider_request)
-            returned_model, usage, finish = _observe_result(result)
+            returned_model, usage, finish, actual_cost, upstream_route = _observe_result(result)
             _validate_result(result, returned_model, usage, finish)
             if returned_model != self._model_id:
                 raise ProviderConfigurationError()
@@ -262,6 +320,9 @@ class GroupedExtractionOrchestrator:
                 category, code = 'candidate_schema_invalid', 'INVALID_STRUCTURED_OUTPUT'
                 raise ExtractionServiceError(code=code) from None
             original_json = candidate.model_dump_json()
+            observed_candidate = candidate_observation_binding(context, stage, stage_id, original_json)
+            if collector is not None:
+                collector.record_candidate(stage, candidate, stage_id)
             _check_deadline(deadline)
             try:
                 source = self._source_validator.validate(plan, stage, candidate)
@@ -287,7 +348,10 @@ class GroupedExtractionOrchestrator:
             caught, category, code = error, 'request_timeout', 'REQUEST_TIMEOUT'
         except ProviderError as error:
             caught, code = error, error.code
-            if isinstance(error, ProviderTruncatedResponseError):
+            observed = _observe_provider_error(error)
+            if observed[-1] is not None:
+                returned_model, usage, finish, actual_cost, upstream_route, provider_observations = observed
+            elif isinstance(error, ProviderTruncatedResponseError):
                 finish = 'length'
             category = ('configuration' if isinstance(error, ProviderConfigurationError) else
                         'provider_rate_limit' if isinstance(error, ProviderRateLimitError) else
@@ -307,23 +371,35 @@ class GroupedExtractionOrchestrator:
                 caught, outcome, category, code = error, 'failed', 'request_timeout', 'REQUEST_TIMEOUT'
         completed = max(datetime.now(timezone.utc), started)
         elapsed = max(0.0, asyncio.get_running_loop().time() - start_tick)
+        artifact_count, source_valid_count = _artifact_counts(
+            stage, candidate,
+            source.source_valid_candidate if outcome == 'succeeded' else None)
         try:
             metadata = GenerationStageMetadata.create(
                 context, stage, source_validated=source if outcome == 'succeeded' else None,
+                stage_id=stage_id, candidate_observation_binding=observed_candidate,
                 provider=self._provider_name, requested_model_id=self._model_id,
                 returned_model_id=returned_model, started_at=started, completed_at=completed,
                 token_usage=usage, effective_settings=settings, outcome=outcome, error_code=code,
-                finish_category=finish, failure_category=category, elapsed_seconds=elapsed)
+                finish_category=finish, failure_category=category, elapsed_seconds=elapsed,
+                provider_observations=provider_observations,
+                actual_cost_usd=actual_cost, upstream_route=upstream_route,
+                artifact_count=artifact_count, source_valid_count=source_valid_count,
+                prompt_input_sha256=_prompt_input_digest(provider_request))
             executed = ExecutedExtractionGroup(source, metadata) if caught is None else None
             if caught is None and asyncio.get_running_loop().time() >= deadline:
                 caught = ExtractionRequestTimeoutError('Request deadline exceeded.')
                 completed = max(datetime.now(timezone.utc), started)
                 elapsed = max(0.0, asyncio.get_running_loop().time() - start_tick)
                 metadata = GenerationStageMetadata.create(
-                    context, stage, provider=self._provider_name, requested_model_id=self._model_id,
+                    context, stage, stage_id=stage_id, candidate_observation_binding=observed_candidate, provider=self._provider_name, requested_model_id=self._model_id,
                     returned_model_id=returned_model, started_at=started, completed_at=completed,
                     token_usage=usage, effective_settings=settings, outcome='failed', error_code='REQUEST_TIMEOUT',
-                    finish_category=finish, failure_category='request_timeout', elapsed_seconds=elapsed)
+                    finish_category=finish, failure_category='request_timeout', elapsed_seconds=elapsed,
+                    provider_observations=provider_observations,
+                    actual_cost_usd=actual_cost, upstream_route=upstream_route,
+                    artifact_count=artifact_count, source_valid_count=source_valid_count,
+                    prompt_input_sha256=_prompt_input_digest(provider_request))
                 executed = None
             if collector is not None:
                 collector.record(metadata)

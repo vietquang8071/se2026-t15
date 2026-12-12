@@ -292,7 +292,8 @@ def _derive(processed):
         candidates = [item for item in component if len(graph[item] & component) == len(component) - 1
                       and all(covers(item, other) for other in component if other != item)]
         if not candidates:
-            raise EvidenceVerificationFailure('UNVERIFIED_EVIDENCE', 'No safe duplicate representative.')
+            raise EvidenceVerificationFailure('UNVERIFIED_EVIDENCE', 'No safe duplicate representative.',
+                                              diagnostic_category='representative_unavailable')
         representative = min(candidates, key=rank)
         for item in component - {representative}:
             relationship = edges[frozenset((item, representative))]

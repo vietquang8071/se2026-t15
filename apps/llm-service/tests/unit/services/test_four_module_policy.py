@@ -19,6 +19,14 @@ def claim(module, kind, suffix):
     return SimpleNamespace(module=module, claim_type=kind, claim_id=suffix, target_id=suffix)
 
 
+def test_cr01_conflict_matrix_has_exact_allowed_and_forbidden_pair_counts():
+    pairs = list(combinations_with_replacement(ENDPOINTS, 2))
+    assert len(ENDPOINTS) == 8
+    assert len(pairs) == 36
+    assert len(ALLOWED) == 16
+    assert sum(frozenset(pair) not in ALLOWED for pair in pairs) == 20
+
+
 @pytest.mark.parametrize('pair', list(combinations_with_replacement(ENDPOINTS, 2)))
 def test_conflict_matrix(pair):
     a, b = (claim(*ENDPOINTS[k], str(i)) for i, k in enumerate(pair))

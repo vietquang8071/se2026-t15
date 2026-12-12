@@ -134,7 +134,17 @@ def _materialize(selected):
             verified_empty_actions, verified_empty_decisions, verified_empty_issues)
 
 
-def _pipeline(verified, resolver):
+def _notify_diagnostics(diagnostics, stage, value):
+    if diagnostics is None:
+        return
+    try:
+        diagnostics.record_publication_stage(stage, value)
+    except Exception:
+        # Optional content diagnostics cannot change publication behavior.
+        return
+
+
+def _pipeline(verified, resolver, diagnostics=None):
     from app.services.grouped_publication import GroupedMandatoryPublicationProcessor
     from app.services.grouped_safeguards import GroupedPublicationSafeguardProcessor
     from app.services.grouped_conflicts import GroupedConflictProcessor
@@ -143,9 +153,13 @@ def _pipeline(verified, resolver):
         raise ValueError()
     _check_resolver(resolver)
     mandatory = GroupedMandatoryPublicationProcessor().process(verified)
+    _notify_diagnostics(diagnostics, 'mandatory', mandatory)
     safeguarded = GroupedPublicationSafeguardProcessor(resolver=resolver).process(mandatory)
+    _notify_diagnostics(diagnostics, 'safeguarded', safeguarded)
     conflict = GroupedConflictProcessor().process(safeguarded)
+    _notify_diagnostics(diagnostics, 'conflict', conflict)
     selected = GroupedDuplicateProcessor().process(conflict)
+    _notify_diagnostics(diagnostics, 'selected', selected)
     return selected, _materialize(selected)
 
 

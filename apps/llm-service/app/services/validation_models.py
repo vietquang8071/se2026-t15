@@ -625,8 +625,9 @@ class ValidatedExtraction:
 class ValidationStageFailure(Exception):
     """Sanitized failure raised when a mandatory validation stage cannot pass."""
 
-    def __init__(self, code: str, message: str) -> None:
+    def __init__(self, code: str, message: str, *, diagnostic_category: str | None = None) -> None:
         self.code = code
+        self.diagnostic_category = diagnostic_category
         super().__init__(message)
 
     def __repr__(self) -> str:

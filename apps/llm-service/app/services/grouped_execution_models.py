@@ -4,9 +4,9 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from hashlib import sha256
 from math import isfinite
-from secrets import token_bytes
+from secrets import token_bytes, token_hex
 
-from app.providers.models import ProviderUsage
+from app.providers.models import ProviderObservations, ProviderUsage
 from app.services.grouped_aggregation import GroupedSourceValidatedExtraction
 from app.services.grouped_planning import GroupedExtractionPlan
 from app.services.grouped_source_validation import SourceValidatedGroup, _binding
@@ -53,27 +53,34 @@ class EffectiveGenerationSettings:
 class UsageSnapshot:
     input_tokens: int
     output_tokens: int
+    reasoning_tokens: int | None = None
 
     def __post_init__(self):
         self.validate()
 
     def validate(self):
-        if any(type(v) is not int or v < 0 for v in (self.input_tokens, self.output_tokens)):
+        if (any(type(v) is not int or v < 0 for v in (self.input_tokens, self.output_tokens))
+                or (self.reasoning_tokens is not None
+                    and (type(self.reasoning_tokens) is not int or self.reasoning_tokens < 0))):
             raise ValueError('Invalid token usage.')
 
     @classmethod
     def from_provider(cls, usage: ProviderUsage):
-        if type(usage) is not ProviderUsage or set(usage.__dict__) != {'input_tokens', 'output_tokens'} or usage.__pydantic_extra__:
+        if (type(usage) is not ProviderUsage
+                or set(usage.__dict__) != {'input_tokens', 'output_tokens', 'reasoning_tokens'}
+                or usage.__pydantic_extra__):
             raise ValueError('Invalid token usage.')
-        return cls(usage.input_tokens, usage.output_tokens)
+        return cls(usage.input_tokens, usage.output_tokens, usage.reasoning_tokens)
 
     def to_provider(self):
         self.validate()
-        return ProviderUsage(input_tokens=self.input_tokens, output_tokens=self.output_tokens)
+        return ProviderUsage(input_tokens=self.input_tokens, output_tokens=self.output_tokens,
+                             reasoning_tokens=self.reasoning_tokens)
 
 
 _FAILURE_CODES = {
     'configuration': {'PROVIDER_CONFIGURATION_ERROR'},
+    'capacity': {'PROVIDER_FAILURE'},
     'provider_rate_limit': {'PROVIDER_RATE_LIMIT'},
     'provider_timeout': {'PROVIDER_TIMEOUT'},
     'request_timeout': {'REQUEST_TIMEOUT'},
@@ -83,6 +90,10 @@ _FAILURE_CODES = {
     'candidate_schema_invalid': {'INVALID_STRUCTURED_OUTPUT'},
     'source_validation_failed': {'UNVERIFIED_EVIDENCE'},
     'verdict_schema_invalid': {'INVALID_STRUCTURED_OUTPUT'},
+    'evidence_rejected': {'UNVERIFIED_EVIDENCE'},
+    'strict_absence_failed': {'UNVERIFIED_EVIDENCE'},
+    'unsafe_conflict': {'UNVERIFIED_EVIDENCE'},
+    'representative_unavailable': {'UNVERIFIED_EVIDENCE'},
     'internal_invariant': {'INTERNAL_ERROR'},
 }
 
@@ -91,15 +102,26 @@ def _observations(values):
     settings = values['effective_settings']
     usage = values['token_usage']
     profile = values['profile']
-    material = (values['association_binding'], values['requested_modules'],
+    material = (values.get('stage_id'), values['association_binding'], values.get('candidate_observation_binding'), values['requested_modules'],
                 tuple(getattr(profile, name) for name in ('extraction', 'candidate', 'evidence', 'verdict', 'temporal_policy')),
                 values['provider'], values['requested_model_id'], values['returned_model_id'],
                 values['started_at'].isoformat(), values['completed_at'].isoformat(), values.get('elapsed_seconds'),
-                None if usage is None else (usage.input_tokens, usage.output_tokens),
+                None if usage is None else (usage.input_tokens, usage.output_tokens, usage.reasoning_tokens),
+                None if values.get('provider_observations') is None else tuple(
+                    getattr(values['provider_observations'], name) for name in (
+                        'returned_model_id', 'input_tokens', 'output_tokens', 'reasoning_tokens',
+                        'actual_cost_usd', 'upstream_route', 'finish_category')),
                 tuple(getattr(settings, name) for name in ('max_output_tokens', 'temperature', 'structured_output_mode',
                       'provider_timeout_seconds', 'require_parameters', 'allow_fallbacks', 'application_fallback')),
-                values['outcome'], values['error_code'], values.get('finish_category'), values.get('failure_category'))
+                values['outcome'], values['error_code'], values.get('finish_category'), values.get('failure_category'),
+                values.get('actual_cost_usd'), values.get('upstream_route'), values.get('artifact_count'),
+                values.get('source_valid_count'), values.get('claim_count'), values.get('relationship_count'),
+                values.get('prompt_input_sha256'))
     return sha256(repr(material).encode('utf-8')).digest()
+
+
+def candidate_observation_binding(context, stage, stage_id, payload_json):
+    return sha256(repr((context.execution_id, _binding(context.plan), stage, stage_id, payload_json)).encode()).digest()
 
 
 @dataclass(frozen=True, slots=True)
@@ -150,7 +172,17 @@ class GenerationStageMetadata:
     finish_category: str | None = None
     failure_category: str | None = None
     elapsed_seconds: float | None = None
+    stage_id: str = ''
+    provider_observations: ProviderObservations | None = field(default=None, repr=False)
+    actual_cost_usd: float | None = None
+    upstream_route: str | None = None
+    artifact_count: int | None = None
+    source_valid_count: int | None = None
+    claim_count: int | None = None
+    relationship_count: int | None = None
+    prompt_input_sha256: str | None = None
     candidate_binding: bytes | None = field(default=None, repr=False)
+    candidate_observation_binding: bytes | None = field(default=None, repr=False)
     plan_binding: bytes = field(default=b'', repr=False)
     association_binding: bytes = field(default=b'', repr=False)
     verification_binding: bytes | None = field(default=None, repr=False)
@@ -175,9 +207,11 @@ class GenerationStageMetadata:
                 if source_validated.plan != plan or source_validated.stage != stage:
                     raise ValueError()
                 candidate_binding = source_validated._original_binding
+            stage_id = kwargs.pop('stage_id', None) or token_hex(16)
+            kwargs['stage_id'] = stage_id
             plan_binding = _binding(plan)
             stages = dict(context.execution_stages)
-            association = sha256(context.execution_id + bytes([context.verification_required]) + plan_binding + stage.encode() + (candidate_binding or b'') + (verification_binding or b'') + (prompt_binding or b'')).digest()
+            association = sha256(context.execution_id + bytes([context.verification_required]) + plan_binding + stage_id.encode() + stage.encode() + (candidate_binding or b'') + (verification_binding or b'') + (prompt_binding or b'')).digest()
             observations = _observations(dict(kwargs, requested_modules=stages[stage], profile=plan.profile, association_binding=association))
             return cls(context=context, plan=plan, stage=stage, requested_modules=stages[stage],
                        profile=plan.profile, candidate_binding=candidate_binding,
@@ -204,18 +238,42 @@ class GenerationStageMetadata:
                     or (self.returned_model_id is not None and not _identity(self.returned_model_id))
                     or not _utc(self.started_at) or not _utc(self.completed_at) or self.completed_at < self.started_at
                     or (self.elapsed_seconds is not None and not _number(self.elapsed_seconds))
+                    or not _identity(self.stage_id)
+                    or (self.actual_cost_usd is not None and not _number(self.actual_cost_usd))
+                    or (self.provider_observations is not None
+                        and type(self.provider_observations) is not ProviderObservations)
+                    or (self.upstream_route is not None and not _identity(self.upstream_route))
+                    or any(value is not None and (type(value) is not int or value < 0) for value in
+                           (self.artifact_count, self.source_valid_count, self.claim_count, self.relationship_count))
+                    or (self.prompt_input_sha256 is not None and
+                        (type(self.prompt_input_sha256) is not str or len(self.prompt_input_sha256) != 64 or
+                         any(c not in '0123456789abcdef' for c in self.prompt_input_sha256)))
                     or type(self.effective_settings) is not EffectiveGenerationSettings
                     or (self.candidate_binding is not None and type(self.candidate_binding) is not bytes)
+                    or (self.candidate_observation_binding is not None and
+                        (type(self.candidate_observation_binding) is not bytes or len(self.candidate_observation_binding) != 32))
                     or (self.verification_binding is not None and type(self.verification_binding) is not bytes)
                     or (self.prompt_binding is not None and type(self.prompt_binding) is not bytes)
                     or type(self.association_binding) is not bytes
-                    or self.association_binding != sha256(self.context.execution_id + bytes([self.context.verification_required]) + self.plan_binding + self.stage.encode() + (self.candidate_binding or b'') + (self.verification_binding or b'') + (self.prompt_binding or b'')).digest()):
+                    or self.association_binding != sha256(self.context.execution_id + bytes([self.context.verification_required]) + self.plan_binding + self.stage_id.encode() + self.stage.encode() + (self.candidate_binding or b'') + (self.verification_binding or b'') + (self.prompt_binding or b'')).digest()):
                 raise ValueError()
             self.effective_settings.validate()
             if self.token_usage is not None:
                 if type(self.token_usage) is not UsageSnapshot:
                     raise ValueError()
                 self.token_usage.validate()
+            if self.provider_observations is not None:
+                observed = self.provider_observations
+                expected_usage = (UsageSnapshot(observed.input_tokens, observed.output_tokens,
+                                                observed.reasoning_tokens)
+                                  if observed.input_tokens is not None and observed.output_tokens is not None
+                                  else None)
+                if (self.outcome != 'failed' or self.returned_model_id != observed.returned_model_id
+                        or self.token_usage != expected_usage
+                        or self.actual_cost_usd != observed.actual_cost_usd
+                        or self.upstream_route != observed.upstream_route
+                        or self.finish_category != observed.finish_category):
+                    raise ValueError()
             if (type(self.observation_binding) is not bytes or self.observation_binding !=
                     _observations({name: getattr(self, name) for name in self.__dataclass_fields__})):
                 raise ValueError()
@@ -358,9 +416,9 @@ class GroupedExecutionResult:
 class RequestStageDiagnostics:
     """A caller-owned collector for one execution attempt."""
 
-    __slots__ = ('_context', '_plan', '_plan_binding', '_records')
+    __slots__ = ('_context', '_plan', '_plan_binding', '_records', '_evaluation_trace')
 
-    def __init__(self, context: RequestExecutionContext):
+    def __init__(self, context: RequestExecutionContext, *, evaluation_trace=None):
         if type(context) is not RequestExecutionContext:
             raise ValueError('Invalid diagnostic context.')
         context.validate()
@@ -369,6 +427,31 @@ class RequestStageDiagnostics:
         self._plan = plan
         self._plan_binding = _binding(plan)
         self._records = ()
+        if evaluation_trace is not None and (
+                getattr(evaluation_trace, 'authorized', False) is not True
+                or not callable(getattr(evaluation_trace, 'record_candidate', None))
+                or not callable(getattr(evaluation_trace, 'record_extraction', None))
+                or not callable(getattr(evaluation_trace, 'record_verification', None))):
+            raise ValueError('Invalid evaluation trace collector.')
+        self._evaluation_trace = evaluation_trace
+
+    def _capture(self, method, *args):
+        if self._evaluation_trace is None:
+            return
+        try:
+            getattr(self._evaluation_trace, method)(*args)
+        except Exception:
+            # Optional evaluation snapshots never change extraction behavior.
+            return
+
+    def record_candidate(self, stage, candidate, stage_id):
+        self._capture('record_candidate', stage, candidate, stage_id)
+
+    def record_extraction(self, extraction):
+        self._capture('record_extraction', extraction)
+
+    def record_verification(self, verified):
+        self._capture('record_verification', verified)
 
     def record(self, metadata: GenerationStageMetadata):
         try:

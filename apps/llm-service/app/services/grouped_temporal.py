@@ -5,7 +5,7 @@ from app.services.grouped_publication_models import GroupedMandatoryValidatedExt
 from app.services.temporal_eligibility import _eligible
 from app.services.temporal_grammar import recognize_temporal_expression
 from app.services.temporal_resolver import VerifiedTemporalContext
-from app.services.validation_models import temporal_context_content
+from app.services.validation_models import REVIEW_REASON_ORDER, temporal_context_content
 
 
 def grouped_temporal_eligible(mandatory, target_id, *, anchor_date, verified_context=None):
@@ -80,8 +80,15 @@ class GroupedTemporalResult:
     review_reasons: tuple[str, ...]
 
 
-# Bind the clarified interpretation to the exact prepared verifier resources used.
+# Keep the original FC-D01 authorization and pin the compatible current resource.
 _FC_D01_BUNDLE_INTEGRITY = bytes.fromhex('68a50ea81a6d9832a999f2fb59e6e1fe695b4687da800fb533337022b2bc355c')
+_CONFLICTING_DEADLINES_BUNDLE_INTEGRITY = bytes.fromhex(
+    '3c733d05a759e55e3688d545d85b523a020b98e9f6e99617817ed235a3459662'
+)
+_FC_D01_AUTHORIZED_BUNDLE_INTEGRITIES = frozenset({
+    _FC_D01_BUNDLE_INTEGRITY,
+    _CONFLICTING_DEADLINES_BUNDLE_INTEGRITY,
+})
 
 
 def dependency_retention_authorized(mandatory, target_id):
@@ -102,12 +109,44 @@ def dependency_retention_authorized(mandatory, target_id):
         raise ValueError('Invalid grouped temporal state.')
     if verdict.status != 'uncertain' or verdict.reason != 'dependency_only':
         return False
-    if verified.bundle._integrity != _FC_D01_BUNDLE_INTEGRITY:
+    if verified.bundle._integrity not in _FC_D01_AUTHORIZED_BUNDLE_INTEGRITIES:
         return False
     if any(r.kind == 'conflict' and claim.claim_id in (r.left_claim_id, r.right_claim_id)
            for r in verified.relationships):
         return False
     request = verified.extraction.plan.request
+    return raw_span_matches(action.raw_due_expression, claim.source_segment_ids, tuple(request.transcript.segments))
+
+
+def conflicting_deadline_retention_authorized(mandatory, target_id):
+    if type(mandatory) is not GroupedMandatoryValidatedExtraction:
+        raise ValueError('Invalid grouped temporal state.')
+    mandatory.validate()
+    verified = mandatory.verified
+    if target_id not in mandatory.eligible_target_ids or not target_id.startswith('actions['):
+        raise ValueError('Invalid grouped temporal state.')
+    verdicts = {v.claim.claim_id: v for v in verified.verdicts}
+    task = verdicts[f'{target_id}.task']
+    verdict = verdicts[f'{target_id}.raw_due_expression']
+    action = _action(mandatory, target_id)
+    claim = verdict.claim
+    request = verified.extraction.plan.request
+    if (task.claim.target_id != target_id or task.claim.request_id != request.request_id
+            or task.claim.transcript_revision_id != request.transcript.revision_id
+            or claim.module != 'action_items' or claim.claim_type != 'raw_due_expression'
+            or claim.target_id != target_id or claim.request_id != request.request_id
+            or claim.transcript_revision_id != request.transcript.revision_id
+            or claim.content != action.raw_due_expression):
+        raise ValueError('Invalid grouped temporal binding.')
+    if verdict.status != 'uncertain' or verdict.reason != 'conflicting_deadlines':
+        return False
+    if verified.bundle._integrity != _CONFLICTING_DEADLINES_BUNDLE_INTEGRITY:
+        return False
+    if task.status != 'supported':
+        return False
+    if any(r.kind == 'conflict' and claim.claim_id in (r.left_claim_id, r.right_claim_id)
+           for r in verified.relationships):
+        return False
     return raw_span_matches(action.raw_due_expression, claim.source_segment_ids, tuple(request.transcript.segments))
 
 
@@ -138,6 +177,19 @@ def resolve_verified_temporal(mandatory, target_id, resolver):
         result = IndependentResolution('unresolved', None, None, None, True, claim.source_segment_ids)
         return GroupedTemporalResult(target_id, action.raw_due_expression, result, claim.source_segment_ids, (),
                                      ('temporal_unresolved', 'claim_uncertain'))
+    if verdict.status == 'uncertain' and verdict.reason == 'conflicting_deadlines':
+        if not conflicting_deadline_retention_authorized(mandatory, target_id):
+            raise ValueError('Conflicting-deadline retention is not authorized.')
+        result = IndependentResolution('unresolved', None, None, None, True, claim.source_segment_ids)
+        reasons = {'temporal_unresolved', 'conflicting_statements', 'claim_uncertain'}
+        return GroupedTemporalResult(
+            target_id,
+            action.raw_due_expression,
+            result,
+            claim.source_segment_ids,
+            (),
+            tuple(reason for reason in REVIEW_REASON_ORDER if reason in reasons),
+        )
     if verdict.status != 'supported':
         raise ValueError('Expression is not supported.')
     request = mandatory.verified.extraction.plan.request
@@ -184,6 +236,5 @@ def resolve_verified_temporal(mandatory, target_id, resolver):
     elif result.status == 'unresolved':
         reasons.add('temporal_unresolved')
     used = ctx.source_segment_ids if ctx and result.status != 'unresolved' else ()
-    from app.services.validation_models import REVIEW_REASON_ORDER
     return GroupedTemporalResult(target_id, action.raw_due_expression, result, claim.source_segment_ids, used,
                                  tuple(reason for reason in REVIEW_REASON_ORDER if reason in reasons))
