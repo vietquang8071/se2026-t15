@@ -45,6 +45,8 @@ before(async () => {
   process.env.AUDIO_DATABASE_URL = url.toString();
   process.env.AUDIO_STORAGE_DIR = join(root, "media");
   process.env.AUDIO_API_KEY = headers["X-API-Key"];
+  process.env.AUDIO_STT_PROVIDER = "assemblyai";
+  process.env.ASSEMBLYAI_API_KEY = "offline-test-no-real-provider";
   process.env.OPENAI_API_KEY = "offline-test-no-real-provider";
   const db = new pg.Client({ connectionString: url.toString() });
   await db.connect();
@@ -337,6 +339,13 @@ test("process is idempotent, job completes, speaker edits persist and every expo
     Buffer.from(await suffixRange.arrayBuffer()),
     sourceBytes.subarray(sourceBytes.length - 16),
   );
+  const headMedia = await request(path + "/media", { method: "HEAD" });
+  assert.equal(headMedia.status, 200);
+  assert.equal(
+    headMedia.headers.get("content-length"),
+    String(sourceBytes.length),
+  );
+  assert.equal((await headMedia.arrayBuffer()).byteLength, 0);
   assert.equal((await request(path + "/media?variant=normalized")).status, 200);
   assert.equal((await request(path + "/media?variant=")).status, 400);
   for (const invalidRange of [
@@ -473,7 +482,8 @@ test("startup recovers an interrupted v2 job using its checkpoint", async () => 
       checkpoints: {
         _configuration: JSON.stringify({
           version: 2,
-          model: "gpt-4o-transcribe-diarize",
+          provider: "assemblyai",
+          model: "assemblyai-stt-3-7",
         }),
         diarization: {
           segments: [{ speaker: "A", text: "Xin chào", start: 0.05, end: 0.4 }],

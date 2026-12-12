@@ -94,6 +94,8 @@ test(
       AUDIO_DATABASE_URL: adminUrl.href,
       AUDIO_STORAGE_DIR: storage,
       AUDIO_API_KEY: key,
+      AUDIO_STT_PROVIDER: "assemblyai",
+      ASSEMBLYAI_API_KEY: "synthetic-test-provider-disabled",
       OPENAI_API_KEY: "synthetic-test-provider-disabled",
     });
     await run("pnpm", ["db:deploy"], { timeout: 30000 });
