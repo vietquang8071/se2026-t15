@@ -1,5 +1,29 @@
 # Audio — kết quả kiểm tra 25/10/2026
 
+## Chuyển đổi sang AssemblyAI STT 3.7 (`assemblyai-stt-3-7`) — Đánh giá Vòng 1 (12/12/2026)
+
+- **Thay đổi áp dụng trước Vòng 1:** Tách interface `SpeechDiarizationProvider`, đặt **AssemblyAI STT 3.7 (`assemblyai-stt-3-7`)** làm provider mặc định (giữ `AUDIO_STT_PROVIDER=openai` làm fallback tương thích), bỏ nén MP3 lossy cho nhánh AssemblyAI (gửi thẳng WAV PCM16 16 kHz mono lossless), thêm dọn bản ghi phía provider sau khi xử lý (`DELETE /v2/transcript/{id}`), chuẩn hóa Unicode NFC / cắt khoảng trắng thừa / làm tròn mốc thời gian về mức mili-giây và bổ sung structured logging không lộ secret/transcript.
+- **Đối chiếu Vòng 1 với baseline OpenAI `gpt-4o-transcribe-diarize` đã lưu** (không gọi lại API OpenAI cũ; toàn bộ mẫu và kết quả lưu cục bộ tại `artifacts/private/assemblyai-r1-20261212/`):
+
+| Mẫu kiểm thử | Thời lượng | Provider | Độ trễ job | Số speaker (thực tế) | Số segment (max) | WER (whitespace) | CER (bỏ khoảng trắng) | Speaker overlap |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| VietMed ghép 10 phút (`conversation-10min.wav`, 8 kHz) | 604,2s | OpenAI (replay cũ) | — | 2 (2) | 81 | 16,76% | 12,86% | 86,15% |
+| VietMed ghép 10 phút | 604,2s | **AssemblyAI STT 3.7 (Vòng 1)** | **39,01s** | **2 (2)** | 38 (42,36s) | **12,08%** (-4,68 đ%) | **9,01%** (-3,85 đ%) | **93,27%** (+7,12 đ%) |
+| YouTube CC `69mGjc54FYA` Đoạn 1 (1 nam + 2 nữ) | 150,024s | OpenAI (kết quả cũ) | 77,6s | 2 (3) | 22 | — | — | — |
+| YouTube CC `69mGjc54FYA` Đoạn 1 | 150,024s | **AssemblyAI STT 3.7 (Vòng 1)** | **22,56s** | **3 (3)** | 6 (76,60s) | — | — | — |
+| YouTube CC `69mGjc54FYA` Đoạn 2 (1 nam + nhạc nền nhẹ) | 150,024s | OpenAI (kết quả cũ) | 76,2s | 1 (1) | 9 (25,3s) | — | — | — |
+| YouTube CC `69mGjc54FYA` Đoạn 2 | 150,024s | **AssemblyAI STT 3.7 (Vòng 1)** | **18,42s** | **1 (1)** | 1 (149,99s) | — | — | — |
+| Mẫu mới YouTube CC `R55XdLVenQA` (`02:00–05:10`, 2 nữ Bắc/Nam) | 190,008s | **AssemblyAI STT 3.7 (Vòng 1)** | **24,29s** | **2 (2)** | 4 (111,23s) | — | — | — |
+
+- **Điểm cải thiện rõ rệt ở Vòng 1:**
+  - Trên VietMed 10 phút: WER giảm **4,68 điểm phần trăm** (-27,9% tương đối), CER giảm **3,85 điểm phần trăm** (-29,9% tương đối), speaker overlap tăng **+7,12 điểm phần trăm** lên **93,27%** (lưu ý cùng giới hạn phương pháp đo: overlap clip ghép, không phải DER).
+  - Tách đúng **3/3 người nói** ở Đoạn 1 (khắc phục lỗi gộp 2 giọng nữ của OpenAI) và tách đúng **2/2 giọng nữ** ở mẫu mới `R55XdLVenQA`, bao gồm cả lượt xen ngắn 0,55 giây (`"Wow."`).
+  - Độ trễ giảm **3,4–4,1 lần** (18,4–24,3s cho clip 2,5–3,2 phút; 39,0s cho mẫu 10 phút); 0 lỗi timestamp, 0 khoảng trắng thừa đầu dòng, 1 provider call/job và xuất đủ 6 định dạng (`json`, `txt`, `srt`, `md`, `xlsx`, `pdf`).
+- **Hạn chế ghi nhận để tối ưu ở Vòng 2:**
+  1. *Utterance nguyên khối quá dài:* AssemblyAI gộp toàn bộ lượt nói liên tục thành 1 utterance (Đoạn 2 chỉ có **1 segment dài 149,99s**, mẫu mới có segment **111,23s**, Đoạn 1 có segment **76,60s**), làm giảm độ mịn khi tua trình phát, xuất phụ đề SRT và neo `source_timestamp` cho LLM.
+  2. *Lặp từ đệm (`disfluencies`) và tên riêng OOV:* Model giữ nguyên tiếng ngập ngừng lặp từ theo mặc định và vẫn nhận lệch tên tổ chức/thuật ngữ ít phổ biến (`Spiderum`, `Reapra`, `Collège de Mỹ Tho`) khi chưa có từ điển ngữ cảnh (`keyterms_prompt`/`prompt`).
+  3. *Worker tuần tự 1 job:* `AudioService` vẫn chỉ chạy 1 job tại một thời điểm dù phần lớn thời gian là chờ inference phía provider.
+
 ## Cập nhật kiểm chứng contract v2 và tích hợp liên dịch vụ — 10/12/2026
 
 - **Gia cố validation & ranh giới Transcript v2 (`AUD-01`):**
