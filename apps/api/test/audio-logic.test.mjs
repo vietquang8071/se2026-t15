@@ -8,6 +8,11 @@ import {
   validateUpstreamTranscript,
 } from "../dist/audio/audio-client.js";
 import { canRetry, processingState } from "../dist/audio/processing.service.js";
+import {
+  applyTranscriptRevision,
+  parseTranscriptQuery,
+  parseTranscriptRevisionInput,
+} from "../dist/audio/transcript-revision-input.js";
 
 test("processing progress reserves extraction and App completion for later stages", () => {
   assert.deepEqual(
@@ -116,4 +121,95 @@ test("audio client recognizes INVALID_MULTIPART pre-creation rejection and PROVI
       warnings: [],
     }),
   );
+});
+
+test("transcript revision parser and immutable transform support per-segment speaker split and light text edits", () => {
+  assert.deepEqual(parseTranscriptQuery(new URLSearchParams()), {});
+  assert.deepEqual(
+    parseTranscriptQuery(new URLSearchParams("revision_id=rev_1")),
+    { revisionId: "rev_1" },
+  );
+  assert.throws(() => parseTranscriptQuery(new URLSearchParams("foo=1")));
+  assert.throws(() =>
+    parseTranscriptQuery(new URLSearchParams("revision_id=a&revision_id=b")),
+  );
+
+  for (const badBody of [
+    {},
+    { unknown_field: true },
+    { speaker_renames: [{ speaker_id: "unknown", name: "X" }] },
+    { segment_edits: [{ segment_id: "SEG-0001" }] },
+    { segment_edits: [{ segment_id: "SEG-0001", text: "line1\nline2" }] },
+    { segment_edits: [{ segment_id: "SEG-0001", speaker: "unknown", speaker_name: "Bad" }] },
+  ]) {
+    assert.throws(() => parseTranscriptRevisionInput(badBody));
+  }
+
+  const base = {
+    speakers: [
+      { id: "speaker_1", name: "speaker_1" },
+      { id: "speaker_2", name: "speaker_2" },
+    ],
+    segments: [
+      {
+        id: "SEG-0001",
+        start: 0.5,
+        end: 4.2,
+        speaker: "speaker_1",
+        text: "Chào mừng đến với Spyroom",
+      },
+      {
+        id: "SEG-0002",
+        start: 4.5,
+        end: 9.0,
+        speaker: "speaker_2",
+        text: "Chị là Hiền",
+      },
+      {
+        id: "SEG-0003",
+        start: 9.4,
+        end: 14.0,
+        speaker: "speaker_2",
+        text: "Còn mình là Thu",
+      },
+    ],
+  };
+
+  const parsed = parseTranscriptRevisionInput({
+    speaker_renames: [
+      { speaker_id: "speaker_1", name: "Việt Anh" },
+      { speaker_id: "speaker_2", name: "Chị Hiền" },
+    ],
+    segment_edits: [
+      { segment_id: "SEG-0001", text: "Chào mừng đến với Spiderum" },
+      {
+        segment_id: "SEG-0003",
+        speaker: "speaker_3",
+        speaker_name: "Chị Thu",
+      },
+    ],
+  });
+  const next = applyTranscriptRevision(base, parsed);
+
+  // Base remains completely untouched (immutable)
+  assert.equal(base.speakers.length, 2);
+  assert.equal(base.segments[0].text, "Chào mừng đến với Spyroom");
+  assert.equal(base.segments[2].speaker, "speaker_2");
+
+  // Next revision splits speaker_2 -> speaker_3 and keeps exact timestamps
+  assert.deepEqual(next.speakers, [
+    { id: "speaker_1", name: "Việt Anh" },
+    { id: "speaker_2", name: "Chị Hiền" },
+    { id: "speaker_3", name: "Chị Thu" },
+  ]);
+  assert.deepEqual(next.segments[0], {
+    id: "SEG-0001",
+    start: 0.5,
+    end: 4.2,
+    speaker: "speaker_1",
+    text: "Chào mừng đến với Spiderum",
+  });
+  assert.equal(next.segments[2].speaker, "speaker_3");
+  assert.equal(next.segments[2].start, 9.4);
+  assert.equal(next.segments[2].end, 14.0);
 });
