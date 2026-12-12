@@ -264,3 +264,109 @@ test("OpenAI fallback adapter preserves multipart fields, size cap, auth/quota e
     else process.env.OPENAI_API_KEY = prevKey;
   }
 });
+
+test("normalizeAssemblyAIResponse splits long utterances on sentence breaks, real pauses and hard cap using word timestamps", () => {
+  // 1. Sentence break + 500ms acoustic pause inside a 30s continuous monologue
+  const wordsWithBreaks = [
+    { start: 0, end: 1000, speaker: "A", text: "Chào" },
+    { start: 1000, end: 3000, speaker: "A", text: "mọi" },
+    { start: 3000, end: 6200, speaker: "A", text: "người." },
+    { start: 6750, end: 9000, speaker: "A", text: "Hôm" },
+    { start: 9000, end: 13200, speaker: "A", text: "nay" },
+    { start: 13800, end: 16500, speaker: "A", text: "chúng" },
+    { start: 16500, end: 21000, speaker: "A", text: "ta" },
+    { start: 21000, end: 24500, speaker: "A", text: "họp" },
+    { start: 24500, end: 28500, speaker: "A", text: "nhé." },
+  ];
+  const splitResult = normalizeAssemblyAIResponse(
+    {
+      text: wordsWithBreaks.map((w) => w.text).join(" "),
+      utterances: [
+        {
+          start: 0,
+          end: 28500,
+          speaker: "A",
+          text: wordsWithBreaks.map((w) => w.text).join(" "),
+          words: wordsWithBreaks,
+        },
+      ],
+    },
+    15,
+  );
+  assert.equal(splitResult.segments.length, 3);
+  assert.deepEqual(splitResult.segments[0], {
+    start: 0,
+    end: 6.2,
+    speaker: "A",
+    text: "Chào mọi người.",
+  });
+  assert.deepEqual(splitResult.segments[1], {
+    start: 6.75,
+    end: 13.2,
+    speaker: "A",
+    text: "Hôm nay",
+  });
+  assert.deepEqual(splitResult.segments[2], {
+    start: 13.8,
+    end: 28.5,
+    speaker: "A",
+    text: "chúng ta họp nhé.",
+  });
+
+  // 2. Unpunctuated 45s monologue with zero long gaps still caps segments <= 20s using exact word timestamps
+  const continuousWords = Array.from({ length: 45 }, (_, idx) => ({
+    start: idx * 1000,
+    end: idx * 1000 + 950,
+    speaker: "B",
+    text: idx === 14 ? "nhưng" : `từ${idx}`,
+  }));
+  const capped = normalizeAssemblyAIResponse(
+    {
+      utterances: [
+        {
+          start: 0,
+          end: 44950,
+          speaker: "B",
+          text: continuousWords.map((w) => w.text).join(" "),
+          words: continuousWords,
+        },
+      ],
+    },
+    15,
+  );
+  assert.ok(capped.segments.length >= 3);
+  for (const segment of capped.segments) {
+    assert.ok(segment.end > segment.start);
+    assert.ok(
+      segment.end - segment.start <= 20,
+      `segment too long: ${segment.end - segment.start}`,
+    );
+  }
+  assert.equal(
+    capped.segments.map((s) => s.text).join(" "),
+    continuousWords.map((w) => w.text).join(" "),
+  );
+  // Preferred splitting right before clause connector "nhưng" at index 14
+  assert.ok(capped.segments[1].text.startsWith("nhưng"));
+
+  // 3. Short utterance (<= 15s) stays intact even when words are present
+  const shortResult = normalizeAssemblyAIResponse(
+    {
+      utterances: [
+        {
+          start: 1000,
+          end: 9000,
+          speaker: "A",
+          text: "Một câu. Hai câu.",
+          words: [
+            { start: 1000, end: 5000, speaker: "A", text: "Một câu." },
+            { start: 5600, end: 9000, speaker: "A", text: "Hai câu." },
+          ],
+        },
+      ],
+    },
+    15,
+  );
+  assert.equal(shortResult.segments.length, 1);
+  assert.equal(shortResult.segments[0].text, "Một câu. Hai câu.");
+});

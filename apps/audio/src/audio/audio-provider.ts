@@ -72,6 +72,13 @@ interface AssemblyAIWord {
   text?: unknown;
 }
 
+interface ValidatedWord {
+  startMs: number;
+  endMs: number;
+  speaker: string;
+  text: string;
+}
+
 interface AssemblyAIUtterance {
   start?: unknown;
   end?: unknown;
@@ -89,8 +96,189 @@ interface AssemblyAITranscriptPayload {
   words?: AssemblyAIWord[] | null;
 }
 
+const VIETNAMESE_CLAUSE_STARTERS = new Set([
+  "nhưng",
+  "tuy",
+  "vì",
+  "bởi",
+  "nên",
+  "còn",
+  "đồng",
+  "ngoài",
+  "sau",
+  "trước",
+  "do",
+  "thành",
+  "chính",
+  "tức",
+  "ví",
+  "nói",
+  "một",
+]);
+
+function assemblyAIMaxSegmentSec() {
+  return positiveNumber("ASSEMBLYAI_MAX_SEGMENT_SEC", 15, 60);
+}
+
+function isClauseStarterWord(text: string) {
+  const cleaned = text
+    .trim()
+    .toLowerCase()
+    .replace(/^[^a-zA-Z0-9\u00C0-\u1EF9]+|[^a-zA-Z0-9\u00C0-\u1EF9]+$/g, "");
+  return VIETNAMESE_CLAUSE_STARTERS.has(cleaned);
+}
+
+function parseAssemblyAIWords(
+  rawWords: AssemblyAIWord[] | undefined,
+  fallbackSpeaker: string,
+): ValidatedWord[] | null {
+  if (!Array.isArray(rawWords) || rawWords.length === 0) return null;
+  const parsed: ValidatedWord[] = [];
+  for (const word of rawWords) {
+    if (
+      !word ||
+      typeof word.start !== "number" ||
+      typeof word.end !== "number" ||
+      !Number.isFinite(word.start) ||
+      !Number.isFinite(word.end) ||
+      typeof word.text !== "string"
+    ) {
+      return null;
+    }
+    const text = word.text.trim();
+    if (!text) continue;
+    const speaker =
+      typeof word.speaker === "string" && word.speaker.trim()
+        ? word.speaker.trim()
+        : fallbackSpeaker;
+    parsed.push({
+      startMs: word.start,
+      endMs: Math.max(word.start, word.end),
+      speaker,
+      text,
+    });
+  }
+  return parsed.length > 0 ? parsed : null;
+}
+
+/**
+ * Splits overly long continuous utterances using real word-level acoustic timestamps
+ * (sentence punctuation, real inter-word silence pauses, clause markers) without
+ * fabricating or interpolating timestamps.
+ */
+export function splitWordsIntoSegments(
+  words: ValidatedWord[],
+  speaker: string,
+  maxSegmentSec = assemblyAIMaxSegmentSec(),
+): DiarizationResult["segments"] {
+  if (words.length === 0) return [];
+  const totalSec = (words[words.length - 1].endMs - words[0].startMs) / 1000;
+  if (words.length < 2 || totalSec <= maxSegmentSec) {
+    return [
+      {
+        start: words[0].startMs / 1000,
+        end: words[words.length - 1].endMs / 1000,
+        speaker,
+        text: words.map((w) => w.text).join(" "),
+      },
+    ];
+  }
+
+  const hardCapSec = Math.min(25, Math.max(maxSegmentSec + 5, 18));
+  const minSegSec = Math.min(4, maxSegmentSec / 2);
+  const softWindowSec = Math.max(minSegSec + 2, maxSegmentSec - 3);
+  const segments: DiarizationResult["segments"] = [];
+  let startIdx = 0;
+
+  while (startIdx < words.length) {
+    const remainingSec =
+      (words[words.length - 1].endMs - words[startIdx].startMs) / 1000;
+    if (startIdx >= words.length - 1 || remainingSec <= maxSegmentSec) {
+      segments.push({
+        start: words[startIdx].startMs / 1000,
+        end: words[words.length - 1].endMs / 1000,
+        speaker,
+        text: words
+          .slice(startIdx)
+          .map((w) => w.text)
+          .join(" "),
+      });
+      break;
+    }
+
+    let chosenIdx = -1;
+    let bestIdx = -1;
+    let bestScore = -Infinity;
+
+    for (let i = startIdx; i < words.length - 1; i++) {
+      const durSec = (words[i].endMs - words[startIdx].startMs) / 1000;
+      const tailSec =
+        (words[words.length - 1].endMs - words[i + 1].startMs) / 1000;
+      const hasPositiveSides =
+        words[i].endMs > words[startIdx].startMs &&
+        words[words.length - 1].endMs > words[i + 1].startMs;
+      const gapMs = Math.max(0, words[i + 1].startMs - words[i].endMs);
+      const endsSentence = /[.?!…]["”’)\]]*$/.test(words[i].text);
+      const endsClause = /[,;:]["”’)\]]*$/.test(words[i].text);
+
+      if (hasPositiveSides && tailSec >= 2.0) {
+        if (endsSentence && durSec >= 5) {
+          chosenIdx = i;
+          break;
+        }
+        if (gapMs >= 450 && durSec >= 6) {
+          chosenIdx = i;
+          break;
+        }
+        if ((endsClause || gapMs >= 250) && durSec >= softWindowSec) {
+          chosenIdx = i;
+          break;
+        }
+      }
+
+      if (hasPositiveSides && durSec >= minSegSec && durSec <= hardCapSec) {
+        let score = 0;
+        if (endsSentence) score += 100;
+        else if (endsClause) score += 35;
+        score += Math.min(60, gapMs / 5);
+        if (isClauseStarterWord(words[i + 1].text)) score += 20;
+        if (tailSec < 2.0) score -= 40;
+        score +=
+          (1 - Math.abs(durSec - maxSegmentSec) / Math.max(1, hardCapSec)) * 15;
+        if (score > bestScore) {
+          bestScore = score;
+          bestIdx = i;
+        }
+      }
+
+      if (durSec >= hardCapSec) {
+        chosenIdx = bestIdx !== -1 ? bestIdx : i;
+        break;
+      }
+    }
+
+    if (chosenIdx === -1) {
+      chosenIdx = bestIdx !== -1 ? bestIdx : words.length - 1;
+    }
+
+    segments.push({
+      start: words[startIdx].startMs / 1000,
+      end: words[chosenIdx].endMs / 1000,
+      speaker,
+      text: words
+        .slice(startIdx, chosenIdx + 1)
+        .map((w) => w.text)
+        .join(" "),
+    });
+    startIdx = chosenIdx + 1;
+  }
+
+  return segments;
+}
+
 export function normalizeAssemblyAIResponse(
   payload: unknown,
+  maxSegmentSec = assemblyAIMaxSegmentSec(),
 ): DiarizationResult {
   if (!payload || typeof payload !== "object") {
     throw new AudioServiceError("PROVIDER_INVALID_DIARIZATION", 502);
@@ -99,7 +287,8 @@ export function normalizeAssemblyAIResponse(
   const text = typeof data.text === "string" ? data.text : undefined;
   const utterances = Array.isArray(data.utterances) ? data.utterances : [];
   if (utterances.length > 0) {
-    const segments = utterances.map((item) => {
+    const segments: DiarizationResult["segments"] = [];
+    for (const item of utterances) {
       if (
         !item ||
         typeof item.start !== "number" ||
@@ -114,18 +303,29 @@ export function normalizeAssemblyAIResponse(
         typeof item.speaker === "string" && item.speaker.trim()
           ? item.speaker.trim()
           : "unknown";
-      return {
-        start: item.start / 1000,
-        end: item.end / 1000,
-        speaker,
-        text: item.text,
-      };
-    });
+      const durationSec = (item.end - item.start) / 1000;
+      const utteranceWords =
+        durationSec > maxSegmentSec
+          ? parseAssemblyAIWords(item.words, speaker)
+          : null;
+      if (utteranceWords && utteranceWords.length >= 2) {
+        segments.push(
+          ...splitWordsIntoSegments(utteranceWords, speaker, maxSegmentSec),
+        );
+      } else {
+        segments.push({
+          start: item.start / 1000,
+          end: item.end / 1000,
+          speaker,
+          text: item.text,
+        });
+      }
+    }
     return { text, segments };
   }
   const words = Array.isArray(data.words) ? data.words : [];
   if (words.length > 0) {
-    const grouped: DiarizationResult["segments"] = [];
+    const runs: { speaker: string; words: ValidatedWord[] }[] = [];
     for (const word of words) {
       if (
         !word ||
@@ -137,21 +337,29 @@ export function normalizeAssemblyAIResponse(
       ) {
         throw new AudioServiceError("PROVIDER_INVALID_DIARIZATION", 502);
       }
+      const cleaned = word.text.trim();
+      if (!cleaned) continue;
       const speaker =
         typeof word.speaker === "string" && word.speaker.trim()
           ? word.speaker.trim()
           : "unknown";
-      const start = word.start / 1000;
-      const end = word.end / 1000;
-      const last = grouped[grouped.length - 1];
+      const entry: ValidatedWord = {
+        startMs: word.start,
+        endMs: Math.max(word.start, word.end),
+        speaker,
+        text: cleaned,
+      };
+      const last = runs[runs.length - 1];
       if (last && last.speaker === speaker) {
-        last.end = Math.max(last.end, end);
-        last.text = `${last.text} ${word.text}`.trim();
+        last.words.push(entry);
       } else {
-        grouped.push({ start, end, speaker, text: word.text });
+        runs.push({ speaker, words: [entry] });
       }
     }
-    return { text, segments: grouped };
+    const segments = runs.flatMap((run) =>
+      splitWordsIntoSegments(run.words, run.speaker, maxSegmentSec),
+    );
+    return { text, segments };
   }
   return { text: text ?? "", segments: [] };
 }
