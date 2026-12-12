@@ -6,7 +6,7 @@ import pytest
 from app.core.config import Settings
 from app.providers.models import ProviderResult, ProviderUsage
 from app.services.factory import create_grouped_verification_orchestrator
-from app.services.grouped_execution_models import RequestStageDiagnostics
+from app.services.grouped_execution_models import RequestStageDiagnostics, UsageSnapshot
 from test_grouped_execution import request, provider_result, action
 
 FIXTURES = Path(__file__).parents[1] / 'fixtures/requests'
@@ -658,7 +658,9 @@ def test_openrouter_truncation_during_verification_records_length():
     assert len(requests) == 2
     record = collectors[0].records[-1]
     assert (record.stage, record.failure_category, record.finish_category, record.error_code) == ('verification','provider_truncated','length','PROVIDER_FAILURE')
-    assert record.returned_model_id is None and record.token_usage is None
+    assert record.returned_model_id == 'model'
+    assert record.token_usage == UsageSnapshot(1, 2)
+    assert record.provider_observations.finish_category == 'length'
 
 
 def test_relationships_and_unsupported_endpoint_remain_without_transformation():

@@ -2,11 +2,11 @@
 
 ## Consolidated LLM-05.3 exit assessment
 
-The 05.3.1 report documents the Action temporal adapter, cross-module relationship safeguards, publication revalidation, and P1 conflicting-deadline correction. This increment completes 05.3E request-scoped diagnostics and the four-module scripted HTTP acceptance scenario. The final locked offline regression passed. No unresolved regression was found.
+The 05.3.1 report documents the Action temporal adapter, cross-module relationship safeguards, publication revalidation, and P1 conflicting-deadline correction. This increment completes 05.3E request-scoped diagnostics and the four-module scripted HTTP acceptance scenario, then corrects the P1 provider-failure telemetry loss and two P2 trace-binding/fingerprint findings from `c8ae189`. The final locked offline regression passed with 3,277 tests.
 
 Canonical temporal evidence is now reconciled against the actual full-suite JUnit nodes. N09 Action is required and passed. N09 Follow-up and X13 remain deferred as required, so this report does not claim complete canonical temporal acceptance.
 
-The combined 05.3 implementation and offline validation are complete for the in-scope work. TEMPORAL remains the production default. There was no Contract v1 change, live provider call, paid evaluation, production activation, or merge.
+The combined 05.3 implementation is complete for the in-scope work, with N09 Follow-up and X13 applicability explicitly deferred and no claim of model semantic accuracy. TEMPORAL remains the production default. There was no Contract v1 change, live provider call, paid evaluation, production activation, or merge.
 
 ## Changes
 
@@ -14,7 +14,7 @@ The combined 05.3 implementation and offline validation are complete for the in-
 
 `GenerationStageMetadata` now records a unique stage execution ID, effective generation settings, monotonic elapsed time, finish/failure categories, separately reported reasoning tokens, reported cost, upstream route, artifact/source-valid counts, verifier claim/relationship counts, and a SHA-256 digest of the actual rendered messages. The observation binding includes these fields and the execution/stage association.
 
-OpenRouter measurements are captured only when actually returned. Missing or invalid optional reasoning, cost, and route observations remain null; an unrepresentably large cost is treated as unavailable. Existing required input/output usage validation is unchanged. Public Contract v1 token aggregation continues to expose only the historical input/output totals.
+OpenRouter measurements are captured only when actually returned. Missing or invalid token, reasoning, cost, model, and route observations remain null; valid zero values survive. Truncation and other applicable response-validation errors carry typed sanitized observations without response bodies or generated content. Existing required input/output usage validation is unchanged. Public Contract v1 token aggregation continues to expose only the historical input/output totals.
 
 Started calls that fail retain only their observed fields and a failed stage record. Not-started stages are absent. A successful generation stage remains distinct from terminal request success.
 
@@ -22,11 +22,21 @@ Started calls that fail retain only their observed fields and a failed stage rec
 
 Added typed `llm05-trace-v1` snapshots and injection through the explicit grouped-service composition boundary. Snapshot sections capture the execution plan, parsed original candidates, bound claim inventory, validated verdicts and relationships, independent and publication temporal outcomes, available publication dispositions, public target mapping, and terminal outcome.
 
-Snapshots are disabled by default. Content capture requires a caller-owned sink and explicit `SyntheticEvaluationAuthorization`; each session binds its request, meeting, transcript revision, execution attempt, stage records, and response digest. A supplied runtime digest is retained; the generation identity is the existing request/prompt-plan integrity digest. Snapshot sink/notification failures do not change extraction results. No global collector, persistent audit store, public debug endpoint, raw production logging, secrets, malformed provider payloads, or chain-of-thought were added.
+Snapshots are disabled by default. Content capture requires a caller-owned sink and explicit `SyntheticEvaluationAuthorization`; each session binds its request, meeting, transcript revision, execution attempt, stage records, and response digest. A supplied runtime digest is retained; `generation_fingerprint` remains null until a future authorized composition supplies the complete TC-10.11 identity. Snapshot sink/notification failures do not change extraction results. No global collector, persistent audit store, public debug endpoint, raw production logging, secrets, malformed provider payloads, or chain-of-thought were added.
 
 Failure snapshots retain only completed observations. Tests cover verifier provider failure, truncation, invalid candidate output, request timeout, cancellation, Strict Absence, and terminal categories for unsafe conflicts, unavailable representatives, and internal invariants. Failed traces do not invent verifier results, later stages, successful response digests, or complete publication dispositions.
 
-Public topic mappings now identify their response locations (for example, `meeting_summary.key_topics[0]`) and map those locations to the original candidate target IDs. Successful trace validation rejects incomplete original-target disposition accounting and duplicate public or target mappings.
+Public topic mappings now identify their response locations (for example, `meeting_summary.key_topics[0]`) and map those locations to the original candidate target IDs. Candidate snapshots carry the actual stage ID and the existing request-plan/content binding; failed source-validation stages capture this content binding at observation time. Trace validation checks exact verifier claim coverage, verdict identity, relationship endpoint rules, effective stage masks/budgets, temporal provenance, disposition basis/representatives, and deterministic public target mapping against the captured originals and trusted publication integrity. Successful traces still require complete original-target disposition accounting.
+
+The request/prompt-plan digest remains available internally through each stage's `plan_binding`. It is not used as `generation_fingerprint`.
+
+### Corrective findings from `c8ae189`
+
+| Finding | Root cause | Correction | Regression evidence |
+|---|---|---|---|
+| P1: provider-failure telemetry loss | OpenRouter raised on `finish_reason=length` before parsing usage/model/route, and `ProviderError` had no typed observation payload. Grouped exception handlers retained only the finish category. | Added sanitized typed `ProviderObservations`, captured before applicable envelope failures, and carried partial observations into failed extraction and verifier stage records. Truncated/malformed responses still fail with the same provider exception types and public error mapping; no response content is attached. | Mock HTTP through the actual `OpenRouterAdapter` covers extraction and verification truncation with valid, missing, zero, and malformed measurements, verifies no later generation/completion notification, and checks malformed-finish observations. |
+| P2: evaluation snapshot binding gaps | Candidate snapshots carried content without invocation identity; trace validation mostly checked types/counts; claims, verdicts, relationships, plans, temporal results, dispositions, and public mapping could be structurally valid but substituted. | Bound candidate content to actual stage IDs and existing plan bindings, carried extraction/verifier integrity bindings into snapshots, reused V15 claim/relationship validators, and reconciled plans/publication projections with request-bound stages and trusted publication state. Partial traces remain partial. | Mutation and substitution tests cover valid-but-altered candidate content, failed-source candidate capture, missing/changed claims or verdicts, foreign relationship endpoints, plan budgets, temporal targets, disposition basis, public IDs, and another execution attempt. |
+| P2: generation fingerprint mislabeled | `_build_trace` copied the prompt-plan integrity digest into the field defined by TC-10.11 for a complete generation identity. | Kept the plan digest in internal stage `plan_binding`; leave `generation_fingerprint` null until a future authorized composition provides the complete identity. No runtime identity or placeholder hash was introduced. | The authorized trace test supplies a runtime digest, asserts the generation fingerprint remains null, and verifies stage plan bindings remain available. A mutation test rejects a fabricated fingerprint. |
 
 ### Four-module HTTP scenario
 
@@ -48,7 +58,7 @@ No repeated publication validation was removed. Diagnostic hooks observe already
 
 ## Canonical temporal applicability
 
-The 100 canonical IDs and their existing node references in [the canonical acceptance report](../../llm-04/llm-04.4-temporal-acceptance-report.md) are unchanged. A JUnit reconciliation found all 100 listed row nodes in the full-suite output, and each selected node reported passed. That node-level result does not close the explicitly deferred applicability cases:
+The 100 canonical IDs and their existing node references in [the canonical acceptance report](../../llm-04/llm-04.4-temporal-acceptance-report.md) are unchanged. Reconciliation against the final JUnit output matched all 100 IDs to 110 unique referenced test nodes; all 110 were present and passed. This test-node evidence does not establish model semantic accuracy or close the explicitly deferred applicability cases:
 
 | Canonical IDs / subcase | Actual result and disposition |
 |---|---|
@@ -66,36 +76,32 @@ The mapping reports executed test nodes, not model semantic accuracy. HTTP accep
 
 All Python checks ran from `apps/llm-service` in the locked offline environment.
 
-The affected targeted rerun covered grouped HTTP diagnostics, stage metadata, provider parsing, the Overview v11 scenario, and timeout/cancellation compatibility:
+The affected targeted run covered provider observations, trace binding, grouped HTTP, verifier, and stage metadata tests:
 
 ```text
 env UV_CACHE_DIR=/tmp/llm-uv-cache uv run --locked --offline --extra test python -m pytest -q \
-  tests/integration/test_grouped_http.py::test_partial_verification_failure_keeps_only_observed_trace_sections \
-  tests/integration/test_grouped_http.py::test_truncated_provider_observations_are_kept_in_failed_stage_trace \
-  tests/integration/test_grouped_http.py::test_invalid_candidate_output_records_failed_stage_without_candidate_snapshot \
-  tests/integration/test_grouped_http.py::test_request_timeout_and_cancellation_are_recorded_without_fake_stages \
-  tests/integration/test_grouped_http.py::test_service_timeout_during_publication \
-  tests/integration/test_grouped_http.py::test_cancellation_propagates \
-  tests/integration/test_grouped_http.py::test_overview_v11_cross_module_http_acceptance_scenario \
-  tests/integration/test_grouped_http.py::test_authorized_evaluation_trace_is_typed_request_bound_and_response_equivalent \
-  tests/unit/providers/test_openrouter.py::test_unrepresentably_large_reported_cost_remains_unavailable
+  tests/unit/providers/test_openrouter.py \
+  tests/unit/services/test_grouped_execution_models.py \
+  tests/unit/services/test_grouped_diagnostics.py \
+  tests/integration/test_grouped_http.py \
+  tests/integration/test_grouped_verification.py
 ```
 
-Result: **9 passed in 32.43s**. An earlier expanded affected run exposed timeout-category and diagnostics-disabled call-signature issues; both were corrected before this rerun and the final full regression.
+Result: **309 passed in 200.71s**. The updated legacy truncation assertion was also run separately: **1 passed in 0.32s**.
 
-Final full locked offline regression, run once with JUnit output:
+The first full run produced **3,276 passed and one failure** because an older test still expected model/token observations to be null on truncation. The test was updated to assert the available provider observations, and its isolated rerun passed. The final full locked offline regression then completed with JUnit output:
 
 ```text
-env UV_CACHE_DIR=/tmp/llm-uv-cache uv run --locked --offline --extra test python -m pytest -q --junitxml=/tmp/llm-05.3.2-junit.xml
+env UV_CACHE_DIR=/tmp/llm-uv-cache uv run --locked --offline --extra test python -m pytest -q --junitxml=/tmp/llm-05.3.2-p1-p2-junit.xml
 ```
 
-Result: **3,261 passed in 527.50s**. JUnit contained 3,261 test nodes; all 100 selected canonical mapping nodes were present and passed. The explicit N09 Follow-up and X13 dispositions above remain deferred.
+Final result: **3,277 passed in 565.56s**. JUnit contained 3,277 test nodes. The 100 canonical ID mappings referenced 110 unique JUnit nodes; all were present and passed. N09 Action was explicitly required and passed at `test_matrix_safeguard_and_contract[N09-due]`. N09 Follow-up remains deferred, and the generic X13 resolver node ran and passed but does not establish Follow-up applicability; X13 remains deferred.
 
-`git diff --check` passed after the implementation changes and was rerun after this report was added.
+`git diff --check` passed before the full regression and will be rerun after this report update.
 
 ## Limitations and remaining 05.4 work
 
-- The optional runtime SHA is caller-supplied and null unless supplied; this increment does not compute a full runtime/environment fingerprint. The generation fingerprint binds the current request/prompt execution plan, not the complete 05.4 provenance manifest or freeze record.
+- The optional runtime SHA is caller-supplied and null unless supplied. `generation_fingerprint` remains null because this composition does not provide the full TC-10.11 identity; 05.4 runtime identity, freeze, runner, and reuse work remains deferred.
 - Diagnostics are in-memory and best-effort. This does not implement the evaluation runner, selection/reuse workflow, freeze process, persistent trace store, or a production observability system.
 - The HTTP mask tests are representative; exhaustive 63-mask acceptance is deferred to 05.4D.
 - N09 Follow-up and X13 remain deferred. Scripted acceptance does not measure live model semantic reliability. No live calls, paid evaluation, retries, repair flow, production activation, new temporal grammar, or deferred modules were introduced.

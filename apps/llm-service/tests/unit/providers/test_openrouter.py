@@ -145,6 +145,47 @@ def test_truncated_content_is_rejected(monkeypatch):
         invoke(settings(monkeypatch), lambda _: httpx.Response(200, json=body))
 
 
+@pytest.mark.parametrize(("usage", "route", "expected"), [
+    ({"prompt_tokens": 11, "completion_tokens": 7, "reasoning_tokens": 3, "cost": 0.004},
+     "upstream/example", (11, 7, 3, 0.004, "upstream/example")),
+    (None, None, (None, None, None, None, None)),
+    ({"prompt_tokens": 0, "completion_tokens": 0, "reasoning_tokens": 0, "cost": 0},
+     "upstream/zero", (0, 0, 0, 0.0, "upstream/zero")),
+    ({"prompt_tokens": True, "completion_tokens": 7, "reasoning_tokens": -1, "cost": "bad"},
+     " route with spaces ", (None, 7, None, None, None)),
+])
+def test_truncation_error_carries_only_sanitized_provider_observations(monkeypatch, usage, route, expected):
+    body = envelope()
+    body["choices"][0]["finish_reason"] = "length"
+    if usage is not None:
+        body["usage"] = usage
+    if route is not None:
+        body["provider"] = route
+    with pytest.raises(ProviderTruncatedResponseError) as caught:
+        invoke(settings(monkeypatch), lambda _: httpx.Response(200, json=body))
+    observations = getattr(caught.value, "observations", None)
+    assert observations is not None
+    assert type(observations).__name__ == "ProviderObservations"
+    assert (observations.returned_model_id, observations.input_tokens, observations.output_tokens,
+            observations.reasoning_tokens, observations.actual_cost_usd, observations.upstream_route,
+            observations.finish_category) == ("returned/model", *expected[:3], expected[3], expected[4], "length")
+    assert "{\"ok\":true}" not in str(caught.value)
+
+
+def test_malformed_finish_failure_keeps_only_valid_observations(monkeypatch):
+    body = envelope()
+    body["choices"][0]["finish_reason"] = "content_filter"
+    body["usage"] = {"prompt_tokens": 0, "completion_tokens": 5, "reasoning_tokens": "unknown", "cost": 0}
+    body["provider"] = "upstream/safe"
+    with pytest.raises(ProviderMalformedResponseError) as caught:
+        invoke(settings(monkeypatch), lambda _: httpx.Response(200, json=body))
+    observations = caught.value.observations
+    assert (observations.returned_model_id, observations.input_tokens, observations.output_tokens,
+            observations.reasoning_tokens, observations.actual_cost_usd,
+            observations.upstream_route, observations.finish_category) == (
+                "returned/model", 0, 5, None, 0.0, "upstream/safe", "other")
+
+
 def test_invalid_response_json_is_rejected(monkeypatch):
     with pytest.raises(ProviderMalformedResponseError):
         invoke(settings(monkeypatch), lambda _: httpx.Response(200, content=b"invalid JSON"))

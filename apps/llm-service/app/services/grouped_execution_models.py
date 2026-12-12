@@ -6,7 +6,7 @@ from hashlib import sha256
 from math import isfinite
 from secrets import token_bytes, token_hex
 
-from app.providers.models import ProviderUsage
+from app.providers.models import ProviderObservations, ProviderUsage
 from app.services.grouped_aggregation import GroupedSourceValidatedExtraction
 from app.services.grouped_planning import GroupedExtractionPlan
 from app.services.grouped_source_validation import SourceValidatedGroup, _binding
@@ -107,6 +107,10 @@ def _observations(values):
                 values['provider'], values['requested_model_id'], values['returned_model_id'],
                 values['started_at'].isoformat(), values['completed_at'].isoformat(), values.get('elapsed_seconds'),
                 None if usage is None else (usage.input_tokens, usage.output_tokens, usage.reasoning_tokens),
+                None if values.get('provider_observations') is None else tuple(
+                    getattr(values['provider_observations'], name) for name in (
+                        'returned_model_id', 'input_tokens', 'output_tokens', 'reasoning_tokens',
+                        'actual_cost_usd', 'upstream_route', 'finish_category')),
                 tuple(getattr(settings, name) for name in ('max_output_tokens', 'temperature', 'structured_output_mode',
                       'provider_timeout_seconds', 'require_parameters', 'allow_fallbacks', 'application_fallback')),
                 values['outcome'], values['error_code'], values.get('finish_category'), values.get('failure_category'),
@@ -165,6 +169,7 @@ class GenerationStageMetadata:
     failure_category: str | None = None
     elapsed_seconds: float | None = None
     stage_id: str = ''
+    provider_observations: ProviderObservations | None = field(default=None, repr=False)
     actual_cost_usd: float | None = None
     upstream_route: str | None = None
     artifact_count: int | None = None
@@ -230,6 +235,8 @@ class GenerationStageMetadata:
                     or (self.elapsed_seconds is not None and not _number(self.elapsed_seconds))
                     or not _identity(self.stage_id)
                     or (self.actual_cost_usd is not None and not _number(self.actual_cost_usd))
+                    or (self.provider_observations is not None
+                        and type(self.provider_observations) is not ProviderObservations)
                     or (self.upstream_route is not None and not _identity(self.upstream_route))
                     or any(value is not None and (type(value) is not int or value < 0) for value in
                            (self.artifact_count, self.source_valid_count, self.claim_count, self.relationship_count))
@@ -248,6 +255,18 @@ class GenerationStageMetadata:
                 if type(self.token_usage) is not UsageSnapshot:
                     raise ValueError()
                 self.token_usage.validate()
+            if self.provider_observations is not None:
+                observed = self.provider_observations
+                expected_usage = (UsageSnapshot(observed.input_tokens, observed.output_tokens,
+                                                observed.reasoning_tokens)
+                                  if observed.input_tokens is not None and observed.output_tokens is not None
+                                  else None)
+                if (self.outcome != 'failed' or self.returned_model_id != observed.returned_model_id
+                        or self.token_usage != expected_usage
+                        or self.actual_cost_usd != observed.actual_cost_usd
+                        or self.upstream_route != observed.upstream_route
+                        or self.finish_category != observed.finish_category):
+                    raise ValueError()
             if (type(self.observation_binding) is not bytes or self.observation_binding !=
                     _observations({name: getattr(self, name) for name in self.__dataclass_fields__})):
                 raise ValueError()
@@ -418,8 +437,8 @@ class RequestStageDiagnostics:
             # Optional evaluation snapshots never change extraction behavior.
             return
 
-    def record_candidate(self, stage, candidate):
-        self._capture('record_candidate', stage, candidate)
+    def record_candidate(self, stage, candidate, stage_id):
+        self._capture('record_candidate', stage, candidate, stage_id)
 
     def record_extraction(self, extraction):
         self._capture('record_extraction', extraction)

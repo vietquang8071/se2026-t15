@@ -4,6 +4,7 @@ import asyncio
 import json
 import logging
 import math
+import secrets
 from datetime import datetime, timezone
 from hashlib import sha256
 
@@ -16,7 +17,7 @@ from app.providers.errors import (
     ProviderMalformedResponseError, ProviderRateLimitError, ProviderTimeoutError,
     ProviderTruncatedResponseError,
 )
-from app.providers.models import ProviderMessage, ProviderRequest, ProviderResult
+from app.providers.models import ProviderMessage, ProviderObservations, ProviderRequest, ProviderResult
 from app.providers.openrouter import OpenRouterAdapter
 from app.providers.timeout import ProviderTimeoutBound
 from app.services.grouped_aggregation import GroupedSourceAggregator
@@ -102,6 +103,17 @@ def _observe_result(result):
         if _identity(route):
             upstream_route = route
     return model, usage, finish, actual_cost, upstream_route
+
+
+def _observe_provider_error(error):
+    observations = getattr(error, 'observations', None)
+    if type(observations) is not ProviderObservations:
+        return None, None, None, None, None, None
+    usage = (UsageSnapshot(observations.input_tokens, observations.output_tokens,
+                           observations.reasoning_tokens)
+             if observations.input_tokens is not None and observations.output_tokens is not None else None)
+    return (observations.returned_model_id, usage, observations.finish_category,
+            observations.actual_cost_usd, observations.upstream_route, observations)
 
 
 def _validate_result(result, model, usage, finish):
@@ -281,11 +293,13 @@ class GroupedExtractionOrchestrator:
         if last_completed is not None:
             started = max(started, last_completed)
         start_tick = asyncio.get_running_loop().time()
+        stage_id = secrets.token_hex(16)
         returned_model = None
         usage = None
         finish = None
         actual_cost = None
         upstream_route = None
+        provider_observations = None
         outcome = 'failed'
         code = None
         category = 'internal_invariant'
@@ -305,7 +319,7 @@ class GroupedExtractionOrchestrator:
                 category, code = 'candidate_schema_invalid', 'INVALID_STRUCTURED_OUTPUT'
                 raise ExtractionServiceError(code=code) from None
             if collector is not None:
-                collector.record_candidate(stage, candidate)
+                collector.record_candidate(stage, candidate, stage_id)
             original_json = candidate.model_dump_json()
             _check_deadline(deadline)
             try:
@@ -332,7 +346,10 @@ class GroupedExtractionOrchestrator:
             caught, category, code = error, 'request_timeout', 'REQUEST_TIMEOUT'
         except ProviderError as error:
             caught, code = error, error.code
-            if isinstance(error, ProviderTruncatedResponseError):
+            observed = _observe_provider_error(error)
+            if observed[-1] is not None:
+                returned_model, usage, finish, actual_cost, upstream_route, provider_observations = observed
+            elif isinstance(error, ProviderTruncatedResponseError):
                 finish = 'length'
             category = ('configuration' if isinstance(error, ProviderConfigurationError) else
                         'provider_rate_limit' if isinstance(error, ProviderRateLimitError) else
@@ -358,10 +375,12 @@ class GroupedExtractionOrchestrator:
         try:
             metadata = GenerationStageMetadata.create(
                 context, stage, source_validated=source if outcome == 'succeeded' else None,
+                stage_id=stage_id,
                 provider=self._provider_name, requested_model_id=self._model_id,
                 returned_model_id=returned_model, started_at=started, completed_at=completed,
                 token_usage=usage, effective_settings=settings, outcome=outcome, error_code=code,
                 finish_category=finish, failure_category=category, elapsed_seconds=elapsed,
+                provider_observations=provider_observations,
                 actual_cost_usd=actual_cost, upstream_route=upstream_route,
                 artifact_count=artifact_count, source_valid_count=source_valid_count,
                 prompt_input_sha256=_prompt_input_digest(provider_request))
@@ -371,10 +390,11 @@ class GroupedExtractionOrchestrator:
                 completed = max(datetime.now(timezone.utc), started)
                 elapsed = max(0.0, asyncio.get_running_loop().time() - start_tick)
                 metadata = GenerationStageMetadata.create(
-                    context, stage, provider=self._provider_name, requested_model_id=self._model_id,
+                    context, stage, stage_id=stage_id, provider=self._provider_name, requested_model_id=self._model_id,
                     returned_model_id=returned_model, started_at=started, completed_at=completed,
                     token_usage=usage, effective_settings=settings, outcome='failed', error_code='REQUEST_TIMEOUT',
                     finish_category=finish, failure_category='request_timeout', elapsed_seconds=elapsed,
+                    provider_observations=provider_observations,
                     actual_cost_usd=actual_cost, upstream_route=upstream_route,
                     artifact_count=artifact_count, source_valid_count=source_valid_count,
                     prompt_input_sha256=_prompt_input_digest(provider_request))

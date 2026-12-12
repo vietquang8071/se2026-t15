@@ -8,7 +8,7 @@ from app.core.errors import ExtractionServiceError
 from app.providers.models import ProviderResult, ProviderUsage
 from app.schemas.request import ExtractionRequest
 from app.services.factory import create_grouped_extraction_orchestrator
-from app.services.grouped_execution_models import RequestStageDiagnostics
+from app.services.grouped_execution_models import RequestStageDiagnostics, UsageSnapshot
 
 FIXTURE = Path(__file__).parents[1] / 'fixtures/requests/summary_actions_request.json'
 
@@ -244,7 +244,7 @@ def test_concurrent_request_deadlines_are_independent():
     asyncio.run(run())
 
 
-def test_openrouter_length_truncation_records_observed_finish_without_guessing_usage():
+def test_openrouter_length_truncation_preserves_available_provider_observations():
     import httpx
     from app.providers.errors import ProviderTruncatedResponseError
     from app.providers.openrouter import OpenRouterAdapter
@@ -266,7 +266,8 @@ def test_openrouter_length_truncation_records_observed_finish_without_guessing_u
     assert len(calls) == 1
     record, = collectors[0].records
     assert (record.outcome, record.finish_category, record.failure_category, record.error_code) == ('failed', 'length', 'provider_truncated', 'PROVIDER_FAILURE')
-    assert record.returned_model_id is None and record.token_usage is None
+    assert record.returned_model_id == 'model' and record.token_usage == UsageSnapshot(5, 7)
+    assert record.provider_observations.finish_category == 'length'
 
 
 def test_group_b_model_mismatch_keeps_a_success_and_b_failure():

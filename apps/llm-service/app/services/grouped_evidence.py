@@ -18,7 +18,7 @@ from app.schemas.candidates import _raw_candidate_data
 from app.services.grouped_execution_models import (GroupedExecutionResult, GenerationStageMetadata,
     RequestStageDiagnostics, EffectiveGenerationSettings, UsageSnapshot, _utc)
 from app.services.grouped_orchestration import (_check_deadline, _clean_model,
-    _observe_result, _prompt_input_digest, _validate_result)
+    _observe_provider_error, _observe_result, _prompt_input_digest, _validate_result)
 from app.services.grouped_verification_models import ValidatedV15Output, validate_v15_output
 from app.services.validation_models import EvidenceVerificationFailure
 
@@ -196,6 +196,7 @@ class GroupedEvidenceVerifier:
         tick = asyncio.get_running_loop().time()
         returned = usage = finish = validated = None
         actual_cost = upstream_route = None
+        provider_observations = None
         category, code, caught = 'internal_invariant', 'INTERNAL_ERROR', None
         try:
             response = await ProviderTimeoutBound(self._extraction_orchestrator._provider, timeout_seconds=self._settings.provider_timeout_seconds).generate(rendered.provider_request)
@@ -237,7 +238,10 @@ class GroupedEvidenceVerifier:
         except ProviderError as error:
             caught, code = error, error.code
             category = ('configuration' if isinstance(error, ProviderConfigurationError) else 'provider_rate_limit' if isinstance(error, ProviderRateLimitError) else 'provider_timeout' if isinstance(error, ProviderTimeoutError) else 'provider_truncated' if isinstance(error, ProviderTruncatedResponseError) else 'provider_failure')
-            if isinstance(error, ProviderTruncatedResponseError):
+            observed = _observe_provider_error(error)
+            if observed[-1] is not None:
+                returned, usage, finish, actual_cost, upstream_route, provider_observations = observed
+            elif isinstance(error, ProviderTruncatedResponseError):
                 finish = 'length'
         except EvidenceVerificationFailure as error:
             caught = error
@@ -254,6 +258,7 @@ class GroupedEvidenceVerifier:
                 started_at=start, completed_at=completed, token_usage=usage, effective_settings=self._settings,
                 outcome='succeeded' if caught is None else 'failed', error_code=code, finish_category=finish,
                 failure_category=category, elapsed_seconds=elapsed,
+                provider_observations=provider_observations,
                 verification_binding=validated._integrity if caught is None else None,
                 prompt_binding=rendered._integrity if caught is None else None,
                 actual_cost_usd=actual_cost, upstream_route=upstream_route,
@@ -273,6 +278,7 @@ class GroupedEvidenceVerifier:
                         started_at=start, completed_at=completed, token_usage=usage, effective_settings=self._settings,
                         outcome='failed', error_code='INTERNAL_ERROR', finish_category=finish,
                         failure_category='internal_invariant', elapsed_seconds=elapsed,
+                    provider_observations=provider_observations,
                         actual_cost_usd=actual_cost, upstream_route=upstream_route,
                         artifact_count=len(extraction.source_validated.original_targets),
                         source_valid_count=len(extraction.source_validated.original_targets) - len(extraction.source_validated.dispositions),
@@ -287,6 +293,7 @@ class GroupedEvidenceVerifier:
                     started_at=start, completed_at=completed, token_usage=usage, effective_settings=self._settings,
                     outcome='failed', error_code='REQUEST_TIMEOUT', finish_category=finish,
                     failure_category='request_timeout', elapsed_seconds=max(0.0, asyncio.get_running_loop().time() - tick),
+                    provider_observations=provider_observations,
                     actual_cost_usd=actual_cost, upstream_route=upstream_route,
                     artifact_count=len(extraction.source_validated.original_targets),
                     source_valid_count=len(extraction.source_validated.original_targets) - len(extraction.source_validated.dispositions),

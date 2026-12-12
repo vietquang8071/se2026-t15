@@ -104,14 +104,13 @@ class ValidatedVerificationRelationship:
     right_claim_id: str = field(repr=False)
 
 
-def _binding(extraction, verdicts, relationships):
-    context = extraction.executed_groups[0].metadata.context
-    data = (context.execution_id, extraction.source_validated._binding,
-            tuple((g.metadata.stage, g.metadata.requested_modules, g.metadata.profile,
-                   g.metadata.provider, g.metadata.requested_model_id, g.metadata.returned_model_id,
-                   g.metadata.started_at, g.metadata.completed_at, g.metadata.token_usage,
-                   g.metadata.effective_settings, g.metadata.candidate_binding) for g in extraction.executed_groups),
-            extraction.extraction_completed_at,
+def _binding_components(context, source_binding, stage_metadata, extraction_completed_at, verdicts, relationships):
+    data = (context.execution_id, source_binding,
+            tuple((metadata.stage, metadata.requested_modules, metadata.profile,
+                   metadata.provider, metadata.requested_model_id, metadata.returned_model_id,
+                   metadata.started_at, metadata.completed_at, metadata.token_usage,
+                   metadata.effective_settings, metadata.candidate_binding) for metadata in stage_metadata),
+            extraction_completed_at,
             tuple((v.claim, v.status, v.reason, v.reference_kind, v.temporal_orientation) for v in verdicts),
             tuple((r.kind, r.left_claim_id, r.right_claim_id) for r in relationships))
     # Claim repr hides content, so include all claim fields in the integrity input.
@@ -120,11 +119,18 @@ def _binding(extraction, verdicts, relationships):
     return sha256(repr((data, claims)).encode()).digest()
 
 
-def _validate_content(extraction, verdicts, relationships):
+def _binding(extraction, verdicts, relationships):
+    return _binding_components(extraction.executed_groups[0].metadata.context, extraction.source_validated._binding,
+                               tuple(group.metadata for group in extraction.executed_groups),
+                               extraction.extraction_completed_at, verdicts, relationships)
+
+
+def validate_verification_inventory(claims, verdicts, relationships):
     if type(verdicts) is not tuple or type(relationships) is not tuple:
         raise ValueError()
-    claims = extraction.source_validated.claims
-    if len(verdicts) != len(claims):
+    if (type(claims) is not tuple or any(type(item) is not GroupedClaimIdentity for item in claims)
+            or len(verdicts) != len(claims)
+            or len({item.claim_id for item in claims}) != len(claims)):
         raise ValueError()
     by_id = {}
     for verdict, claim in zip(verdicts, claims, strict=True):
@@ -144,7 +150,9 @@ def _validate_content(extraction, verdicts, relationships):
                 or any(type(value) is not str for value in (relation.kind, relation.left_claim_id, relation.right_claim_id))):
             raise ValueError()
         checked = VerificationRelationshipV15.model_validate({'kind': relation.kind, 'left_claim_id': relation.left_claim_id, 'right_claim_id': relation.right_claim_id})
-        left, right = by_id[checked.left_claim_id], by_id[checked.right_claim_id]
+        left, right = by_id.get(checked.left_claim_id), by_id.get(checked.right_claim_id)
+        if left is None or right is None:
+            raise ValueError()
         _relationship_rule(checked.kind, left, right)
         if checked.left_claim_id >= checked.right_claim_id:
             raise ValueError()
@@ -158,6 +166,10 @@ def _validate_content(extraction, verdicts, relationships):
         identities.append(identity)
     if identities != sorted(identities, key=lambda item: (_ORDER[item[0]], item[1], item[2])):
         raise ValueError()
+
+
+def _validate_content(extraction, verdicts, relationships):
+    validate_verification_inventory(extraction.source_validated.claims, verdicts, relationships)
 
 
 @dataclass(frozen=True, slots=True)

@@ -9,6 +9,7 @@ from app.application import create_app
 from app.core.config import Settings
 from app.providers.errors import ProviderFailureError
 from app.providers.models import ProviderResult, ProviderUsage
+from app.providers.openrouter import OpenRouterAdapter
 from app.schemas.request import TranscriptSegment
 from app.services.factory import create_grouped_extraction_service, create_verified_extraction_service
 from app.services.grouped_execution_models import UsageSnapshot
@@ -236,8 +237,78 @@ def test_authorized_evaluation_trace_is_typed_request_bound_and_response_equival
     assert trace.dispositions and {item.target_id for item in trace.dispositions} == {'summary', 'actions[0]'}
     assert {item.public_id for item in trace.published_target_map} == {'meeting_summary', 'ACT-001'}
     assert trace.terminal_outcome.kind == 'succeeded' and trace.response_sha256
-    assert trace.runtime_sha256 == 'a' * 64 and len(trace.generation_fingerprint) == 64
+    assert trace.runtime_sha256 == 'a' * 64 and trace.generation_fingerprint is None
+    assert all(type(item.plan_binding) is bytes and len(item.plan_binding) == 32
+               for item in trace.executed_stages)
     assert all(item.actual_cost_usd is None and item.upstream_route is None for item in trace.executed_stages)
+
+
+def test_evaluation_trace_rejects_structurally_valid_snapshot_substitution():
+    from dataclasses import replace
+    from app.schemas.candidates import GroupACandidate
+    from app.services.grouped_diagnostics import ValidatedVerificationRelationship
+
+    traces = []
+    service = create_grouped_extraction_service(
+        Settings(openrouter_model='model'), provider=PublicationProvider(), provider_name='fake', model_id='model',
+        evaluation_trace_sink=traces.append,
+        evaluation_authorization=SyntheticEvaluationAuthorization('trace mutation checks'))
+    trace = asyncio.run(service.extract(request(['action_items']))) and traces[0].validate()
+    candidate = trace.original_candidates[0]
+    candidate_data = json.loads(candidate.payload_json)
+    candidate_data['action_items'][0]['task'] = 'substituted but valid task'
+    substituted_candidate = GroupACandidate.model_validate(candidate_data).model_dump_json()
+
+    mutations = [
+        replace(trace, original_candidates=(replace(candidate, payload_json=substituted_candidate),)),
+        replace(trace, claim_inventory=trace.claim_inventory[:-1]),
+        replace(trace, claim_inventory=(replace(trace.claim_inventory[0], content='substituted claim content'),)),
+        replace(trace, verdicts=trace.verdicts[:-1]),
+        replace(trace, verdicts=(replace(trace.verdicts[0], status='unsupported', reason='negated'),)),
+        replace(trace, relationships=(ValidatedVerificationRelationship(
+            'conflict', 'actions[0].task', 'foreign.claim'),)),
+        replace(trace, execution_plan=replace(trace.execution_plan,
+            planned_stages=(replace(trace.execution_plan.planned_stages[0], max_output_tokens=1),
+                            *trace.execution_plan.planned_stages[1:]))),
+        replace(trace, independent_temporal_results=(replace(
+            trace.independent_temporal_results[0], target_id='actions[99]'),)),
+        replace(trace, dispositions=(replace(
+            trace.dispositions[0], basis_claim_ids=('actions[0].raw_due_expression',)),)),
+        replace(trace, published_target_map=(replace(
+            trace.published_target_map[0], public_id='ACT-999'),)),
+        replace(trace, generation_fingerprint='0' * 64),
+    ]
+    for mutation in mutations:
+        with pytest.raises(ValueError):
+            mutation.validate()
+
+
+def test_evaluation_trace_candidate_snapshot_is_bound_to_execution_attempt():
+    from dataclasses import replace
+
+    traces = []
+    authorization = SyntheticEvaluationAuthorization('cross-attempt candidate check')
+    settings = Settings(openrouter_model='model')
+    first = create_grouped_extraction_service(
+        settings, provider=PublicationProvider(actions=[action('first attempt')]), provider_name='fake', model_id='model',
+        evaluation_trace_sink=traces.append, evaluation_authorization=authorization)
+    second = create_grouped_extraction_service(
+        settings, provider=PublicationProvider(actions=[action('second attempt')]), provider_name='fake', model_id='model',
+        evaluation_trace_sink=traces.append, evaluation_authorization=authorization)
+    first_request, second_request = request(['action_items']), request(['action_items'])
+    async def run_pair():
+        await asyncio.gather(first.extract(first_request), second.extract(second_request))
+
+    asyncio.run(run_pair())
+    first_trace, second_trace = (trace.validate() for trace in traces)
+    assert first_trace.request_id == second_trace.request_id
+    assert first_trace.transcript_revision_id == second_trace.transcript_revision_id
+    assert first_trace.execution_id != second_trace.execution_id
+    with pytest.raises(ValueError):
+        replace(first_trace, original_candidates=second_trace.original_candidates).validate()
+    with pytest.raises(ValueError):
+        replace(first_trace, claim_inventory=second_trace.claim_inventory,
+                verdicts=second_trace.verdicts, relationships=second_trace.relationships).validate()
 
 
 def test_evaluation_trace_authorization_is_required_and_sink_failure_is_isolated():
@@ -348,6 +419,97 @@ def test_partial_verification_failure_keeps_only_observed_trace_sections():
     assert getattr(disabled_error, 'code', None) == getattr(error.value, 'code', None)
 
 
+@pytest.mark.parametrize(('measurement_case', 'expected_usage', 'expected_cost', 'expected_route'), [
+    ('valid', UsageSnapshot(11, 7, 3), 0.004, 'upstream/example'),
+    ('missing', None, None, None),
+    ('zero', UsageSnapshot(0, 0, 0), 0.0, 'upstream/zero'),
+    ('malformed', None, None, None),
+])
+@pytest.mark.parametrize(('terminal_stage', 'expected_calls'), [('extraction', 1), ('verification', 2)])
+def test_openrouter_truncation_observations_survive_grouped_failure(
+        monkeypatch, measurement_case, expected_usage, expected_cost, expected_route, terminal_stage, expected_calls):
+    monkeypatch.setenv('OPENROUTER_API_KEY', 'synthetic-openrouter-key')
+    settings = Settings(openrouter_model='model', llm_service_token='secret')
+    calls = []
+    traces = []
+    class Notifier:
+        def __init__(self):
+            self.events = []
+
+        async def dispatch(self, event):
+            self.events.append(event)
+
+    notifier = Notifier()
+
+    def body(content, finish, *, usage_case=None, provider=None):
+        value = {'model': 'model', 'choices': [{'message': {'role': 'assistant', 'content': content},
+                                                'finish_reason': finish}]}
+        if usage_case is not None:
+            if usage_case == 'valid':
+                value['usage'] = {'prompt_tokens': 11, 'completion_tokens': 7,
+                                  'reasoning_tokens': 3, 'cost': 0.004}
+            elif usage_case == 'zero':
+                value['usage'] = {'prompt_tokens': 0, 'completion_tokens': 0,
+                                  'reasoning_tokens': 0, 'cost': 0}
+            elif usage_case == 'malformed':
+                value['usage'] = {'prompt_tokens': True, 'completion_tokens': 7,
+                                  'reasoning_tokens': -1, 'cost': 'bad'}
+        if provider is not None:
+            value['provider'] = provider
+        return value
+
+    def handler(upstream):
+        prompt = json.loads(upstream.content)['messages'][1]['content']
+        calls.append(prompt)
+        is_group_a = prompt.startswith('# Group A\n')
+        is_verification = not is_group_a
+        if terminal_stage == 'verification' and is_group_a:
+            candidate = {'action_items': [action('work')], 'decision_log': None, 'open_issues': None}
+            return httpx.Response(200, json=body(json.dumps(candidate), 'stop'))
+        if (terminal_stage == 'extraction' and is_group_a) or (terminal_stage == 'verification' and is_verification):
+            route = {'valid': 'upstream/example', 'zero': 'upstream/zero',
+                     'malformed': ' route with spaces '}.get(measurement_case)
+            return httpx.Response(200, json=body('partial generated content', 'length',
+                                                usage_case=measurement_case, provider=route))
+        raise AssertionError('Unexpected generation after terminal failure.')
+
+    adapter = OpenRouterAdapter(settings, transport_factory=lambda: httpx.MockTransport(handler))
+    service = create_grouped_extraction_service(
+        settings, provider=adapter, provider_name='openrouter', model_id='model',
+        evaluation_trace_sink=traces.append,
+        evaluation_authorization=SyntheticEvaluationAuthorization('OpenRouter truncation acceptance'))
+    app = create_app(settings=settings, extraction_service=service, profile=FOUR_MODULE_PROFILE,
+                     completion_notifier=notifier)
+    modules = ['action_items', 'meeting_summary'] if terminal_stage == 'extraction' else ['action_items']
+
+    async def send():
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url='http://test') as client:
+            return await client.post('/v1/extractions', json=request(modules).model_dump(mode='json'),
+                                     headers={'Authorization': 'Bearer secret'})
+
+    response = asyncio.run(send())
+    assert response.status_code == 502 and response.json()['code'] == 'PROVIDER_FAILURE'
+    assert len(calls) == expected_calls
+    assert notifier.events == []
+    trace = traces[0].validate()
+    assert len(trace.executed_stages) == expected_calls
+    failed = trace.executed_stages[-1]
+    assert failed.stage == ('group_a' if terminal_stage == 'extraction' else 'verification')
+    assert failed.outcome == 'failed' and failed.finish_category == 'length'
+    assert failed.failure_category == 'provider_truncated' and failed.returned_model_id == 'model'
+    assert failed.token_usage == expected_usage
+    assert failed.actual_cost_usd == expected_cost and failed.upstream_route == expected_route
+    observations = failed.provider_observations
+    assert observations is not None and observations.finish_category == 'length'
+    if measurement_case == 'malformed':
+        assert (observations.input_tokens, observations.output_tokens, observations.reasoning_tokens,
+                observations.actual_cost_usd, observations.upstream_route) == (None, 7, None, None, None)
+    else:
+        assert (observations.input_tokens, observations.output_tokens) == (
+            (11, 7) if measurement_case == 'valid' else
+            (0, 0) if measurement_case == 'zero' else (None, None))
+
+
 def test_truncated_provider_observations_are_kept_in_failed_stage_trace():
     class TruncatedProvider:
         async def generate(self, _request):
@@ -389,6 +551,31 @@ def test_invalid_candidate_output_records_failed_stage_without_candidate_snapsho
         'failed', 'INVALID_STRUCTURED_OUTPUT', 'candidate_schema_invalid', 'stop')
     assert trace.original_candidates is None and trace.claim_inventory is None
     assert trace.terminal_outcome.failure_category == 'candidate_schema_invalid'
+
+
+def test_source_failure_keeps_candidate_content_binding_at_observation_boundary():
+    class InvalidSourceProvider:
+        async def generate(self, _request):
+            payload = {'decision_log': None, 'open_issues': None,
+                       'action_items': [action('unverified', 'missing-segment')]}
+            return ProviderResult(content=json.dumps(payload), model_id='model', finish_reason='stop')
+
+    traces = []
+    response = asyncio.run(call(
+        InvalidSourceProvider(), ['action_items'], evaluation_trace_sink=traces.append,
+        evaluation_authorization=SyntheticEvaluationAuthorization('failed candidate content binding')))
+    assert response.status_code == 502 and response.json()['code'] == 'UNVERIFIED_EVIDENCE'
+    trace = traces[0].validate()
+    stage = trace.executed_stages[0]
+    candidate = trace.original_candidates[0]
+    assert stage.outcome == 'failed' and stage.failure_category == 'source_validation_failed'
+    assert candidate.stage_id == stage.stage_id and len(candidate.candidate_binding) == 32
+    assert stage.candidate_binding is None
+    from dataclasses import replace
+    altered = json.loads(candidate.payload_json)
+    altered['action_items'][0]['task'] = 'substituted content'
+    with pytest.raises(ValueError):
+        replace(trace, original_candidates=(replace(candidate, payload_json=json.dumps(altered)),)).validate()
 
 
 def test_request_timeout_and_cancellation_are_recorded_without_fake_stages():

@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import re
 from dataclasses import dataclass, field
+from datetime import datetime, timedelta
 from hashlib import sha256
 from secrets import token_hex
 from typing import Literal
@@ -19,9 +20,12 @@ from app.services.grouped_execution_models import (
 from app.services.grouped_publication_models import ArtifactDisposition
 from app.services.grouped_temporal import IndependentResolution
 from app.services.grouped_claims import GroupedClaimIdentity
+from app.services.grouped_source_validation import _binding as _source_plan_binding
 from app.services.grouped_verification_models import (
     ValidatedVerificationRelationship,
     VerificationVerdictV15,
+    _binding_components as _verification_binding_components,
+    validate_verification_inventory,
 )
 
 _DIGEST = re.compile(r"[0-9a-f]{64}\Z")
@@ -36,6 +40,70 @@ _ERROR_CODES = frozenset({
     'PROVIDER_FAILURE', 'INVALID_STRUCTURED_OUTPUT', 'UNVERIFIED_EVIDENCE', 'INTERNAL_ERROR',
     'REQUEST_TIMEOUT',
 })
+
+
+def _claim_values(claim):
+    return (claim.request_id, claim.transcript_revision_id, claim.claim_id, claim.target_id,
+            claim.module, claim.claim_type, claim.content, claim.source_segment_ids)
+
+
+def _claim_binding(execution_id, stage_metadata, claims):
+    bindings = tuple((item.stage_id, item.association_binding, item.candidate_binding)
+                     for item in stage_metadata if item.stage in ('group_a', 'group_b'))
+    material = (execution_id, bindings, tuple(_claim_values(claim) for claim in claims))
+    return sha256(repr(material).encode()).digest()
+
+
+def _candidate_binding(plan, stage, payload_json):
+    return sha256(_source_plan_binding(plan) + stage.encode() + payload_json.encode()).digest()
+
+
+def _temporal_values(section):
+    if section is None:
+        return None
+    return tuple((item.target_id, item.raw_expression, item.resolution, item.expression_source_ids,
+                  item.context_source_ids, item.review_reasons) for item in section)
+
+
+def _disposition_values(section):
+    if section is None:
+        return None
+    return tuple((item.target_id, item.kind, item.cause, item.basis_claim_ids,
+                  item.representative_target_id) for item in section)
+
+
+def _mapping_values(section):
+    if section is None:
+        return None
+    return tuple((item.module, item.public_id, item.target_id) for item in section)
+
+
+def _publication_snapshot_binding(execution_id, claim_binding, verification_binding, stage, integrity,
+                                  independent, publication, dispositions, target_map):
+    material = (execution_id, claim_binding, verification_binding, stage, integrity,
+                _temporal_values(independent), _temporal_values(publication),
+                _disposition_values(dispositions), _mapping_values(target_map))
+    return sha256(repr(material).encode()).digest()
+
+
+def _candidate_targets(candidates):
+    targets = []
+    actions = {}
+    if 'group_b' in candidates:
+        summary = GroupBCandidate.model_validate_json(candidates['group_b'].payload_json).meeting_summary
+        if summary is not None:
+            targets.append('summary')
+            targets.extend(f'summary.key_topics[{index}]' for index in range(len(summary.key_topics)))
+    if 'group_a' in candidates:
+        group_a = GroupACandidate.model_validate_json(candidates['group_a'].payload_json)
+        for field_name, prefix in (('action_items', 'actions'), ('decision_log', 'decisions'),
+                                   ('open_issues', 'issues')):
+            artifacts = getattr(group_a, field_name)
+            if artifacts is not None:
+                targets.extend(f'{prefix}[{index}]' for index in range(len(artifacts)))
+            if prefix == 'actions' and artifacts is not None:
+                actions.update({f'actions[{index}]': item for index, item in enumerate(artifacts)})
+    return tuple(targets), actions
 
 
 @dataclass(frozen=True, slots=True)
@@ -68,6 +136,8 @@ class ExecutionPlanSnapshot:
 @dataclass(frozen=True, slots=True)
 class CandidateSnapshot:
     stage: Literal['group_a', 'group_b']
+    stage_id: str
+    candidate_binding: bytes = field(repr=False)
     payload_json: str = field(repr=False)
 
 
@@ -105,12 +175,18 @@ class EvaluationTraceSnapshot:
     transcript_revision_id: str
     runtime_sha256: str | None
     generation_fingerprint: str | None
+    extraction_completed_at: datetime | None
     execution_plan: ExecutionPlanSnapshot | None
     executed_stages: tuple[GenerationStageMetadata, ...]
     original_candidates: tuple[CandidateSnapshot, ...] | None
     claim_inventory: tuple[GroupedClaimIdentity, ...] | None
+    claim_inventory_binding: bytes | None
+    publication_stage: str | None
+    publication_integrity: bytes | None = field(repr=False)
+    publication_snapshot_binding: bytes | None = field(repr=False)
     verdicts: tuple[VerificationVerdictV15, ...] | None
     relationships: tuple[ValidatedVerificationRelationship, ...] | None
+    verification_snapshot_binding: bytes | None = field(repr=False)
     independent_temporal_results: tuple[TemporalResultSnapshot, ...] | None
     publication_temporal_results: tuple[TemporalResultSnapshot, ...] | None
     dispositions: tuple[ArtifactDisposition, ...] | None
@@ -124,8 +200,21 @@ class EvaluationTraceSnapshot:
                     (self.request_id, self.meeting_id, self.transcript_revision_id))
                 or (self.runtime_sha256 is not None and
                     (type(self.runtime_sha256) is not str or not _DIGEST.fullmatch(self.runtime_sha256)))
-                or (self.generation_fingerprint is not None and
-                    (type(self.generation_fingerprint) is not str or not _DIGEST.fullmatch(self.generation_fingerprint)))
+                or self.generation_fingerprint is not None
+                or (self.extraction_completed_at is not None and
+                    (type(self.extraction_completed_at) is not datetime or self.extraction_completed_at.tzinfo is None
+                     or self.extraction_completed_at.utcoffset() != timedelta(0)))
+                or (self.claim_inventory_binding is not None and
+                    (type(self.claim_inventory_binding) is not bytes or len(self.claim_inventory_binding) != 32))
+                or (self.publication_stage is not None and self.publication_stage not in
+                    ('mandatory', 'safeguarded', 'conflict', 'selected', 'validated'))
+                or (self.publication_integrity is not None and
+                    (type(self.publication_integrity) is not bytes or len(self.publication_integrity) != 32))
+                or (self.publication_snapshot_binding is not None and
+                    (type(self.publication_snapshot_binding) is not bytes or len(self.publication_snapshot_binding) != 32))
+                or (self.verification_snapshot_binding is not None and
+                    (type(self.verification_snapshot_binding) is not bytes
+                     or len(self.verification_snapshot_binding) != 32))
                 or (self.response_sha256 is not None and
                     (type(self.response_sha256) is not str or not _DIGEST.fullmatch(self.response_sha256)))
                 or type(self.executed_stages) is not tuple
@@ -158,6 +247,7 @@ class EvaluationTraceSnapshot:
                     (type(self.terminal_outcome.http_status) is not int or not 100 <= self.terminal_outcome.http_status <= 599))):
             raise ValueError('Invalid evaluation trace snapshot.')
         stage_ids = set()
+        first_context = None
         for index, stage in enumerate(self.executed_stages):
             stage.validate()
             if stage.stage_id in stage_ids:
@@ -168,6 +258,12 @@ class EvaluationTraceSnapshot:
             if (request.request_id != self.request_id or request.meeting.id != self.meeting_id
                     or request.transcript.revision_id != self.transcript_revision_id):
                 raise ValueError('Stage request binding mismatch.')
+            if first_context is None:
+                first_context = stage.context
+            elif (stage.context.execution_id != first_context.execution_id
+                    or stage.context.plan._integrity != first_context.plan._integrity
+                    or stage.context.verification_required != first_context.verification_required):
+                raise ValueError('Stage execution context mismatch.')
             if index:
                 previous = self.executed_stages[index - 1]
                 if previous.outcome == 'failed' or stage.started_at < previous.completed_at:
@@ -175,14 +271,23 @@ class EvaluationTraceSnapshot:
             stage_ids.add(stage.stage_id)
         if self.original_candidates is not None:
             seen = set()
+            stages_by_id = {stage.stage_id: stage for stage in self.executed_stages}
+            stages_by_name = {stage.stage: stage for stage in self.executed_stages}
             for item in self.original_candidates:
-                if item.stage in seen or type(item.payload_json) is not str:
+                if (item.stage in seen or type(item.payload_json) is not str
+                        or type(item.stage_id) is not str or not item.stage_id
+                        or type(item.candidate_binding) is not bytes or len(item.candidate_binding) != 32):
                     raise ValueError('Invalid original candidate snapshot.')
                 seen.add(item.stage)
+                stage_record = stages_by_id.get(item.stage_id)
+                if stage_record is None or stage_record.stage != item.stage or stages_by_name.get(item.stage) is not stage_record:
+                    raise ValueError('Candidate snapshot stage binding mismatch.')
+                if item.candidate_binding != _candidate_binding(stage_record.plan, item.stage, item.payload_json):
+                    raise ValueError('Candidate content binding mismatch.')
                 model = GroupACandidate if item.stage == 'group_a' else GroupBCandidate
                 model.model_validate_json(item.payload_json)
-                if item.stage not in {stage.stage for stage in self.executed_stages}:
-                    raise ValueError('Candidate snapshot has no executed stage.')
+                if stage_record.outcome == 'succeeded' and item.candidate_binding != stage_record.candidate_binding:
+                    raise ValueError('Candidate snapshot differs from validated source candidate.')
         if self.execution_plan is not None:
             if type(self.execution_plan) is not ExecutionPlanSnapshot:
                 raise ValueError('Invalid execution plan snapshot.')
@@ -198,8 +303,51 @@ class EvaluationTraceSnapshot:
                            or item.max_output_tokens <= 0 for item in planned)
                     or tuple(item.stage for item in self.executed_stages) != names[:len(self.executed_stages)]
                     or any(record.requested_modules != plan.requested_modules
+                           for record, plan in zip(self.executed_stages, planned, strict=False))
+                    or any(record.effective_settings.max_output_tokens != plan.max_output_tokens
                            for record, plan in zip(self.executed_stages, planned, strict=False))):
                 raise ValueError('Invalid execution plan snapshot.')
+            if first_context is not None:
+                expected = first_context.execution_stages
+                expected_modules = first_context.plan.request.extraction.requested_modules
+                if (self.execution_plan.requested_modules != tuple(expected_modules)
+                        or tuple((item.stage, item.requested_modules) for item in planned) != expected):
+                    raise ValueError('Execution plan differs from effective request plan.')
+        if self.claim_inventory is None:
+            if (self.claim_inventory_binding is not None or self.verdicts is not None or self.relationships is not None
+                    or self.verification_snapshot_binding is not None):
+                raise ValueError('Verification sections lack their claim inventory.')
+        else:
+            claim_ids = tuple(item.claim_id for item in self.claim_inventory)
+            if (len(set(claim_ids)) != len(claim_ids)
+                    or self.claim_inventory_binding != _claim_binding(self.execution_id, self.executed_stages,
+                                                                      self.claim_inventory)):
+                raise ValueError('Claim inventory binding mismatch.')
+            request = first_context.plan.request if first_context is not None else None
+            segment_ids = set() if request is None else {segment.id for segment in request.transcript.segments}
+            if any(not set(item.source_segment_ids).issubset(segment_ids) for item in self.claim_inventory):
+                raise ValueError('Claim provenance is outside the request transcript.')
+            verification = next((item for item in self.executed_stages if item.stage == 'verification'), None)
+            if self.verdicts is not None or self.relationships is not None:
+                if (self.verdicts is None or self.relationships is None or self.extraction_completed_at is None
+                        or self.verification_snapshot_binding is None or verification is None):
+                    raise ValueError('Observed verifier output is incomplete.')
+                validate_verification_inventory(self.claim_inventory, self.verdicts, self.relationships)
+                group_records = tuple(item for item in self.executed_stages if item.stage in ('group_a', 'group_b'))
+                group_bindings = {item.stage: item.candidate_binding for item in group_records}
+                source_binding = sha256(repr((_source_plan_binding(first_context.plan),
+                    tuple(group_bindings.get(stage) for stage in ('group_a', 'group_b')))).encode()).digest()
+                expected_verification_binding = _verification_binding_components(
+                            verification.context, source_binding, group_records, self.extraction_completed_at,
+                            self.verdicts, self.relationships)
+                if (self.extraction_completed_at < max(item.completed_at for item in group_records)
+                        or self.verification_snapshot_binding != expected_verification_binding
+                        or (verification.outcome == 'succeeded'
+                            and verification.verification_binding != expected_verification_binding)
+                        or (verification.outcome == 'failed' and verification.verification_binding is not None)):
+                    raise ValueError('Verifier result is not bound to this extraction attempt.')
+            elif self.verification_snapshot_binding is not None:
+                raise ValueError('Verifier binding exists without observed verdicts.')
         if self.terminal_outcome.kind == 'succeeded' and self.response_sha256 is None:
             raise ValueError('Successful trace requires a response digest.')
         if self.terminal_outcome.kind == 'succeeded' and any(value is None for value in
@@ -209,19 +357,7 @@ class EvaluationTraceSnapshot:
             raise ValueError('Successful trace is incomplete.')
         if self.terminal_outcome.kind == 'succeeded':
             candidates = {item.stage: item for item in self.original_candidates}
-            original_targets = []
-            if 'group_b' in candidates:
-                summary = GroupBCandidate.model_validate_json(candidates['group_b'].payload_json).meeting_summary
-                if summary is not None:
-                    original_targets.append('summary')
-                    original_targets.extend(f'summary.key_topics[{index}]' for index in range(len(summary.key_topics)))
-            if 'group_a' in candidates:
-                group_a = GroupACandidate.model_validate_json(candidates['group_a'].payload_json)
-                for field_name, prefix in (('action_items', 'actions'), ('decision_log', 'decisions'),
-                                           ('open_issues', 'issues')):
-                    artifacts = getattr(group_a, field_name)
-                    if artifacts is not None:
-                        original_targets.extend(f'{prefix}[{index}]' for index in range(len(artifacts)))
+            original_targets, _ = _candidate_targets(candidates)
             disposition_targets = tuple(item.target_id for item in self.dispositions)
             retained_targets = {item.target_id for item in self.dispositions if item.kind == 'retained'}
             mapped_targets = {item.target_id for item in self.published_target_map}
@@ -230,6 +366,211 @@ class EvaluationTraceSnapshot:
                     or retained_targets != mapped_targets or len(mapped_targets) != len(self.published_target_map)
                     or len(set(public_ids)) != len(public_ids)):
                 raise ValueError('Successful trace omits original target accounting or public mapping.')
+        if self.original_candidates is not None:
+            candidates = {item.stage: item for item in self.original_candidates}
+            original_targets, action_candidates = _candidate_targets(candidates)
+            target_set = set(original_targets)
+            target_positions = {target: index for index, target in enumerate(original_targets)}
+            claim_by_id = {} if self.claim_inventory is None else {
+                item.claim_id: item for item in self.claim_inventory}
+            request = None if first_context is None else first_context.plan.request
+            segment_ids = set() if request is None else {item.id for item in request.transcript.segments}
+            if self.dispositions is not None:
+                seen_targets = set()
+                previous_position = -1
+                for disposition in self.dispositions:
+                    disposition.__post_init__()
+                    if (disposition.target_id not in target_set or disposition.target_id in seen_targets
+                            or target_positions[disposition.target_id] <= previous_position):
+                        raise ValueError('Disposition is not bound to an original target.')
+                    seen_targets.add(disposition.target_id)
+                    previous_position = target_positions[disposition.target_id]
+                    if disposition.kind != 'source_invalid':
+                        basis = [claim_by_id.get(claim_id) for claim_id in disposition.basis_claim_ids]
+                        if any(claim is None for claim in basis):
+                            raise ValueError('Disposition references an unknown claim.')
+                        if disposition.kind == 'duplicate_suppressed':
+                            representative = disposition.representative_target_id
+                            if representative not in target_set:
+                                raise ValueError('Duplicate representative is not an original target.')
+                            representative_disposition = next((item for item in self.dispositions
+                                if item.target_id == representative), None)
+                            if (representative_disposition is None or representative_disposition.kind != 'retained'
+                                    or any(claim.target_id not in (disposition.target_id, representative) for claim in basis)
+                                    or not any(relation.kind == 'duplicate'
+                                        and {claim_by_id[relation.left_claim_id].target_id,
+                                             claim_by_id[relation.right_claim_id].target_id}
+                                            == {disposition.target_id, representative}
+                                        for relation in (self.relationships or ())
+                                        if relation.left_claim_id in claim_by_id and relation.right_claim_id in claim_by_id)):
+                                raise ValueError('Duplicate disposition lacks its validated representative relationship.')
+                        elif any(claim.target_id != disposition.target_id for claim in basis):
+                            raise ValueError('Disposition claim belongs to another target.')
+            if self.claim_inventory is None and any((self.independent_temporal_results,
+                    self.publication_temporal_results, self.dispositions, self.published_target_map)):
+                raise ValueError('Publication snapshots lack an observed claim inventory.')
+            action_targets = set(action_candidates)
+            for section in (self.independent_temporal_results, self.publication_temporal_results):
+                if section is None:
+                    continue
+                seen_temporal_targets = set()
+                previous = -1
+                for result in section:
+                    if (result.target_id not in action_targets or result.target_id in seen_temporal_targets
+                            or target_positions[result.target_id] <= previous
+                            or (result.raw_expression is not None and type(result.raw_expression) is not str)
+                            or type(result.expression_source_ids) is not tuple
+                            or type(result.context_source_ids) is not tuple
+                            or type(result.review_reasons) is not tuple
+                            or any(type(value) is not str for value in (*result.expression_source_ids,
+                                                                         *result.context_source_ids,
+                                                                         *result.review_reasons))):
+                        raise ValueError('Temporal result is not bound to an original Action.')
+                    seen_temporal_targets.add(result.target_id)
+                    previous = target_positions[result.target_id]
+                    original_action = action_candidates[result.target_id]
+                    original_sources = tuple(original_action.temporal_source_segment_ids)
+                    if (result.expression_source_ids != original_sources
+                            or not set(result.expression_source_ids).issubset(segment_ids)
+                            or not set(result.context_source_ids).issubset(segment_ids)
+                            or (result.raw_expression is not None
+                                and result.raw_expression != original_action.raw_due_expression)):
+                        raise ValueError('Temporal provenance differs from the original Action.')
+                    if result.context_source_ids:
+                        context_claim = claim_by_id.get(f'{result.target_id}.temporal_context')
+                        if (context_claim is None or context_claim.module != 'action_items'
+                                or context_claim.claim_type != 'temporal_context'
+                                or result.context_source_ids != context_claim.source_segment_ids):
+                            raise ValueError('Temporal context is not bound to its own claim.')
+                    resolution = result.resolution
+                    if resolution is not None:
+                        if (type(resolution) is not IndependentResolution
+                                or resolution.status not in ('exact_date', 'date_range', 'unresolved')
+                                or type(resolution.needs_review) is not bool
+                                or type(resolution.source_segment_ids) is not tuple
+                                or resolution.source_segment_ids != result.expression_source_ids):
+                            raise ValueError('Invalid temporal resolution snapshot.')
+                        fields = (resolution.resolved_date, resolution.start_date, resolution.end_date)
+                        if any(value is not None and type(value) is not str for value in fields):
+                            raise ValueError('Invalid temporal date snapshot.')
+                        if (resolution.status == 'exact_date'
+                                and (resolution.resolved_date is None or resolution.start_date is not None
+                                     or resolution.end_date is not None or resolution.needs_review)):
+                            raise ValueError('Invalid exact-date resolution snapshot.')
+                        if (resolution.status == 'date_range'
+                                and (resolution.resolved_date is not None or resolution.start_date is None
+                                     or resolution.end_date is None or not resolution.needs_review)):
+                            raise ValueError('Invalid date-range resolution snapshot.')
+                        if (resolution.status == 'unresolved'
+                                and any(value is not None for value in fields)):
+                            raise ValueError('Unresolved temporal result contains a computed date.')
+                        if result.raw_expression is None:
+                            raise ValueError('A cleared temporal expression has a resolution.')
+                    if len(set(result.review_reasons)) != len(result.review_reasons):
+                        raise ValueError('Temporal review reasons are duplicated.')
+            if (self.independent_temporal_results is not None and self.publication_temporal_results is not None
+                    and tuple(item.target_id for item in self.independent_temporal_results)
+                    != tuple(item.target_id for item in self.publication_temporal_results)):
+                raise ValueError('Independent and publication temporal targets differ.')
+            if self.independent_temporal_results is not None and self.publication_temporal_results is not None:
+                independent_by_target = {item.target_id: item for item in self.independent_temporal_results}
+                for published in self.publication_temporal_results:
+                    original = independent_by_target[published.target_id]
+                    if (published.expression_source_ids != original.expression_source_ids
+                            or published.context_source_ids != original.context_source_ids
+                            or (published.raw_expression is not None
+                                and published.raw_expression != original.raw_expression)):
+                        raise ValueError('Publication temporal result changed its independent provenance.')
+                    if published.raw_expression is None:
+                        if published.resolution is not None:
+                            raise ValueError('Cleared publication expression has a resolution.')
+                    elif published.resolution != original.resolution:
+                        downgraded = published.resolution
+                        if (type(downgraded) is not IndependentResolution
+                                or downgraded.status != 'unresolved'
+                                or any(value is not None for value in (downgraded.resolved_date,
+                                                                       downgraded.start_date, downgraded.end_date))
+                                or not downgraded.needs_review
+                                or 'conflicting_statements' not in published.review_reasons):
+                            raise ValueError('Publication temporal result is not a safe downgrade.')
+            if self.published_target_map is not None:
+                if request is None or self.dispositions is None:
+                    raise ValueError('Public target map lacks publication state.')
+                retained = {item.target_id for item in self.dispositions if item.kind == 'retained'}
+                if len({item.target_id for item in self.published_target_map}) != len(self.published_target_map):
+                    raise ValueError('Duplicate public target mapping.')
+                mapped_by_module = {}
+                for item in self.published_target_map:
+                    if (type(item.module) is not str or type(item.public_id) is not str
+                            or type(item.target_id) is not str or item.target_id not in retained):
+                        raise ValueError('Public mapping target was not retained.')
+                    if item.target_id == 'summary' or item.target_id.startswith('summary.key_topics['):
+                        expected_module = 'meeting_summary'
+                    elif item.target_id.startswith('actions['):
+                        expected_module = 'action_items'
+                    elif item.target_id.startswith('decisions['):
+                        expected_module = 'decision_log'
+                    elif item.target_id.startswith('issues['):
+                        expected_module = 'open_issues'
+                    else:
+                        raise ValueError('Unknown public mapping target.')
+                    if item.module != expected_module or not item.public_id:
+                        raise ValueError('Public mapping module is incompatible with its target.')
+                    mapped_by_module.setdefault(item.module, []).append(item)
+                if self.terminal_outcome.kind == 'succeeded' and {
+                        item.target_id for item in self.published_target_map} != retained:
+                    raise ValueError('Public mapping does not cover retained targets.')
+                if any(target.startswith('summary.key_topics[') for target in retained) and 'summary' not in retained:
+                    raise ValueError('Retained topic has no retained summary.')
+                if any((item.module, item.target_id) == ('meeting_summary', 'summary')
+                       and item.public_id != 'meeting_summary' for item in self.published_target_map):
+                    raise ValueError('Summary public identity is invalid.')
+                starts = {} if request is None else {segment.id: segment.start for segment in request.transcript.segments}
+                expected_map = []
+                if 'summary' in retained:
+                    expected_map.append(PublishedTargetMapping('meeting_summary', 'meeting_summary', 'summary'))
+                topics = sorted((target for target in retained if target.startswith('summary.key_topics[')),
+                                key=lambda target: target_positions[target])
+                expected_map.extend(PublishedTargetMapping('meeting_summary', f'meeting_summary.key_topics[{index}]', target)
+                                    for index, target in enumerate(topics))
+                for module, prefix, field_name in (
+                        ('action_items', 'ACT', 'action_items'), ('decision_log', 'DEC', 'decision_log'),
+                        ('open_issues', 'ISS', 'open_issues')):
+                    entries = mapped_by_module.get(module, [])
+                    if not entries:
+                        continue
+                    if 'group_a' not in candidates:
+                        raise ValueError('Public target mapping lacks its candidate source.')
+                    group_a = GroupACandidate.model_validate_json(candidates['group_a'].payload_json)
+                    field_values = getattr(group_a, field_name)
+                    ordered = []
+                    for item in entries:
+                        index = int(item.target_id[item.target_id.index('[') + 1:-1])
+                        source_ids = tuple(field_values[index].source_segment_ids)
+                        if not source_ids or any(source_id not in starts for source_id in source_ids):
+                            raise ValueError('Public mapping has invalid source provenance.')
+                        ordered.append((min(starts[source_id] for source_id in source_ids), index, item))
+                    ordered.sort(key=lambda value: (value[0], value[1]))
+                    expected_map.extend(PublishedTargetMapping(module, f'{prefix}-{number:03d}', item.target_id)
+                                         for number, (_, _, item) in enumerate(ordered, 1))
+                if tuple(expected_map) != self.published_target_map:
+                    raise ValueError('Public target mapping differs from deterministic publication order.')
+        publication_observed = any(value is not None for value in (
+            self.independent_temporal_results, self.publication_temporal_results,
+            self.dispositions, self.published_target_map))
+        if publication_observed:
+            verification_binding = next((item.verification_binding for item in self.executed_stages
+                                         if item.stage == 'verification'), None)
+            if (self.publication_stage is None or self.publication_integrity is None
+                    or self.publication_snapshot_binding != _publication_snapshot_binding(
+                        self.execution_id, self.claim_inventory_binding, verification_binding,
+                        self.publication_stage, self.publication_integrity,
+                        self.independent_temporal_results, self.publication_temporal_results,
+                        self.dispositions, self.published_target_map)):
+                raise ValueError('Publication snapshot is not bound to its trusted publication state.')
+        elif any(value is not None for value in (self.publication_stage, self.publication_integrity,
+                                                 self.publication_snapshot_binding)):
+            raise ValueError('Publication binding exists without observed publication state.')
         return self
 
 
@@ -276,13 +617,15 @@ class EvaluationTraceSession:
         self._stage_diagnostics = stage_diagnostics
         return self._stage_diagnostics
 
-    def record_candidate(self, stage, candidate):
+    def record_candidate(self, stage, candidate, stage_id):
         if not self.authorized or self._context is None or stage not in dict(self._context.plan.stages):
             raise ValueError('Candidate capture is not authorized.')
         model = GroupACandidate if stage == 'group_a' else GroupBCandidate
-        if type(candidate) is not model or stage in self._candidates:
+        if (type(candidate) is not model or stage in self._candidates
+                or type(stage_id) is not str or not stage_id):
             raise ValueError('Invalid candidate snapshot.')
-        self._candidates[stage] = candidate.model_dump_json()
+        payload_json = candidate.model_dump_json()
+        self._candidates[stage] = (stage_id, _candidate_binding(self._context.plan, stage, payload_json), payload_json)
 
     def record_extraction(self, extraction):
         from app.services.grouped_execution_models import GroupedExecutionResult
@@ -290,8 +633,17 @@ class EvaluationTraceSession:
             raise ValueError('Invalid extraction snapshot.')
         first_context = extraction.executed_groups[0].metadata.context
         if (self._context is None or first_context is not self._context
-                or extraction.source_validated.plan.request.request_id != self._request.request_id):
+                or extraction.source_validated.plan.request.request_id != self._request.request_id
+                or extraction.source_validated.plan.request.meeting.id != self._request.meeting.id
+                or extraction.source_validated.plan.request.transcript.revision_id != self._request.transcript.revision_id):
             raise ValueError('Extraction does not match this trace.')
+        for group in extraction.executed_groups:
+            metadata = group.metadata
+            captured = self._candidates.get(metadata.stage)
+            if (captured is None or captured[0] != metadata.stage_id
+                    or captured[1] != metadata.candidate_binding
+                    or captured[2] != group.source_validated._original_json):
+                raise ValueError('Extraction candidate differs from the observed candidate.')
         self._extraction = extraction
 
     def record_verification(self, verified):
@@ -401,25 +753,43 @@ class EvaluationTraceSession:
         independent, publication = self._temporal_sections()
         verified = self._verified
         validated = self._validated
+        claims = None if self._extraction is None else self._extraction.source_validated.claims
+        claims_binding = (None if claims is None else
+                          _claim_binding(self._context.execution_id.hex(), records, claims))
+        dispositions = (validated.dispositions if validated is not None else
+            self._selected.conflict_processed.dispositions if self._selected is not None else
+            self._conflict.dispositions if self._conflict is not None else
+            self._safeguarded.dispositions if self._safeguarded is not None else
+            self._mandatory.dispositions if self._mandatory is not None else None)
+        target_map = self._public_target_map()
+        publication_stage = publication_integrity = publication_binding = None
+        publication_source = next(((name, value) for name, value in (
+            ('validated', self._validated), ('selected', self._selected), ('conflict', self._conflict),
+            ('safeguarded', self._safeguarded), ('mandatory', self._mandatory)) if value is not None), None)
+        if publication_source is not None:
+            publication_stage, publication_integrity = publication_source[0], publication_source[1]._integrity
+        if any(value is not None for value in (independent, publication, dispositions, target_map)):
+            verification_binding = next((item.verification_binding for item in records
+                                         if item.stage == 'verification'), None)
+            publication_binding = _publication_snapshot_binding(
+                self._context.execution_id.hex(), claims_binding, verification_binding,
+                publication_stage, publication_integrity, independent, publication, dispositions, target_map)
         return EvaluationTraceSnapshot(
             'llm05-trace-v1',
             self._context.execution_id.hex() if self._context is not None else token_hex(32),
             request.request_id, request.meeting.id, request.transcript.revision_id,
             self._runtime_sha256,
-            self._context.plan._integrity.hex() if self._context is not None else None,
+            None,
+            None if self._extraction is None else self._extraction.extraction_completed_at,
             self._plan_snapshot(), records,
-            tuple(CandidateSnapshot(stage, payload) for stage, payload in
+            tuple(CandidateSnapshot(stage, values[0], values[1], values[2]) for stage, values in
                   sorted(self._candidates.items(), key=lambda pair: pair[0])) if self._candidates else None,
-            None if self._extraction is None else self._extraction.source_validated.claims,
+            claims, claims_binding, publication_stage, publication_integrity, publication_binding,
             None if verified is None else verified.verdicts,
             None if verified is None else verified.relationships,
+            None if verified is None else verified._integrity,
             independent, publication,
-            (validated.dispositions if validated is not None else
-             self._selected.conflict_processed.dispositions if self._selected is not None else
-             self._conflict.dispositions if self._conflict is not None else
-             self._safeguarded.dispositions if self._safeguarded is not None else
-             self._mandatory.dispositions if self._mandatory is not None else None),
-            self._public_target_map(), self._terminal,
+            dispositions, target_map, self._terminal,
             None if self._response is None else self._response[1],
         ).validate()
 
