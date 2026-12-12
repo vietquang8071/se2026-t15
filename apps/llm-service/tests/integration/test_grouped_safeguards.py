@@ -86,6 +86,44 @@ def test_temporal_processing(raw, expected):
     result.validate()
 
 
+def test_uncertain_conflicting_deadline_is_retained_as_unresolved():
+    raw = '2026-12-15 hoặc 2026-12-20'
+    _, mandatory = setup([dated(raw)], raw, {
+        'actions[0].raw_due_expression': {
+            'status': 'uncertain',
+            'reason': 'conflicting_deadlines',
+        },
+    })
+
+    result = GroupedPublicationSafeguardProcessor(resolver=TemporalResolver()).process(mandatory)
+
+    item = result.actions[0]
+    assert item.raw_due_expression == raw
+    assert item.temporal.resolution.status == 'unresolved'
+    assert item.temporal.resolution.source_segment_ids == ('seg-a1',)
+    assert item.temporal_review_reasons == (
+        'temporal_unresolved', 'conflicting_statements', 'claim_uncertain',
+    )
+
+
+def test_uncertain_conflicting_deadline_without_own_raw_span_is_cleared():
+    raw = '2026-12-15 hoặc 2026-12-20'
+    _, mandatory = setup([dated(raw)], 'No deadline was stated.', {
+        'actions[0].raw_due_expression': {
+            'status': 'uncertain',
+            'reason': 'conflicting_deadlines',
+        },
+    })
+
+    result = GroupedPublicationSafeguardProcessor(resolver=TemporalResolver()).process(mandatory)
+
+    item = result.actions[0]
+    assert item.raw_due_expression is None
+    assert item.temporal is None
+    assert 'claim_uncertain' in item.review_reasons
+    assert 'temporal_unresolved' not in item.review_reasons
+
+
 def test_supported_span_mismatch_rejects_without_resolver():
     class Spy(TemporalResolver):
         def resolve(self, value):

@@ -5,7 +5,7 @@ from app.services.grouped_publication_models import GroupedMandatoryValidatedExt
 from app.services.temporal_eligibility import _eligible
 from app.services.temporal_grammar import recognize_temporal_expression
 from app.services.temporal_resolver import VerifiedTemporalContext
-from app.services.validation_models import temporal_context_content
+from app.services.validation_models import REVIEW_REASON_ORDER, temporal_context_content
 
 
 def grouped_temporal_eligible(mandatory, target_id, *, anchor_date, verified_context=None):
@@ -138,6 +138,20 @@ def resolve_verified_temporal(mandatory, target_id, resolver):
         result = IndependentResolution('unresolved', None, None, None, True, claim.source_segment_ids)
         return GroupedTemporalResult(target_id, action.raw_due_expression, result, claim.source_segment_ids, (),
                                      ('temporal_unresolved', 'claim_uncertain'))
+    if verdict.status == 'uncertain' and verdict.reason == 'conflicting_deadlines':
+        request = mandatory.verified.extraction.plan.request
+        if not raw_span_matches(action.raw_due_expression, claim.source_segment_ids, tuple(request.transcript.segments)):
+            raise ValueError('Uncertain expression is not grounded in its own sources.')
+        result = IndependentResolution('unresolved', None, None, None, True, claim.source_segment_ids)
+        reasons = {'temporal_unresolved', 'conflicting_statements', 'claim_uncertain'}
+        return GroupedTemporalResult(
+            target_id,
+            action.raw_due_expression,
+            result,
+            claim.source_segment_ids,
+            (),
+            tuple(reason for reason in REVIEW_REASON_ORDER if reason in reasons),
+        )
     if verdict.status != 'supported':
         raise ValueError('Expression is not supported.')
     request = mandatory.verified.extraction.plan.request
@@ -184,6 +198,5 @@ def resolve_verified_temporal(mandatory, target_id, resolver):
     elif result.status == 'unresolved':
         reasons.add('temporal_unresolved')
     used = ctx.source_segment_ids if ctx and result.status != 'unresolved' else ()
-    from app.services.validation_models import REVIEW_REASON_ORDER
     return GroupedTemporalResult(target_id, action.raw_due_expression, result, claim.source_segment_ids, used,
                                  tuple(reason for reason in REVIEW_REASON_ORDER if reason in reasons))

@@ -13,6 +13,8 @@ from test_grouped_execution import action, request
 from test_grouped_publication import PublicationProvider
 from test_grouped_safeguards import dated
 from test_grouped_conflicts import relation
+from test_temporal_runtime_b4 import base_action, candidate_for, checks_for, exchange as exchange_temporal, verdict
+from test_verified_extraction_service import make_request as make_temporal_request
 
 
 async def call(provider, modules, *, notifier=None, req=None, timeout=180):
@@ -146,6 +148,137 @@ def test_friday_http_resolution():
     assert item['due_date'] == '2026-12-11'
     assert item['due_date_resolution']['source_segment_ids'] == ['seg-a1']
     assert len(provider.calls) == 2
+
+
+@pytest.mark.parametrize(('raw', 'status', 'reason', 'expected'), [
+    ('vào 2026-12-15', 'supported', None,
+     ('exact_date', '2026-12-15', None, None, False, ('seg-a1',), ())),
+    ('Thứ Sáu', 'supported', None,
+     ('exact_date', '2026-12-11', None, None, False, ('seg-a1',), ())),
+    ('Tuần sau', 'supported', None,
+     ('date_range', None, '2026-12-14', '2026-12-20', True, ('seg-a1',), ('date_range_needs_confirmation',))),
+    ('ngày 12', 'supported', None,
+     ('unresolved', None, None, None, True, ('seg-a1',), ('temporal_unresolved',))),
+    ('trước thứ Sáu', 'supported', None,
+     ('unresolved', None, None, None, True, ('seg-a1',), ('temporal_unresolved',))),
+    ('không muộn hơn 2026-12-15', 'supported', None,
+     ('exact_date', '2026-12-15', None, None, False, ('seg-a1',), ())),
+    ('2026-12-15 hoặc 2026-12-20', 'uncertain', 'conflicting_deadlines',
+     ('unresolved', None, None, None, True, ('seg-a1',),
+      ('temporal_unresolved', 'conflicting_statements', 'claim_uncertain'))),
+    ('sau khi có dữ liệu', 'uncertain', 'dependency_only',
+     ('unresolved', None, None, None, True, ('seg-a1',), ('temporal_unresolved', 'claim_uncertain'))),
+])
+def test_action_temporal_http_matches_explicit_temporal_profile(raw, status, reason, expected):
+    explicit_request = make_temporal_request(
+        modules=('action_items',),
+        transcript_text=f'Nam cam kết gửi ghi chú {raw}.',
+    )
+    explicit_request['meeting']['anchor_date'] = '2026-12-07'
+    explicit_checks = checks_for(status=status, reason=reason)
+    explicit_response, _ = exchange_temporal(
+        explicit_request,
+        candidate_for(base_action(raw)),
+        explicit_checks,
+    )
+    assert explicit_response.status_code == 200, explicit_response.text
+
+    grouped_request = request(['action_items'], f'Nam cam kết gửi ghi chú {raw}.')
+    grouped_request.meeting.anchor_date = date(2026, 12, 7)
+    grouped_statuses = {}
+    if reason is not None:
+        grouped_statuses['actions[0].raw_due_expression'] = (status, reason)
+    grouped_provider = TemporalProvider(
+        actions=[dated(raw)],
+        verdicts=grouped_statuses,
+    )
+    grouped_response = asyncio.run(call(grouped_provider, ['action_items'], req=grouped_request))
+    assert grouped_response.status_code == 200, grouped_response.text
+
+    def projection(response):
+        item = response.json()['modules']['action_items'][0]
+        resolution = item['due_date_resolution']
+        return (
+            item['raw_due_expression'],
+            item['due_date'],
+            (
+                resolution['status'], resolution['resolved_date'], resolution['start_date'],
+                resolution['end_date'], resolution['needs_review'],
+                tuple(resolution['source_segment_ids']),
+            ) if resolution else None,
+            tuple(reason for reason in item['review_reasons'] if reason in {
+                'date_range_needs_confirmation', 'temporal_unresolved',
+                'conflicting_statements', 'claim_uncertain',
+            }),
+        )
+
+    expected_projection = (raw, expected[1], expected[:-1], expected[-1])
+    assert projection(explicit_response) == expected_projection
+    assert projection(grouped_response) == expected_projection
+
+
+def test_action_temporal_context_union_matches_explicit_temporal_profile():
+    raw = 'ngày 15'
+    segments = [
+        {'id': 'seg-a1', 'start': 1.0, 'end': 2.0, 'speaker_id': 'speaker_1',
+         'text': 'Nam xác nhận gửi ghi chú ngày 15.'},
+        {'id': 'seg-a2', 'start': 2.2, 'end': 3.0, 'speaker_id': 'speaker_1',
+         'text': 'Hạn của ghi chú là tháng 12 năm 2026.'},
+    ]
+    context_candidate = {
+        'day': None, 'month': 12, 'year': 2026, 'source_segment_ids': ['seg-a2'],
+    }
+
+    explicit_request = make_temporal_request(modules=('action_items',))
+    explicit_request['transcript']['segments'] = segments
+    explicit_action = base_action(raw)
+    explicit_action.update({
+        'source_segment_ids': ['seg-a1', 'seg-a2'],
+        'temporal_source_segment_ids': ['seg-a1'],
+        'temporal_context_candidate': context_candidate,
+    })
+    explicit_checks = checks_for() + [verdict('actions[0].temporal_context')]
+    explicit_response, _ = exchange_temporal(
+        explicit_request,
+        candidate_for(explicit_action),
+        explicit_checks,
+    )
+    assert explicit_response.status_code == 200, explicit_response.text
+
+    grouped_request_model = request(['action_items'])
+    grouped_request_payload = grouped_request_model.model_dump(mode='json')
+    grouped_request_payload['transcript']['segments'] = segments
+    grouped_request = type(grouped_request_model).model_validate(grouped_request_payload)
+    grouped_request.meeting.anchor_date = date(2026, 12, 7)
+    grouped_action = dated(raw)
+    grouped_action.update({
+        'source_segment_ids': ['seg-a1', 'seg-a2'],
+        'temporal_context_candidate': context_candidate,
+    })
+    grouped_response = asyncio.run(call(
+        TemporalProvider(actions=[grouped_action]), ['action_items'], req=grouped_request,
+    ))
+    assert grouped_response.status_code == 200, grouped_response.text
+
+    def temporal_projection(response):
+        item = response.json()['modules']['action_items'][0]
+        resolution = item['due_date_resolution']
+        return (
+            item['raw_due_expression'], item['due_date'], resolution['status'],
+            resolution['resolved_date'], resolution['start_date'], resolution['end_date'],
+            resolution['needs_review'], tuple(resolution['source_segment_ids']),
+            tuple(reason for reason in item['review_reasons'] if reason in {
+                'date_range_needs_confirmation', 'temporal_unresolved',
+                'conflicting_statements', 'claim_uncertain',
+            }),
+        )
+
+    expected = (
+        raw, '2026-12-15', 'exact_date', '2026-12-15', None, None,
+        False, ('seg-a1', 'seg-a2'), (),
+    )
+    assert temporal_projection(explicit_response) == expected
+    assert temporal_projection(grouped_response) == expected
 
 
 def test_exhausted_actions_fail_and_do_not_notify():

@@ -211,7 +211,13 @@ def _derive(mandatory, resolver):
             retain_dependency = (name == 'raw_due_expression' and verdict.status == 'uncertain'
                                  and verdict.reason == 'dependency_only'
                                  and dependency_retention_authorized(mandatory, target))
-            if verdict.status != 'supported' and not retain_dependency:
+            retain_conflicting_deadline = (
+                name == 'raw_due_expression'
+                and verdict.status == 'uncertain'
+                and verdict.reason == 'conflicting_deadlines'
+                and raw_span_matches(value, verdict.claim.source_segment_ids, tuple(request.transcript.segments))
+            )
+            if verdict.status != 'supported' and not retain_dependency and not retain_conflicting_deadline:
                 removed.append(f'{target}.{name}')
                 if name == 'raw_due_expression' and f'{target}.temporal_context' in verdicts:
                     removed.append(f'{target}.temporal_context')
