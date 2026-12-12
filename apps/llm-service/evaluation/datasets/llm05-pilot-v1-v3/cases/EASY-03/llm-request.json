@@ -1,0 +1,133 @@
+{
+  "contract_version": "1.0",
+  "request_id": "eval-llm05-EASY-03-grouped",
+  "meeting": {
+    "id": "meeting-llm05-EASY-03",
+    "title": "Rà soát lỗi upload và phân trang",
+    "anchor_date": "2026-11-18",
+    "timezone": "Asia/Ho_Chi_Minh",
+    "duration_seconds": 300.0,
+    "participants": [
+      {
+        "id": "participant-speaker_1",
+        "display_name": "Hà",
+        "speaker_ids": [
+          "speaker_1"
+        ]
+      },
+      {
+        "id": "participant-speaker_2",
+        "display_name": "Nam",
+        "speaker_ids": [
+          "speaker_2"
+        ]
+      },
+      {
+        "id": "participant-speaker_3",
+        "display_name": "Linh",
+        "speaker_ids": [
+          "speaker_3"
+        ]
+      }
+    ]
+  },
+  "transcript": {
+    "revision_id": "transcript-EASY-03-r1",
+    "language": "vi",
+    "segments": [
+      {
+        "id": "SEG-0001",
+        "start": 1.0,
+        "end": 25.8,
+        "speaker_id": "speaker_1",
+        "text": "Buổi này mình chỉ rà soát các lỗi còn mở của luồng tải tệp và màn hình danh sách. Một vài lỗi đã được sửa từ hôm trước, nên mục tiêu là ghi đúng trạng thái cuối buổi chứ không tạo thêm lỗi trùng."
+      },
+      {
+        "id": "SEG-0002",
+        "start": 26.4,
+        "end": 50.073,
+        "speaker_id": "speaker_2",
+        "text": "Tôi báo lỗi upload tệp lớn đôi khi bị ngắt giữa chừng. Hôm qua lỗi xảy ra với mọi loại tệp; sáng nay kiểm thử cho thấy PDF nhỏ đã tải lên bình thường. Với video lớn, lỗi vẫn tái hiện được."
+      },
+      {
+        "id": "SEG-0003",
+        "start": 50.673,
+        "end": 77.164,
+        "speaker_id": "speaker_3",
+        "text": "Tôi xác nhận phần PDF đã được kiểm thử lại và không còn lỗi. Với video, hiện chưa có kết luận nguyên nhân. Chúng ta nên mô tả rõ phần đã giải quyết và phần còn tồn tại, thay vì ghi chung rằng upload hỏng hoàn toàn."
+      },
+      {
+        "id": "SEG-0004",
+        "start": 77.764,
+        "end": 102.0,
+        "speaker_id": "speaker_1",
+        "text": "Vậy trạng thái cuối của vấn đề upload là chỉ còn lỗi ngắt giữa chừng đối với video lớn. Không ai được giao xử lý ở thời điểm này. Tôi cũng không đặt deadline cho việc sửa vì chưa có đủ thông tin."
+      },
+      {
+        "id": "SEG-0005",
+        "start": 102.6,
+        "end": 125.709,
+        "speaker_id": "speaker_3",
+        "text": "Tôi báo thêm lỗi danh sách bị lặp bản ghi ở trang thứ hai. Lúc đầu tôi nghĩ đã sửa rồi vì một lần thử không gặp lỗi. Nhưng khi thay đổi bộ lọc, bản ghi lặp xuất hiện trở lại."
+      },
+      {
+        "id": "SEG-0006",
+        "start": 126.309,
+        "end": 150.545,
+        "speaker_id": "speaker_2",
+        "text": "Tôi xem lại ảnh chụp kết quả của Linh và xác nhận lỗi danh sách vẫn tồn tại khi đổi bộ lọc. Đây không phải một lỗi mới khác, mà là lỗi đã mở lại. Không nên ghi trạng thái đã giải quyết."
+      },
+      {
+        "id": "SEG-0007",
+        "start": 151.145,
+        "end": 174.818,
+        "speaker_id": "speaker_1",
+        "text": "Tôi ghi nhận lỗi phân trang đã mở lại, mức độ blocker trung bình. Cả nhóm đồng ý rằng chưa có bản sửa được xác nhận. Những lần thử thành công đơn lẻ không đủ để kết luận lỗi đã biến mất."
+      },
+      {
+        "id": "SEG-0008",
+        "start": 175.418,
+        "end": 202.473,
+        "speaker_id": "speaker_2",
+        "text": "Ngoài ra, lỗi hiển thị tên tệp tiếng Việt ở màn hình chi tiết đã được sửa và xác nhận lại. Tôi nhắc lại để mọi người không đưa lỗi đó vào danh sách còn mở. Tên tệp hiển thị đúng ở cả hai trình duyệt đã thử."
+      },
+      {
+        "id": "SEG-0009",
+        "start": 203.073,
+        "end": 226.182,
+        "speaker_id": "speaker_3",
+        "text": "Có một ý tưởng là dùng cơ chế tải từng phần để tránh gián đoạn. Tôi chưa đề nghị chọn phương án đó vì chúng ta chưa đánh giá nguyên nhân. Đây chỉ là hướng tham khảo, không phải quyết định."
+      },
+      {
+        "id": "SEG-0010",
+        "start": 226.782,
+        "end": 249.327,
+        "speaker_id": "speaker_1",
+        "text": "Hôm nay không thông qua thay đổi kiến trúc và không có ai nhận thêm đầu việc. Mình chỉ thống kê trạng thái các lỗi. Việc đã sửa trước cuộc họp cũng không phải action item đang chờ thực hiện."
+      },
+      {
+        "id": "SEG-0011",
+        "start": 249.927,
+        "end": 273.036,
+        "speaker_id": "speaker_2",
+        "text": "Tôi nhắc lại lỗi video lớn vẫn còn, không phải lỗi PDF. Hai loại tệp có kết quả khác nhau, vì vậy khi ghi biên bản cần giữ phần phạm vi. Tôi chưa đề xuất mức độ blocker cho lỗi video."
+      },
+      {
+        "id": "SEG-0012",
+        "start": 273.636,
+        "end": 299.0,
+        "speaker_id": "speaker_1",
+        "text": "Kết thúc buổi rà soát: còn hai vấn đề mở, một là upload video lớn và hai là bản ghi lặp khi đổi bộ lọc. Lỗi tên tệp tiếng Việt và phần PDF đã được xác nhận không còn lỗi. Không có cam kết mới."
+      }
+    ]
+  },
+  "extraction": {
+    "output_language": "vi",
+    "requested_modules": [
+      "meeting_summary",
+      "action_items",
+      "decision_log",
+      "open_issues"
+    ]
+  }
+}

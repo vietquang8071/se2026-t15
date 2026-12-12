@@ -1,0 +1,128 @@
+{
+  "package_version": 3,
+  "cases": 20,
+  "request_variants": 20,
+  "planned_grouped_calls_if_all_success": 60,
+  "groups": {
+    "easy": {
+      "cases": 10,
+      "total_duration_seconds": 3000.0,
+      "whitespace_word_range": [
+        471,
+        543
+      ],
+      "speaker_range": [
+        3,
+        4
+      ],
+      "mapped_participant_range": [
+        3,
+        3
+      ],
+      "overlap_events": 0,
+      "actions": 16,
+      "decisions": 7,
+      "issues": 9,
+      "summary_facts": 41,
+      "forbidden": 26
+    },
+    "medium": {
+      "cases": 5,
+      "total_duration_seconds": 3840.0,
+      "whitespace_word_range": [
+        1040,
+        1504
+      ],
+      "speaker_range": [
+        4,
+        5
+      ],
+      "mapped_participant_range": [
+        4,
+        5
+      ],
+      "overlap_events": 0,
+      "actions": 19,
+      "decisions": 9,
+      "issues": 8,
+      "summary_facts": 44,
+      "forbidden": 26
+    },
+    "hard": {
+      "cases": 5,
+      "total_duration_seconds": 7800.0,
+      "whitespace_word_range": [
+        3110,
+        3416
+      ],
+      "speaker_range": [
+        5,
+        6
+      ],
+      "mapped_participant_range": [
+        5,
+        6
+      ],
+      "overlap_events": 26,
+      "actions": 36,
+      "decisions": 15,
+      "issues": 14,
+      "summary_facts": 60,
+      "forbidden": 47
+    }
+  },
+  "total_duration_seconds": 14640.0,
+  "gold_artifact_counts": {
+    "action_items": 71,
+    "decision_log": 31,
+    "open_issues": 31
+  },
+  "genuine_empty_case_counts": {
+    "action_items": 3,
+    "decision_log": 3,
+    "open_issues": 3
+  },
+  "summary_required_facts": 145,
+  "negative_annotations": 99,
+  "temporal_states": {
+    "exact_date": 38,
+    "dependency_only": 7,
+    "missing": 11,
+    "date_range": 12,
+    "unresolved": 3
+  },
+  "optional_field_slots": {
+    "value": 211,
+    "null": 126
+  },
+  "coverage_tag_counts": {
+    "short_input": 10,
+    "language_vietnamese": 15,
+    "known_speaker": 20,
+    "explicit_attribution": 11,
+    "temporal_exact_date": 16,
+    "all_four_modules": 12,
+    "genuine_absence": 5,
+    "decision_authority_consensus_proposal_supersession": 8,
+    "corrections_and_relationships": 15,
+    "issue_assignment_resolution_partial_reopen": 10,
+    "scope_and_conditions": 12,
+    "action_dependency_mixed_condition_missing_deadline": 7,
+    "temporal_dependency_only": 7,
+    "temporal_missing": 9,
+    "action_exact_range_lifecycle_correction_milestone": 6,
+    "temporal_range": 9,
+    "temporal_unresolved": 3,
+    "language_mixed": 5,
+    "unknown_speaker": 2,
+    "cross_module_overlap_duplicates_conflicts_injection": 7,
+    "dense_input": 5,
+    "dense_meeting_claim_capacity": 5
+  },
+  "overlap_events": 26,
+  "overlap_case_counts": {
+    "HARD-04": 12,
+    "HARD-05": 14
+  },
+  "status": "draft; no independent human approval, no official PilotManifest acceptance, no model inference"
+}

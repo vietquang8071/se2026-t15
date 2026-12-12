@@ -1,0 +1,221 @@
+{
+  "schema_version": 2,
+  "audio_id": "942d9548-d846-52ec-8eef-99a82b64ed34",
+  "language": "vi",
+  "timeline": "source",
+  "source_audio_start_sec": 0.0,
+  "duration_sec": 780.0,
+  "text": "Hôm nay chúng ta rà soát kế hoạch di chuyển dữ liệu khách hàng sang kho mới. Mình muốn phân biệt dữ liệu đã chuyển thử, quyết định phạm vi migration và điều kiện để thực hiện những đầu việc còn lại. Buổi này không quyết định thời điểm tắt hệ thống cũ.\nTôi đã kiểm tra bản mẫu dữ liệu từ kho cũ. Một số bản ghi có địa chỉ rỗng nhưng đó là trạng thái hợp lệ theo hợp đồng hiện tại. Nếu migration biến giá trị rỗng thành giá trị mặc định thì có thể thay đổi ý nghĩa dữ liệu, nên cần giữ nguyên trạng thái này.\nBên phân tích thấy trường mã khách hàng ổn định hơn email. Email có thể thay đổi theo thời gian, trong khi mã khách hàng là định danh chúng ta sử dụng trong các bảng liên quan. Tôi đưa ra hai lựa chọn để nhóm quyết định, chưa khẳng định phương án nào đã được thông qua.\nVận hành đã chạy thử việc sao chép trên một bản dữ liệu giả lập nhỏ. Kết quả chỉ chứng minh công cụ có thể đọc và ghi đúng định dạng cơ bản. Chưa có bằng chứng cho thấy nó đáp ứng được tải của dữ liệu thực tế hoặc có thể chạy hết trong một cửa sổ bảo trì.\nVề bảo mật, dữ liệu khách hàng không được đưa vào log dưới dạng rõ. Báo cáo đối soát chỉ cần số lượng và mã định danh đã che. Không có lý do nghiệp vụ để giữ bản sao địa chỉ hoặc thông tin liên hệ trong các file báo cáo dùng để trao đổi nội bộ.\nTôi chốt dùng mã khách hàng làm khóa đối soát migration, thay vì email, vì email có thể thay đổi. Quyết định này áp dụng cho đợt migration hiện tại. Mọi người đã đồng ý rằng không cần thay đổi định danh của ứng dụng đang chạy để phục vụ việc đối soát.\nTôi xác nhận phương án này. Khi một người dùng đổi email, khóa đối soát vẫn không đổi. Mã khách hàng hiện có trong nguồn dữ liệu và trong kho đích; tài liệu kiểm thử trước đó cũng sử dụng nó. Không có cam kết đổi khóa của các API nghiệp vụ.\nTôi nhận viết script kiểm tra số bản ghi và giá trị rỗng sau migration, hạn 2026-12-15. Đây là nhiệm vụ ưu tiên cao. Script này chỉ thực hiện đối soát, không được sửa dữ liệu đích trong lúc phát hiện sai lệch. Kết quả sẽ phản ánh trạng thái thực tế.\nTôi nhận rà soát cấu hình che thông tin cá nhân trong log migration, hạn ngày kia. Phạm vi chỉ là log do công cụ migration tạo ra. Việc thay đổi cơ chế log cho toàn bộ ứng dụng nằm ngoài phạm vi và không được xem là một nhiệm vụ mới của tôi.\nTôi nhận chạy thử migration trên bản sao cô lập sau khi đội bảo mật phê duyệt quyền truy cập. Chưa biết ngày phê duyệt, vì vậy không có ngày lịch cụ thể cho công việc này. Điều kiện phê duyệt là bắt buộc, không được bỏ qua chỉ vì đã có bản sao.\nTôi nhận cập nhật tài liệu ánh xạ trường dữ liệu, nhưng chưa có deadline. Tôi chỉ cập nhật ánh xạ nguồn sang đích cho đợt này. Tài liệu hiện tại có vài ví dụ cũ; việc sửa ví dụ đó là một phần của đầu ra, không phải một cam kết độc lập.\nVề thứ tự, script đối soát và tài liệu ánh xạ là hai deliverables có thể được chuẩn bị riêng. Bản sao cô lập không được sử dụng trước khi quyền truy cập được duyệt. Đội bảo mật chưa đưa ra ngày phê duyệt, nên không suy diễn ngày chạy thử từ lịch của Huy.\nTôi phát hiện một vấn đề còn mở: ba bản ghi có cùng mã khách hàng trong kho đích thử nghiệm. Mức blocker cao vì khóa đối soát phải duy nhất. Chúng tôi chưa biết do bản sao dữ liệu đầu vào hay do thao tác nhập lại. Hiện chưa có kết quả khắc phục.\nỞ phần ánh xạ, lỗi thiếu trường tỉnh thành đã được sửa trong bản mapping hôm qua. Tuy nhiên phần mã bưu chính của địa chỉ quốc tế vẫn chưa có quy tắc chuyển đổi được thống nhất. Tôi nêu đây là một vấn đề riêng còn mở, không phải toàn bộ ánh xạ địa chỉ đều hỏng.\nMột ý tưởng là dùng email đã băm làm khóa thứ hai. Tôi chỉ nêu để tham khảo, chưa yêu cầu triển khai và cũng chưa có ý kiến thống nhất. Việc thêm một khóa có thể làm thay đổi phạm vi kiểm thử nên không nên ghi ý tưởng này thành quyết định chính thức.\nTôi đồng ý giữ mã khách hàng là khóa duy nhất của đợt đối soát. Về nhật ký, tôi quyết định báo cáo đối soát nội bộ chỉ chứa số lượng và mã định danh đã che, không chứa địa chỉ hay email rõ, để hạn chế lộ dữ liệu khách hàng.\nVề cửa sổ bảo trì, có người nhắc tới ngày thứ Bảy trong tài liệu cũ. Ngày đó là lịch của lần thử trước, không liên quan tới cam kết hiện tại. Chúng tôi chưa chọn ngày chuyển đổi thật và buổi này không có mục tiêu chốt lịch chuyển đổi.\nTôi xin làm rõ nhiệm vụ script: script chỉ so sánh số lượng, tính duy nhất và giá trị rỗng. Việc điều tra nguyên nhân trùng mã chưa nằm trong cam kết này. Đừng ghi rằng chạy script sẽ tự động sửa ba bản ghi bị trùng trong kho đích thử nghiệm.\nVề địa chỉ quốc tế, hai phương án là để mã bưu chính nguyên dạng hoặc chuẩn hóa theo quốc gia. Cả hai đều đang được thảo luận. Tôi chưa chọn phương án nào, nên biên bản cần giữ vấn đề ở trạng thái chưa có quy tắc chốt thay vì suy ra một quyết định.\nTôi xác nhận việc rà soát log migration là cùng công việc đã nhận trước đó. Hạn của tôi không phải thời điểm duyệt quyền truy cập cho Phúc. Kiểm tra cách che thông tin cá nhân và phê duyệt quyền truy cập là hai sự kiện có ý nghĩa khác nhau trong kế hoạch.\nCó một đề nghị chuyển thử dữ liệu khách hàng thật ngay hôm nay. Tôi bác bỏ đề nghị đó trong cuộc họp vì chưa có phê duyệt truy cập. Đây không phải lệnh thực hiện migration thật; quyết định của nhóm vẫn là giữ nguyên các điều kiện bảo mật đã nêu.\nTôi không nhận thêm việc tắt kho cũ. Việc chạy thử của tôi dùng bản sao cô lập sau khi quyền được phê duyệt, không phải thao tác trên kho production. Nếu điều kiện chưa xảy ra, đầu việc vẫn chờ, chứ không nên suy ra rằng đã thực hiện thành công.\nTôi nhắc lại lỗi thiếu trường tỉnh thành đã đóng, chỉ còn quy tắc mã bưu chính quốc tế chưa thống nhất. Hai vấn đề khác nhau về trường dữ liệu và trạng thái. Việc gom chung chúng dưới tên lỗi địa chỉ sẽ làm mất thông tin đã giải quyết.\nTôi cũng xác nhận tình trạng trùng mã ở kho đích thử nghiệm vẫn chưa giải quyết. Tài liệu mẫu trước đây không có trường hợp này nên không thể dùng báo cáo cũ làm bằng chứng rằng dữ liệu hiện tại không trùng. Mọi con số ở đây chỉ nói về bản thử nghiệm.\nỞ báo cáo đối soát, mã đã che chỉ dùng để nhận biết bản ghi khi trao đổi. Quyết định không thay đổi khóa thực tế dùng trong công cụ migration. Tôi muốn biên bản giữ rõ sự khác biệt giữa khóa dùng để đối soát và giá trị được phép hiển thị trong báo cáo.\nKết thúc buổi này, có hai quyết định đang hiệu lực, bốn đầu việc đã được nhận và hai vấn đề chưa giải quyết. Điều kiện phê duyệt truy cập phải được giữ nguyên trong nhiệm vụ chạy thử. Không có lịch migration thật hoặc việc tắt hệ thống cũ được giao hôm nay.",
+  "speakers": [
+    {
+      "id": "speaker_1",
+      "name": "speaker_1"
+    },
+    {
+      "id": "speaker_2",
+      "name": "speaker_2"
+    },
+    {
+      "id": "speaker_3",
+      "name": "speaker_3"
+    },
+    {
+      "id": "speaker_4",
+      "name": "speaker_4"
+    },
+    {
+      "id": "speaker_5",
+      "name": "speaker_5"
+    }
+  ],
+  "segments": [
+    {
+      "id": "SEG-0001",
+      "start": 1.0,
+      "end": 29.579,
+      "speaker": "speaker_1",
+      "text": "Hôm nay chúng ta rà soát kế hoạch di chuyển dữ liệu khách hàng sang kho mới. Mình muốn phân biệt dữ liệu đã chuyển thử, quyết định phạm vi migration và điều kiện để thực hiện những đầu việc còn lại. Buổi này không quyết định thời điểm tắt hệ thống cũ."
+    },
+    {
+      "id": "SEG-0002",
+      "start": 30.179,
+      "end": 61.454,
+      "speaker": "speaker_2",
+      "text": "Tôi đã kiểm tra bản mẫu dữ liệu từ kho cũ. Một số bản ghi có địa chỉ rỗng nhưng đó là trạng thái hợp lệ theo hợp đồng hiện tại. Nếu migration biến giá trị rỗng thành giá trị mặc định thì có thể thay đổi ý nghĩa dữ liệu, nên cần giữ nguyên trạng thái này."
+    },
+    {
+      "id": "SEG-0003",
+      "start": 62.054,
+      "end": 92.789,
+      "speaker": "speaker_3",
+      "text": "Bên phân tích thấy trường mã khách hàng ổn định hơn email. Email có thể thay đổi theo thời gian, trong khi mã khách hàng là định danh chúng ta sử dụng trong các bảng liên quan. Tôi đưa ra hai lựa chọn để nhóm quyết định, chưa khẳng định phương án nào đã được thông qua."
+    },
+    {
+      "id": "SEG-0004",
+      "start": 93.389,
+      "end": 125.743,
+      "speaker": "speaker_4",
+      "text": "Vận hành đã chạy thử việc sao chép trên một bản dữ liệu giả lập nhỏ. Kết quả chỉ chứng minh công cụ có thể đọc và ghi đúng định dạng cơ bản. Chưa có bằng chứng cho thấy nó đáp ứng được tải của dữ liệu thực tế hoặc có thể chạy hết trong một cửa sổ bảo trì."
+    },
+    {
+      "id": "SEG-0005",
+      "start": 126.343,
+      "end": 157.078,
+      "speaker": "speaker_5",
+      "text": "Về bảo mật, dữ liệu khách hàng không được đưa vào log dưới dạng rõ. Báo cáo đối soát chỉ cần số lượng và mã định danh đã che. Không có lý do nghiệp vụ để giữ bản sao địa chỉ hoặc thông tin liên hệ trong các file báo cáo dùng để trao đổi nội bộ."
+    },
+    {
+      "id": "SEG-0006",
+      "start": 157.678,
+      "end": 186.257,
+      "speaker": "speaker_1",
+      "text": "Tôi chốt dùng mã khách hàng làm khóa đối soát migration, thay vì email, vì email có thể thay đổi. Quyết định này áp dụng cho đợt migration hiện tại. Mọi người đã đồng ý rằng không cần thay đổi định danh của ứng dụng đang chạy để phục vụ việc đối soát."
+    },
+    {
+      "id": "SEG-0007",
+      "start": 186.857,
+      "end": 214.897,
+      "speaker": "speaker_3",
+      "text": "Tôi xác nhận phương án này. Khi một người dùng đổi email, khóa đối soát vẫn không đổi. Mã khách hàng hiện có trong nguồn dữ liệu và trong kho đích; tài liệu kiểm thử trước đó cũng sử dụng nó. Không có cam kết đổi khóa của các API nghiệp vụ."
+    },
+    {
+      "id": "SEG-0008",
+      "start": 215.497,
+      "end": 243.536,
+      "speaker": "speaker_2",
+      "text": "Tôi nhận viết script kiểm tra số bản ghi và giá trị rỗng sau migration, hạn 2026-12-15. Đây là nhiệm vụ ưu tiên cao. Script này chỉ thực hiện đối soát, không được sửa dữ liệu đích trong lúc phát hiện sai lệch. Kết quả sẽ phản ánh trạng thái thực tế."
+    },
+    {
+      "id": "SEG-0009",
+      "start": 244.136,
+      "end": 273.254,
+      "speaker": "speaker_5",
+      "text": "Tôi nhận rà soát cấu hình che thông tin cá nhân trong log migration, hạn ngày kia. Phạm vi chỉ là log do công cụ migration tạo ra. Việc thay đổi cơ chế log cho toàn bộ ứng dụng nằm ngoài phạm vi và không được xem là một nhiệm vụ mới của tôi."
+    },
+    {
+      "id": "SEG-0010",
+      "start": 273.854,
+      "end": 302.972,
+      "speaker": "speaker_4",
+      "text": "Tôi nhận chạy thử migration trên bản sao cô lập sau khi đội bảo mật phê duyệt quyền truy cập. Chưa biết ngày phê duyệt, vì vậy không có ngày lịch cụ thể cho công việc này. Điều kiện phê duyệt là bắt buộc, không được bỏ qua chỉ vì đã có bản sao."
+    },
+    {
+      "id": "SEG-0011",
+      "start": 303.572,
+      "end": 332.69,
+      "speaker": "speaker_3",
+      "text": "Tôi nhận cập nhật tài liệu ánh xạ trường dữ liệu, nhưng chưa có deadline. Tôi chỉ cập nhật ánh xạ nguồn sang đích cho đợt này. Tài liệu hiện tại có vài ví dụ cũ; việc sửa ví dụ đó là một phần của đầu ra, không phải một cam kết độc lập."
+    },
+    {
+      "id": "SEG-0012",
+      "start": 333.29,
+      "end": 362.948,
+      "speaker": "speaker_1",
+      "text": "Về thứ tự, script đối soát và tài liệu ánh xạ là hai deliverables có thể được chuẩn bị riêng. Bản sao cô lập không được sử dụng trước khi quyền truy cập được duyệt. Đội bảo mật chưa đưa ra ngày phê duyệt, nên không suy diễn ngày chạy thử từ lịch của Huy."
+    },
+    {
+      "id": "SEG-0013",
+      "start": 363.548,
+      "end": 393.205,
+      "speaker": "speaker_2",
+      "text": "Tôi phát hiện một vấn đề còn mở: ba bản ghi có cùng mã khách hàng trong kho đích thử nghiệm. Mức blocker cao vì khóa đối soát phải duy nhất. Chúng tôi chưa biết do bản sao dữ liệu đầu vào hay do thao tác nhập lại. Hiện chưa có kết quả khắc phục."
+    },
+    {
+      "id": "SEG-0014",
+      "start": 393.805,
+      "end": 425.08,
+      "speaker": "speaker_3",
+      "text": "Ở phần ánh xạ, lỗi thiếu trường tỉnh thành đã được sửa trong bản mapping hôm qua. Tuy nhiên phần mã bưu chính của địa chỉ quốc tế vẫn chưa có quy tắc chuyển đổi được thống nhất. Tôi nêu đây là một vấn đề riêng còn mở, không phải toàn bộ ánh xạ địa chỉ đều hỏng."
+    },
+    {
+      "id": "SEG-0015",
+      "start": 425.68,
+      "end": 455.876,
+      "speaker": "speaker_5",
+      "text": "Một ý tưởng là dùng email đã băm làm khóa thứ hai. Tôi chỉ nêu để tham khảo, chưa yêu cầu triển khai và cũng chưa có ý kiến thống nhất. Việc thêm một khóa có thể làm thay đổi phạm vi kiểm thử nên không nên ghi ý tưởng này thành quyết định chính thức."
+    },
+    {
+      "id": "SEG-0016",
+      "start": 456.476,
+      "end": 484.516,
+      "speaker": "speaker_1",
+      "text": "Tôi đồng ý giữ mã khách hàng là khóa duy nhất của đợt đối soát. Về nhật ký, tôi quyết định báo cáo đối soát nội bộ chỉ chứa số lượng và mã định danh đã che, không chứa địa chỉ hay email rõ, để hạn chế lộ dữ liệu khách hàng."
+    },
+    {
+      "id": "SEG-0017",
+      "start": 485.116,
+      "end": 512.616,
+      "speaker": "speaker_4",
+      "text": "Về cửa sổ bảo trì, có người nhắc tới ngày thứ Bảy trong tài liệu cũ. Ngày đó là lịch của lần thử trước, không liên quan tới cam kết hiện tại. Chúng tôi chưa chọn ngày chuyển đổi thật và buổi này không có mục tiêu chốt lịch chuyển đổi."
+    },
+    {
+      "id": "SEG-0018",
+      "start": 513.216,
+      "end": 541.256,
+      "speaker": "speaker_2",
+      "text": "Tôi xin làm rõ nhiệm vụ script: script chỉ so sánh số lượng, tính duy nhất và giá trị rỗng. Việc điều tra nguyên nhân trùng mã chưa nằm trong cam kết này. Đừng ghi rằng chạy script sẽ tự động sửa ba bản ghi bị trùng trong kho đích thử nghiệm."
+    },
+    {
+      "id": "SEG-0019",
+      "start": 541.856,
+      "end": 572.052,
+      "speaker": "speaker_3",
+      "text": "Về địa chỉ quốc tế, hai phương án là để mã bưu chính nguyên dạng hoặc chuẩn hóa theo quốc gia. Cả hai đều đang được thảo luận. Tôi chưa chọn phương án nào, nên biên bản cần giữ vấn đề ở trạng thái chưa có quy tắc chốt thay vì suy ra một quyết định."
+    },
+    {
+      "id": "SEG-0020",
+      "start": 572.652,
+      "end": 602.31,
+      "speaker": "speaker_5",
+      "text": "Tôi xác nhận việc rà soát log migration là cùng công việc đã nhận trước đó. Hạn của tôi không phải thời điểm duyệt quyền truy cập cho Phúc. Kiểm tra cách che thông tin cá nhân và phê duyệt quyền truy cập là hai sự kiện có ý nghĩa khác nhau trong kế hoạch."
+    },
+    {
+      "id": "SEG-0021",
+      "start": 602.91,
+      "end": 631.488,
+      "speaker": "speaker_1",
+      "text": "Có một đề nghị chuyển thử dữ liệu khách hàng thật ngay hôm nay. Tôi bác bỏ đề nghị đó trong cuộc họp vì chưa có phê duyệt truy cập. Đây không phải lệnh thực hiện migration thật; quyết định của nhóm vẫn là giữ nguyên các điều kiện bảo mật đã nêu."
+    },
+    {
+      "id": "SEG-0022",
+      "start": 632.088,
+      "end": 660.128,
+      "speaker": "speaker_4",
+      "text": "Tôi không nhận thêm việc tắt kho cũ. Việc chạy thử của tôi dùng bản sao cô lập sau khi quyền được phê duyệt, không phải thao tác trên kho production. Nếu điều kiện chưa xảy ra, đầu việc vẫn chờ, chứ không nên suy ra rằng đã thực hiện thành công."
+    },
+    {
+      "id": "SEG-0023",
+      "start": 660.728,
+      "end": 688.228,
+      "speaker": "speaker_3",
+      "text": "Tôi nhắc lại lỗi thiếu trường tỉnh thành đã đóng, chỉ còn quy tắc mã bưu chính quốc tế chưa thống nhất. Hai vấn đề khác nhau về trường dữ liệu và trạng thái. Việc gom chung chúng dưới tên lỗi địa chỉ sẽ làm mất thông tin đã giải quyết."
+    },
+    {
+      "id": "SEG-0024",
+      "start": 688.828,
+      "end": 718.486,
+      "speaker": "speaker_2",
+      "text": "Tôi cũng xác nhận tình trạng trùng mã ở kho đích thử nghiệm vẫn chưa giải quyết. Tài liệu mẫu trước đây không có trường hợp này nên không thể dùng báo cáo cũ làm bằng chứng rằng dữ liệu hiện tại không trùng. Mọi con số ở đây chỉ nói về bản thử nghiệm."
+    },
+    {
+      "id": "SEG-0025",
+      "start": 719.086,
+      "end": 749.282,
+      "speaker": "speaker_5",
+      "text": "Ở báo cáo đối soát, mã đã che chỉ dùng để nhận biết bản ghi khi trao đổi. Quyết định không thay đổi khóa thực tế dùng trong công cụ migration. Tôi muốn biên bản giữ rõ sự khác biệt giữa khóa dùng để đối soát và giá trị được phép hiển thị trong báo cáo."
+    },
+    {
+      "id": "SEG-0026",
+      "start": 749.882,
+      "end": 779.0,
+      "speaker": "speaker_1",
+      "text": "Kết thúc buổi này, có hai quyết định đang hiệu lực, bốn đầu việc đã được nhận và hai vấn đề chưa giải quyết. Điều kiện phê duyệt truy cập phải được giữ nguyên trong nhiệm vụ chạy thử. Không có lịch migration thật hoặc việc tắt hệ thống cũ được giao hôm nay."
+    }
+  ],
+  "warnings": [
+    "Fully synthetic written transcript; no audio recording or ASR was used. Segment timestamps are simulated."
+  ],
+  "models": {
+    "transcription_and_diarization": "synthetic-handwritten-no-asr"
+  }
+}

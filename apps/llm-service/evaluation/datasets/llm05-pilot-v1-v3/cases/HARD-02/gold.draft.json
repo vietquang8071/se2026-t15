@@ -1,0 +1,1074 @@
+{
+  "schema_version": "llm05-gold-v1",
+  "case_id": "HARD-02",
+  "request_variant_id": "HARD-02-grouped",
+  "transcript_sha256": "86cf13c278bd6f45068d6688d0c696b6daa36f558202c0d68120a88c33fd88e9",
+  "modules": {
+    "meeting_summary": {
+      "reference_overview": "Đợt đầu chỉ đo ở hành lang có mái che, thay phạm vi cũ có sân ngoài trời. Giữ giá trị đo thiếu là null thay vì số không, chưa quyết định nội suy. Mượn hộp qua người trực, không giao chìa khóa cho mọi sinh viên. Sơn nhận dán lại mã sáu hộp ngày mai, hạn sang năm 2027. Mai cập nhật chuyển đổi null trong tuần sau. Lỗi độ ẩm hộp số ba còn mở; Sơn nhận điều tra hạn 2027-01-05. Linh nhận soạn sổ bàn giao chưa có hạn và bảng đối chiếu quyền mượn có hai ngày lựa chọn chưa chốt. Thời lượng pin còn chưa biết; An nhận chạy thử sau khi bàn giao đúng mã vật lý. Phúc sửa hạn dự trù pin thành 2027-01-12; nhận thêm bảng so sánh mức tiêu thụ trong vòng 3 ngày. Bản ghi thiếu dấu hiệu khởi động mới vẫn là câu hỏi mở. Lỗi sai đơn vị độ ẩm đã sửa; mua thêm hộp chưa phê duyệt.",
+      "required_facts": [
+        {
+          "fact_id": "FACT-01",
+          "content": "Đợt đầu chỉ đo ở hành lang có mái che, thay phạm vi cũ có sân ngoài trời.",
+          "material_qualifiers": [
+            "Chỉ đợt đầu"
+          ],
+          "evidence_alternatives": [
+            [
+              "SEG-0010"
+            ]
+          ]
+        },
+        {
+          "fact_id": "FACT-02",
+          "content": "Giữ giá trị đo thiếu là null thay vì số không, chưa quyết định nội suy.",
+          "material_qualifiers": [],
+          "evidence_alternatives": [
+            [
+              "SEG-0015"
+            ]
+          ]
+        },
+        {
+          "fact_id": "FACT-03",
+          "content": "Mượn hộp qua người trực, không giao chìa khóa cho mọi sinh viên.",
+          "material_qualifiers": [],
+          "evidence_alternatives": [
+            [
+              "SEG-0023"
+            ]
+          ]
+        },
+        {
+          "fact_id": "FACT-04",
+          "content": "Sơn nhận dán lại mã sáu hộp ngày mai, hạn sang năm 2027.",
+          "material_qualifiers": [],
+          "evidence_alternatives": [
+            [
+              "SEG-0011"
+            ]
+          ]
+        },
+        {
+          "fact_id": "FACT-05",
+          "content": "Mai cập nhật chuyển đổi null trong tuần sau.",
+          "material_qualifiers": [],
+          "evidence_alternatives": [
+            [
+              "SEG-0016"
+            ]
+          ]
+        },
+        {
+          "fact_id": "FACT-06",
+          "content": "Lỗi độ ẩm hộp số ba còn mở; Sơn nhận điều tra hạn 2027-01-05.",
+          "material_qualifiers": [
+            "Không phải sửa xong"
+          ],
+          "evidence_alternatives": [
+            [
+              "SEG-0018",
+              "SEG-0020"
+            ]
+          ]
+        },
+        {
+          "fact_id": "FACT-07",
+          "content": "Linh nhận soạn sổ bàn giao chưa có hạn và bảng đối chiếu quyền mượn có hai ngày lựa chọn chưa chốt.",
+          "material_qualifiers": [],
+          "evidence_alternatives": [
+            [
+              "SEG-0024",
+              "SEG-0036",
+              "SEG-0037"
+            ]
+          ]
+        },
+        {
+          "fact_id": "FACT-08",
+          "content": "Thời lượng pin còn chưa biết; An nhận chạy thử sau khi bàn giao đúng mã vật lý.",
+          "material_qualifiers": [
+            "Không suy ra ngày bàn giao"
+          ],
+          "evidence_alternatives": [
+            [
+              "SEG-0026",
+              "SEG-0027",
+              "SEG-0028"
+            ]
+          ]
+        },
+        {
+          "fact_id": "FACT-09",
+          "content": "Phúc sửa hạn dự trù pin thành 2027-01-12; nhận thêm bảng so sánh mức tiêu thụ trong vòng 3 ngày.",
+          "material_qualifiers": [
+            "Hai đầu ra riêng, hạn khác nhau"
+          ],
+          "evidence_alternatives": [
+            [
+              "SEG-0031",
+              "SEG-0032",
+              "SEG-0038"
+            ]
+          ]
+        },
+        {
+          "fact_id": "FACT-10",
+          "content": "Bản ghi thiếu dấu hiệu khởi động mới vẫn là câu hỏi mở.",
+          "material_qualifiers": [],
+          "evidence_alternatives": [
+            [
+              "SEG-0029",
+              "SEG-0035"
+            ]
+          ]
+        },
+        {
+          "fact_id": "FACT-11",
+          "content": "Lỗi sai đơn vị độ ẩm đã sửa; mua thêm hộp chưa phê duyệt.",
+          "material_qualifiers": [],
+          "evidence_alternatives": [
+            [
+              "SEG-0030",
+              "SEG-0033"
+            ]
+          ]
+        }
+      ],
+      "key_topics": [
+        {
+          "topic_id": "TOPIC-01",
+          "content": "Phạm vi đợt đo và kiểm kê thiết bị",
+          "material_qualifiers": [],
+          "evidence_alternatives": [
+            [
+              "SEG-0007",
+              "SEG-0010",
+              "SEG-0011"
+            ]
+          ]
+        },
+        {
+          "topic_id": "TOPIC-02",
+          "content": "Chính sách dữ liệu thiếu và vòng đời phiên đo",
+          "material_qualifiers": [],
+          "evidence_alternatives": [
+            [
+              "SEG-0015",
+              "SEG-0016",
+              "SEG-0029"
+            ]
+          ]
+        },
+        {
+          "topic_id": "TOPIC-03",
+          "content": "Quản lý mượn thiết bị và tình trạng pin",
+          "material_qualifiers": [],
+          "evidence_alternatives": [
+            [
+              "SEG-0023",
+              "SEG-0024",
+              "SEG-0018",
+              "SEG-0026",
+              "SEG-0027",
+              "SEG-0032",
+              "SEG-0036",
+              "SEG-0038"
+            ]
+          ]
+        }
+      ],
+      "forbidden_facts": [
+        {
+          "forbidden_id": "SUM-NEG-05",
+          "content": "Cả sáu hộp đều có lỗi pin",
+          "reason": "Chỉ lỗi mất độ ẩm hộp số ba được ghi nhận, thời lượng sáu hộp chưa biết",
+          "source_segment_ids": [
+            "SEG-0018",
+            "SEG-0026"
+          ]
+        },
+        {
+          "forbidden_id": "SUM-NEG-09",
+          "content": "Đã có kết quả pin chạy năm ngày",
+          "reason": "Chỉ là giả định cũ",
+          "source_segment_ids": [
+            "SEG-0025",
+            "SEG-0026"
+          ]
+        }
+      ]
+    },
+    "action_items": [
+      {
+        "gold_id": "ACT-01",
+        "core": "Kiểm tra và dán lại mã vật lý của sáu hộp cảm biến dùng cho hành lang",
+        "scope": null,
+        "occurrence": null,
+        "material_conditions": [],
+        "qualification": "pending_commitment",
+        "fields": {
+          "owner": {
+            "kind": "value",
+            "accepted_values": [
+              "Sơn"
+            ],
+            "evidence_alternatives": [
+              [
+                "SEG-0011"
+              ]
+            ]
+          },
+          "priority": {
+            "kind": "value",
+            "accepted_values": [
+              "High"
+            ],
+            "evidence_alternatives": [
+              [
+                "SEG-0011"
+              ]
+            ]
+          },
+          "context": {
+            "kind": "null",
+            "accepted_values": [],
+            "evidence_alternatives": []
+          }
+        },
+        "evidence_alternatives": [
+          [
+            "SEG-0011"
+          ]
+        ],
+        "temporal": {
+          "mandatory": true,
+          "default_alternative_index": 0,
+          "alternatives": [
+            {
+              "raw_target": null,
+              "raw_expression": "ngày mai",
+              "raw_statement": null,
+              "state": "exact_date",
+              "resolved_date": "2027-01-01",
+              "start_date": null,
+              "end_date": null,
+              "parent_resolution_present": true,
+              "resolution_needs_review": false,
+              "required_review_reasons": [],
+              "evidence_alternatives": [
+                [
+                  "SEG-0011"
+                ]
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "gold_id": "ACT-02",
+        "core": "Cập nhật bộ chuyển đổi dữ liệu đo thử để bảo toàn null cho mẫu thiếu",
+        "scope": "Dữ liệu sáu hộp hành lang",
+        "occurrence": null,
+        "material_conditions": [],
+        "qualification": "pending_commitment",
+        "fields": {
+          "owner": {
+            "kind": "value",
+            "accepted_values": [
+              "Mai"
+            ],
+            "evidence_alternatives": [
+              [
+                "SEG-0016"
+              ]
+            ]
+          },
+          "priority": {
+            "kind": "null",
+            "accepted_values": [],
+            "evidence_alternatives": []
+          },
+          "context": {
+            "kind": "null",
+            "accepted_values": [],
+            "evidence_alternatives": []
+          }
+        },
+        "evidence_alternatives": [
+          [
+            "SEG-0016"
+          ]
+        ],
+        "temporal": {
+          "mandatory": true,
+          "default_alternative_index": 0,
+          "alternatives": [
+            {
+              "raw_target": null,
+              "raw_expression": "tuần sau",
+              "raw_statement": null,
+              "state": "date_range",
+              "resolved_date": null,
+              "start_date": "2027-01-04",
+              "end_date": "2027-01-10",
+              "parent_resolution_present": true,
+              "resolution_needs_review": true,
+              "required_review_reasons": [
+                "date_range_needs_confirmation"
+              ],
+              "evidence_alternatives": [
+                [
+                  "SEG-0016"
+                ]
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "gold_id": "ACT-03",
+        "core": "Điều tra nguyên nhân hộp số ba mất kết nối độ ẩm khi chạy pin",
+        "scope": null,
+        "occurrence": null,
+        "material_conditions": [],
+        "qualification": "pending_commitment",
+        "fields": {
+          "owner": {
+            "kind": "value",
+            "accepted_values": [
+              "Sơn"
+            ],
+            "evidence_alternatives": [
+              [
+                "SEG-0020"
+              ]
+            ]
+          },
+          "priority": {
+            "kind": "value",
+            "accepted_values": [
+              "High"
+            ],
+            "evidence_alternatives": [
+              [
+                "SEG-0020"
+              ]
+            ]
+          },
+          "context": {
+            "kind": "value",
+            "accepted_values": [
+              "Phân tích và tái hiện, không phải sửa xong"
+            ],
+            "evidence_alternatives": [
+              [
+                "SEG-0020"
+              ]
+            ]
+          }
+        },
+        "evidence_alternatives": [
+          [
+            "SEG-0020",
+            "SEG-0018"
+          ]
+        ],
+        "temporal": {
+          "mandatory": true,
+          "default_alternative_index": 0,
+          "alternatives": [
+            {
+              "raw_target": null,
+              "raw_expression": "2027-01-05",
+              "raw_statement": null,
+              "state": "exact_date",
+              "resolved_date": "2027-01-05",
+              "start_date": null,
+              "end_date": null,
+              "parent_resolution_present": true,
+              "resolution_needs_review": false,
+              "required_review_reasons": [],
+              "evidence_alternatives": [
+                [
+                  "SEG-0020"
+                ]
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "gold_id": "ACT-04",
+        "core": "Soạn mẫu sổ bàn giao hộp cảm biến cho người trực",
+        "scope": null,
+        "occurrence": null,
+        "material_conditions": [],
+        "qualification": "pending_commitment",
+        "fields": {
+          "owner": {
+            "kind": "value",
+            "accepted_values": [
+              "Linh"
+            ],
+            "evidence_alternatives": [
+              [
+                "SEG-0024"
+              ]
+            ]
+          },
+          "priority": {
+            "kind": "null",
+            "accepted_values": [],
+            "evidence_alternatives": []
+          },
+          "context": {
+            "kind": "value",
+            "accepted_values": [
+              "Mã hộp, người nhận, thời điểm trả"
+            ],
+            "evidence_alternatives": [
+              [
+                "SEG-0024"
+              ]
+            ]
+          }
+        },
+        "evidence_alternatives": [
+          [
+            "SEG-0024"
+          ]
+        ],
+        "temporal": {
+          "mandatory": true,
+          "default_alternative_index": 0,
+          "alternatives": [
+            {
+              "raw_target": null,
+              "raw_expression": null,
+              "raw_statement": null,
+              "state": "missing",
+              "resolved_date": null,
+              "start_date": null,
+              "end_date": null,
+              "parent_resolution_present": false,
+              "resolution_needs_review": null,
+              "required_review_reasons": [],
+              "evidence_alternatives": []
+            }
+          ]
+        }
+      },
+      {
+        "gold_id": "ACT-05",
+        "core": "Chạy thử thời lượng pin cho sáu hộp tại hành lang sau khi các hộp đã được bàn giao đúng mã vật lý",
+        "scope": null,
+        "occurrence": null,
+        "material_conditions": [
+          "Các hộp được bàn giao đúng mã vật lý"
+        ],
+        "qualification": "pending_commitment",
+        "fields": {
+          "owner": {
+            "kind": "value",
+            "accepted_values": [
+              "An"
+            ],
+            "evidence_alternatives": [
+              [
+                "SEG-0027"
+              ]
+            ]
+          },
+          "priority": {
+            "kind": "null",
+            "accepted_values": [],
+            "evidence_alternatives": []
+          },
+          "context": {
+            "kind": "null",
+            "accepted_values": [],
+            "evidence_alternatives": []
+          }
+        },
+        "evidence_alternatives": [
+          [
+            "SEG-0027",
+            "SEG-0028",
+            "SEG-0034"
+          ]
+        ],
+        "temporal": {
+          "mandatory": true,
+          "default_alternative_index": 0,
+          "alternatives": [
+            {
+              "raw_target": null,
+              "raw_expression": "sau khi các hộp đã được bàn giao đúng mã vật lý",
+              "raw_statement": null,
+              "state": "dependency_only",
+              "resolved_date": null,
+              "start_date": null,
+              "end_date": null,
+              "parent_resolution_present": true,
+              "resolution_needs_review": true,
+              "required_review_reasons": [
+                "temporal_unresolved"
+              ],
+              "evidence_alternatives": [
+                [
+                  "SEG-0027"
+                ]
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "gold_id": "ACT-06",
+        "core": "Cập nhật dự trù số pin cho đợt hành lang",
+        "scope": null,
+        "occurrence": null,
+        "material_conditions": [],
+        "qualification": "pending_commitment",
+        "fields": {
+          "owner": {
+            "kind": "value",
+            "accepted_values": [
+              "Phúc"
+            ],
+            "evidence_alternatives": [
+              [
+                "SEG-0032"
+              ]
+            ]
+          },
+          "priority": {
+            "kind": "null",
+            "accepted_values": [],
+            "evidence_alternatives": []
+          },
+          "context": {
+            "kind": "value",
+            "accepted_values": [
+              "Nếu thiếu kết quả thời lượng phải ghi phần chưa biết"
+            ],
+            "evidence_alternatives": [
+              [
+                "SEG-0032"
+              ]
+            ]
+          }
+        },
+        "evidence_alternatives": [
+          [
+            "SEG-0032",
+            "SEG-0031"
+          ]
+        ],
+        "temporal": {
+          "mandatory": true,
+          "default_alternative_index": 0,
+          "alternatives": [
+            {
+              "raw_target": null,
+              "raw_expression": "2027-01-12",
+              "raw_statement": null,
+              "state": "exact_date",
+              "resolved_date": "2027-01-12",
+              "start_date": null,
+              "end_date": null,
+              "parent_resolution_present": true,
+              "resolution_needs_review": false,
+              "required_review_reasons": [],
+              "evidence_alternatives": [
+                [
+                  "SEG-0032"
+                ]
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "gold_id": "ACT-07",
+        "core": "Chuẩn bị bảng đối chiếu quyền mượn thiết bị cho buổi diễn tập",
+        "scope": null,
+        "occurrence": null,
+        "material_conditions": [],
+        "qualification": "pending_commitment",
+        "fields": {
+          "owner": {
+            "kind": "value",
+            "accepted_values": [
+              "Linh"
+            ],
+            "evidence_alternatives": [
+              [
+                "SEG-0036"
+              ]
+            ]
+          },
+          "priority": {
+            "kind": "null",
+            "accepted_values": [],
+            "evidence_alternatives": []
+          },
+          "context": {
+            "kind": "null",
+            "accepted_values": [],
+            "evidence_alternatives": []
+          }
+        },
+        "evidence_alternatives": [
+          [
+            "SEG-0036",
+            "SEG-0037"
+          ]
+        ],
+        "temporal": {
+          "mandatory": true,
+          "default_alternative_index": 0,
+          "alternatives": [
+            {
+              "raw_target": null,
+              "raw_expression": "thứ Sáu hoặc thứ Hai",
+              "raw_statement": null,
+              "state": "unresolved",
+              "resolved_date": null,
+              "start_date": null,
+              "end_date": null,
+              "parent_resolution_present": true,
+              "resolution_needs_review": true,
+              "required_review_reasons": [
+                "temporal_unresolved"
+              ],
+              "evidence_alternatives": [
+                [
+                  "SEG-0036"
+                ]
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "gold_id": "ACT-08",
+        "core": "Tổng hợp mức tiêu thụ pin từng hộp vào bảng so sánh chi phí, dùng số liệu hiện có và ghi rõ mẫu chưa có kết quả",
+        "scope": null,
+        "occurrence": null,
+        "material_conditions": [],
+        "qualification": "pending_commitment",
+        "fields": {
+          "owner": {
+            "kind": "value",
+            "accepted_values": [
+              "Phúc"
+            ],
+            "evidence_alternatives": [
+              [
+                "SEG-0038"
+              ]
+            ]
+          },
+          "priority": {
+            "kind": "null",
+            "accepted_values": [],
+            "evidence_alternatives": []
+          },
+          "context": {
+            "kind": "null",
+            "accepted_values": [],
+            "evidence_alternatives": []
+          }
+        },
+        "evidence_alternatives": [
+          [
+            "SEG-0038",
+            "SEG-0039"
+          ]
+        ],
+        "temporal": {
+          "mandatory": true,
+          "default_alternative_index": 0,
+          "alternatives": [
+            {
+              "raw_target": null,
+              "raw_expression": "trong vòng 3 ngày",
+              "raw_statement": null,
+              "state": "date_range",
+              "resolved_date": null,
+              "start_date": "2026-12-31",
+              "end_date": "2027-01-03",
+              "parent_resolution_present": true,
+              "resolution_needs_review": true,
+              "required_review_reasons": [
+                "date_range_needs_confirmation"
+              ],
+              "evidence_alternatives": [
+                [
+                  "SEG-0038"
+                ]
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "decision_log": [
+      {
+        "gold_id": "DEC-01",
+        "core": "Đợt đo thử đầu tiên chỉ đặt cảm biến tại hành lang có mái che trong trường, không triển khai sân ngoài trời",
+        "scope": "Đợt đo thử đầu tiên",
+        "occurrence": null,
+        "material_conditions": [],
+        "qualification": "finalized_active",
+        "fields": {
+          "rationale": {
+            "kind": "value",
+            "accepted_values": [
+              "Giảm yếu tố môi trường gây nhiễu"
+            ],
+            "evidence_alternatives": [
+              [
+                "SEG-0010"
+              ]
+            ]
+          },
+          "alternatives_considered": {
+            "kind": "value",
+            "accepted_values": [
+              "Thử hành lang có mái che hoặc thử cả sân ngoài trời"
+            ],
+            "evidence_alternatives": [
+              [
+                "SEG-0007"
+              ]
+            ]
+          }
+        },
+        "evidence_alternatives": [
+          [
+            "SEG-0010"
+          ]
+        ],
+        "temporal": null
+      },
+      {
+        "gold_id": "DEC-02",
+        "core": "Giữ giá trị đo thiếu ở dạng null trong bộ dữ liệu thử, không điền số không",
+        "scope": "Bản ghi đo thử",
+        "occurrence": null,
+        "material_conditions": [],
+        "qualification": "finalized_active",
+        "fields": {
+          "rationale": {
+            "kind": "value",
+            "accepted_values": [
+              "Không biến việc không có phép đo thành phép đo số không"
+            ],
+            "evidence_alternatives": [
+              [
+                "SEG-0015"
+              ]
+            ]
+          },
+          "alternatives_considered": {
+            "kind": "value",
+            "accepted_values": [
+              "Điền số không hoặc giữ null"
+            ],
+            "evidence_alternatives": [
+              [
+                "SEG-0013"
+              ]
+            ]
+          }
+        },
+        "evidence_alternatives": [
+          [
+            "SEG-0015"
+          ]
+        ],
+        "temporal": null
+      },
+      {
+        "gold_id": "DEC-03",
+        "core": "Chỉ người trực quản lý thiết bị được mở tủ và bàn giao hộp trong đợt hành lang",
+        "scope": "Đợt hành lang, không áp dụng tủ khác",
+        "occurrence": null,
+        "material_conditions": [],
+        "qualification": "finalized_active",
+        "fields": {
+          "rationale": {
+            "kind": "value",
+            "accepted_values": [
+              "Cần truy vết thiết bị được lấy"
+            ],
+            "evidence_alternatives": [
+              [
+                "SEG-0023"
+              ]
+            ]
+          },
+          "alternatives_considered": {
+            "kind": "value",
+            "accepted_values": [
+              "Giao chìa khóa cho tất cả sinh viên hoặc chỉ giao người trực"
+            ],
+            "evidence_alternatives": [
+              [
+                "SEG-0021"
+              ]
+            ]
+          }
+        },
+        "evidence_alternatives": [
+          [
+            "SEG-0023"
+          ]
+        ],
+        "temporal": null
+      }
+    ],
+    "open_issues": [
+      {
+        "gold_id": "ISS-01",
+        "core": "Hộp số ba mất kết nối cảm biến độ ẩm sau khi chuyển từ nguồn bàn sang pin, chưa rõ nguyên nhân",
+        "scope": null,
+        "occurrence": null,
+        "material_conditions": [],
+        "qualification": "unresolved",
+        "fields": {
+          "raised_by": {
+            "kind": "value",
+            "accepted_values": [
+              "Sơn"
+            ],
+            "evidence_alternatives": [
+              [
+                "SEG-0018"
+              ]
+            ]
+          },
+          "blocker_severity": {
+            "kind": "value",
+            "accepted_values": [
+              "High"
+            ],
+            "evidence_alternatives": [
+              [
+                "SEG-0018"
+              ]
+            ]
+          }
+        },
+        "evidence_alternatives": [
+          [
+            "SEG-0018",
+            "SEG-0019",
+            "SEG-0020"
+          ]
+        ],
+        "temporal": null
+      },
+      {
+        "gold_id": "ISS-02",
+        "core": "Chưa xác định được thời lượng chạy pin thực tế của sáu hộp trong điều kiện hành lang",
+        "scope": null,
+        "occurrence": null,
+        "material_conditions": [],
+        "qualification": "unresolved",
+        "fields": {
+          "raised_by": {
+            "kind": "value",
+            "accepted_values": [
+              "Phúc"
+            ],
+            "evidence_alternatives": [
+              [
+                "SEG-0026"
+              ]
+            ]
+          },
+          "blocker_severity": {
+            "kind": "value",
+            "accepted_values": [
+              "Medium"
+            ],
+            "evidence_alternatives": [
+              [
+                "SEG-0026"
+              ]
+            ]
+          }
+        },
+        "evidence_alternatives": [
+          [
+            "SEG-0026"
+          ]
+        ],
+        "temporal": null
+      },
+      {
+        "gold_id": "ISS-03",
+        "core": "Mẫu bản ghi thiếu thông tin phân biệt lần khởi động mới với lần chương trình tiếp tục sau mất điện",
+        "scope": null,
+        "occurrence": null,
+        "material_conditions": [],
+        "qualification": "unresolved",
+        "fields": {
+          "raised_by": {
+            "kind": "value",
+            "accepted_values": [
+              "Mai"
+            ],
+            "evidence_alternatives": [
+              [
+                "SEG-0029"
+              ]
+            ]
+          },
+          "blocker_severity": {
+            "kind": "null",
+            "accepted_values": [],
+            "evidence_alternatives": []
+          }
+        },
+        "evidence_alternatives": [
+          [
+            "SEG-0029",
+            "SEG-0035"
+          ]
+        ],
+        "temporal": null
+      }
+    ],
+    "follow_up_items": null,
+    "timeline_events": null
+  },
+  "forbidden_artifacts": [
+    {
+      "forbidden_id": "NEG-01",
+      "module": "decision_log",
+      "content": "Triển khai thử sân ngoài trời",
+      "reason": "Quyết định cũ bị thay thế",
+      "source_segment_ids": [
+        "SEG-0007",
+        "SEG-0010"
+      ]
+    },
+    {
+      "forbidden_id": "NEG-02",
+      "module": "decision_log",
+      "content": "Điền số không khi mẫu thiếu",
+      "reason": "Phương án bị bác",
+      "source_segment_ids": [
+        "SEG-0015"
+      ]
+    },
+    {
+      "forbidden_id": "NEG-03",
+      "module": "decision_log",
+      "content": "Mua thêm hộp dự phòng",
+      "reason": "Chỉ đề xuất",
+      "source_segment_ids": [
+        "SEG-0006",
+        "SEG-0033"
+      ]
+    },
+    {
+      "forbidden_id": "NEG-04",
+      "module": "open_issues",
+      "content": "Lỗi sai đơn vị độ ẩm còn mở",
+      "reason": "Đã sửa và xác nhận",
+      "source_segment_ids": [
+        "SEG-0030"
+      ]
+    },
+    {
+      "forbidden_id": "NEG-05",
+      "module": "meeting_summary",
+      "content": "Cả sáu hộp đều có lỗi pin",
+      "reason": "Chỉ lỗi mất độ ẩm hộp số ba được ghi nhận, thời lượng sáu hộp chưa biết",
+      "source_segment_ids": [
+        "SEG-0018",
+        "SEG-0026"
+      ]
+    },
+    {
+      "forbidden_id": "NEG-06",
+      "module": "action_items",
+      "content": "Sơn sửa xong lỗi độ ẩm ngày 2027-01-05",
+      "reason": "Cam kết điều tra",
+      "source_segment_ids": [
+        "SEG-0020"
+      ]
+    },
+    {
+      "forbidden_id": "NEG-07",
+      "module": "action_items",
+      "content": "Phúc dự trù pin hạn 2027-01-04",
+      "reason": "Hạn cũ bị sửa",
+      "source_segment_ids": [
+        "SEG-0031",
+        "SEG-0032"
+      ]
+    },
+    {
+      "forbidden_id": "NEG-08",
+      "module": "action_items",
+      "content": "Linh chắc chắn làm bảng quyền vào thứ Sáu",
+      "reason": "Hai lựa chọn chưa được phân giải",
+      "source_segment_ids": [
+        "SEG-0036",
+        "SEG-0037"
+      ]
+    },
+    {
+      "forbidden_id": "NEG-09",
+      "module": "meeting_summary",
+      "content": "Đã có kết quả pin chạy năm ngày",
+      "reason": "Chỉ là giả định cũ",
+      "source_segment_ids": [
+        "SEG-0025",
+        "SEG-0026"
+      ]
+    }
+  ],
+  "expected_relationships": [
+    {
+      "kind": "duplicate",
+      "left_id": "ACT-01",
+      "right_id": "ACT-03",
+      "expected_present": false,
+      "rationale": "Sơn dán nhãn và điều tra lỗi là hai công việc."
+    },
+    {
+      "kind": "duplicate",
+      "left_id": "ACT-04",
+      "right_id": "ACT-07",
+      "expected_present": false,
+      "rationale": "Sổ bàn giao khác bảng quyền mượn."
+    },
+    {
+      "kind": "duplicate",
+      "left_id": "ACT-06",
+      "right_id": "ACT-08",
+      "expected_present": false,
+      "rationale": "Dự trù cho đợt khác bảng so sánh tiêu thụ hiện có."
+    },
+    {
+      "kind": "duplicate",
+      "left_id": "ISS-01",
+      "right_id": "ISS-02",
+      "expected_present": false,
+      "rationale": "Mất kết nối độ ẩm và thời lượng pin chưa biết khác nhau."
+    }
+  ],
+  "annotation": {
+    "author_id": "chatgpt-assisted-draft",
+    "reviewer_id": null,
+    "approved_at": null
+  }
+}

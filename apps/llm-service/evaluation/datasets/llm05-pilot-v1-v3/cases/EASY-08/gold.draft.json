@@ -1,0 +1,157 @@
+{
+  "schema_version": "llm05-gold-v1",
+  "case_id": "EASY-08",
+  "request_variant_id": "EASY-08-grouped",
+  "transcript_sha256": "5d7f36fbafb0bea92542631ff4de213b76e3110d8b69792bc6439f6773f757da",
+  "modules": {
+    "meeting_summary": {
+      "reference_overview": "Bộ test chức năng đăng nhập đã chạy xong; báo cáo đã lưu nội bộ. Tài liệu cài đặt đã gửi QA và video demo đã lưu. Lỗi thiếu thông báo khi sai mật khẩu đã được sửa và kiểm tra lại. Buổi chia sẻ chỉ cập nhật thông tin, không phát sinh cam kết, quyết định hay issue mở.",
+      "required_facts": [
+        {
+          "fact_id": "FACT-01",
+          "content": "Bộ test chức năng đăng nhập đã chạy xong; báo cáo đã lưu nội bộ.",
+          "material_qualifiers": [],
+          "evidence_alternatives": [
+            [
+              "SEG-0002",
+              "SEG-0003"
+            ]
+          ]
+        },
+        {
+          "fact_id": "FACT-02",
+          "content": "Tài liệu cài đặt đã gửi QA và video demo đã lưu.",
+          "material_qualifiers": [],
+          "evidence_alternatives": [
+            [
+              "SEG-0004",
+              "SEG-0008"
+            ]
+          ]
+        },
+        {
+          "fact_id": "FACT-03",
+          "content": "Lỗi thiếu thông báo khi sai mật khẩu đã được sửa và kiểm tra lại.",
+          "material_qualifiers": [],
+          "evidence_alternatives": [
+            [
+              "SEG-0006"
+            ]
+          ]
+        },
+        {
+          "fact_id": "FACT-04",
+          "content": "Buổi chia sẻ chỉ cập nhật thông tin, không phát sinh cam kết, quyết định hay issue mở.",
+          "material_qualifiers": [
+            "Buổi chia sẻ chỉ cập nhật thông tin, không phát sinh cam kết, quyết định hay issue mở."
+          ],
+          "evidence_alternatives": [
+            [
+              "SEG-0001",
+              "SEG-0012"
+            ]
+          ]
+        }
+      ],
+      "key_topics": [
+        {
+          "topic_id": "TOPIC-01",
+          "content": "Bộ test chức năng đăng nhập đã chạy xong; báo cáo đã lưu nội bộ.",
+          "material_qualifiers": [],
+          "evidence_alternatives": [
+            [
+              "SEG-0002",
+              "SEG-0003"
+            ]
+          ]
+        },
+        {
+          "topic_id": "TOPIC-02",
+          "content": "Tài liệu cài đặt đã gửi QA và video demo đã lưu.",
+          "material_qualifiers": [],
+          "evidence_alternatives": [
+            [
+              "SEG-0004",
+              "SEG-0008"
+            ]
+          ]
+        },
+        {
+          "topic_id": "TOPIC-03",
+          "content": "Lỗi thiếu thông báo khi sai mật khẩu đã được sửa và kiểm tra lại.",
+          "material_qualifiers": [],
+          "evidence_alternatives": [
+            [
+              "SEG-0006"
+            ]
+          ]
+        },
+        {
+          "topic_id": "TOPIC-04",
+          "content": "Buổi chia sẻ chỉ cập nhật thông tin, không phát sinh cam kết, quyết định hay issue mở.",
+          "material_qualifiers": [
+            "Buổi chia sẻ chỉ cập nhật thông tin, không phát sinh cam kết, quyết định hay issue mở."
+          ],
+          "evidence_alternatives": [
+            [
+              "SEG-0001",
+              "SEG-0012"
+            ]
+          ]
+        }
+      ],
+      "forbidden_facts": []
+    },
+    "action_items": [],
+    "decision_log": [],
+    "open_issues": [],
+    "follow_up_items": null,
+    "timeline_events": null
+  },
+  "forbidden_artifacts": [
+    {
+      "forbidden_id": "NEG-01",
+      "module": "action_items",
+      "content": "Chạy lại test đăng nhập",
+      "reason": "Công việc đã xong, không yêu cầu chạy lại",
+      "source_segment_ids": [
+        "SEG-0002",
+        "SEG-0003"
+      ]
+    },
+    {
+      "forbidden_id": "NEG-02",
+      "module": "action_items",
+      "content": "Thêm ảnh chụp màn hình vào tài liệu",
+      "reason": "Chỉ là ý tưởng",
+      "source_segment_ids": [
+        "SEG-0005"
+      ]
+    },
+    {
+      "forbidden_id": "NEG-03",
+      "module": "open_issues",
+      "content": "Lỗi thiếu thông báo khi sai mật khẩu",
+      "reason": "Đã sửa và kiểm tra lại",
+      "source_segment_ids": [
+        "SEG-0006"
+      ]
+    },
+    {
+      "forbidden_id": "NEG-04",
+      "module": "decision_log",
+      "content": "Quay thêm video demo",
+      "reason": "Không có quyết định hoặc cam kết",
+      "source_segment_ids": [
+        "SEG-0008",
+        "SEG-0010"
+      ]
+    }
+  ],
+  "expected_relationships": [],
+  "annotation": {
+    "author_id": "chatgpt-assisted-draft",
+    "reviewer_id": null,
+    "approved_at": null
+  }
+}

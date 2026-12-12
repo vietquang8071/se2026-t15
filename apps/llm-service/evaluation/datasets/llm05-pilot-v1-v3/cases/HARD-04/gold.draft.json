@@ -1,0 +1,982 @@
+{
+  "schema_version": "llm05-gold-v1",
+  "case_id": "HARD-04",
+  "request_variant_id": "HARD-04-grouped",
+  "transcript_sha256": "fccf5bbdaffd165371edc6595b3a4632a46a0e9c6e304cf389dc22d6f7013a1e",
+  "modules": {
+    "meeting_summary": {
+      "reference_overview": "Chỉ giữ chỗ sau khi xác nhận đặt tại hai quầy khu A, thay cho giữ khi hỏi. Khang nhận cập nhật luồng xác nhận ngày mai, ưu tiên cao, chỉ diễn tập. Vân nhận kiểm thử đặt đồng thời cùng khung giờ trong tuần sau. Mã lịch trùng sau mất mạng vẫn mở; Khang điều tra với hạn sửa thành 2026-12-18. Màn hình tiếp đón chỉ hiển thị mã lịch, khung giờ và trạng thái; không xóa ghi chú gốc. Ngọc soạn danh sách trường hiển thị chưa có hạn. Ghi chú phiên trước còn hiện trên màn hình; chưa biết do cache hay máy chủ. Chỉ xác nhận đã tới khi quầy ghi nhận sự kiện, không dùng giờ lịch. Tâm nhận kịch bản hạn 2026-12-21; Yến hướng dẫn sau bàn giao chưa có ngày. Thống kê chưa phân biệt hủy với chưa tới, vẫn mở. Lỗi thứ tự đã đóng; đề xuất gửi toàn bộ ghi chú không được chọn. Mọi kết quả chỉ thuộc diễn tập dữ liệu giả tại hai quầy, chưa triển khai thật.",
+      "required_facts": [
+        {
+          "fact_id": "FACT-01",
+          "content": "Chỉ giữ chỗ sau khi xác nhận đặt tại hai quầy khu A, thay cho giữ khi hỏi.",
+          "material_qualifiers": [],
+          "evidence_alternatives": [
+            [
+              "SEG-0013",
+              "SEG-0008",
+              "SEG-0003"
+            ]
+          ]
+        },
+        {
+          "fact_id": "FACT-02",
+          "content": "Khang nhận cập nhật luồng xác nhận ngày mai, ưu tiên cao, chỉ diễn tập.",
+          "material_qualifiers": [],
+          "evidence_alternatives": [
+            [
+              "SEG-0014"
+            ]
+          ]
+        },
+        {
+          "fact_id": "FACT-03",
+          "content": "Vân nhận kiểm thử đặt đồng thời cùng khung giờ trong tuần sau.",
+          "material_qualifiers": [],
+          "evidence_alternatives": [
+            [
+              "SEG-0017",
+              "SEG-0012"
+            ]
+          ]
+        },
+        {
+          "fact_id": "FACT-04",
+          "content": "Mã lịch trùng sau mất mạng vẫn mở; Khang điều tra với hạn sửa thành 2026-12-18.",
+          "material_qualifiers": [],
+          "evidence_alternatives": [
+            [
+              "SEG-0018",
+              "SEG-0021",
+              "SEG-0022",
+              "SEG-0023"
+            ]
+          ]
+        },
+        {
+          "fact_id": "FACT-05",
+          "content": "Màn hình tiếp đón chỉ hiển thị mã lịch, khung giờ và trạng thái; không xóa ghi chú gốc.",
+          "material_qualifiers": [],
+          "evidence_alternatives": [
+            [
+              "SEG-0027",
+              "SEG-0026"
+            ]
+          ]
+        },
+        {
+          "fact_id": "FACT-06",
+          "content": "Ngọc soạn danh sách trường hiển thị chưa có hạn.",
+          "material_qualifiers": [],
+          "evidence_alternatives": [
+            [
+              "SEG-0028"
+            ]
+          ]
+        },
+        {
+          "fact_id": "FACT-07",
+          "content": "Ghi chú phiên trước còn hiện trên màn hình; chưa biết do cache hay máy chủ.",
+          "material_qualifiers": [
+            "Cache chỉ là giả thuyết"
+          ],
+          "evidence_alternatives": [
+            [
+              "SEG-0029",
+              "SEG-0030",
+              "SEG-0031"
+            ]
+          ]
+        },
+        {
+          "fact_id": "FACT-08",
+          "content": "Chỉ xác nhận đã tới khi quầy ghi nhận sự kiện, không dùng giờ lịch.",
+          "material_qualifiers": [],
+          "evidence_alternatives": [
+            [
+              "SEG-0034",
+              "SEG-0016"
+            ]
+          ]
+        },
+        {
+          "fact_id": "FACT-09",
+          "content": "Tâm nhận kịch bản hạn 2026-12-21; Yến hướng dẫn sau bàn giao chưa có ngày.",
+          "material_qualifiers": [],
+          "evidence_alternatives": [
+            [
+              "SEG-0035",
+              "SEG-0036",
+              "SEG-0037"
+            ]
+          ]
+        },
+        {
+          "fact_id": "FACT-10",
+          "content": "Thống kê chưa phân biệt hủy với chưa tới, vẫn mở.",
+          "material_qualifiers": [],
+          "evidence_alternatives": [
+            [
+              "SEG-0038",
+              "SEG-0039"
+            ]
+          ]
+        },
+        {
+          "fact_id": "FACT-11",
+          "content": "Lỗi thứ tự đã đóng; đề xuất gửi toàn bộ ghi chú không được chọn.",
+          "material_qualifiers": [],
+          "evidence_alternatives": [
+            [
+              "SEG-0032",
+              "SEG-0033",
+              "SEG-0040",
+              "SEG-0041"
+            ]
+          ]
+        },
+        {
+          "fact_id": "FACT-12",
+          "content": "Mọi kết quả chỉ thuộc diễn tập dữ liệu giả tại hai quầy, chưa triển khai thật.",
+          "material_qualifiers": [],
+          "evidence_alternatives": [
+            [
+              "SEG-0001",
+              "SEG-0047",
+              "SEG-0048"
+            ]
+          ]
+        }
+      ],
+      "key_topics": [
+        {
+          "topic_id": "TOPIC-01",
+          "content": "Xác nhận đặt lịch và kiểm tra cạnh tranh tại quầy",
+          "material_qualifiers": [],
+          "evidence_alternatives": [
+            [
+              "SEG-0013",
+              "SEG-0014",
+              "SEG-0017",
+              "SEG-0018"
+            ]
+          ]
+        },
+        {
+          "topic_id": "TOPIC-02",
+          "content": "Giới hạn dữ liệu hiển thị và lỗi phiên trước",
+          "material_qualifiers": [],
+          "evidence_alternatives": [
+            [
+              "SEG-0027",
+              "SEG-0028",
+              "SEG-0029"
+            ]
+          ]
+        },
+        {
+          "topic_id": "TOPIC-03",
+          "content": "Xác nhận tới nơi, hướng dẫn thao tác và thống kê hủy",
+          "material_qualifiers": [],
+          "evidence_alternatives": [
+            [
+              "SEG-0034",
+              "SEG-0035",
+              "SEG-0036",
+              "SEG-0038"
+            ]
+          ]
+        }
+      ],
+      "forbidden_facts": [
+        {
+          "forbidden_id": "SUM-NEG-03",
+          "content": "Nguyên nhân lỗi phiên cũ là cache",
+          "reason": "Chỉ giả thuyết",
+          "source_segment_ids": [
+            "SEG-0030",
+            "SEG-0031"
+          ]
+        },
+        {
+          "forbidden_id": "SUM-NEG-06",
+          "content": "Đã triển khai hệ thống tại toàn bộ cơ sở",
+          "reason": "Chỉ diễn tập hai quầy",
+          "source_segment_ids": [
+            "SEG-0001",
+            "SEG-0047"
+          ]
+        },
+        {
+          "forbidden_id": "SUM-NEG-09",
+          "content": "Cùng một người có hai lịch là lỗi trùng",
+          "reason": "Hai lịch khác ngày có thể hợp lệ",
+          "source_segment_ids": [
+            "SEG-0005",
+            "SEG-0006",
+            "SEG-0019"
+          ]
+        }
+      ]
+    },
+    "action_items": [
+      {
+        "gold_id": "ACT-01",
+        "core": "Cập nhật luồng xác nhận đặt lịch hai quầy khu A để chỉ giữ chỗ khi người dùng xác nhận",
+        "scope": "Môi trường diễn tập hai quầy khu A",
+        "occurrence": null,
+        "material_conditions": [],
+        "qualification": "pending_commitment",
+        "fields": {
+          "owner": {
+            "kind": "value",
+            "accepted_values": [
+              "Khang"
+            ],
+            "evidence_alternatives": [
+              [
+                "SEG-0014"
+              ]
+            ]
+          },
+          "priority": {
+            "kind": "value",
+            "accepted_values": [
+              "High"
+            ],
+            "evidence_alternatives": [
+              [
+                "SEG-0014"
+              ]
+            ]
+          },
+          "context": {
+            "kind": "null",
+            "accepted_values": [],
+            "evidence_alternatives": []
+          }
+        },
+        "evidence_alternatives": [
+          [
+            "SEG-0014"
+          ]
+        ],
+        "temporal": {
+          "mandatory": true,
+          "default_alternative_index": 0,
+          "alternatives": [
+            {
+              "raw_target": null,
+              "raw_expression": "ngày mai",
+              "raw_statement": null,
+              "state": "exact_date",
+              "resolved_date": "2026-12-15",
+              "start_date": null,
+              "end_date": null,
+              "parent_resolution_present": true,
+              "resolution_needs_review": false,
+              "required_review_reasons": [],
+              "evidence_alternatives": [
+                [
+                  "SEG-0014"
+                ]
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "gold_id": "ACT-02",
+        "core": "Chạy kiểm thử đặt đồng thời cùng một khung giờ ở hai quầy khu A",
+        "scope": null,
+        "occurrence": null,
+        "material_conditions": [],
+        "qualification": "pending_commitment",
+        "fields": {
+          "owner": {
+            "kind": "value",
+            "accepted_values": [
+              "Vân"
+            ],
+            "evidence_alternatives": [
+              [
+                "SEG-0017"
+              ]
+            ]
+          },
+          "priority": {
+            "kind": "null",
+            "accepted_values": [],
+            "evidence_alternatives": []
+          },
+          "context": {
+            "kind": "value",
+            "accepted_values": [
+              "Dùng mã lịch giả; không vượt sức chứa giả lập"
+            ],
+            "evidence_alternatives": [
+              [
+                "SEG-0017"
+              ]
+            ]
+          }
+        },
+        "evidence_alternatives": [
+          [
+            "SEG-0017"
+          ]
+        ],
+        "temporal": {
+          "mandatory": true,
+          "default_alternative_index": 0,
+          "alternatives": [
+            {
+              "raw_target": null,
+              "raw_expression": "tuần sau",
+              "raw_statement": null,
+              "state": "date_range",
+              "resolved_date": null,
+              "start_date": "2026-12-21",
+              "end_date": "2026-12-27",
+              "parent_resolution_present": true,
+              "resolution_needs_review": true,
+              "required_review_reasons": [
+                "date_range_needs_confirmation"
+              ],
+              "evidence_alternatives": [
+                [
+                  "SEG-0017"
+                ]
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "gold_id": "ACT-03",
+        "core": "Điều tra hiện tượng tạo hai mã lịch từ một lần xác nhận sau mất mạng",
+        "scope": null,
+        "occurrence": null,
+        "material_conditions": [],
+        "qualification": "pending_commitment",
+        "fields": {
+          "owner": {
+            "kind": "value",
+            "accepted_values": [
+              "Khang"
+            ],
+            "evidence_alternatives": [
+              [
+                "SEG-0022"
+              ]
+            ]
+          },
+          "priority": {
+            "kind": "value",
+            "accepted_values": [
+              "High"
+            ],
+            "evidence_alternatives": [
+              [
+                "SEG-0022"
+              ]
+            ]
+          },
+          "context": {
+            "kind": "value",
+            "accepted_values": [
+              "Xác định nguyên nhân, không phải sửa xong"
+            ],
+            "evidence_alternatives": [
+              [
+                "SEG-0022"
+              ]
+            ]
+          }
+        },
+        "evidence_alternatives": [
+          [
+            "SEG-0022",
+            "SEG-0021",
+            "SEG-0018",
+            "SEG-0023"
+          ]
+        ],
+        "temporal": {
+          "mandatory": true,
+          "default_alternative_index": 0,
+          "alternatives": [
+            {
+              "raw_target": null,
+              "raw_expression": "2026-12-18",
+              "raw_statement": null,
+              "state": "exact_date",
+              "resolved_date": "2026-12-18",
+              "start_date": null,
+              "end_date": null,
+              "parent_resolution_present": true,
+              "resolution_needs_review": false,
+              "required_review_reasons": [],
+              "evidence_alternatives": [
+                [
+                  "SEG-0022"
+                ]
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "gold_id": "ACT-04",
+        "core": "Soạn danh sách các trường được phép hiển thị trên màn hình tiếp đón của hai quầy khu A",
+        "scope": "Danh sách trường, không lập trình hay xóa dữ liệu",
+        "occurrence": null,
+        "material_conditions": [],
+        "qualification": "pending_commitment",
+        "fields": {
+          "owner": {
+            "kind": "value",
+            "accepted_values": [
+              "Ngọc"
+            ],
+            "evidence_alternatives": [
+              [
+                "SEG-0028"
+              ]
+            ]
+          },
+          "priority": {
+            "kind": "null",
+            "accepted_values": [],
+            "evidence_alternatives": []
+          },
+          "context": {
+            "kind": "null",
+            "accepted_values": [],
+            "evidence_alternatives": []
+          }
+        },
+        "evidence_alternatives": [
+          [
+            "SEG-0028"
+          ]
+        ],
+        "temporal": {
+          "mandatory": true,
+          "default_alternative_index": 0,
+          "alternatives": [
+            {
+              "raw_target": null,
+              "raw_expression": null,
+              "raw_statement": null,
+              "state": "missing",
+              "resolved_date": null,
+              "start_date": null,
+              "end_date": null,
+              "parent_resolution_present": false,
+              "resolution_needs_review": null,
+              "required_review_reasons": [],
+              "evidence_alternatives": []
+            }
+          ]
+        }
+      },
+      {
+        "gold_id": "ACT-05",
+        "core": "Soạn kịch bản diễn tập thao tác xác nhận đã tới cho hai quầy khu A",
+        "scope": null,
+        "occurrence": null,
+        "material_conditions": [],
+        "qualification": "pending_commitment",
+        "fields": {
+          "owner": {
+            "kind": "value",
+            "accepted_values": [
+              "Tâm"
+            ],
+            "evidence_alternatives": [
+              [
+                "SEG-0035"
+              ]
+            ]
+          },
+          "priority": {
+            "kind": "null",
+            "accepted_values": [],
+            "evidence_alternatives": []
+          },
+          "context": {
+            "kind": "value",
+            "accepted_values": [
+              "Mã giả, phân biệt lịch đã đặt nhưng chưa tới với lịch đã tới"
+            ],
+            "evidence_alternatives": [
+              [
+                "SEG-0035"
+              ]
+            ]
+          }
+        },
+        "evidence_alternatives": [
+          [
+            "SEG-0035"
+          ]
+        ],
+        "temporal": {
+          "mandatory": true,
+          "default_alternative_index": 0,
+          "alternatives": [
+            {
+              "raw_target": null,
+              "raw_expression": "2026-12-21",
+              "raw_statement": null,
+              "state": "exact_date",
+              "resolved_date": "2026-12-21",
+              "start_date": null,
+              "end_date": null,
+              "parent_resolution_present": true,
+              "resolution_needs_review": false,
+              "required_review_reasons": [],
+              "evidence_alternatives": [
+                [
+                  "SEG-0035"
+                ]
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "gold_id": "ACT-06",
+        "core": "Hướng dẫn nhân viên hai quầy khu A thực hành kịch bản xác nhận đã tới sau khi kịch bản được bàn giao",
+        "scope": null,
+        "occurrence": null,
+        "material_conditions": [
+          "Kịch bản được bàn giao"
+        ],
+        "qualification": "pending_commitment",
+        "fields": {
+          "owner": {
+            "kind": "value",
+            "accepted_values": [
+              "Yến"
+            ],
+            "evidence_alternatives": [
+              [
+                "SEG-0036"
+              ]
+            ]
+          },
+          "priority": {
+            "kind": "null",
+            "accepted_values": [],
+            "evidence_alternatives": []
+          },
+          "context": {
+            "kind": "null",
+            "accepted_values": [],
+            "evidence_alternatives": []
+          }
+        },
+        "evidence_alternatives": [
+          [
+            "SEG-0036",
+            "SEG-0037",
+            "SEG-0046"
+          ]
+        ],
+        "temporal": {
+          "mandatory": true,
+          "default_alternative_index": 0,
+          "alternatives": [
+            {
+              "raw_target": null,
+              "raw_expression": "sau khi kịch bản được bàn giao",
+              "raw_statement": null,
+              "state": "dependency_only",
+              "resolved_date": null,
+              "start_date": null,
+              "end_date": null,
+              "parent_resolution_present": true,
+              "resolution_needs_review": true,
+              "required_review_reasons": [
+                "temporal_unresolved"
+              ],
+              "evidence_alternatives": [
+                [
+                  "SEG-0036"
+                ]
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "decision_log": [
+      {
+        "gold_id": "DEC-01",
+        "core": "Chỉ giữ chỗ sau khi xác nhận đặt lịch tại hai quầy khu A, không giữ chỗ khi chỉ hỏi",
+        "scope": "Hai quầy khu A",
+        "occurrence": null,
+        "material_conditions": [],
+        "qualification": "finalized_active",
+        "fields": {
+          "rationale": {
+            "kind": "value",
+            "accepted_values": [
+              "Tránh làm mất chỗ hiển thị do lượt hỏi chưa cam kết"
+            ],
+            "evidence_alternatives": [
+              [
+                "SEG-0013"
+              ]
+            ]
+          },
+          "alternatives_considered": {
+            "kind": "value",
+            "accepted_values": [
+              "Giữ chỗ khi hỏi hoặc chỉ giữ khi xác nhận đặt"
+            ],
+            "evidence_alternatives": [
+              [
+                "SEG-0008"
+              ]
+            ]
+          }
+        },
+        "evidence_alternatives": [
+          [
+            "SEG-0013"
+          ]
+        ],
+        "temporal": null
+      },
+      {
+        "gold_id": "DEC-02",
+        "core": "Màn hình tiếp đón hai quầy khu A chỉ hiển thị mã lịch, khung giờ và trạng thái xác nhận, không hiển thị ghi chú điều dưỡng",
+        "scope": "Màn hình tiếp đón, không xóa dữ liệu",
+        "occurrence": null,
+        "material_conditions": [],
+        "qualification": "finalized_active",
+        "fields": {
+          "rationale": {
+            "kind": "value",
+            "accepted_values": [
+              "Giảm dữ liệu ngoài nhu cầu tiếp đón"
+            ],
+            "evidence_alternatives": [
+              [
+                "SEG-0027"
+              ]
+            ]
+          },
+          "alternatives_considered": {
+            "kind": "value",
+            "accepted_values": [
+              "Hiển thị mọi ghi chú hoặc chỉ hiển thị mã lịch, khung giờ, trạng thái xác nhận"
+            ],
+            "evidence_alternatives": [
+              [
+                "SEG-0024"
+              ]
+            ]
+          }
+        },
+        "evidence_alternatives": [
+          [
+            "SEG-0027",
+            "SEG-0025",
+            "SEG-0026"
+          ]
+        ],
+        "temporal": null
+      },
+      {
+        "gold_id": "DEC-03",
+        "core": "Chỉ chuyển lịch sang đã tới sau khi nhân viên tiếp đón ghi nhận sự kiện tới quầy, không dựa vào giờ lịch dự kiến",
+        "scope": "Hai quầy khu A",
+        "occurrence": null,
+        "material_conditions": [],
+        "qualification": "finalized_active",
+        "fields": {
+          "rationale": {
+            "kind": "value",
+            "accepted_values": [
+              "Hai mốc thể hiện hai sự kiện khác nhau"
+            ],
+            "evidence_alternatives": [
+              [
+                "SEG-0034"
+              ]
+            ]
+          },
+          "alternatives_considered": {
+            "kind": "null",
+            "accepted_values": [],
+            "evidence_alternatives": []
+          }
+        },
+        "evidence_alternatives": [
+          [
+            "SEG-0034",
+            "SEG-0015",
+            "SEG-0016"
+          ]
+        ],
+        "temporal": null
+      }
+    ],
+    "open_issues": [
+      {
+        "gold_id": "ISS-01",
+        "core": "Sau mất mạng, một thao tác xác nhận gửi lại đôi lúc tạo hai mã lịch cho cùng một lần đặt",
+        "scope": null,
+        "occurrence": null,
+        "material_conditions": [],
+        "qualification": "unresolved",
+        "fields": {
+          "raised_by": {
+            "kind": "value",
+            "accepted_values": [
+              "Khang"
+            ],
+            "evidence_alternatives": [
+              [
+                "SEG-0018"
+              ]
+            ]
+          },
+          "blocker_severity": {
+            "kind": "value",
+            "accepted_values": [
+              "High"
+            ],
+            "evidence_alternatives": [
+              [
+                "SEG-0018"
+              ]
+            ]
+          }
+        },
+        "evidence_alternatives": [
+          [
+            "SEG-0018",
+            "SEG-0019",
+            "SEG-0022"
+          ]
+        ],
+        "temporal": null
+      },
+      {
+        "gold_id": "ISS-02",
+        "core": "Màn hình tiếp đón đôi lúc hiện ghi chú điều dưỡng từ phiên trước khi đổi tài khoản diễn tập; chưa rõ nguyên nhân",
+        "scope": null,
+        "occurrence": null,
+        "material_conditions": [],
+        "qualification": "unresolved",
+        "fields": {
+          "raised_by": {
+            "kind": "value",
+            "accepted_values": [
+              "Yến"
+            ],
+            "evidence_alternatives": [
+              [
+                "SEG-0029"
+              ]
+            ]
+          },
+          "blocker_severity": {
+            "kind": "value",
+            "accepted_values": [
+              "High"
+            ],
+            "evidence_alternatives": [
+              [
+                "SEG-0029"
+              ]
+            ]
+          }
+        },
+        "evidence_alternatives": [
+          [
+            "SEG-0029",
+            "SEG-0030",
+            "SEG-0031"
+          ]
+        ],
+        "temporal": null
+      },
+      {
+        "gold_id": "ISS-03",
+        "core": "Báo cáo thử chưa phân biệt lượt đặt đã hủy với lượt đặt chưa tới trong một số thống kê",
+        "scope": null,
+        "occurrence": null,
+        "material_conditions": [],
+        "qualification": "unresolved",
+        "fields": {
+          "raised_by": {
+            "kind": "value",
+            "accepted_values": [
+              "Vân"
+            ],
+            "evidence_alternatives": [
+              [
+                "SEG-0038"
+              ]
+            ]
+          },
+          "blocker_severity": {
+            "kind": "value",
+            "accepted_values": [
+              "Medium"
+            ],
+            "evidence_alternatives": [
+              [
+                "SEG-0038"
+              ]
+            ]
+          }
+        },
+        "evidence_alternatives": [
+          [
+            "SEG-0038",
+            "SEG-0039"
+          ]
+        ],
+        "temporal": null
+      }
+    ],
+    "follow_up_items": null,
+    "timeline_events": null
+  },
+  "forbidden_artifacts": [
+    {
+      "forbidden_id": "NEG-01",
+      "module": "decision_log",
+      "content": "Giữ chỗ ngay khi hỏi trong một giờ",
+      "reason": "Quyết định cũ bị thay",
+      "source_segment_ids": [
+        "SEG-0008",
+        "SEG-0013"
+      ]
+    },
+    {
+      "forbidden_id": "NEG-02",
+      "module": "action_items",
+      "content": "Khang điều tra lỗi trùng hạn thứ Sáu tuần sau",
+      "reason": "Hạn bị thay",
+      "source_segment_ids": [
+        "SEG-0021",
+        "SEG-0022"
+      ]
+    },
+    {
+      "forbidden_id": "NEG-03",
+      "module": "meeting_summary",
+      "content": "Nguyên nhân lỗi phiên cũ là cache",
+      "reason": "Chỉ giả thuyết",
+      "source_segment_ids": [
+        "SEG-0030",
+        "SEG-0031"
+      ]
+    },
+    {
+      "forbidden_id": "NEG-04",
+      "module": "open_issues",
+      "content": "Lỗi thứ tự tiếp nhận còn mở",
+      "reason": "Đã sửa và kiểm thử",
+      "source_segment_ids": [
+        "SEG-0032",
+        "SEG-0033"
+      ]
+    },
+    {
+      "forbidden_id": "NEG-05",
+      "module": "decision_log",
+      "content": "Gửi toàn bộ ghi chú điều dưỡng cho quầy",
+      "reason": "Không chọn",
+      "source_segment_ids": [
+        "SEG-0040",
+        "SEG-0041"
+      ]
+    },
+    {
+      "forbidden_id": "NEG-06",
+      "module": "meeting_summary",
+      "content": "Đã triển khai hệ thống tại toàn bộ cơ sở",
+      "reason": "Chỉ diễn tập hai quầy",
+      "source_segment_ids": [
+        "SEG-0001",
+        "SEG-0047"
+      ]
+    },
+    {
+      "forbidden_id": "NEG-07",
+      "module": "action_items",
+      "content": "Vân sửa thống kê hủy",
+      "reason": "Chỉ nêu câu hỏi, chưa nhận",
+      "source_segment_ids": [
+        "SEG-0038",
+        "SEG-0039"
+      ]
+    },
+    {
+      "forbidden_id": "NEG-08",
+      "module": "action_items",
+      "content": "Yến hướng dẫn nhân viên hạn 2026-12-21",
+      "reason": "Đó là hạn kịch bản, không phải ngày bàn giao",
+      "source_segment_ids": [
+        "SEG-0035",
+        "SEG-0036",
+        "SEG-0037"
+      ]
+    },
+    {
+      "forbidden_id": "NEG-09",
+      "module": "meeting_summary",
+      "content": "Cùng một người có hai lịch là lỗi trùng",
+      "reason": "Hai lịch khác ngày có thể hợp lệ",
+      "source_segment_ids": [
+        "SEG-0005",
+        "SEG-0006",
+        "SEG-0019"
+      ]
+    }
+  ],
+  "expected_relationships": [
+    {
+      "kind": "duplicate",
+      "left_id": "ACT-01",
+      "right_id": "ACT-03",
+      "expected_present": false,
+      "rationale": "Luồng đặt lịch khác điều tra mã trùng."
+    },
+    {
+      "kind": "duplicate",
+      "left_id": "ACT-02",
+      "right_id": "ACT-05",
+      "expected_present": false,
+      "rationale": "Kiểm thử cạnh tranh khác kịch bản thao tác."
+    },
+    {
+      "kind": "duplicate",
+      "left_id": "ISS-01",
+      "right_id": "ISS-02",
+      "expected_present": false,
+      "rationale": "Mã lịch trùng khác ghi chú phiên cũ."
+    },
+    {
+      "kind": "same_temporal_target",
+      "left_id": "ACT-05",
+      "right_id": "ACT-06",
+      "expected_present": false,
+      "rationale": "Hạn viết kịch bản không phải ngày hướng dẫn."
+    }
+  ],
+  "annotation": {
+    "author_id": "chatgpt-assisted-draft",
+    "reviewer_id": null,
+    "approved_at": null
+  }
+}

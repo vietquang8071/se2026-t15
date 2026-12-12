@@ -1,0 +1,378 @@
+{
+  "contract_version": "1.0",
+  "request_id": "eval-llm05-HARD-01-grouped",
+  "meeting": {
+    "id": "meeting-llm05-HARD-01",
+    "title": "Thiết kế xuất CSV bất đồng bộ và kiểm soát truy cập nội bộ",
+    "anchor_date": "2026-12-14",
+    "timezone": "Asia/Ho_Chi_Minh",
+    "duration_seconds": 1440.0,
+    "participants": [
+      {
+        "id": "participant-speaker_1",
+        "display_name": "Lan",
+        "speaker_ids": [
+          "speaker_1"
+        ]
+      },
+      {
+        "id": "participant-speaker_2",
+        "display_name": "Minh",
+        "speaker_ids": [
+          "speaker_2"
+        ]
+      },
+      {
+        "id": "participant-speaker_3",
+        "display_name": "Duy",
+        "speaker_ids": [
+          "speaker_3"
+        ]
+      },
+      {
+        "id": "participant-speaker_4",
+        "display_name": "Hà",
+        "speaker_ids": [
+          "speaker_4"
+        ]
+      },
+      {
+        "id": "participant-speaker_5",
+        "display_name": "Thu",
+        "speaker_ids": [
+          "speaker_5"
+        ]
+      }
+    ]
+  },
+  "transcript": {
+    "revision_id": "transcript-HARD-01-r1",
+    "language": "vi",
+    "segments": [
+      {
+        "id": "SEG-0001",
+        "start": 1.0,
+        "end": 33.696,
+        "speaker_id": "speaker_1",
+        "text": "Cảm ơn mọi người đã đến buổi rà soát dịch vụ xuất dữ liệu khách hàng. Hôm nay chúng ta có khoảng hai mươi bốn phút, tập trung vào đợt triển khai nội bộ của tháng mười hai. Tôi muốn phân biệt ba thứ: kết quả kiểm tra đã có, chính sách đã thống nhất và những công việc thực sự còn mở. Phần xuất dữ liệu đối tác bên ngoài chưa thuộc phạm vi của cuộc họp này."
+      },
+      {
+        "id": "SEG-0002",
+        "start": 34.246,
+        "end": 67.356,
+        "speaker_id": "speaker_2",
+        "text": "Từ phía backend, chức năng xuất báo cáo hiện tại nhận một bộ lọc rồi tạo tệp CSV ở trong cùng request. Với bộ lọc nhỏ thì nhìn rất thuận tiện, nhưng khi người dùng chọn cả quý, kết nối có thể đóng trước khi nhận được tệp. Trong môi trường thử nghiệm, dữ liệu được lấy từ bộ dữ liệu giả lập, cho nên chúng ta chưa thể dùng số liệu đó để tuyên bố độ ổn định production."
+      },
+      {
+        "id": "SEG-0003",
+        "start": 67.906,
+        "end": 98.119,
+        "speaker_id": "speaker_3",
+        "text": "Tôi xem biểu đồ của lần thử hôm qua. Thời gian xây dựng tệp và thời gian chuyển tệp là hai khoảng khác nhau, nhưng trên dashboard cũ chỉ thấy tổng thời gian. Một request chậm có thể do đọc cơ sở dữ liệu hoặc do máy chủ trả nội dung. Nhìn một con số tổng rồi quy hết cho câu truy vấn sẽ không giúp ích cho việc phân tích sau này."
+      },
+      {
+        "id": "SEG-0004",
+        "start": 98.669,
+        "end": 128.054,
+        "speaker_id": "speaker_4",
+        "text": "Bên kiểm thử có hai tập mẫu. Tập thứ nhất chỉ chứa một số bản ghi có giá trị trống, tập thứ hai có dấu tiếng Việt, dấu phẩy và xuống dòng trong một ô. Tập thứ hai từng cho thấy lỗi đọc CSV bằng công cụ bảng tính. Bản vá lỗi dấu phẩy đã được kiểm tra lại thành công trước cuộc họp, không còn vấn đề ở chỗ đó."
+      },
+      {
+        "id": "SEG-0005",
+        "start": 128.604,
+        "end": 157.99,
+        "speaker_id": "speaker_5",
+        "text": "Về dữ liệu cá nhân, bản CSV đang dùng để thử nghiệm chỉ có mã giả danh, không có số điện thoại hoặc địa chỉ thật. Điều tôi muốn nhấn mạnh là khi chuyển sang môi trường có thông tin thật thì quyền đọc danh sách khách hàng không nhất thiết đồng nghĩa với quyền tải toàn bộ danh sách. Hai quyền đó có phạm vi tác động rất khác nhau."
+      },
+      {
+        "id": "SEG-0006",
+        "start": 158.54,
+        "end": 189.994,
+        "speaker_id": "speaker_1",
+        "text": "Trong biên bản tháng trước từng có quyết định giữ cách xuất đồng bộ cho đợt nội bộ tháng mười hai. Khi đó chúng ta chưa biết về việc kết nối bị đóng với bộ lọc lớn. Bây giờ quyết định ấy đang được xem xét lại, chứ chưa thể mặc định rằng chỉ cần tăng timeout là toàn bộ vấn đề sẽ biến mất. Minh có thể giải thích lựa chọn hàng đợi được không?"
+      },
+      {
+        "id": "SEG-0007",
+        "start": 190.544,
+        "end": 223.24,
+        "speaker_id": "speaker_2",
+        "text": "Có hai lựa chọn đã được xem xét: giữ xuất đồng bộ hoặc chuyển sang tạo tệp bất đồng bộ qua hàng đợi. Với hàng đợi, ứng dụng trả mã công việc rồi người dùng quay lại lấy tệp sau. Cách đó không làm cơ sở dữ liệu nhanh hơn một cách thần kỳ, nhưng không buộc người dùng giữ một kết nối dài trong lúc chờ. Đổi lại, trạng thái công việc cần được biểu diễn rõ ràng."
+      },
+      {
+        "id": "SEG-0008",
+        "start": 223.79,
+        "end": 255.245,
+        "speaker_id": "speaker_3",
+        "text": "Vận hành nghiêng về hàng đợi vì có thể quan sát riêng thời gian chờ và thời gian xử lý. Nếu một công việc bị lỗi, thông tin về lần thử có thể hiển thị cho người dùng thay vì để họ bấm tải nhiều lần liên tiếp. Tôi không cho rằng cứ có hàng đợi là có thể bỏ kiểm soát tải; vẫn phải hiểu số lượng công việc đang chờ trong cùng thời điểm."
+      },
+      {
+        "id": "SEG-0009",
+        "start": 255.795,
+        "end": 286.422,
+        "speaker_id": "speaker_4",
+        "text": "Từ góc độ kiểm thử, việc có mã công việc cho phép chúng tôi xác định một lần xuất cụ thể. Nếu hai người dùng chọn cùng bộ lọc thì đó vẫn là hai yêu cầu khác nhau, không nên kết luận chúng trùng nhau chỉ vì tệp có thể giống nhau. Tôi đồng ý thay đổi cách xuất trong phạm vi đợt nội bộ nếu các hành vi cơ bản vẫn giữ được."
+      },
+      {
+        "id": "SEG-0010",
+        "start": 286.972,
+        "end": 316.357,
+        "speaker_id": "speaker_1",
+        "text": "Tôi chốt chính thức thay quyết định cũ: dùng tạo tệp bất đồng bộ qua hàng đợi cho chức năng xuất CSV nội bộ tháng mười hai, thay cho xuất đồng bộ, vì tránh giữ kết nối dài. Không mở rộng quyết định này sang dịch vụ của đối tác. Mọi người đã đồng ý. Đây là lựa chọn thiết kế, chưa có nghĩa là hàng đợi đã được triển khai."
+      },
+      {
+        "id": "SEG-0011",
+        "start": 316.907,
+        "end": 348.361,
+        "speaker_id": "speaker_2",
+        "text": "Tôi nhận xây dựng luồng tạo CSV bất đồng bộ cho đợt nội bộ tháng mười hai, ưu tiên cao, hạn ngày mai. Tôi sẽ giữ nguyên bộ lọc và định dạng CSV hiện tại; đầu ra của tôi là luồng xử lý trên staging chứ không phải kích hoạt production. Phần mã công việc cần nhất quán với cách ứng dụng hiển thị trạng thái, nhưng tôi không nhận viết lại màn hình người dùng."
+      },
+      {
+        "id": "SEG-0012",
+        "start": 348.911,
+        "end": 382.022,
+        "speaker_id": "speaker_4",
+        "text": "Ở phía QA có sự khác biệt giữa một yêu cầu đang chờ và một yêu cầu đã thất bại. Nếu trạng thái chỉ có thành công hoặc không thành công thì chúng ta không thể mô phỏng được tình huống người dùng quay lại sau một phút. Tôi quan tâm đến hành vi từ bên ngoài hơn là tên cụ thể của các lớp trong chương trình. Kết quả cần có thể đọc được từ báo cáo kiểm thử."
+      },
+      {
+        "id": "SEG-0013",
+        "start": 382.572,
+        "end": 414.026,
+        "speaker_id": "speaker_3",
+        "text": "Tôi nhận chuẩn bị dashboard theo dõi độ trễ hàng đợi xuất CSV. Tôi từng ghi hạn thứ Sáu tuần sau trong ghi chú cá nhân, vì nghĩ rằng phải chờ toàn bộ luồng mới hoạt động. Tuy nhiên hiện đã có dữ liệu giả lập cho dashboard, nên lịch này có thể điều chỉnh. Các biểu đồ sẽ không bao gồm dữ liệu của hàng đợi gửi email, vì đó là một dịch vụ khác."
+      },
+      {
+        "id": "SEG-0014",
+        "start": 414.576,
+        "end": 442.72,
+        "speaker_id": "speaker_3",
+        "text": "Tôi sửa lại hạn của chính việc dashboard độ trễ hàng đợi xuất CSV: hạn 2026-12-18, không phải thứ Sáu tuần sau. Đây là cam kết cuối của tôi về dashboard. Tôi vẫn dùng mẫu sự kiện giả lập trước, và không cần đợi báo cáo từ môi trường có dữ liệu thật. Phần thời gian chờ phải có nhãn khác với phần thời gian chạy công việc."
+      },
+      {
+        "id": "SEG-0015",
+        "start": 443.27,
+        "end": 473.483,
+        "speaker_id": "speaker_5",
+        "text": "Trước khi nói tới quyền, tôi muốn hỏi cách mọi người hiểu về tệp đã tạo. Tệp nằm ở kho tạm không có nghĩa người dùng khác có thể tải được nếu biết đường dẫn. Hôm qua tôi thử xem một tệp của tài khoản khác bằng bộ dữ liệu giả. Một số yêu cầu nhận lỗi đúng, nhưng trường hợp tải lại bằng liên kết cũ thì kết quả chưa nhất quán."
+      },
+      {
+        "id": "SEG-0016",
+        "start": 474.033,
+        "end": 505.487,
+        "speaker_id": "speaker_5",
+        "text": "Tôi nêu vấn đề chưa giải quyết: liên kết tải lại tệp CSV cũ đôi lúc cho phép tài khoản khác truy cập. Đây là blocker mức cao của đợt xuất nội bộ. Chưa xác định được nguyên nhân nằm ở xác thực liên kết hay cách gắn tệp với chủ sở hữu. Đừng kết luận rằng thay hàng đợi tự động sửa được lỗi phân quyền này, vì đó là hai cơ chế khác nhau."
+      },
+      {
+        "id": "SEG-0017",
+        "start": 506.037,
+        "end": 538.319,
+        "speaker_id": "speaker_2",
+        "text": "Tôi có xem một ít log về lần tải lại nhưng chưa có đủ chuỗi sự kiện để chỉ ra thành phần gây lỗi. Trong log hiện tại, tên tài khoản được thay bằng mã thử nghiệm nên có thể đối chiếu mà không cần tiết lộ thông tin cá nhân. Nếu một bản ghi thiếu mã tương quan thì điều đó chỉ giới hạn khả năng phân tích, không chứng minh có hai người dùng giống nhau."
+      },
+      {
+        "id": "SEG-0018",
+        "start": 538.869,
+        "end": 569.082,
+        "speaker_id": "speaker_1",
+        "text": "Minh đang làm luồng tạo tệp, còn lỗi liên kết thuộc quyền truy cập. Tôi không muốn gộp hai việc này vào cùng một đầu việc vì đầu ra kiểm tra khác nhau. Thu có thể xác nhận ai sẽ phân tích đường dẫn tải lại hay không? Từ đầu cuộc họp tới giờ chúng ta mới nghe mô tả rủi ro, chưa có ai cam kết chịu trách nhiệm điều tra nó."
+      },
+      {
+        "id": "SEG-0019",
+        "start": 569.632,
+        "end": 598.604,
+        "speaker_id": "speaker_5",
+        "text": "Tôi, Thu, nhận điều tra việc liên kết tải lại CSV cũ cho phép tài khoản khác truy cập, ưu tiên cao, hạn thứ Sáu này. Đầu ra là báo cáo nguyên nhân và tái hiện bằng tài khoản thử nghiệm. Tôi chưa cam kết sửa xong vào thời điểm đó. Việc tôi nhận điều tra cũng không làm thay đổi tình trạng blocker đang mở mà tôi vừa nêu."
+      },
+      {
+        "id": "SEG-0020",
+        "start": 599.154,
+        "end": 630.608,
+        "speaker_id": "speaker_4",
+        "text": "Tôi nhận chạy kiểm thử hồi quy luồng xuất CSV bất đồng bộ trong tuần sau trên staging. Phạm vi gồm bộ lọc nhỏ, bộ lọc lớn, các ký tự đặc biệt và trạng thái công việc. Lịch của tôi là cả tuần, không phải riêng ngày thứ hai. Tôi không dùng dữ liệu khách hàng thật trong lần kiểm tra này. Kết quả sẽ phân biệt lỗi cũ đã đóng với lỗi mới xuất hiện."
+      },
+      {
+        "id": "SEG-0021",
+        "start": 631.158,
+        "end": 662.199,
+        "speaker_id": "speaker_1",
+        "text": "Tôi muốn chắc rằng việc kiểm thử này chỉ có một cam kết. Lúc nãy chúng ta đã nhắc tới mẫu CSV dấu phẩy, và bây giờ mẫu đó xuất hiện trong phạm vi kiểm thử hồi quy. Không có nghĩa Hà nhận một nhiệm vụ riêng để sửa dấu phẩy. Đó là một trường hợp kiểm thử của công việc đang mở, còn bản vá dấu phẩy đã được xác nhận trước cuộc họp."
+      },
+      {
+        "id": "SEG-0022",
+        "start": 662.749,
+        "end": 693.376,
+        "speaker_id": "speaker_4",
+        "text": "Đúng rồi. Tôi chỉ nhận một việc hồi quy luồng bất đồng bộ trên staging trong tuần sau, với phạm vi vừa nói. Nếu mẫu có dấu tiếng Việt thất bại thì báo cáo mới sẽ phản ánh kết quả đó. Hiện tại tôi không có căn cứ để nói lỗi đã tái xuất hiện. Chúng ta nên giữ mô tả kết quả trước đây riêng với dự đoán về lần chạy sắp tới."
+      },
+      {
+        "id": "SEG-0023",
+        "start": 693.926,
+        "end": 724.553,
+        "speaker_id": "speaker_3",
+        "text": "Tôi chuyển sang vấn đề lưu tệp. Khi người dùng tạo lại báo cáo nhiều lần, kho tạm có thể chứa nhiều phiên bản của cùng một bộ lọc. Một tệp báo cáo cũ có giá trị tại thời điểm nó được tạo nhưng không nhất thiết phản ánh dữ liệu mới nhất. Vì vậy thời hạn lưu và thời hạn của liên kết tải không nên bị viết thành cùng một khái niệm."
+      },
+      {
+        "id": "SEG-0024",
+        "start": 725.103,
+        "end": 756.143,
+        "speaker_id": "speaker_5",
+        "text": "Chính sách lưu bảy ngày từng được nhắc tới như một đề xuất, và lựa chọn còn lại là giữ tệp một ngày. Lưu lâu thuận tiện nếu người dùng đi công tác, nhưng tăng lượng tệp chứa thông tin cần bảo vệ. Đối với đợt nội bộ này, một ngày đủ cho mục đích thử nghiệm. Tôi đồng ý với một ngày, không phải mặc định cho mọi loại tài liệu trong công ty."
+      },
+      {
+        "id": "SEG-0025",
+        "start": 756.693,
+        "end": 786.492,
+        "speaker_id": "speaker_1",
+        "text": "Cả nhóm thống nhất giữ tệp CSV trong kho tạm tối đa một ngày đối với đợt xuất nội bộ, vì giảm thời gian tồn tại của dữ liệu nhạy cảm. Phương án giữ bảy ngày đã xem xét nhưng không chọn. Đây là quy định lưu tệp, không phải deadline của bất kỳ công việc nào. Liên kết tải vẫn phải được kiểm soát quyền độc lập với thời hạn lưu."
+      },
+      {
+        "id": "SEG-0026",
+        "start": 787.042,
+        "end": 818.083,
+        "speaker_id": "speaker_2",
+        "text": "Tôi giải thích thêm về mốc một ngày. Mốc này tính từ lúc tệp được tạo, không tính từ lúc người dùng mở tệp lần đầu. Nếu đồng hồ của hai máy có sai lệch nhỏ thì hệ thống vẫn cần nhất quán với nguồn thời gian đã chọn. Tôi chưa đề xuất thay đổi cơ sở dữ liệu khác để xử lý chuyện đó; hiện chỉ đang giải thích ý nghĩa của chính sách."
+      },
+      {
+        "id": "SEG-0027",
+        "start": 818.633,
+        "end": 848.432,
+        "speaker_id": "speaker_3",
+        "text": "Tôi nhận chuẩn bị quy trình dọn tệp CSV hết hạn trong kho tạm, sau khi môi trường hàng đợi được bàn giao. Đó là một cam kết, nhưng hiện chưa có ngày bàn giao nên tôi không chốt ngày lịch. Công việc của tôi không bao gồm việc xóa dữ liệu gốc trong cơ sở dữ liệu; chỉ dọn bản sao xuất ra trong kho tạm theo chính sách một ngày."
+      },
+      {
+        "id": "SEG-0028",
+        "start": 848.982,
+        "end": 880.437,
+        "speaker_id": "speaker_1",
+        "text": "Mốc bàn giao mà Duy vừa nêu là mốc bắt đầu phụ thuộc, không phải một ngày có thể suy ra từ hạn của Minh. Hạn ngày mai là hạn của phần luồng xử lý, chưa phải ngày xác nhận toàn bộ môi trường hàng đợi đủ điều kiện bàn giao. Nếu ghép hai mốc đó lại thì chúng ta sẽ có một deadline tưởng như hợp lý nhưng không hề được nói trong cuộc họp."
+      },
+      {
+        "id": "SEG-0029",
+        "start": 880.987,
+        "end": 911.614,
+        "speaker_id": "speaker_5",
+        "text": "Tôi còn một câu hỏi chưa giải quyết: bản ghi audit có đủ thông tin để phân biệt người tạo CSV với người thực sự tải CSV hay không? Hiện báo cáo thử chỉ có mã công việc, thiếu sự kiện tải ở một số trường hợp. Tôi nêu câu hỏi này ở mức medium, vì cần hoàn thiện truy vết nội bộ nhưng nó khác với blocker truy cập trái phép đã nêu."
+      },
+      {
+        "id": "SEG-0030",
+        "start": 912.164,
+        "end": 941.135,
+        "speaker_id": "speaker_3",
+        "text": "Tôi thấy câu hỏi này cần tách riêng. Một mã công việc có thể được tạo thành công mà người dùng không tải tệp nào, cho nên đếm số công việc không thay thế được số lần tải. Dữ liệu dashboard độ trễ của tôi không nhằm chứng minh ai đã tải một tệp. Cần giữ sự khác biệt này khi đọc số liệu về hoạt động của hệ thống."
+      },
+      {
+        "id": "SEG-0031",
+        "start": 941.685,
+        "end": 971.484,
+        "speaker_id": "speaker_2",
+        "text": "Có người hỏi ở cuộc họp trước rằng tệp có tên trùng nhau sẽ ghi đè. Lỗi đó đã được sửa bằng mã công việc riêng và đã kiểm tra lại từ hôm qua. Tôi nhắc lại để tránh nhầm nó với lỗi liên kết tải lại. Tên giống nhau không còn làm ghi đè trong bộ mẫu đã thử, nhưng chúng ta chưa có kết quả mới về quyền truy cập."
+      },
+      {
+        "id": "SEG-0032",
+        "start": 972.034,
+        "end": 1000.591,
+        "speaker_id": "speaker_4",
+        "text": "Trong bộ kiểm thử hiện tại, một mẫu dùng tài khoản A tạo tệp còn tài khoản B thử tải. Mẫu khác dùng cùng tài khoản tạo hai báo cáo có bộ lọc khác nhau. Hai trường hợp có mục đích khác nhau; nếu chỉ xem kết quả tải được hay không thì có thể bỏ qua sự khác biệt về người dùng và dữ liệu được phép xem."
+      },
+      {
+        "id": "SEG-0033",
+        "start": 1001.141,
+        "end": 1033.424,
+        "speaker_id": "speaker_1",
+        "text": "Về phạm vi thử nghiệm, tôi chốt chính thức chỉ cho phép tài khoản nhân viên đã được cấp quyền xuất CSV tham gia đợt nội bộ, vì quyền đọc danh sách không đồng nghĩa quyền tải toàn bộ. Tài khoản đối tác không tham gia. Quyết định này không thay thế việc kiểm tra kỹ thuật liên kết tải lại; vấn đề liên kết cũ vẫn mở cho tới khi có bằng chứng sửa và kiểm thử."
+      },
+      {
+        "id": "SEG-0034",
+        "start": 1033.974,
+        "end": 1065.014,
+        "speaker_id": "speaker_5",
+        "text": "Điều đó có nghĩa danh sách đối tượng thử nghiệm được giới hạn ngay từ đầu. Không nên hiểu đây là thay đổi vĩnh viễn cho tất cả sản phẩm. Có nhóm chỉ cần xem báo cáo tổng hợp mà không cần nhận dữ liệu chi tiết, nên quyền tải xuống có thể khác giữa các vai trò. Tôi không có đề xuất cụ thể về việc mở cho đối tác trong cuộc họp này."
+      },
+      {
+        "id": "SEG-0035",
+        "start": 1065.564,
+        "end": 1094.122,
+        "speaker_id": "speaker_4",
+        "text": "Tôi nhận soạn hướng dẫn đọc báo cáo kiểm thử xuất CSV nội bộ cho đội hỗ trợ. Hiện tôi chưa chốt deadline. Hướng dẫn chỉ giải thích trạng thái và cách nhận biết thông báo lỗi, không yêu cầu đội hỗ trợ được cấp quyền đọc dữ liệu khách hàng. Đây là đầu ra tài liệu khác với việc chạy hồi quy mà tôi đã nhận trước đó."
+      },
+      {
+        "id": "SEG-0036",
+        "start": 1094.672,
+        "end": 1124.885,
+        "speaker_id": "speaker_1",
+        "text": "Một người từng gợi ý trong tài liệu rằng có thể bỏ CSV để chuyển hẳn sang XLSX. Tôi đưa ý đó ra để mọi người hiểu bối cảnh, nhưng hôm nay chúng ta không chọn thay đổi định dạng. Nếu có đánh giá về XLSX sau này thì cần xem nhu cầu của người dùng, không phải cứ thêm định dạng là giải quyết được lỗi liên kết hoặc thời gian chờ."
+      },
+      {
+        "id": "SEG-0037",
+        "start": 1125.435,
+        "end": 1158.959,
+        "speaker_id": "speaker_2",
+        "text": "CSV hiện được dùng trong một số quy trình nhập dữ liệu khác. Việc đổi định dạng có thể ảnh hưởng đến cách các nhóm đó đọc kết quả. Tôi không nhận xây dựng XLSX, vì đầu ra đã thống nhất của tôi là luồng bất đồng bộ vẫn trả CSV. Có thể người nghe nhầm rằng vì có chữ báo cáo thì tất cả định dạng đều thuộc cùng một nhiệm vụ, nhưng ở đây phạm vi đã rất rõ."
+      },
+      {
+        "id": "SEG-0038",
+        "start": 1159.509,
+        "end": 1188.066,
+        "speaker_id": "speaker_3",
+        "text": "Tôi chưa có ngày bật chính thức production. Mọi người không nên lấy ngày hết hạn của dashboard hoặc hạn kiểm thử làm ngày phát hành. Các mốc đó là mốc hoàn thành từng đầu ra. Phần production nằm ngoài phạm vi đợt nội bộ tháng mười hai đang bàn, và chúng ta chưa nhận được xác nhận cho phạm vi mở rộng đó từ những bên liên quan."
+      },
+      {
+        "id": "SEG-0039",
+        "start": 1188.616,
+        "end": 1221.312,
+        "speaker_id": "speaker_5",
+        "text": "Tôi xác nhận hai vấn đề còn mở là truy cập qua liên kết tải lại và thiếu sự kiện audit tải tệp. Chúng có liên quan đến truy vết nhưng không phải cùng một lỗi. Chỉ có vấn đề liên kết được tôi nhận điều tra, chưa ai nhận một cam kết cụ thể cho câu hỏi audit. Việc giữ câu hỏi audit ở mức medium không đồng nghĩa chúng ta đã có kết luận về nguyên nhân."
+      },
+      {
+        "id": "SEG-0040",
+        "start": 1221.862,
+        "end": 1266.147,
+        "speaker_id": "speaker_5",
+        "text": "Một lưu ý nữa là lần bàn giao cho hỗ trợ có thể cần một tệp minh họa. Tôi không muốn dùng tệp có dữ liệu thật để minh họa, kể cả khi người nhận có quyền xem. Chúng ta đã có bộ mẫu giả, nhưng có một cột nhãn tài khoản chưa được kiểm tra xem có vô tình chứa tên thật hay không. Nếu Thu chưa xác nhận mẫu đã được ẩn danh thì việc phát hành tệp minh họa không được tiến hành. Đây là điều kiện áp dụng riêng cho tệp minh họa, không phải quyết định hoãn toàn bộ chức năng xuất."
+      },
+      {
+        "id": "SEG-0041",
+        "start": 1266.697,
+        "end": 1303.946,
+        "speaker_id": "speaker_4",
+        "text": "Tôi nhận phát hành tệp CSV minh họa cho đội hỗ trợ nếu Thu xác nhận mẫu đã được ẩn danh, hạn 2026-12-22. Tôi cam kết với điều kiện đó, không phát hành nếu điều kiện chưa đạt. Đây là đầu ra riêng với hướng dẫn đọc báo cáo mà tôi nhận trước. Mốc ngày hai mươi hai là hạn phát hành tệp minh họa nếu được phép, không phải thời điểm Thu cam kết xác nhận ẩn danh. Chưa có ai xác nhận rằng mẫu đã đạt yêu cầu."
+      },
+      {
+        "id": "SEG-0042",
+        "start": 1304.496,
+        "end": 1338.434,
+        "speaker_id": "speaker_1",
+        "text": "Tôi ghi nhận cam kết có điều kiện của Hà. Nếu bỏ điều kiện thì người đọc sẽ tưởng Hà được phép đưa tệp ra bất kể nội dung; đó là thay đổi ý nghĩa nghiệp vụ. Cũng không được biến lời nhắc về kiểm tra ẩn danh thành một cam kết riêng của Thu có hạn ngày hai mươi hai, vì Thu chưa nhận việc ấy tại đây. Phần quyết định giới hạn quyền xuất của nhân viên vẫn giữ nguyên."
+      },
+      {
+        "id": "SEG-0043",
+        "start": 1338.984,
+        "end": 1367.955,
+        "speaker_id": null,
+        "text": "Tôi nhận chuẩn bị danh sách mã lỗi giả lập cho luồng tải CSV nội bộ. Tôi chưa chốt deadline. Đầu ra chỉ là danh sách mã lỗi để dùng trong diễn tập, không phải thay đổi hệ thống. Xin lỗi lúc nãy mic của tôi không nhận nhãn người nói. Tôi chưa nhắc tên mình trong đoạn này, nhưng xác nhận vẫn nhận trách nhiệm làm danh sách đó."
+      },
+      {
+        "id": "SEG-0044",
+        "start": 1368.505,
+        "end": 1399.546,
+        "speaker_id": "speaker_1",
+        "text": "Tôi nghe rõ có người nhận danh sách mã lỗi nhưng nhãn người nói của đoạn vừa rồi không hiện. Không gán tên từ vị trí ngồi hoặc từ nhóm chuyên môn mà mọi người đã trao đổi trước đó. Cam kết danh sách mã lỗi vẫn được ghi, còn người phụ trách chưa xác định được từ bản ghi. Việc này khác với hướng dẫn cho hỗ trợ và khác với dashboard độ trễ."
+      },
+      {
+        "id": "SEG-0045",
+        "start": 1400.096,
+        "end": 1439.0,
+        "speaker_id": "speaker_1",
+        "text": "Tóm lại, đã thay phương án đồng bộ bằng hàng đợi cho nội bộ, giới hạn lưu tệp một ngày và chỉ cho nhân viên có quyền xuất tham gia. Minh làm luồng, Duy làm dashboard và quy trình dọn tệp, Hà chạy hồi quy và soạn hướng dẫn, Thu điều tra liên kết. Thêm cam kết phát hành tệp minh họa có điều kiện và danh sách mã lỗi chưa xác định người phụ trách. Hai vấn đề vẫn mở. Ngày production chưa được chốt và phương án XLSX chỉ là gợi ý."
+      }
+    ]
+  },
+  "extraction": {
+    "output_language": "vi",
+    "requested_modules": [
+      "meeting_summary",
+      "action_items",
+      "decision_log",
+      "open_issues"
+    ]
+  }
+}

@@ -1,0 +1,133 @@
+{
+  "contract_version": "1.0",
+  "request_id": "eval-llm05-EASY-05-grouped",
+  "meeting": {
+    "id": "meeting-llm05-EASY-05",
+    "title": "Lập lịch kiểm thử hồi quy",
+    "anchor_date": "2026-11-23",
+    "timezone": "Asia/Ho_Chi_Minh",
+    "duration_seconds": 300.0,
+    "participants": [
+      {
+        "id": "participant-speaker_1",
+        "display_name": "Trang",
+        "speaker_ids": [
+          "speaker_1"
+        ]
+      },
+      {
+        "id": "participant-speaker_2",
+        "display_name": "Phúc",
+        "speaker_ids": [
+          "speaker_2"
+        ]
+      },
+      {
+        "id": "participant-speaker_3",
+        "display_name": "Đức",
+        "speaker_ids": [
+          "speaker_3"
+        ]
+      }
+    ]
+  },
+  "transcript": {
+    "revision_id": "transcript-EASY-05-r1",
+    "language": "vi",
+    "segments": [
+      {
+        "id": "SEG-0001",
+        "start": 1.0,
+        "end": 27.993,
+        "speaker_id": "speaker_1",
+        "text": "Mình muốn thống nhất thời gian cho các công việc kiểm thử hồi quy. Các mốc trong buổi này đều tính theo ngày họp, trừ khi người nói nêu ngày đầy đủ. Nhóm chỉ bàn môi trường staging, không bàn lịch phát hành production."
+      },
+      {
+        "id": "SEG-0002",
+        "start": 28.593,
+        "end": 51.905,
+        "speaker_id": "speaker_2",
+        "text": "Tôi nhận chạy bộ test API trong tuần sau. Nói chính xác, deadline của công việc là tuần sau, chưa chốt ngày nào trong tuần đó. Tôi không muốn biến khoảng một tuần thành một ngày cụ thể."
+      },
+      {
+        "id": "SEG-0003",
+        "start": 52.505,
+        "end": 77.657,
+        "speaker_id": "speaker_3",
+        "text": "Tôi nhận kiểm tra luồng đăng nhập trong vòng 3 ngày. Mốc bắt đầu là hôm nay, ngày họp này. Việc này được cam kết, không chỉ là đề xuất. Các lỗi tìm thấy sẽ được ghi vào báo cáo riêng."
+      },
+      {
+        "id": "SEG-0004",
+        "start": 78.257,
+        "end": 101.569,
+        "speaker_id": "speaker_1",
+        "text": "Cảm ơn hai bạn. Lúc chuẩn bị tôi đã ghi nháp mốc 2026-11-26 cho phần báo cáo, nhưng bản nháp đó không phải deadline được xác nhận. Chúng ta cần nghe người nhận việc nói rõ mốc cuối."
+      },
+      {
+        "id": "SEG-0005",
+        "start": 102.169,
+        "end": 124.868,
+        "speaker_id": "speaker_2",
+        "text": "Tôi cũng nhận tổng hợp báo cáo kết quả test, hạn 2026-12-02. Mốc này thay thế bản nháp 2026-11-26 vừa nhắc. Báo cáo là công việc khác với chạy test API, không gộp hai việc thành một."
+      },
+      {
+        "id": "SEG-0006",
+        "start": 125.468,
+        "end": 152.461,
+        "speaker_id": "speaker_3",
+        "text": "Tôi xác nhận rằng đã hoàn tất việc cài bộ công cụ test từ hôm trước. Không cần tạo action item cài công cụ nữa. Buổi này tôi chỉ nhận kiểm tra đăng nhập, còn báo cáo tổng hợp là việc Phúc đã nhận."
+      },
+      {
+        "id": "SEG-0007",
+        "start": 153.061,
+        "end": 178.213,
+        "speaker_id": "speaker_1",
+        "text": "Cả nhóm thống nhất chỉ chạy hồi quy trên staging trong đợt này để không ảnh hưởng production. Đây là quyết định chính thức. Phương án chạy trực tiếp trên production không được chọn vì có thể ảnh hưởng người dùng."
+      },
+      {
+        "id": "SEG-0008",
+        "start": 178.813,
+        "end": 203.352,
+        "speaker_id": "speaker_3",
+        "text": "Tôi nêu một vấn đề mở: hiện chưa biết tài khoản kiểm thử có đủ quyền cho luồng đăng nhập quản trị không. Tôi chưa xác nhận được quyền và chưa có câu trả lời từ quản trị hệ thống."
+      },
+      {
+        "id": "SEG-0009",
+        "start": 203.952,
+        "end": 227.877,
+        "speaker_id": "speaker_2",
+        "text": "Về deadline tuần sau, tôi xác nhận mốc thời gian tương đối tính từ buổi họp hôm nay. Đừng dùng thời điểm chạy phần mềm để tính ngày. Tôi chưa chọn thứ Hai hay thứ Sáu trong khoảng đó."
+      },
+      {
+        "id": "SEG-0010",
+        "start": 228.477,
+        "end": 253.63,
+        "speaker_id": "speaker_1",
+        "text": "Tôi ghi nhận ba công việc đang chờ: chạy test API, kiểm tra đăng nhập và tổng hợp báo cáo. Không có công việc cài công cụ đang chờ. Vấn đề quyền tài khoản quản trị vẫn chưa được giải quyết."
+      },
+      {
+        "id": "SEG-0011",
+        "start": 254.23,
+        "end": 278.769,
+        "speaker_id": "speaker_3",
+        "text": "Đúng rồi. Tôi nhắc lại trong vòng 3 ngày là một khoảng thời gian, không phải mốc ngày cuối duy nhất. Nhóm chưa chốt một ngày cụ thể trong khoảng. Kết quả cần giữ đúng cách chúng ta cam kết."
+      },
+      {
+        "id": "SEG-0012",
+        "start": 279.369,
+        "end": 299.0,
+        "speaker_id": "speaker_1",
+        "text": "Vậy buổi họp kết thúc. Quyết định staging giữ nguyên, các mốc thời gian đã được xác nhận, và không có thay đổi nào về phạm vi production. Cảm ơn mọi người."
+      }
+    ]
+  },
+  "extraction": {
+    "output_language": "vi",
+    "requested_modules": [
+      "meeting_summary",
+      "action_items",
+      "decision_log",
+      "open_issues"
+    ]
+  }
+}

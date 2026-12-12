@@ -1,0 +1,115 @@
+{
+  "schema_version": 2,
+  "audio_id": "dda731f7-9f4b-55ea-8e30-70a8587c8fa2",
+  "language": "vi",
+  "timeline": "source",
+  "source_audio_start_sec": 0.0,
+  "duration_sec": 300.0,
+  "text": "Hôm nay bàn về việc chuẩn bị tài liệu bàn giao cho nhóm QA. Chúng ta đã có bản mô tả API nhưng chưa có hướng dẫn chạy môi trường thử. Tôi muốn ghi rõ phần nào đã nhận và phần nào chỉ là ý tưởng.\nTôi nhận viết hướng dẫn chạy môi trường staging sau khi QA duyệt cấu hình. Đây là cam kết thực sự của tôi, nhưng chỉ có thể thực hiện khi QA duyệt cấu hình. Chưa ai biết ngày QA sẽ duyệt.\nTôi nhận cập nhật sơ đồ luồng đăng nhập. Tôi chưa hẹn ngày hoàn thành. Bản sơ đồ cần mô tả đúng luồng hiện có chứ không thêm những tính năng đang được đề xuất cho phiên bản tiếp theo.\nVới tài liệu API, chúng ta thống nhất dùng Markdown cho bộ tài liệu bàn giao QA. Lý do là các thành viên cần đọc và review trực tiếp trong Git. Phương án xuất Word chỉ được cân nhắc, không chọn.\nNếu sau này có thêm ngân sách, tôi có thể thử một công cụ sinh tài liệu tự động. Tôi chưa cam kết thực hiện việc đó và cũng chưa được giao. Hãy phân biệt lời đề xuất có điều kiện này với phần hướng dẫn staging tôi đã nhận.\nTôi nêu vấn đề chưa giải quyết: chưa biết QA sẽ sử dụng bộ dữ liệu mẫu nào để kiểm thử. Hiện có vài bộ dữ liệu tham khảo, nhưng không có bộ nào được xác nhận phù hợp cho việc bàn giao.\nMình đồng ý giữ câu hỏi bộ dữ liệu mẫu ở trạng thái mở. Chưa có ai nhận xử lý câu hỏi này. Chúng ta cũng không được tự coi ngày duyệt cấu hình là một ngày cụ thể vì QA chưa hẹn.\nVề tài liệu staging, điều kiện QA duyệt cấu hình là bắt buộc. Nếu cấu hình chưa được duyệt, tôi chưa thể viết hướng dẫn chính thức. Mốc này là một dependency, không phải một ngày trên lịch.\nTôi nhắc lại phần sơ đồ đăng nhập là một công việc duy nhất. Tôi đã nhận nhưng không có deadline, nên nếu biên bản tự gán ngày mai thì sẽ sai. Mọi người có thể review sơ đồ sau khi nó được tạo.\nChúng ta cũng không quyết định công cụ tự sinh tài liệu. Phần xuất bản bằng Markdown chỉ áp dụng bộ tài liệu bàn giao QA, không phải toàn bộ tài liệu của công ty. Việc này đã được mọi người đồng ý.\nOK, phần hướng dẫn staging tôi đã nhận có điều kiện đã nêu. Tôi chưa nói thêm deadline hay mức ưu tiên. Tôi muốn tránh việc hệ thống hiểu nhầm câu sau khi QA duyệt thành ngày họp cộng một ngày.\nTóm lại có hai cam kết tài liệu, một quyết định định dạng và một câu hỏi chưa giải quyết về dữ liệu kiểm thử. Các ý tưởng về tự động hóa không phải cam kết. Buổi họp kết thúc ở đây.",
+  "speakers": [
+    {
+      "id": "speaker_1",
+      "name": "speaker_1"
+    },
+    {
+      "id": "speaker_2",
+      "name": "speaker_2"
+    },
+    {
+      "id": "speaker_3",
+      "name": "speaker_3"
+    }
+  ],
+  "warnings": [
+    "Fully synthetic written transcript; no audio recording or ASR was used. Segment timestamps are simulated."
+  ],
+  "models": {
+    "transcription_and_diarization": "synthetic-handwritten-no-asr"
+  },
+  "segments": [
+    {
+      "id": "SEG-0001",
+      "start": 1.0,
+      "end": 27.18,
+      "speaker": "speaker_1",
+      "text": "Hôm nay bàn về việc chuẩn bị tài liệu bàn giao cho nhóm QA. Chúng ta đã có bản mô tả API nhưng chưa có hướng dẫn chạy môi trường thử. Tôi muốn ghi rõ phần nào đã nhận và phần nào chỉ là ý tưởng."
+    },
+    {
+      "id": "SEG-0002",
+      "start": 27.78,
+      "end": 51.115,
+      "speaker": "speaker_2",
+      "text": "Tôi nhận viết hướng dẫn chạy môi trường staging sau khi QA duyệt cấu hình. Đây là cam kết thực sự của tôi, nhưng chỉ có thể thực hiện khi QA duyệt cấu hình. Chưa ai biết ngày QA sẽ duyệt."
+    },
+    {
+      "id": "SEG-0003",
+      "start": 51.715,
+      "end": 74.481,
+      "speaker": "speaker_3",
+      "text": "Tôi nhận cập nhật sơ đồ luồng đăng nhập. Tôi chưa hẹn ngày hoàn thành. Bản sơ đồ cần mô tả đúng luồng hiện có chứ không thêm những tính năng đang được đề xuất cho phiên bản tiếp theo."
+    },
+    {
+      "id": "SEG-0004",
+      "start": 75.081,
+      "end": 98.416,
+      "speaker": "speaker_1",
+      "text": "Với tài liệu API, chúng ta thống nhất dùng Markdown cho bộ tài liệu bàn giao QA. Lý do là các thành viên cần đọc và review trực tiếp trong Git. Phương án xuất Word chỉ được cân nhắc, không chọn."
+    },
+    {
+      "id": "SEG-0005",
+      "start": 99.016,
+      "end": 127.473,
+      "speaker": "speaker_2",
+      "text": "Nếu sau này có thêm ngân sách, tôi có thể thử một công cụ sinh tài liệu tự động. Tôi chưa cam kết thực hiện việc đó và cũng chưa được giao. Hãy phân biệt lời đề xuất có điều kiện này với phần hướng dẫn staging tôi đã nhận."
+    },
+    {
+      "id": "SEG-0006",
+      "start": 128.073,
+      "end": 152.546,
+      "speaker": "speaker_3",
+      "text": "Tôi nêu vấn đề chưa giải quyết: chưa biết QA sẽ sử dụng bộ dữ liệu mẫu nào để kiểm thử. Hiện có vài bộ dữ liệu tham khảo, nhưng không có bộ nào được xác nhận phù hợp cho việc bàn giao."
+    },
+    {
+      "id": "SEG-0007",
+      "start": 153.146,
+      "end": 177.619,
+      "speaker": "speaker_1",
+      "text": "Mình đồng ý giữ câu hỏi bộ dữ liệu mẫu ở trạng thái mở. Chưa có ai nhận xử lý câu hỏi này. Chúng ta cũng không được tự coi ngày duyệt cấu hình là một ngày cụ thể vì QA chưa hẹn."
+    },
+    {
+      "id": "SEG-0008",
+      "start": 178.219,
+      "end": 199.846,
+      "speaker": "speaker_2",
+      "text": "Về tài liệu staging, điều kiện QA duyệt cấu hình là bắt buộc. Nếu cấu hình chưa được duyệt, tôi chưa thể viết hướng dẫn chính thức. Mốc này là một dependency, không phải một ngày trên lịch."
+    },
+    {
+      "id": "SEG-0009",
+      "start": 200.446,
+      "end": 225.488,
+      "speaker": "speaker_3",
+      "text": "Tôi nhắc lại phần sơ đồ đăng nhập là một công việc duy nhất. Tôi đã nhận nhưng không có deadline, nên nếu biên bản tự gán ngày mai thì sẽ sai. Mọi người có thể review sơ đồ sau khi nó được tạo."
+    },
+    {
+      "id": "SEG-0010",
+      "start": 226.088,
+      "end": 250.561,
+      "speaker": "speaker_1",
+      "text": "Chúng ta cũng không quyết định công cụ tự sinh tài liệu. Phần xuất bản bằng Markdown chỉ áp dụng bộ tài liệu bàn giao QA, không phải toàn bộ tài liệu của công ty. Việc này đã được mọi người đồng ý."
+    },
+    {
+      "id": "SEG-0011",
+      "start": 251.161,
+      "end": 274.496,
+      "speaker": "speaker_2",
+      "text": "OK, phần hướng dẫn staging tôi đã nhận có điều kiện đã nêu. Tôi chưa nói thêm deadline hay mức ưu tiên. Tôi muốn tránh việc hệ thống hiểu nhầm câu sau khi QA duyệt thành ngày họp cộng một ngày."
+    },
+    {
+      "id": "SEG-0012",
+      "start": 275.096,
+      "end": 299.0,
+      "speaker": "speaker_1",
+      "text": "Tóm lại có hai cam kết tài liệu, một quyết định định dạng và một câu hỏi chưa giải quyết về dữ liệu kiểm thử. Các ý tưởng về tự động hóa không phải cam kết. Buổi họp kết thúc ở đây."
+    }
+  ]
+}

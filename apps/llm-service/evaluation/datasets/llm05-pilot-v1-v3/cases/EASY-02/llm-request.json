@@ -1,0 +1,133 @@
+{
+  "contract_version": "1.0",
+  "request_id": "eval-llm05-EASY-02-grouped",
+  "meeting": {
+    "id": "meeting-llm05-EASY-02",
+    "title": "Chốt phương án xác thực",
+    "anchor_date": "2026-11-17",
+    "timezone": "Asia/Ho_Chi_Minh",
+    "duration_seconds": 300.0,
+    "participants": [
+      {
+        "id": "participant-speaker_1",
+        "display_name": "Vy",
+        "speaker_ids": [
+          "speaker_1"
+        ]
+      },
+      {
+        "id": "participant-speaker_2",
+        "display_name": "Quân",
+        "speaker_ids": [
+          "speaker_2"
+        ]
+      },
+      {
+        "id": "participant-speaker_3",
+        "display_name": "Mai",
+        "speaker_ids": [
+          "speaker_3"
+        ]
+      }
+    ]
+  },
+  "transcript": {
+    "revision_id": "transcript-EASY-02-r1",
+    "language": "vi",
+    "segments": [
+      {
+        "id": "SEG-0001",
+        "start": 1.0,
+        "end": 25.93,
+        "speaker_id": "speaker_1",
+        "text": "Hôm nay chúng ta xem lại cách xác thực tài khoản ở môi trường staging. Buổi trao đổi trước có nhiều ý kiến khác nhau, nên tôi muốn tách rõ đề xuất, phương án đã thống nhất và những lựa chọn không còn hiệu lực."
+      },
+      {
+        "id": "SEG-0002",
+        "start": 26.53,
+        "end": 51.459,
+        "speaker_id": "speaker_2",
+        "text": "Phương án ban đầu của tôi là dùng session lưu trong bộ nhớ. Cách này dễ dựng trong một tiến trình nhưng khi mở rộng nhiều instance thì sẽ khó giữ trạng thái. Tôi chỉ trình bày ưu nhược điểm, chưa nhận triển khai gì."
+      },
+      {
+        "id": "SEG-0003",
+        "start": 52.059,
+        "end": 75.327,
+        "speaker_id": "speaker_3",
+        "text": "Tôi từng đề xuất JWT. Nhóm có thể đưa thông tin phiên vào token, nhưng câu hỏi thu hồi token vẫn đáng lưu ý. Hôm nay tôi chỉ giải thích lựa chọn, không có yêu cầu tạo ticket hoặc giao việc mới."
+      },
+      {
+        "id": "SEG-0004",
+        "start": 75.927,
+        "end": 98.087,
+        "speaker_id": "speaker_1",
+        "text": "Ở thời điểm này, tôi chốt dùng JWT cho staging. Đây là quyết định tạm thời của tôi lúc bắt đầu cuộc họp; mọi người cứ phản biện nếu còn căn cứ. Phạm vi không bao gồm môi trường production."
+      },
+      {
+        "id": "SEG-0005",
+        "start": 98.687,
+        "end": 124.724,
+        "speaker_id": "speaker_2",
+        "text": "Sau khi nghe ý kiến đó, tôi mở lại tài liệu yêu cầu. Tài liệu nói staging phải hỗ trợ thu hồi phiên ngay lập tức trong lúc thử nghiệm. Nếu chỉ dùng JWT tự chứa thì sẽ phải thiết kế thêm cách quản lý thu hồi."
+      },
+      {
+        "id": "SEG-0006",
+        "start": 125.324,
+        "end": 150.254,
+        "speaker_id": "speaker_3",
+        "text": "Tôi đồng ý rằng thu hồi ngay là điều kiện bắt buộc. Session lưu trong Redis phù hợp hơn vì có thể xóa phiên tập trung. Đây là phương án thay thế cho JWT, chứ không phải yêu cầu bật đồng thời hai cơ chế."
+      },
+      {
+        "id": "SEG-0007",
+        "start": 150.854,
+        "end": 175.23,
+        "speaker_id": "speaker_1",
+        "text": "Tôi sửa quyết định lúc nãy: hủy phương án JWT đã chốt ở đầu buổi. Cả nhóm thống nhất dùng session lưu trong Redis cho staging vì cần thu hồi phiên ngay lập tức. Đây là quyết định cuối cùng, chỉ áp dụng staging."
+      },
+      {
+        "id": "SEG-0008",
+        "start": 175.83,
+        "end": 199.097,
+        "speaker_id": "speaker_2",
+        "text": "Tôi đồng ý với quyết định cuối cùng. Việc dùng Redis đã được thử trên mô hình mẫu từ trước, nhưng đó không phải một cam kết mới của tôi. Mọi việc triển khai chính thức sẽ được giao ở buổi khác."
+      },
+      {
+        "id": "SEG-0009",
+        "start": 199.697,
+        "end": 227.397,
+        "speaker_id": "speaker_3",
+        "text": "Còn một đề xuất là chuyển cả production sang cơ chế này. Tôi nghĩ chưa nên ghi thành quyết định vì nhóm chưa thảo luận yêu cầu production. Chúng ta có thể giữ đó là ý tưởng tham khảo, không phải vấn đề mở cần xử lý trong buổi này."
+      },
+      {
+        "id": "SEG-0010",
+        "start": 227.997,
+        "end": 251.265,
+        "speaker_id": "speaker_1",
+        "text": "Đúng, hôm nay chỉ quyết định phạm vi staging. Không có nhiệm vụ mới được giao, không có lỗi hay câu hỏi nghiệp vụ nào còn mở trong phạm vi cuộc họp. Các ý tưởng ngoài phạm vi không phải cam kết."
+      },
+      {
+        "id": "SEG-0011",
+        "start": 251.865,
+        "end": 274.024,
+        "speaker_id": "speaker_2",
+        "text": "Tôi xác nhận nội dung vừa chốt. Bản mô hình cũ vẫn chỉ là tài liệu tham khảo, không phải yêu cầu dùng cả hai cơ chế cùng lúc. Quyết định ở đầu buổi đã bị thay thế hoàn toàn."
+      },
+      {
+        "id": "SEG-0012",
+        "start": 274.624,
+        "end": 299.0,
+        "speaker_id": "speaker_3",
+        "text": "Vậy biên bản chỉ cần phản ánh quyết định cuối, lý do thu hồi phiên tập trung và phạm vi staging. Không cần suy ra deadline hay người thực hiện. Cảm ơn mọi người đã làm rõ điểm khác biệt giữa các phương án."
+      }
+    ]
+  },
+  "extraction": {
+    "output_language": "vi",
+    "requested_modules": [
+      "meeting_summary",
+      "action_items",
+      "decision_log",
+      "open_issues"
+    ]
+  }
+}

@@ -1,0 +1,292 @@
+{
+  "description": "Diagnostic sidecar only; never sent to model. All events synthetic, not extracted from real audio. Count each interruption as one overlapping pair of speech segments.",
+  "total_events": 26,
+  "events": [
+    {
+      "case_id": "HARD-04",
+      "interrupted_segment_id": "SEG-0002",
+      "interjection_segment_id": "SEG-0003",
+      "interrupted_speaker": "speaker_2",
+      "interjection_speaker": "speaker_3",
+      "start_sec": 93.728,
+      "end_sec": 96.658,
+      "overlap_seconds": 2.93,
+      "interjection_text": "Lượt hỏi chưa phải lịch đặt."
+    },
+    {
+      "case_id": "HARD-04",
+      "interrupted_segment_id": "SEG-0005",
+      "interjection_segment_id": "SEG-0006",
+      "interrupted_speaker": "speaker_5",
+      "interjection_speaker": "speaker_3",
+      "start_sec": 187.553,
+      "end_sec": 191.576,
+      "overlap_seconds": 4.023,
+      "interjection_text": "Cùng người vẫn có thể có hai lịch."
+    },
+    {
+      "case_id": "HARD-04",
+      "interrupted_segment_id": "SEG-0008",
+      "interjection_segment_id": "SEG-0009",
+      "interrupted_speaker": "speaker_1",
+      "interjection_speaker": "speaker_2",
+      "start_sec": 281.378,
+      "end_sec": 284.854,
+      "overlap_seconds": 3.476,
+      "interjection_text": "Tôi thấy lượt hỏi làm đầy bảng."
+    },
+    {
+      "case_id": "HARD-04",
+      "interrupted_segment_id": "SEG-0011",
+      "interjection_segment_id": "SEG-0012",
+      "interrupted_speaker": "speaker_3",
+      "interjection_speaker": "speaker_5",
+      "start_sec": 371.923,
+      "end_sec": 375.399,
+      "overlap_seconds": 3.476,
+      "interjection_text": "Đúng, vẫn phải thử đặt đồng thời."
+    },
+    {
+      "case_id": "HARD-04",
+      "interrupted_segment_id": "SEG-0015",
+      "interjection_segment_id": "SEG-0016",
+      "interrupted_speaker": "speaker_4",
+      "interjection_speaker": "speaker_2",
+      "start_sec": 507.839,
+      "end_sec": 511.315,
+      "overlap_seconds": 3.476,
+      "interjection_text": "Đặt xong chưa có nghĩa đã tới."
+    },
+    {
+      "case_id": "HARD-04",
+      "interrupted_segment_id": "SEG-0019",
+      "interjection_segment_id": "SEG-0020",
+      "interrupted_speaker": "speaker_2",
+      "interjection_speaker": "speaker_5",
+      "start_sec": 647.035,
+      "end_sec": 650.511,
+      "overlap_seconds": 3.476,
+      "interjection_text": "Hai dòng giống chưa đủ kết luận."
+    },
+    {
+      "case_id": "HARD-04",
+      "interrupted_segment_id": "SEG-0022",
+      "interjection_segment_id": "SEG-0023",
+      "interrupted_speaker": "speaker_3",
+      "interjection_speaker": "speaker_1",
+      "start_sec": 737.034,
+      "end_sec": 740.51,
+      "overlap_seconds": 3.476,
+      "interjection_text": "Mười tám, chỉ việc điều tra nhé."
+    },
+    {
+      "case_id": "HARD-04",
+      "interrupted_segment_id": "SEG-0025",
+      "interjection_segment_id": "SEG-0026",
+      "interrupted_speaker": "speaker_4",
+      "interjection_speaker": "speaker_6",
+      "start_sec": 833.045,
+      "end_sec": 837.068,
+      "overlap_seconds": 4.023,
+      "interjection_text": "Giới hạn hiển thị, không xóa dữ liệu."
+    },
+    {
+      "case_id": "HARD-04",
+      "interrupted_segment_id": "SEG-0029",
+      "interjection_segment_id": "SEG-0030",
+      "interrupted_speaker": "speaker_2",
+      "interjection_speaker": "speaker_3",
+      "start_sec": 968.961,
+      "end_sec": 971.891,
+      "overlap_seconds": 2.93,
+      "interjection_text": "Có thể cache, nhưng chưa biết."
+    },
+    {
+      "case_id": "HARD-04",
+      "interrupted_segment_id": "SEG-0032",
+      "interjection_segment_id": "SEG-0033",
+      "interrupted_speaker": "speaker_4",
+      "interjection_speaker": "speaker_5",
+      "start_sec": 1060.6,
+      "end_sec": 1063.53,
+      "overlap_seconds": 2.93,
+      "interjection_text": "Lỗi thứ tự đã đóng rồi."
+    },
+    {
+      "case_id": "HARD-04",
+      "interrupted_segment_id": "SEG-0036",
+      "interjection_segment_id": "SEG-0037",
+      "interrupted_speaker": "speaker_2",
+      "interjection_speaker": "speaker_5",
+      "start_sec": 1192.691,
+      "end_sec": 1196.167,
+      "overlap_seconds": 3.476,
+      "interjection_text": "Bàn giao mới là mốc phụ thuộc."
+    },
+    {
+      "case_id": "HARD-04",
+      "interrupted_segment_id": "SEG-0040",
+      "interjection_segment_id": "SEG-0041",
+      "interrupted_speaker": "speaker_6",
+      "interjection_speaker": "speaker_1",
+      "start_sec": 1334.62,
+      "end_sec": 1338.096,
+      "overlap_seconds": 3.476,
+      "interjection_text": "Không có quyết định gửi ghi chú."
+    },
+    {
+      "case_id": "HARD-05",
+      "interrupted_segment_id": "SEG-0002",
+      "interjection_segment_id": "SEG-0003",
+      "interrupted_speaker": "speaker_3",
+      "interjection_speaker": "speaker_5",
+      "start_sec": 98.74,
+      "end_sec": 102.947,
+      "overlap_seconds": 4.207,
+      "interjection_text": "Đừng tính lượt hỏi là khách đã vào."
+    },
+    {
+      "case_id": "HARD-05",
+      "interrupted_segment_id": "SEG-0005",
+      "interjection_segment_id": "SEG-0006",
+      "interrupted_speaker": "speaker_6",
+      "interjection_speaker": "speaker_4",
+      "start_sec": 200.447,
+      "end_sec": 205.224,
+      "overlap_seconds": 4.777,
+      "interjection_text": "Truyền thông cũng cần phân biệt ba số đó."
+    },
+    {
+      "case_id": "HARD-05",
+      "interrupted_segment_id": "SEG-0008",
+      "interjection_segment_id": "SEG-0009",
+      "interrupted_speaker": "speaker_5",
+      "interjection_speaker": "speaker_3",
+      "start_sec": 301.585,
+      "end_sec": 304.653,
+      "overlap_seconds": 3.068,
+      "interjection_text": "Lối hỏi vẫn phải mở nhé."
+    },
+    {
+      "case_id": "HARD-05",
+      "interrupted_segment_id": "SEG-0011",
+      "interjection_segment_id": "SEG-0012",
+      "interrupted_speaker": "speaker_1",
+      "interjection_speaker": "speaker_4",
+      "start_sec": 397.596,
+      "end_sec": 402.373,
+      "overlap_seconds": 4.777,
+      "interjection_text": "Vậy tài liệu cũ phải hiểu là đã thay."
+    },
+    {
+      "case_id": "HARD-05",
+      "interrupted_segment_id": "SEG-0014",
+      "interjection_segment_id": "SEG-0015",
+      "interrupted_speaker": "speaker_5",
+      "interjection_speaker": "speaker_1",
+      "start_sec": 487.911,
+      "end_sec": 492.118,
+      "overlap_seconds": 4.207,
+      "interjection_text": "Bàn giao, không phải hạn vẽ sơ đồ."
+    },
+    {
+      "case_id": "HARD-05",
+      "interrupted_segment_id": "SEG-0017",
+      "interjection_segment_id": "SEG-0018",
+      "interrupted_speaker": "speaker_2",
+      "interjection_speaker": "speaker_6",
+      "start_sec": 585.061,
+      "end_sec": 589.268,
+      "overlap_seconds": 4.207,
+      "interjection_text": "Một vé một phiên, khác với hai phiên."
+    },
+    {
+      "case_id": "HARD-05",
+      "interrupted_segment_id": "SEG-0020",
+      "interjection_segment_id": "SEG-0021",
+      "interrupted_speaker": "speaker_1",
+      "interjection_speaker": "speaker_3",
+      "start_sec": 689.046,
+      "end_sec": 692.684,
+      "overlap_seconds": 3.638,
+      "interjection_text": "Đọc mã không phải xác nhận vào."
+    },
+    {
+      "case_id": "HARD-05",
+      "interrupted_segment_id": "SEG-0024",
+      "interjection_segment_id": "SEG-0025",
+      "interrupted_speaker": "speaker_2",
+      "interjection_speaker": "speaker_4",
+      "start_sec": 830.609,
+      "end_sec": 834.816,
+      "overlap_seconds": 4.207,
+      "interjection_text": "Khoan, đang nói màn hình thôi đúng không?"
+    },
+    {
+      "case_id": "HARD-05",
+      "interrupted_segment_id": "SEG-0027",
+      "interjection_segment_id": "SEG-0028",
+      "interrupted_speaker": "speaker_2",
+      "interjection_speaker": "speaker_6",
+      "start_sec": 923.201,
+      "end_sec": 926.839,
+      "overlap_seconds": 3.638,
+      "interjection_text": "Ngày tám là điều tra lỗi trùng."
+    },
+    {
+      "case_id": "HARD-05",
+      "interrupted_segment_id": "SEG-0030",
+      "interjection_segment_id": "SEG-0031",
+      "interrupted_speaker": "speaker_5",
+      "interjection_speaker": "speaker_3",
+      "start_sec": 1023.2,
+      "end_sec": 1027.407,
+      "overlap_seconds": 4.207,
+      "interjection_text": "Có mã vé thì không bắt cài app."
+    },
+    {
+      "case_id": "HARD-05",
+      "interrupted_segment_id": "SEG-0034",
+      "interjection_segment_id": "SEG-0035",
+      "interrupted_speaker": "speaker_6",
+      "interjection_speaker": "speaker_2",
+      "start_sec": 1169.889,
+      "end_sec": 1174.666,
+      "overlap_seconds": 4.777,
+      "interjection_text": "Không được xóa vé buổi chiều vì vé sáng."
+    },
+    {
+      "case_id": "HARD-05",
+      "interrupted_segment_id": "SEG-0037",
+      "interjection_segment_id": "SEG-0038",
+      "interrupted_speaker": "speaker_5",
+      "interjection_speaker": "speaker_3",
+      "start_sec": 1268.748,
+      "end_sec": 1272.955,
+      "overlap_seconds": 4.207,
+      "interjection_text": "Chưa chốt cách xử lý mất mạng dài."
+    },
+    {
+      "case_id": "HARD-05",
+      "interrupted_segment_id": "SEG-0039",
+      "interjection_segment_id": "SEG-0040",
+      "interrupted_speaker": "speaker_4",
+      "interjection_speaker": "speaker_1",
+      "start_sec": 1324.333,
+      "end_sec": 1329.11,
+      "overlap_seconds": 4.777,
+      "interjection_text": "Đó là ví dụ thử, không phải chỉ đạo."
+    },
+    {
+      "case_id": "HARD-05",
+      "interrupted_segment_id": "SEG-0043",
+      "interjection_segment_id": "SEG-0044",
+      "interrupted_speaker": "speaker_6",
+      "interjection_speaker": "speaker_1",
+      "start_sec": 1485.263,
+      "end_sec": 1488.901,
+      "overlap_seconds": 3.638,
+      "interjection_text": "Chỉ dùng số liệu diễn tập thôi."
+    }
+  ]
+}

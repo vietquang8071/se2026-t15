@@ -1,0 +1,343 @@
+{
+  "contract_version": "1.0",
+  "request_id": "eval-llm05-HARD-03-grouped",
+  "meeting": {
+    "id": "meeting-llm05-HARD-03",
+    "title": "Quy trình tiếp nhận và đối soát hàng trả lại tại kho",
+    "anchor_date": "2028-02-28",
+    "timezone": "Asia/Ho_Chi_Minh",
+    "duration_seconds": 1320.0,
+    "participants": [
+      {
+        "id": "participant-speaker_1",
+        "display_name": "Trang",
+        "speaker_ids": [
+          "speaker_1"
+        ]
+      },
+      {
+        "id": "participant-speaker_2",
+        "display_name": "Lâm",
+        "speaker_ids": [
+          "speaker_2"
+        ]
+      },
+      {
+        "id": "participant-speaker_3",
+        "display_name": "Bình",
+        "speaker_ids": [
+          "speaker_3"
+        ]
+      },
+      {
+        "id": "participant-speaker_4",
+        "display_name": "Hạnh",
+        "speaker_ids": [
+          "speaker_4"
+        ]
+      },
+      {
+        "id": "participant-speaker_5",
+        "display_name": "Quỳnh",
+        "speaker_ids": [
+          "speaker_5"
+        ]
+      }
+    ]
+  },
+  "transcript": {
+    "revision_id": "transcript-HARD-03-r1",
+    "language": "vi",
+    "segments": [
+      {
+        "id": "SEG-0001",
+        "start": 1.0,
+        "end": 34.163,
+        "speaker_id": "speaker_1",
+        "text": "Hôm nay là buổi làm việc về quy trình xử lý hàng trả lại của kho phía bắc. Chúng ta có khoảng hai mươi hai phút trước khi bàn giao ca. Tôi muốn tách riêng quy trình tiếp nhận hàng, xác nhận tình trạng hàng và hoàn tiền cho khách. Đây là buổi thử nghiệm với kho phía bắc, không phải cuộc họp thay đổi quy trình của toàn bộ hệ thống cửa hàng. Các ví dụ đều dùng mã đơn giả lập."
+      },
+      {
+        "id": "SEG-0002",
+        "start": 34.713,
+        "end": 66.677,
+        "speaker_id": "speaker_2",
+        "text": "Ở bàn tiếp nhận, nhân viên quét mã trên kiện rồi xem thông tin đơn gốc. Một số kiện có mã vận chuyển bên ngoài đã bị nhòe, nhưng vẫn còn mã đơn bên trong. Nếu chỉ thấy một chuỗi số trên nhãn thì chưa chắc đó là mã đơn; có thể là mã của hãng vận chuyển. Trong lần thử trước chúng tôi đã ghi riêng hai loại mã, thay vì đưa cả hai vào một cột duy nhất."
+      },
+      {
+        "id": "SEG-0003",
+        "start": 67.227,
+        "end": 98.792,
+        "speaker_id": "speaker_3",
+        "text": "Phần mềm quét mã hiện có thể lưu kết quả tạm khi mất mạng, nhưng màn hình chỉ hiện biểu tượng đang chờ. Người đứng tại bàn có thể tưởng rằng máy đã gửi thông tin về máy chủ. Vấn đề càng khó hiểu khi một kiện được chuyển sang bàn khác trước lúc mạng trở lại. Chúng tôi không có bằng chứng rằng tất cả máy quét gặp tình trạng này, vì bộ thử mới dùng hai máy."
+      },
+      {
+        "id": "SEG-0004",
+        "start": 99.342,
+        "end": 131.706,
+        "speaker_id": "speaker_4",
+        "text": "Từ phía tài chính, một lần tiếp nhận kiện không đồng nghĩa với chấp thuận hoàn tiền. Có thể kiện được nhận nhưng sản phẩm bên trong không đúng với đơn, hoặc khách gửi một phần trong đơn nhiều sản phẩm. Khi đối soát, số tiền dự kiến và số tiền đã hoàn thực tế được lưu ở hai trường khác nhau. Việc một nhân viên đọc số tiền dự kiến không phải xác nhận giao dịch tiền đã xảy ra."
+      },
+      {
+        "id": "SEG-0005",
+        "start": 132.256,
+        "end": 164.22,
+        "speaker_id": "speaker_5",
+        "text": "Phía hỗ trợ khách hàng quan tâm thời gian phản hồi. Khách thường hỏi kiện đã đến kho chưa, sau đó mới hỏi khi nào nhận được tiền. Nếu trạng thái trên màn hình gộp hai việc này thì chúng tôi phải đọc thêm ghi chú thủ công. Trong đợt thử, chúng tôi đã thống nhất dùng mã đơn giả để xem màn hình, nên không có thông tin cá nhân thật trong các ảnh mà mọi người đã nhận."
+      },
+      {
+        "id": "SEG-0006",
+        "start": 164.77,
+        "end": 197.533,
+        "speaker_id": "speaker_1",
+        "text": "Lần họp trước từng chốt thử cách chuyển kiện sang bàn kiểm tra ngay sau khi quét, kể cả khi bản ghi đang chờ đồng bộ. Lúc đó chúng ta ưu tiên tốc độ tiếp nhận và chưa thấy trường hợp mất mạng kéo dài. Hôm nay tôi muốn xem lại quyết định đó. Tôi không đề xuất giữ kiện vô thời hạn; câu hỏi là điều kiện nào cho phép chuyển giữa hai bàn mà không mất khả năng truy vết."
+      },
+      {
+        "id": "SEG-0007",
+        "start": 198.083,
+        "end": 232.844,
+        "speaker_id": "speaker_2",
+        "text": "Hai cách đã xem xét là chuyển ngay sau khi quét hoặc giữ tại bàn tiếp nhận cho tới khi máy chủ xác nhận mã tiếp nhận. Cách thứ nhất ít gây ùn vào giờ cao điểm, nhưng có thể tạo ra kiện không có bản ghi ở bàn kiểm tra. Cách thứ hai buộc nhân viên nhìn trạng thái xác nhận, đổi lại sẽ cần chỗ để kiện trong khoảng chờ. Ở kho thử hiện có một khu vực nhỏ phù hợp cho việc chờ đó."
+      },
+      {
+        "id": "SEG-0008",
+        "start": 233.394,
+        "end": 265.359,
+        "speaker_id": "speaker_3",
+        "text": "Tôi đồng ý phương án có xác nhận máy chủ. Trong phần mềm, trạng thái cục bộ có thể tồn tại dù chưa gửi thành công, cho nên biểu tượng đã đọc mã không thể được dùng làm bằng chứng xác nhận. Chúng ta không cần thay đổi mọi máy quét của các kho khác ngay. Tôi đề xuất giới hạn thử nghiệm vào hai bàn đang dùng cùng phiên bản phần mềm để có thể so sánh kết quả."
+      },
+      {
+        "id": "SEG-0009",
+        "start": 265.909,
+        "end": 296.275,
+        "speaker_id": "speaker_5",
+        "text": "Điều này cũng giúp hỗ trợ khách hàng không gửi nhầm thông báo kiện đã được kiểm tra. Tôi có thể giải thích cho khách rằng kiện đang ở khu tiếp nhận nếu bản ghi đã được xác nhận. Nhưng nếu bản ghi vẫn chỉ nằm trong máy quét thì tôi không thể khẳng định máy chủ đã biết kiện đó. Câu trả lời phải dựa vào thông tin mà hệ thống thực sự nhận được."
+      },
+      {
+        "id": "SEG-0010",
+        "start": 296.825,
+        "end": 327.191,
+        "speaker_id": "speaker_1",
+        "text": "Tôi chốt chính thức thay quyết định cũ: trong thử nghiệm kho phía bắc chỉ chuyển kiện sang bàn kiểm tra sau khi máy chủ xác nhận mã tiếp nhận, vì cần tránh mất truy vết khi mất mạng. Phương án chuyển ngay sau khi quét không còn áp dụng trong phạm vi thử. Mọi người đồng ý. Quyết định này chưa khẳng định chức năng xác nhận đã được sửa hoặc triển khai đầy đủ."
+      },
+      {
+        "id": "SEG-0011",
+        "start": 327.741,
+        "end": 359.305,
+        "speaker_id": "speaker_3",
+        "text": "Tôi, Bình, nhận cập nhật màn hình máy quét để phân biệt rõ trạng thái lưu cục bộ với xác nhận mã tiếp nhận của máy chủ, ưu tiên cao, hạn ngày mai. Phạm vi là hai bàn của kho phía bắc. Tôi không nhận thay đổi phần mềm ở các cửa hàng. Tôi cũng chưa nói rằng thay biểu tượng là đủ xử lý mọi lỗi đồng bộ; đó là đầu ra riêng về trạng thái hiển thị."
+      },
+      {
+        "id": "SEG-0012",
+        "start": 359.855,
+        "end": 388.623,
+        "speaker_id": "speaker_2",
+        "text": "Tôi, Lâm, nhận bố trí vị trí chờ kiện tại bàn tiếp nhận của kho phía bắc, hạn 2028-03-02. Vị trí chờ chỉ dành cho kiện chưa được máy chủ xác nhận mã tiếp nhận. Kiện đã có kết quả kiểm tra nhưng chưa hoàn tiền không thuộc khu vực này. Tôi muốn giữ cách đặt nhãn vật lý đơn giản để nhân viên ca sau biết kiện đang ở bước nào."
+      },
+      {
+        "id": "SEG-0013",
+        "start": 389.173,
+        "end": 416.742,
+        "speaker_id": "speaker_1",
+        "text": "Hôm nay là 2028-02-28. Tôi nhắc ngày họp vì năm nay có ngày hai mươi chín tháng hai; khi ghi hạn ngày mai của Bình, đừng nhầm sang ngày đầu tháng ba. Hạn của Lâm đã được nói dưới dạng ngày đầy đủ và là một cam kết khác. Việc hai đầu ra cùng phục vụ quy trình tiếp nhận không có nghĩa chúng phải dùng cùng một deadline."
+      },
+      {
+        "id": "SEG-0014",
+        "start": 417.292,
+        "end": 450.056,
+        "speaker_id": "speaker_3",
+        "text": "Tôi nêu một vấn đề vẫn mở: khi máy quét mất mạng rồi kết nối lại, đôi lúc một lần quét sinh hai bản ghi tiếp nhận trên máy chủ. Đây là blocker mức cao. Chúng tôi mới tái hiện được trên một trong hai máy thử, chưa biết nguyên nhân do gửi lại hay do xử lý ở máy chủ. Đừng viết rằng tất cả các bản ghi trùng đã được làm sạch, bởi chúng tôi chưa thực hiện việc đó."
+      },
+      {
+        "id": "SEG-0015",
+        "start": 450.606,
+        "end": 485.766,
+        "speaker_id": "speaker_2",
+        "text": "Tôi xác nhận trường hợp đó khác với việc hai kiện có cùng mã sản phẩm. Trong ví dụ lỗi, có đúng một kiện vật lý và nhân viên thực hiện một thao tác quét. Hai kiện của cùng đơn có thể hoàn toàn hợp lệ nếu khách gửi trả ở hai lần khác nhau. Nếu hệ thống gộp theo mã đơn một cách máy móc, nó có thể làm mất một lần tiếp nhận thực sự. Cần kiểm tra theo lần quét và đối tượng cụ thể."
+      },
+      {
+        "id": "SEG-0016",
+        "start": 486.316,
+        "end": 519.479,
+        "speaker_id": "speaker_3",
+        "text": "Tôi nhận phân tích hiện tượng một lần quét sinh hai bản ghi tiếp nhận sau khi kết nối lại. Lúc đầu tôi nói hạn cuối tuần này, vì chưa xem lịch thử của kho. Sau khi biết hai máy sẽ được bố trí lại, tôi cần điều chỉnh lịch điều tra. Đầu ra là kết quả tái hiện và xác định nguyên nhân, không phải cam kết sửa xong. Tôi sẽ không gộp việc này vào thay đổi biểu tượng màn hình."
+      },
+      {
+        "id": "SEG-0017",
+        "start": 520.029,
+        "end": 549.996,
+        "speaker_id": "speaker_3",
+        "text": "Tôi sửa deadline của chính việc phân tích bản ghi tiếp nhận trùng thành 2028-03-06, thay cho cuối tuần này. Tôi vẫn chịu trách nhiệm và ưu tiên cao. Khi thử tôi cần nhận biết một lần quét thật sự khác với lần gửi lại của cùng thao tác. Chưa có bản vá được xác nhận nên vấn đề trùng bản ghi vẫn mở. Hạn mới chỉ áp dụng cho công việc điều tra đó."
+      },
+      {
+        "id": "SEG-0018",
+        "start": 550.546,
+        "end": 583.309,
+        "speaker_id": "speaker_4",
+        "text": "Chúng ta chuyển sang phần tài chính. Có hai đề xuất: cho phép phần mềm tự tạo yêu cầu hoàn tiền khi kiện được tiếp nhận hoặc chờ kết quả kiểm tra tình trạng sản phẩm. Tôi không ủng hộ cách tự tạo ngay, vì tiếp nhận chỉ xác nhận kiện đến. Khi khách trả hai sản phẩm trong đơn có ba sản phẩm, số tiền cần xử lý phải gắn với phần đã xác minh chứ không phải toàn bộ đơn."
+      },
+      {
+        "id": "SEG-0019",
+        "start": 583.859,
+        "end": 615.024,
+        "speaker_id": "speaker_5",
+        "text": "Tôi đồng ý. Một số khách gửi ảnh sản phẩm trước khi gửi kiện, nhưng ảnh không thay thế được việc kiểm tra kiện thực tế. Trạng thái trên giao diện hỗ trợ nên phản ánh bước đang thực hiện. Nếu nhân viên đọc được chữ đang xem xét, họ không nên hứa rằng tiền đã về tài khoản. Tôi chưa đề xuất thay đổi kênh thanh toán hoặc thời gian xử lý của ngân hàng ở đây."
+      },
+      {
+        "id": "SEG-0020",
+        "start": 615.574,
+        "end": 649.137,
+        "speaker_id": "speaker_1",
+        "text": "Cả nhóm thống nhất đối với kho phía bắc chỉ tạo yêu cầu hoàn tiền sau khi có kết quả kiểm tra tình trạng của sản phẩm trả lại, vì tiếp nhận kiện không chứng minh đủ điều kiện hoàn tiền. Phương án tự tạo ngay khi tiếp nhận không được chọn. Quyết định này không phải xác nhận rằng có giao dịch hoàn tiền thật nào đã diễn ra trong cuộc họp. Phạm vi là quy trình thử nghiệm với đơn giả lập."
+      },
+      {
+        "id": "SEG-0021",
+        "start": 649.687,
+        "end": 679.653,
+        "speaker_id": "speaker_4",
+        "text": "Tôi, Hạnh, nhận viết bảng đối chiếu các trạng thái tiếp nhận, kiểm tra và yêu cầu hoàn tiền cho kho phía bắc, hạn tuần sau. Bảng chỉ mô tả quy trình thử nghiệm và không chứa thông tin tài khoản thật. Tôi không cam kết triển khai thay đổi cổng thanh toán. Lịch là một khoảng tuần, không có một ngày riêng nào trong khoảng được chọn làm hạn cuối tại cuộc họp này."
+      },
+      {
+        "id": "SEG-0022",
+        "start": 680.203,
+        "end": 712.168,
+        "speaker_id": "speaker_5",
+        "text": "Tôi nêu một câu hỏi chưa được giải quyết: hệ thống hỗ trợ chưa phân biệt được kiện trả một phần đơn với kiện trả toàn bộ đơn trong màn hình tra cứu. Nếu nhân viên chỉ nhìn trạng thái cấp đơn thì có thể thông báo sai cho khách. Tôi đánh giá blocker mức medium cho đợt thử. Chưa có quyết định chọn cách hiển thị, cũng chưa ai cam kết xây dựng trường mới cho màn hình này."
+      },
+      {
+        "id": "SEG-0023",
+        "start": 712.718,
+        "end": 745.481,
+        "speaker_id": "speaker_2",
+        "text": "Ở kho, khi nhận một kiện có hai sản phẩm, chúng tôi có thể kiểm tra từng sản phẩm riêng. Việc đó không có nghĩa phần mềm hỗ trợ đã biểu diễn đúng mức chi tiết. Có khi một sản phẩm bị thiếu linh kiện còn sản phẩm kia đủ điều kiện. Cần giữ thông tin theo từng sản phẩm, nhưng tôi chỉ đang mô tả quy trình vật lý; chưa có quyết định về cách nhóm các trường trên giao diện."
+      },
+      {
+        "id": "SEG-0024",
+        "start": 746.031,
+        "end": 777.196,
+        "speaker_id": "speaker_4",
+        "text": "Trong bảng đối chiếu tài chính, hai sản phẩm có thể được xử lý ở những thời điểm khác nhau. Chúng tôi không thể lấy ngày nhận kiện làm ngày hoàn tiền chung. Đặc biệt nếu một sản phẩm bị từ chối, trạng thái đó không được lan sang sản phẩm còn lại. Ví dụ minh họa này không phải một đơn hàng thật và không phải kết quả của một giao dịch hoàn tiền đã thành công."
+      },
+      {
+        "id": "SEG-0025",
+        "start": 777.746,
+        "end": 808.512,
+        "speaker_id": "speaker_5",
+        "text": "Tôi, Quỳnh, nhận soạn hướng dẫn trả lời khách về các trạng thái của kiện trả hàng trong đợt thử kho phía bắc. Hiện tôi chưa chốt deadline. Tôi sẽ chỉ mô tả các trạng thái đã có cơ sở và ghi rõ giới hạn của màn hình tra cứu trả một phần. Tôi không nhận sửa phần mềm tra cứu, nên việc tôi soạn hướng dẫn không đóng câu hỏi đang mở về màn hình đó."
+      },
+      {
+        "id": "SEG-0026",
+        "start": 809.062,
+        "end": 847.419,
+        "speaker_id": "speaker_1",
+        "text": "Có đề xuất cho nhân viên hỗ trợ trực tiếp thay đổi kết quả kiểm tra kiện để giảm thời gian trao đổi với kho. Tôi muốn nghe quan điểm của các bộ phận trước khi quyết định. Nếu một nhân viên chỉ đọc thông tin trạng thái thì quyền sửa có thể không phù hợp với nhiệm vụ của họ. Tuy nhiên họ vẫn cần một cách phản hồi khi khách cung cấp thông tin bổ sung. Đây là thảo luận về quyền thao tác chứ không phải một lỗi kỹ thuật đã xác nhận."
+      },
+      {
+        "id": "SEG-0027",
+        "start": 847.969,
+        "end": 882.33,
+        "speaker_id": "speaker_2",
+        "text": "Người ở bàn kiểm tra có thể xác nhận tình trạng vật lý của sản phẩm. Nhân viên hỗ trợ thường không nhìn trực tiếp kiện, nên nếu cho họ sửa kết quả kiểm tra thì có thể mất thông tin ban đầu. Tôi ủng hộ việc hỗ trợ được đọc kết quả và gửi ghi chú yêu cầu kiểm tra lại, nhưng quyền xác nhận tình trạng vẫn ở bàn kiểm tra. Phương án này phù hợp với phân công hiện có của đợt thử."
+      },
+      {
+        "id": "SEG-0028",
+        "start": 882.88,
+        "end": 912.447,
+        "speaker_id": "speaker_5",
+        "text": "Tôi đồng ý giới hạn quyền sửa. Hỗ trợ cần giải thích trạng thái, không cần tự thay kết quả vật lý. Việc gửi một ghi chú cho kho không đồng nghĩa đã thay đổi kết luận kiểm tra. Tôi không muốn khách hiểu nhầm rằng một cuộc trao đổi với hỗ trợ đã tự động làm kiện được chấp nhận. Trong đợt thử chúng ta có thể giữ hai vai trò rõ ràng."
+      },
+      {
+        "id": "SEG-0029",
+        "start": 912.997,
+        "end": 944.162,
+        "speaker_id": "speaker_1",
+        "text": "Chốt quyết định về quyền trong thử nghiệm kho phía bắc: nhân viên hỗ trợ chỉ đọc kết quả kiểm tra và gửi ghi chú, còn quyền xác nhận tình trạng sản phẩm thuộc bàn kiểm tra, vì cần giữ nguồn xác nhận vật lý. Không cấp quyền sửa kết quả kiểm tra cho hỗ trợ. Đây là quyết định áp dụng cho phạm vi thử, không thay đổi quyền của mọi nhân viên trên toàn hệ thống."
+      },
+      {
+        "id": "SEG-0030",
+        "start": 944.712,
+        "end": 978.275,
+        "speaker_id": "speaker_2",
+        "text": "Tôi còn một vấn đề chưa giải quyết là nhãn vị trí chờ có thể bị che khuất khi hai kiện lớn xếp cạnh nhau. Hôm qua có một kiện bị chuyển sang nhầm bàn trong lúc thử cách bố trí tạm. Chưa có cách bố trí cuối cùng được kiểm tra trong giờ đông. Tôi không gán mức blocker cụ thể vì chưa biết tần suất. Việc tôi nhận bố trí vị trí chờ chưa đủ để tuyên bố vấn đề đã hết."
+      },
+      {
+        "id": "SEG-0031",
+        "start": 978.825,
+        "end": 1011.988,
+        "speaker_id": "speaker_3",
+        "text": "Lỗi cũ về máy quét không đọc được ký tự gạch ngang trong mã vận chuyển đã được sửa và kiểm thử lại trước buổi này. Tôi nhắc lại để phân biệt nó với lỗi bản ghi trùng khi kết nối lại. Một lỗi nằm ở việc đọc chuỗi mã, một lỗi nằm ở quá trình gửi và ghi nhận. Nếu chỉ gọi chung là lỗi máy quét thì dễ tạo ra một vấn đề mở không đúng với trạng thái hiện tại."
+      },
+      {
+        "id": "SEG-0032",
+        "start": 1012.538,
+        "end": 1043.703,
+        "speaker_id": "speaker_4",
+        "text": "Tôi nhận rà soát bảng đối soát các khoản hoàn tiền thử nghiệm sau khi có kết quả kiểm tra tình trạng sản phẩm của lô thử đầu tiên. Đây là cam kết của tôi, nhưng chưa có ngày lịch vì lô thử chưa được kiểm tra. Tôi chỉ xử lý bảng đối soát, không thực hiện hoàn tiền thật. Đừng lấy hạn viết bảng trạng thái tuần sau làm ngày hoàn thành đối soát của lô này."
+      },
+      {
+        "id": "SEG-0033",
+        "start": 1044.253,
+        "end": 1074.219,
+        "speaker_id": "speaker_1",
+        "text": "Mốc phụ thuộc đó rất rõ: cần kết quả kiểm tra của lô thử đầu tiên. Ngày mà phần mềm hiển thị trạng thái được cập nhật không phải ngày mà lô thử đã có kết quả. Chúng ta chưa có lịch kiểm tra lô cụ thể, nên không thể tính deadline cho Hạnh từ ngày mai hay từ ngày hai tháng ba. Hai cam kết của Hạnh có đầu ra và mốc khác nhau."
+      },
+      {
+        "id": "SEG-0034",
+        "start": 1074.769,
+        "end": 1108.731,
+        "speaker_id": "speaker_5",
+        "text": "Trong phần ghi chú có ý tưởng dùng chatbot tự động trả lời toàn bộ câu hỏi về hàng trả. Ý tưởng này chưa được thảo luận đủ và không nằm trong các quyết định hôm nay. Tôi không nhận xây dựng chatbot. Hướng dẫn trả lời mà tôi đã cam kết là tài liệu dành cho nhân viên, không phải thay đổi công cụ hỗ trợ. Không nên tự tạo một nhiệm vụ mới chỉ vì một đề xuất nghe có vẻ hữu ích."
+      },
+      {
+        "id": "SEG-0035",
+        "start": 1109.281,
+        "end": 1138.848,
+        "speaker_id": "speaker_2",
+        "text": "Tôi nhắc lại việc bố trí vị trí chờ kiện là đúng một đầu việc đã nhận, không tách thành hai nhiệm vụ chỉ vì vừa đề cập thêm chuyện nhãn bị che khuất. Tôi chưa cam kết thời điểm kiểm chứng đầy đủ trong giờ đông; hạn hai tháng ba chỉ là hạn bố trí vị trí chờ. Vấn đề che khuất vẫn cần theo dõi khi có kết quả thử thực tế."
+      },
+      {
+        "id": "SEG-0036",
+        "start": 1139.398,
+        "end": 1178.555,
+        "speaker_id": "speaker_5",
+        "text": "Tôi nhận chuẩn bị bộ câu hỏi thường gặp về kiện đã tiếp nhận nhưng chưa có kết quả kiểm tra, hạn trong vòng 3 ngày tính từ hôm nay. Đây là tài liệu dành cho nhóm hỗ trợ trong diễn tập, khác với hướng dẫn trả lời toàn bộ các trạng thái mà tôi đã nhận. Bộ câu hỏi này tập trung vào trường hợp kiện đã được xác nhận nhưng người dùng chưa biết tình trạng sản phẩm. Tôi không hứa một ngày riêng trong khoảng ba ngày và không cam kết thời điểm hoàn tiền."
+      },
+      {
+        "id": "SEG-0037",
+        "start": 1179.105,
+        "end": 1216.263,
+        "speaker_id": "speaker_4",
+        "text": "Điểm này quan trọng vì khách có thể đọc một câu trả lời chung rồi hiểu rằng cứ nhận kiện là chắc chắn được hoàn tiền. Bộ câu hỏi phải giữ đúng điều kiện đã có kết quả kiểm tra, còn câu hỏi tra cứu kiện trả một phần vẫn chưa có phương án xử lý. Tôi đồng ý với phạm vi của bộ tài liệu, không nhận thêm một nhiệm vụ viết tài liệu tài chính cho khách. Bảng đối chiếu nội bộ mà tôi đã nhận có đối tượng đọc khác."
+      },
+      {
+        "id": "SEG-0038",
+        "start": 1216.813,
+        "end": 1251.574,
+        "speaker_id": "speaker_2",
+        "text": "Chúng tôi còn cân nhắc làm một tấm nhãn lớn cho khu chờ nếu thử trong giờ đông cho thấy nhãn nhỏ thực sự gây nhầm. Tôi chưa nhận việc thiết kế tấm nhãn mới và hôm nay không quyết định dùng tấm lớn. Đó là đề xuất có điều kiện để giải thích những lựa chọn đang mở, không phải cam kết. Việc bố trí vị trí chờ của tôi vẫn có hạn đã xác nhận và không phụ thuộc vào việc mua tấm nhãn khác."
+      },
+      {
+        "id": "SEG-0039",
+        "start": 1252.124,
+        "end": 1282.89,
+        "speaker_id": "speaker_1",
+        "text": "Tôi hiểu. Chưa có kết quả kiểm tra giờ đông, nên không coi đề xuất tấm nhãn lớn là một quyết định hay nhiệm vụ mới. Điều đã chốt vẫn là chỉ chuyển kiện khi máy chủ xác nhận. Nếu lần thử bố trí phát hiện một nhãn khác phù hợp hơn, nhóm có thể bàn vào buổi sau. Trong báo cáo hiện tại cần giữ vấn đề bị che khuất ở trạng thái chưa giải quyết."
+      },
+      {
+        "id": "SEG-0040",
+        "start": 1283.44,
+        "end": 1319.0,
+        "speaker_id": "speaker_1",
+        "text": "Kết thúc buổi họp, ba quyết định là chờ xác nhận tiếp nhận, chờ kiểm tra trước khi tạo yêu cầu hoàn tiền và giới hạn quyền sửa kết quả kiểm tra. Bảy cam kết đã được xác nhận. Ba vấn đề vẫn mở: bản ghi trùng, tra cứu trả một phần và nhãn khu chờ bị che. Lỗi đọc gạch ngang đã đóng. Không có giao dịch hoàn tiền thật hay quyết định làm chatbot. Các mốc đã được sửa phải dùng mốc cuối cùng đã xác nhận."
+      }
+    ]
+  },
+  "extraction": {
+    "output_language": "vi",
+    "requested_modules": [
+      "meeting_summary",
+      "action_items",
+      "decision_log",
+      "open_issues"
+    ]
+  }
+}

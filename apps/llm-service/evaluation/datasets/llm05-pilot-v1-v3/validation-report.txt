@@ -1,0 +1,24 @@
+EASY-01: PASS local structural/integrity checks; duration=300s; speaker labels=3; mapped participants=3; segments=12; whitespace_words=543; overlap_pairs=0
+EASY-02: PASS local structural/integrity checks; duration=300s; speaker labels=3; mapped participants=3; segments=12; whitespace_words=526; overlap_pairs=0
+EASY-03: PASS local structural/integrity checks; duration=300s; speaker labels=3; mapped participants=3; segments=12; whitespace_words=517; overlap_pairs=0
+EASY-04: PASS local structural/integrity checks; duration=300s; speaker labels=3; mapped participants=3; segments=12; whitespace_words=512; overlap_pairs=0
+EASY-05: PASS local structural/integrity checks; duration=300s; speaker labels=3; mapped participants=3; segments=12; whitespace_words=475; overlap_pairs=0
+EASY-06: PASS local structural/integrity checks; duration=300s; speaker labels=3; mapped participants=3; segments=12; whitespace_words=501; overlap_pairs=0
+EASY-07: PASS local structural/integrity checks; duration=300s; speaker labels=4; mapped participants=3; segments=12; whitespace_words=508; overlap_pairs=0
+EASY-08: PASS local structural/integrity checks; duration=300s; speaker labels=3; mapped participants=3; segments=12; whitespace_words=511; overlap_pairs=0
+EASY-09: PASS local structural/integrity checks; duration=300s; speaker labels=3; mapped participants=3; segments=12; whitespace_words=471; overlap_pairs=0
+EASY-10: PASS local structural/integrity checks; duration=300s; speaker labels=3; mapped participants=3; segments=12; whitespace_words=492; overlap_pairs=0
+MEDIUM-01: PASS local structural/integrity checks; duration=720s; speaker labels=4; mapped participants=4; segments=24; whitespace_words=1267; overlap_pairs=0
+MEDIUM-02: PASS local structural/integrity checks; duration=780s; speaker labels=5; mapped participants=5; segments=26; whitespace_words=1415; overlap_pairs=0
+MEDIUM-03: PASS local structural/integrity checks; duration=600s; speaker labels=4; mapped participants=4; segments=21; whitespace_words=1040; overlap_pairs=0
+MEDIUM-04: PASS local structural/integrity checks; duration=900s; speaker labels=5; mapped participants=5; segments=28; whitespace_words=1504; overlap_pairs=0
+MEDIUM-05: PASS local structural/integrity checks; duration=840s; speaker labels=5; mapped participants=5; segments=25; whitespace_words=1380; overlap_pairs=0
+HARD-01: PASS local structural/integrity checks; duration=1440s; speaker labels=6; mapped participants=5; segments=45; whitespace_words=3416; overlap_pairs=0
+HARD-02: PASS local structural/integrity checks; duration=1560s; speaker labels=6; mapped participants=6; segments=40; whitespace_words=3242; overlap_pairs=0
+HARD-03: PASS local structural/integrity checks; duration=1320s; speaker labels=5; mapped participants=5; segments=40; whitespace_words=3245; overlap_pairs=0
+HARD-04: PASS local structural/integrity checks; duration=1680s; speaker labels=6; mapped participants=6; segments=48; whitespace_words=3110; overlap_pairs=12
+HARD-05: PASS local structural/integrity checks; duration=1800s; speaker labels=6; mapped participants=6; segments=51; whitespace_words=3224; overlap_pairs=14
+All 60 case assets match draft manifest SHA-256 entries. All 45 v2 case assets and prior manifest records are byte-identical / structurally unchanged respectively.
+All new Hard exact/range calendar values independently checked using datetime civil-date arithmetic; no production resolver used.
+HARD-04 and HARD-05: all actual timestamp intersections exactly match 12 and 14 labeled cross-speaker interruption pairs, respectively. No unintended overlap in any of the other cases.
+Local checks validate structure, evidence IDs, exact raw spans, timestamps, speaker and audio/request consistency, optional/temporal fields, gold identities and hashes. No independent semantic reviewer approval, no official PilotManifest acceptance, no repository validator execution, no paid/live calls.

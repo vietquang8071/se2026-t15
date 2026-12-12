@@ -1,0 +1,115 @@
+{
+  "schema_version": 2,
+  "audio_id": "d7d3e614-51eb-58ee-9e1f-31e83c80723b",
+  "language": "vi",
+  "timeline": "source",
+  "source_audio_start_sec": 0.0,
+  "duration_sec": 300.0,
+  "text": "Buổi này là buổi chia sẻ thông tin về kết quả của đợt thử nghiệm trước. Không có nội dung cần biểu quyết, giao việc hoặc giải quyết vấn đề mới. Mình chỉ muốn mọi người hiểu những việc đã hoàn thành.\nỞ đợt thử nghiệm trước, nhóm đã chạy xong bộ test chức năng cho màn hình đăng nhập. Báo cáo đã được lưu trong thư mục nội bộ từ hôm qua. Tôi nhắc lại thông tin này để mọi người biết báo cáo đã có.\nTôi đã xem báo cáo. Các trường hợp đăng nhập đúng và sai mật khẩu đều đã được kiểm tra. Nội dung trình bày ở đây là kết quả lịch sử, không phải yêu cầu chạy lại các test đó.\nCòn phần tài liệu hướng dẫn cài đặt, bản hiện tại đã được gửi cho nhóm QA từ tuần trước. Đây cũng là việc đã hoàn thành. Hôm nay không có đề nghị cập nhật tài liệu hay thay đổi cách cài đặt.\nTôi nhớ có lần nhóm cân nhắc thêm ảnh chụp màn hình vào tài liệu. Ý tưởng ấy chỉ được nêu để minh họa cách tài liệu có thể trình bày, không phải quyết định đã thống nhất và cũng không phải việc đang chờ thực hiện.\nỞ đợt kiểm tra trước có lỗi không hiển thị thông báo khi mật khẩu sai. Lỗi đó đã được sửa và kiểm tra lại thành công trước buổi họp này. Hiện không có vấn đề nào còn mở liên quan đến nội dung đang chia sẻ.\nCảm ơn. Tôi muốn nhấn mạnh buổi chia sẻ không mở lại các lỗi đã đóng. Không ai được phân công xử lý những lỗi cũ. Những con số hay tình huống trong báo cáo chỉ mô tả việc đã xảy ra.\nBên cạnh đó, bản demo màn hình đăng nhập đã được lưu ở thư mục chung. Video chỉ minh họa kết quả hiện có, không phải cam kết sẽ quay thêm video mới. Tôi không nhận thêm công việc nào trong cuộc họp.\nTôi cũng không có câu hỏi cần giải quyết. Việc xem báo cáo giúp các thành viên nắm được cách nhóm đã kiểm tra, chứ không đặt ra thay đổi mới. Không cần ghi một issue chỉ vì chúng ta nhắc đến lỗi đã sửa.\nBuổi hôm nay không có quyết định mới. Các phương án đã dùng trong quá khứ không phải quyết định được đưa ra tại đây. Chúng ta chỉ tổng hợp kết quả kiểm thử, tài liệu đã gửi và trạng thái lỗi đã đóng.\nĐúng rồi. Nếu ai đọc biên bản thì chỉ cần hiểu đây là cập nhật thông tin về những công việc đã xong. Không có deadline mới và không có danh sách việc cần làm tiếp theo được thống nhất.\nVậy mình kết thúc buổi chia sẻ. Không có nhiệm vụ, quyết định hoặc câu hỏi còn mở phát sinh trong cuộc họp này. Cảm ơn mọi người đã nghe phần tổng kết.",
+  "speakers": [
+    {
+      "id": "speaker_1",
+      "name": "speaker_1"
+    },
+    {
+      "id": "speaker_2",
+      "name": "speaker_2"
+    },
+    {
+      "id": "speaker_3",
+      "name": "speaker_3"
+    }
+  ],
+  "warnings": [
+    "Fully synthetic written transcript; no audio recording or ASR was used. Segment timestamps are simulated."
+  ],
+  "models": {
+    "transcription_and_diarization": "synthetic-handwritten-no-asr"
+  },
+  "segments": [
+    {
+      "id": "SEG-0001",
+      "start": 1.0,
+      "end": 24.951,
+      "speaker": "speaker_1",
+      "text": "Buổi này là buổi chia sẻ thông tin về kết quả của đợt thử nghiệm trước. Không có nội dung cần biểu quyết, giao việc hoặc giải quyết vấn đề mới. Mình chỉ muốn mọi người hiểu những việc đã hoàn thành."
+    },
+    {
+      "id": "SEG-0002",
+      "start": 25.551,
+      "end": 51.212,
+      "speaker": "speaker_2",
+      "text": "Ở đợt thử nghiệm trước, nhóm đã chạy xong bộ test chức năng cho màn hình đăng nhập. Báo cáo đã được lưu trong thư mục nội bộ từ hôm qua. Tôi nhắc lại thông tin này để mọi người biết báo cáo đã có."
+    },
+    {
+      "id": "SEG-0003",
+      "start": 51.812,
+      "end": 74.622,
+      "speaker": "speaker_3",
+      "text": "Tôi đã xem báo cáo. Các trường hợp đăng nhập đúng và sai mật khẩu đều đã được kiểm tra. Nội dung trình bày ở đây là kết quả lịch sử, không phải yêu cầu chạy lại các test đó."
+    },
+    {
+      "id": "SEG-0004",
+      "start": 75.222,
+      "end": 99.743,
+      "speaker": "speaker_1",
+      "text": "Còn phần tài liệu hướng dẫn cài đặt, bản hiện tại đã được gửi cho nhóm QA từ tuần trước. Đây cũng là việc đã hoàn thành. Hôm nay không có đề nghị cập nhật tài liệu hay thay đổi cách cài đặt."
+    },
+    {
+      "id": "SEG-0005",
+      "start": 100.343,
+      "end": 127.145,
+      "speaker": "speaker_2",
+      "text": "Tôi nhớ có lần nhóm cân nhắc thêm ảnh chụp màn hình vào tài liệu. Ý tưởng ấy chỉ được nêu để minh họa cách tài liệu có thể trình bày, không phải quyết định đã thống nhất và cũng không phải việc đang chờ thực hiện."
+    },
+    {
+      "id": "SEG-0006",
+      "start": 127.745,
+      "end": 154.547,
+      "speaker": "speaker_3",
+      "text": "Ở đợt kiểm tra trước có lỗi không hiển thị thông báo khi mật khẩu sai. Lỗi đó đã được sửa và kiểm tra lại thành công trước buổi họp này. Hiện không có vấn đề nào còn mở liên quan đến nội dung đang chia sẻ."
+    },
+    {
+      "id": "SEG-0007",
+      "start": 155.147,
+      "end": 179.098,
+      "speaker": "speaker_1",
+      "text": "Cảm ơn. Tôi muốn nhấn mạnh buổi chia sẻ không mở lại các lỗi đã đóng. Không ai được phân công xử lý những lỗi cũ. Những con số hay tình huống trong báo cáo chỉ mô tả việc đã xảy ra."
+    },
+    {
+      "id": "SEG-0008",
+      "start": 179.698,
+      "end": 204.219,
+      "speaker": "speaker_2",
+      "text": "Bên cạnh đó, bản demo màn hình đăng nhập đã được lưu ở thư mục chung. Video chỉ minh họa kết quả hiện có, không phải cam kết sẽ quay thêm video mới. Tôi không nhận thêm công việc nào trong cuộc họp."
+    },
+    {
+      "id": "SEG-0009",
+      "start": 204.819,
+      "end": 230.48,
+      "speaker": "speaker_3",
+      "text": "Tôi cũng không có câu hỏi cần giải quyết. Việc xem báo cáo giúp các thành viên nắm được cách nhóm đã kiểm tra, chứ không đặt ra thay đổi mới. Không cần ghi một issue chỉ vì chúng ta nhắc đến lỗi đã sửa."
+    },
+    {
+      "id": "SEG-0010",
+      "start": 231.08,
+      "end": 256.171,
+      "speaker": "speaker_1",
+      "text": "Buổi hôm nay không có quyết định mới. Các phương án đã dùng trong quá khứ không phải quyết định được đưa ra tại đây. Chúng ta chỉ tổng hợp kết quả kiểm thử, tài liệu đã gửi và trạng thái lỗi đã đóng."
+    },
+    {
+      "id": "SEG-0011",
+      "start": 256.771,
+      "end": 279.582,
+      "speaker": "speaker_2",
+      "text": "Đúng rồi. Nếu ai đọc biên bản thì chỉ cần hiểu đây là cập nhật thông tin về những công việc đã xong. Không có deadline mới và không có danh sách việc cần làm tiếp theo được thống nhất."
+    },
+    {
+      "id": "SEG-0012",
+      "start": 280.182,
+      "end": 299.0,
+      "speaker": "speaker_1",
+      "text": "Vậy mình kết thúc buổi chia sẻ. Không có nhiệm vụ, quyết định hoặc câu hỏi còn mở phát sinh trong cuộc họp này. Cảm ơn mọi người đã nghe phần tổng kết."
+    }
+  ]
+}
