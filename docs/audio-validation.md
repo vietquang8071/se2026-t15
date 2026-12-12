@@ -1,5 +1,37 @@
 # Audio — kết quả kiểm tra 25/10/2026
 
+## Cập nhật kiểm chứng contract v2 và tích hợp liên dịch vụ — 10/12/2026
+
+- **Gia cố validation & ranh giới Transcript v2 (`AUD-01`):**
+  - Chặn tra cứu prototype key và query parameter lạ trên `/export` (`INVALID_EXPORT_FORMAT`) và `/media` (`INVALID_MEDIA_VARIANT`); chuẩn hóa lỗi Busboy multipart thành `400 INVALID_MULTIPART` kèm dọn sạch file tạm trong `incoming/`; trả `Retry-After: 2` khi `429 UPLOAD_BUSY`; thống nhất `410 AUDIO_EXPIRED` trong giao dịch `renameSpeaker`.
+  - Bảo đảm mọi segment trong Transcript v2 có `0 <= start < end <= duration_sec` (kể cả khi kẹp biên dung sai `0.05s`) và `text` không rỗng khoảng trắng, tương thích trực tiếp với `ExtractionRequest` v1 của LLM Service.
+  - Bổ sung bộ fixtures chuẩn `AUD-01` tại [`apps/audio/test/fixtures/contract-v2/`](../apps/audio/test/fixtures/contract-v2/) (audio nhiều speaker có overlap, MP4 có `source_audio_start_sec: 0.25` và speaker `unknown`, ca không phát hiện lời nói, metadata và job/error).
+- **Kết quả chạy kiểm thử tự động offline/local:**
+  - `pnpm --filter @meeting-minutes/audio exec prisma validate --config prisma.config.ts`, `lint`, `typecheck`, `build`: **Pass**.
+  - `pnpm --filter @meeting-minutes/audio test:audio`: **50/50 pass**, 0 fail, 0 skip.
+  - `pnpm --filter @meeting-minutes/audio test:http` (PostgreSQL 17 riêng, provider giả): **17/17 pass**, 0 fail, 0 skip — bao phủ đủ 5 định dạng (`wav`, `mp3`, `m4a`, `webm`, `mp4`) đi xuyên qua worker `upload → process → job → transcript`, biên 100 MB / >60 phút (`AUDIO_TOO_LONG`), file rỗng/hỏng, multipart lỗi, `UPLOAD_BUSY` (`Retry-After: 2`), `X-Audio-Process-If`, Range `206` (bounded/open-ended/suffix) và `416`, khôi phục sau restart và hết hạn/xóa vật lý.
+  - `pnpm --filter @meeting-minutes/audio test:app-integration` (Next.js production rewrite + App API + Audio Service + 2 database PostgreSQL 17): **1/1 pass** — bao phủ WAV >10 MiB và MP4 có `audio_start_sec` offset (retention 30/60 ngày), đối chiếu SHA-256, Range `206`/`416`, mốc `segments[0].start` theo timeline nguồn, chặn quyền tài khoản khác (`404`) và chặn đọc/dọn vật lý khi hết hạn (`410`/`404`) trong khi metadata meeting vẫn đọc được.
+  - `pnpm --filter @meeting-minutes/audio verify:staging` chạy thử với instance Audio độc lập trên PostgreSQL 17: **Pass** cho đủ 5 định dạng, Range `206`/`416`, kiểm tra lỗi đầu vào và `DELETE`.
+- **Giới hạn xác minh:** Các suite tự động ở trên dùng provider giả để kiểm tra contract, bảo mật biên và độ bền hệ thống; không thay thế nghiệm thu ASR live trên host staging hoặc nghiệm thu UI tua trình phát của `APP-10`.
+
+## Kiểm thử provider thật trên hội thoại tiếng Việt (YouTube CC `69mGjc54FYA`) — 10/12/2026
+
+- **Nguồn mẫu:** Video hội thoại Creative Commons Attribution `69mGjc54FYA` (*TALK SHOW: Startup - gọi vốn và những điều cần lưu ý (Phần 1)*), cắt hai đoạn MP3 150,024 giây (2,3 MB mỗi đoạn) chạy qua `apps/audio` với provider thật `gpt-4o-transcribe-diarize` (`language=vi`, `response_format=diarized_json`, `chunking_strategy=auto`). Toàn bộ audio, phụ đề và kết quả xuất lưu cục bộ tại `artifacts/private/youtube-eval-20261210/` (đã gitignore, không đưa vào Git).
+- **Số liệu vận hành:**
+  - Đoạn 1 (`00:10–02:40`, 3 người nói thực tế: 1 nam + 2 nữ): `completed`, 1 attempt, **1 provider call**, **77,6 giây**, **22 segments**, `0` lỗi timestamp, xuất đủ 6 định dạng (`json`, `txt`, `srt`, `md`, `xlsx`, `pdf`). Model phát hiện **2 speaker** (`speaker_1`, `speaker_2`).
+  - Đoạn 2 (`11:20–13:50`, 1 người nói chính, có nhạc nền nhẹ): `completed`, 1 attempt, **1 provider call**, **76,2 giây**, **9 segments**, `0` lỗi timestamp, xuất đủ 6 định dạng. Model giữ đúng **1 speaker** (`speaker_1`).
+- **Đánh giá chất lượng khi nghe đối chiếu:**
+  - Nhận diện tiếng Việt tự nhiên, dấu câu và nhiều thuật ngữ tiếng Anh phổ biến (`founder`, `CEO`, `Product Manager`, `Investment Team`, `NGO`) tốt hơn rõ rệt so với auto-caption của YouTube.
+  - **Hạn chế ghi nhận:**
+    1. *Gộp nhầm người nói cùng giới tính (Đoạn 1):* hai người nói nữ có chất giọng/vùng miền khác nhau bị gộp chung vào cùng nhãn `speaker_2`.
+    2. *Lỗi tên riêng / OOV:* các tên tổ chức/thương hiệu ít phổ biến bị phiên âm lệch (`Spiderum` → `Spyroom`/`showroom`/`Fireroom`, `Reapra` → `Aveda`/`Viagra`/`VFI`/`Ria Pha`).
+    3. *Segment dài ở đoạn độc thoại:* Đoạn 2 có segment dài 20–26 giây, làm hạn chế độ chính xác khi tua theo segment.
+    4. *Nén cố định MP3 32 kbps:* `prepareAudio` đang ép `32k` cho mọi độ dài, ngay cả file ngắn 2,3 MB.
+- **Hướng cải thiện đề xuất:**
+  1. Áp dụng bitrate thích ứng (giữ `64k–96k` cho file ngắn/trung bình khi vẫn dưới ngưỡng 24 MB của provider, chỉ hạ `32k` cho file dài).
+  2. Nghiên cứu truyền danh sách tên riêng/từ khóa cuộc họp vào prompt/context nếu provider hỗ trợ và cân nhắc chia sub-segment theo câu cho UI seek.
+  3. Nối luồng sửa/gán nhãn speaker (`PATCH /api/audio/{id}/speakers/{speaker_id}`) lên UI `APP-10` trước khi chạy LLM và chuẩn bị phương án thay thế provider trước mốc `26/02/2027`.
+
 ## Pipeline một model — kiểm tra 27/10/2026
 
 - Kiểm tra thật riêng với 60 giây đầu của mẫu VietMed ghép bên dưới: một job,

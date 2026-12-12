@@ -1,8 +1,13 @@
 import "reflect-metadata";
 import { NestFactory } from "@nestjs/core";
 import { AppModule } from "./app.module.js";
+import { positiveNumber } from "./audio/audio-types.js";
 
 async function bootstrap() {
+  const port = positiveNumber("AUDIO_PORT", 3002, 65535);
+  if (!Number.isInteger(port))
+    throw new Error("Invalid configuration: AUDIO_PORT");
+  const host = process.env.AUDIO_HOST?.trim() || "127.0.0.1";
   const app = await NestFactory.create(AppModule, { bodyParser: true });
   app.use(
     (
@@ -16,10 +21,7 @@ async function bootstrap() {
     },
   );
   app.enableShutdownHooks();
-  await app.listen(
-    Number(process.env.AUDIO_PORT ?? 3002),
-    process.env.AUDIO_HOST ?? "127.0.0.1",
-  );
+  await app.listen(port, host);
 }
 
 void bootstrap();

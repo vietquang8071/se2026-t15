@@ -1,0 +1,55 @@
+{
+  "schema_version": 2,
+  "audio_id": "00000000-0000-0000-0000-000000000010",
+  "language": "vi",
+  "timeline": "source",
+  "source_audio_start_sec": 0,
+  "duration_sec": 45,
+  "text": "Chào mọi người, hôm nay nhóm rà lại kế hoạch tích hợp tuần hai.\nEm sẽ hoàn thiện bản hợp đồng API trước thứ Sáu này.\nNhớ kiểm tra thêm giới hạn dung lượng file một trăm mê.\nChốt dùng một model diarization để giữ nhãn người nói nhất quán.",
+  "segments": [
+    {
+      "id": "SEG-0001",
+      "start": 1.2,
+      "end": 6.5,
+      "speaker": "speaker_1",
+      "text": "Chào mọi người, hôm nay nhóm rà lại kế hoạch tích hợp tuần hai."
+    },
+    {
+      "id": "SEG-0002",
+      "start": 6.8,
+      "end": 13.4,
+      "speaker": "speaker_2",
+      "text": "Em sẽ hoàn thiện bản hợp đồng API trước thứ Sáu này."
+    },
+    {
+      "id": "SEG-0003",
+      "start": 13,
+      "end": 15.2,
+      "speaker": "speaker_1",
+      "text": "Nhớ kiểm tra thêm giới hạn dung lượng file một trăm mê."
+    },
+    {
+      "id": "SEG-0004",
+      "start": 16,
+      "end": 22.5,
+      "speaker": "speaker_2",
+      "text": "Chốt dùng một model diarization để giữ nhãn người nói nhất quán."
+    }
+  ],
+  "speakers": [
+    {
+      "id": "speaker_1",
+      "name": "speaker_1"
+    },
+    {
+      "id": "speaker_2",
+      "name": "speaker_2"
+    }
+  ],
+  "warnings": [
+    "Nhãn người nói do model suy luận, không phải danh tính đã xác thực."
+  ],
+  "models": {
+    "transcription_and_diarization": "gpt-4o-transcribe-diarize"
+  }
+}

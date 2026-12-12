@@ -1,0 +1,18 @@
+{
+  "schema_version": 2,
+  "audio_id": "00000000-0000-0000-0000-000000000012",
+  "language": "vi",
+  "timeline": "source",
+  "source_audio_start_sec": 0,
+  "duration_sec": 15,
+  "text": "",
+  "segments": [],
+  "speakers": [],
+  "warnings": [
+    "Không phát hiện lời nói; chưa có transcript để đánh giá.",
+    "Nhãn người nói do model suy luận, không phải danh tính đã xác thực."
+  ],
+  "models": {
+    "transcription_and_diarization": "gpt-4o-transcribe-diarize"
+  }
+}

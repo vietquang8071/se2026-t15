@@ -32,7 +32,11 @@ import { AudioService } from "./audio.service.js";
 import { AudioInspectionError, MAX_AUDIO_BYTES } from "./audio-inspection.js";
 import type { AudioMetadata } from "./audio-inspection.js";
 import { AudioServiceError } from "./audio-types.js";
-import { exportTranscript, exportTypes } from "./audio-export.js";
+import {
+  exportTranscript,
+  exportTypes,
+  isExportFormat,
+} from "./audio-export.js";
 
 @Injectable()
 export class AudioAuthGuard implements CanActivate {
@@ -73,11 +77,10 @@ export class AudioErrorFilter implements ExceptionFilter {
       code = "AUDIO_TOO_LARGE";
       status = 413;
     }
-    host
-      .switchToHttp()
-      .getResponse<Response>()
-      .status(status)
-      .json({ error: { code } });
+    const response = host.switchToHttp().getResponse<Response>();
+    if (error instanceof AudioServiceError && error.retryAfter !== undefined)
+      response.set("Retry-After", String(error.retryAfter));
+    response.status(status).json({ error: { code } });
   }
 }
 
@@ -90,13 +93,18 @@ export class AudioController {
   @Post()
   async upload(@Req() request: Request, @Res() response: Response) {
     if (this.audio.uploads >= 2)
-      throw new AudioServiceError("UPLOAD_BUSY", 429);
+      throw new AudioServiceError("UPLOAD_BUSY", 429, 2);
     this.audio.uploads++;
+    const stagedPaths: string[] = [];
     try {
       const handler = multer({
         storage: multer.diskStorage({
           destination: this.audio.incoming,
-          filename: (_request, _file, callback) => callback(null, randomUUID()),
+          filename: (_request, _file, callback) => {
+            const name = randomUUID();
+            stagedPaths.push(join(this.audio.incoming, name));
+            callback(null, name);
+          },
         }),
         // Busboy marks a stream truncated when it reaches fileSize exactly.
         // Allow one sentinel byte here; inspectAudio enforces the inclusive cap.
@@ -109,9 +117,21 @@ export class AudioController {
         },
       }).single("file");
       await new Promise<void>((resolve, reject) =>
-        handler(request, response, (error) =>
-          error ? reject(error) : resolve(),
-        ),
+        handler(request, response, (error) => {
+          if (!error) {
+            resolve();
+            return;
+          }
+          if (
+            error instanceof AudioServiceError ||
+            error instanceof AudioInspectionError ||
+            error instanceof multer.MulterError
+          ) {
+            reject(error);
+            return;
+          }
+          reject(new AudioServiceError("INVALID_MULTIPART", 400));
+        }),
       );
       if (!request.file) throw new AudioServiceError("FILE_REQUIRED", 400);
       const result = await this.audio.upload(
@@ -121,7 +141,8 @@ export class AudioController {
       response.status(201).json(result);
     } finally {
       this.audio.uploads--;
-      if (request.file) await rm(request.file.path, { force: true });
+      if (request.file) stagedPaths.push(request.file.path);
+      for (const path of new Set(stagedPaths)) await rm(path, { force: true });
     }
   }
 
@@ -137,7 +158,10 @@ export class AudioController {
 
   @Post(":id/process")
   @HttpCode(202)
-  process(@Param("id") id: string, @Headers("x-audio-process-if") condition?: string) {
+  process(
+    @Param("id") id: string,
+    @Headers("x-audio-process-if") condition?: string,
+  ) {
     if (condition !== undefined && !/^(new|[12])$/.test(condition)) {
       throw new AudioServiceError("INVALID_PROCESS_CONDITION", 400);
     }
@@ -161,16 +185,21 @@ export class AudioController {
   @Get(":id/export")
   async download(
     @Param("id") id: string,
-    @Query("format") format: string,
+    @Query() query: Record<string, unknown>,
     @Res() response: Response,
   ) {
+    if (Object.keys(query).some((key) => key !== "format"))
+      throw new AudioServiceError("INVALID_EXPORT_FORMAT", 400);
+    const selected = query.format === undefined ? "json" : query.format;
+    if (!isExportFormat(selected))
+      throw new AudioServiceError("INVALID_EXPORT_FORMAT", 400);
     const transcript = await this.audio.transcript(id);
-    const buffer = await exportTranscript(transcript, format ?? "json");
+    const buffer = await exportTranscript(transcript, selected);
     await this.audio.get(id);
     response
       .set({
-        "Content-Type": exportTypes[format ?? "json"],
-        "Content-Disposition": `attachment; filename="transcript-${id}.${format ?? "json"}"`,
+        "Content-Type": exportTypes[selected],
+        "Content-Disposition": `attachment; filename="transcript-${id}.${selected}"`,
         "Cache-Control": "no-store",
       })
       .send(buffer);
@@ -179,12 +208,18 @@ export class AudioController {
   @Get(":id/media")
   async media(
     @Param("id") id: string,
-    @Query("variant") variant: string | undefined,
+    @Query() query: Record<string, unknown>,
     @Req() request: Request,
     @Res() response: Response,
   ) {
     const asset = await this.audio.get(id);
-    if (variant && variant !== "source" && variant !== "normalized")
+    const variant = query.variant;
+    if (
+      Object.keys(query).some((key) => key !== "variant") ||
+      (variant !== undefined &&
+        variant !== "source" &&
+        variant !== "normalized")
+    )
       throw new AudioServiceError("INVALID_MEDIA_VARIANT", 400);
     const normalized = variant === "normalized";
     // Files being written by a job are never exposed as finished playback media.
@@ -199,6 +234,7 @@ export class AudioController {
     } catch {
       throw new AudioServiceError("MEDIA_NOT_FOUND", 404);
     }
+    if (size <= 0) throw new AudioServiceError("MEDIA_NOT_FOUND", 404);
     const metadata = asset.metadata as unknown as AudioMetadata;
     response.set({
       "Accept-Ranges": "bytes",

@@ -203,11 +203,12 @@ export class AudioService implements OnModuleInit, OnModuleDestroy {
       if (asset.expiresAt <= new Date())
         throw new AudioServiceError("AUDIO_EXPIRED", 410);
       let job = await tx.audioJob.findUnique({ where: { audioId: id } });
-      if (condition !== undefined && (
-        condition === "new"
+      if (
+        condition !== undefined &&
+        (condition === "new"
           ? job !== null
-          : job?.status !== "failed" || job.attempts !== Number(condition)
-      )) {
+          : job?.status !== "failed" || job.attempts !== Number(condition))
+      ) {
         throw new AudioServiceError("PROCESS_CONDITION_FAILED", 409);
       }
       if (job?.status === "failed") {
@@ -259,14 +260,16 @@ export class AudioService implements OnModuleInit, OnModuleDestroy {
       typeof name !== "string" ||
       !name.trim() ||
       name.length > 100 ||
-      /[\r\n\x00-\x1f]/.test(name)
+      /[\r\n\x00-\x1f\x7f]/.test(name)
     )
       throw new AudioServiceError("INVALID_SPEAKER_NAME", 400);
     return this.db.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT id FROM "AudioAsset" WHERE id = ${id}::uuid FOR UPDATE`;
       const asset = await tx.audioAsset.findUnique({ where: { id } });
-      if (!asset || asset.status === "deleted" || asset.expiresAt <= new Date())
+      if (!asset || asset.status === "deleted")
         throw new AudioServiceError("AUDIO_NOT_FOUND", 404);
+      if (asset.expiresAt <= new Date())
+        throw new AudioServiceError("AUDIO_EXPIRED", 410);
       if (!asset.transcript)
         throw new AudioServiceError("TRANSCRIPT_NOT_READY", 409);
       const transcript = asset.transcript as unknown as AudioTranscript;
