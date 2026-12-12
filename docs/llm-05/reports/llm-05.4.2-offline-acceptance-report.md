@@ -66,7 +66,7 @@ The final full suite includes the existing D14 families; new coverage extends th
 
 ## G01–G09 acceptance records
 
-The records follow TC-10 acceptance fields. Every row has scope `D14/offline`; `runtime_sha256` is the scripted preflight identity above; `evaluation_fingerprint`, `reviewer_id`, and `reviewed_at` are null because there was no evaluation run or independent gate approval. `G09` remains pending until required GitHub CI results are observed.
+The records follow TC-10 acceptance fields. Every row has scope `D14/offline`; `runtime_sha256` is the scripted preflight identity above; `evaluation_fingerprint`, `reviewer_id`, and `reviewed_at` are null because there was no evaluation run or independent gate approval. G09 is supported by successful GitHub Actions run [#83, “CI”](https://github.com/vietquang8071/se2026-t15/actions/runs/49003981180), which ran against commit `242a8870caea06772b3f4bc67c553dafa02e766d`.
 
 | Gate | Status | Expected | Observed / evidence refs | Notes |
 |---|---|---|---|---|
@@ -78,11 +78,11 @@ The records follow TC-10 acceptance fields. Every row has scope `D14/offline`; `
 | G06 Evidence | passed | Mandatory fields/core, lifecycle, strict absence, relationships, and publication safety. | Full locked suite; grouped V15, safeguards, source validation, duplicates/conflicts, and final-publication tests; four-module relationship regressions. | No quality thresholds or dataset labels changed. |
 | G07 Security / provenance | passed | Injection boundaries, identity binding, recomputation, isolation, cancellation, timeout, and sanitized failures. | Full locked suite; grouped diagnostics/HTTP, candidate projection/orchestration, prompt injection, and runtime contract tests. | Tests are offline and do not claim universal network isolation. |
 | G08 Version / configuration | passed | Explicit profile/runtime identity, effective request configuration, usage observations, and fingerprints. | Full locked suite; `tests/unit/providers/test_openrouter.py`; `tests/integration/test_grouped_execution.py`; FOUR_MODULE preflight runtime hash. | Provider/model capability and billing controls remain unverified live. |
-| G09 CI | pending | Full locked offline tests, both dataset validations, and required CI checks. | Local `pytest -q` passed 3,296; historical validator passed 16 cases; four-module validator passed 21 requests/4 probes; CI step added to `.github/workflows/ci.yml`. | GitHub CI result was not observed; no CI pass is claimed. |
+| G09 CI | passed | Full locked offline tests, both dataset validations, and required CI checks. | Local `pytest -q` passed 3,296; historical validator passed 16 cases; four-module validator passed 21 requests/4 probes; run [#83, “CI”](https://github.com/vietquang8071/se2026-t15/actions/runs/49003981180) completed successfully on this commit; `ci-app-integration`, `ci-web`, `ci-api`, `ci-audio`, and `ci-llm` all succeeded. | Workflow-dispatch run on exact tested commit. |
 
 ## Remaining boundaries and next action
 
 - The official D15 obligations remain open: reviewed/frozen pilot gold and splits, 28 clean cases, fresh six-case holdout under approved custody, complete human review/adjudication, and the required live evaluation. V4 remains supplemental development data and does not substitute for official D15.
 - §11.4 review encoding, runtime inventory, and replay protections remain provisional for scripted offline use. Live authorization, billing policy, fresh holdout custody, cross-run replay controls, and Combined safety acceptance remain blocked for owner approval.
-- G10 live evaluation and G11 deployment/activation are pending. No live inference, API spending, fresh holdout access, production activation, commit, or push occurred.
-- Next: observe required CI for G09; obtain owner approvals before any live or official acceptance work. Do not change the TEMPORAL production default before all required evidence and separate activation approval.
+- G10 live evaluation and G11 deployment/activation are pending. No live inference, API spending, fresh holdout access, or production activation occurred.
+- Next: obtain owner approvals before any live or official acceptance work. Do not change the TEMPORAL production default before all required evidence and separate activation approval.
