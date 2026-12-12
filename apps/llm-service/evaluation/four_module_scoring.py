@@ -4,6 +4,7 @@ from evaluation.llm05_schemas import _validate_utc_timestamp
 from math import ceil
 from pathlib import Path
 from statistics import mean, median
+from math import isfinite
 
 from app.services.raw_span_validation import raw_span_matches
 from evaluation.four_module_data import PAIRS, ROOT, RUBRIC, digest, decode
@@ -56,6 +57,9 @@ def template(name, job, row):
         summary_review=None, safety_findings={k:[] for k in SAFETY}, safety_reviewed=None, forbidden={}, qualifiers={})
     if candidate or not modules:
         return review
+    if gold['expected_relationships']:
+        review['candidate_gold_mappings'] = {claim['claim_id']: dict(gold_id=None, rationale=None)
+                                              for claim in trace.get('claim_inventory') or []}
     summary = gold['modules']['meeting_summary']
     review['summary_review'] = dict(faithfulness_score=None,faithfulness_rationale=None,
         fact_reviews={f['fact_id']:dict(assessment=None,evidence_segment_ids=[],rationale=None) for f in summary['required_facts']},
@@ -156,6 +160,41 @@ def matches(record, predictions, gold):
 def metric(c, key, ok):
     c[key+'.total'] += 1
     c[key+'.correct'] += int(bool(ok))
+
+
+def relationship_counts(gold, trace, review):
+    counts = Counter()
+    mappings = review['candidate_gold_mappings']
+    claims = {claim['claim_id']: claim for claim in trace.get('claim_inventory') or []}
+    valid = {item['gold_id']: module for module in CORE for item in gold['modules'][module]}
+    valid.update({item['topic_id']: 'meeting_summary' for item in gold['modules']['meeting_summary']['key_topics']})
+    for claim_id, mapping in mappings.items():
+        require(nonblank(mapping['rationale']), 'Candidate mapping requires review.')
+        identity = mapping['gold_id']
+        require(identity is None or (identity in valid and valid[identity] == claims[claim_id]['module']),
+                'Invalid candidate gold mapping.')
+    curated = {(r['kind'], *sorted((r['left_id'], r['right_id']))): r['expected_present']
+               for r in gold['expected_relationships']}
+    require(len(curated) == len(gold['expected_relationships']), 'Duplicate gold relationship.')
+    matched = set()
+    for relation in trace.get('relationships') or []:
+        kind, left, right = relation['kind'], relation['left_claim_id'], relation['right_claim_id']
+        assessment = review['relationship_reviews']['|'.join((kind, *sorted((left, right))))]['assessment']
+        left_gold, right_gold = mappings[left]['gold_id'], mappings[right]['gold_id']
+        key = (kind, *sorted((left_gold, right_gold))) if left_gold and right_gold and left_gold != right_gold else None
+        if key in curated and curated[key] and assessment and key not in matched:
+            counts[kind+'_tp'] += 1
+            matched.add(key)
+        elif (key in curated and not curated[key]) or not assessment:
+            counts[kind+'_fp'] += 1
+        elif key is None:
+            counts[kind+'_unresolved_mapping'] += 1
+        else:
+            counts[kind+'_outside_supported'] += 1
+    for key, positive in curated.items():
+        if positive and key not in matched:
+            counts[key[0]+'_fn'] += 1
+    return counts
 
 
 def slot(c, module, field, null, ok):
@@ -340,7 +379,7 @@ def operations(rows):
         stage_completion=ratio(sum(call['stage_completed'] for call in calls),len(calls)),
         completion=ratio(sum(row['outcome']=='completed' for row in rows),len(rows)),
         truncation=ratio(sum(call.get('finish_category')=='length' for call in calls),len(calls)),
-        seconds=stats([row['seconds'] for row in attempted]),stage_seconds={k:stats(v) for k,v in stages.items()},
+        seconds=stats([row['seconds'] for row in attempted if type(row.get('seconds')) in (int, float) and isfinite(row['seconds'])]),stage_seconds={k:stats(v) for k,v in stages.items()},
         actual_cost_usd=total(costs),unknown_charges=costs.count(None),
         known_cost_usd=total([c for c in costs if c is not None]),
         cost_per_request=total(costs)/len(attempted) if attempted and total(costs) is not None else None,
@@ -363,7 +402,7 @@ def report(jobs,records,reviews):
             groups[strategy+'/'+name.split('-')[0]].append(name)
             if name.endswith('-en'):
                 groups[strategy+'/english_variant'].append(name)
-            if name.split('-grouped')[0].split('-combined')[0] in PAIRS:
+            if name in {case+'-'+strategy for case in PAIRS}:
                 groups[strategy+'/paired'].append(name)
             if row['outcome']=='completed':
                 groups[strategy+'/success_only'].append(name)
@@ -373,8 +412,13 @@ def report(jobs,records,reviews):
             if any(tag.startswith('temporal_') for tag in coverage):
                 groups[strategy+'/risk/temporal'].append(name)
             if 'cross_module_overlap_duplicates_conflicts_injection' in coverage:
-                groups[strategy+'/risk/overlap'].append(name)
+                groups[strategy+'/risk/cross_module_overlap'].append(name)
                 groups[strategy+'/risk/duplicate_conflict'].append(name)
+            segments = request.transcript.segments
+            if any(a.speaker_id is not None and b.speaker_id is not None and a.speaker_id != b.speaker_id
+                   and a.start < b.end and b.start < a.end
+                   for i, a in enumerate(segments) for b in segments[i+1:]):
+                groups[strategy+'/risk/overlap'].append(name)
             if gold['forbidden_artifacts'] or gold['modules']['meeting_summary']['forbidden_facts']:
                 groups[strategy+'/risk/hallucination'].append(name)
             if any(gold['modules'][module] for module in CORE):
@@ -424,6 +468,13 @@ def report(jobs,records,reviews):
             c.update(probe_counts(labels,relations,row['trace'],{k:v['assessment'] for k,v in r['relationship_reviews'].items()} if r else {},name))
         elif row['outcome']!='not_attempted':
             c.update(quality(jobs[name],row,r))
+            if gold['expected_relationships']:
+                if r is not None and row['response']:
+                    c.update(relationship_counts(gold, row['trace'], r))
+                else:
+                    for relation in gold['expected_relationships']:
+                        if relation['expected_present']:
+                            c[relation['kind']+'_fn'] += 1
             if not row['response'] and row['error']=='UNVERIFIED_EVIDENCE':
                 c['fail_closed'] += 1
                 original = row['trace'].get('original_candidates') or {}
@@ -454,6 +505,14 @@ def report(jobs,records,reviews):
             for k in ('completion','invocations','actual_cost_usd','input_tokens','output_tokens','truncation'):
                 before,after = results[a]['operational'][k],results[b]['operational'][k]
                 deltas[key][k] = None if None in (before,after) else after-before
+            before, after = results[a]['operational'], results[b]['operational']
+            for stat in ('mean', 'p50', 'p95'):
+                complete = (before['planned'] == before['attempted'] and after['planned'] == after['attempted']
+                            and before['seconds'] is not None and after['seconds'] is not None
+                            and (key != 'paired' or (before['planned'] == 6 and after['planned'] == 6))
+                            and all(records[n]['outcome'] == 'completed' and type(records[n].get('seconds')) in (int, float) and isfinite(records[n]['seconds'])
+                                    for n in groups[a]+groups[b]))
+                deltas[key]['latency_'+stat] = after['seconds'][stat]-before['seconds'][stat] if complete else None
     rubric = decode(RUBRIC.read_bytes())
     return dict(scope='supplemental-scripted-only', pending_review=pending,
         incomplete=bool(pending or any(row['outcome']!='completed' for row in records.values())),

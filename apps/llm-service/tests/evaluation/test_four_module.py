@@ -256,3 +256,50 @@ def test_cli_partial_phase(tmp_path,monkeypatch,capsys):
         assert data['results']['grouped']['operational']['outcomes']=={'not_attempted':21}
         assert data['results']['combined']['operational']['outcomes']=={'not_attempted':6}
     assert (tmp_path/'score.json').read_bytes()==(tmp_path/'report.json').read_bytes()
+
+
+def test_paired_membership_latency_and_overlap():
+    from evaluation.four_module_scoring import report
+    from evaluation.four_module_data import PAIRS
+    _, jobs = plan('paired')
+    records = {name: dict(entry=dict(strategy='combined' if name.endswith('-combined') else 'grouped'),
+                          outcome='completed', response=None, trace={}, error=None, calls=[],
+                          seconds=2 if name.endswith('-combined') else 1) for name in jobs}
+    result = report(jobs, records, {})
+    assert result['results']['grouped/paired']['operational']['planned'] == 6
+    assert result['results']['combined/paired']['operational']['planned'] == 6
+    assert result['results']['grouped/english_variant']['operational']['planned'] == 1
+    assert result['results']['grouped/risk/overlap']['operational']['planned'] == 2
+    assert all(
+        any(a.speaker_id is not None and b.speaker_id is not None and a.speaker_id != b.speaker_id
+            and a.start < b.end and b.start < a.end
+            for i, a in enumerate(jobs[name][0].transcript.segments)
+            for b in jobs[name][0].transcript.segments[i+1:])
+        for name in ('HARD-04-grouped', 'HARD-05-grouped'))
+    assert result['combined_minus_grouped']['paired']['latency_mean'] == 1
+    assert result['combined_minus_grouped']['paired']['latency_p50'] == 1
+    assert result['combined_minus_grouped']['paired']['latency_p95'] == 1
+    records[PAIRS[0]+'-grouped']['seconds'] = None
+    assert report(jobs, records, {})['combined_minus_grouped']['paired']['latency_mean'] is None
+
+
+def test_curated_relationships_and_suppressed_candidates():
+    from evaluation.four_module_scoring import relationship_counts, scores
+    gold = dict(modules=dict(meeting_summary=dict(key_topics=[]), action_items=[dict(gold_id='A'),dict(gold_id='B')],
+                             decision_log=[], open_issues=[]), expected_relationships=[
+        dict(kind='duplicate',left_id='A',right_id='B',expected_present=True),
+        dict(kind='conflict',left_id='A',right_id='B',expected_present=False)])
+    trace = dict(claim_inventory=[dict(claim_id='actions[0].task',module='action_items'),
+                                  dict(claim_id='actions[1].task',module='action_items')],
+                 relationships=[dict(kind='duplicate',left_claim_id='actions[0].task',right_claim_id='actions[1].task'),
+                                dict(kind='conflict',left_claim_id='actions[0].task',right_claim_id='actions[1].task')])
+    review = dict(candidate_gold_mappings={'actions[0].task':dict(gold_id='A',rationale='reviewed'),
+                                           'actions[1].task':dict(gold_id='B',rationale='suppressed')},
+                  relationship_reviews={kind+'|actions[0].task|actions[1].task':dict(assessment=True)
+                                        for kind in ('duplicate','conflict')})
+    counts = relationship_counts(gold,trace,review)
+    assert counts['duplicate_tp'] == 1 and counts['conflict_fp'] == 1
+    assert scores(counts)['duplicate.recall'] == 1
+    review['candidate_gold_mappings']['actions[1].task']['gold_id'] = None
+    counts = relationship_counts(gold,trace,review)
+    assert counts['duplicate_fn'] == 1 and counts['duplicate_tp'] == 0

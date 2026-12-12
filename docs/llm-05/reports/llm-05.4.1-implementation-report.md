@@ -1,5 +1,15 @@
 # LLM-05.4.1 implementation report
 
+## Corrective implementation
+
+Paired reports now select the six exact Grouped and Combined variant IDs. The English variant remains in the overall and English-specific Grouped reports. Paired latency reports include Combined-minus-Grouped mean, p50 and p95, with null when a pair is incomplete or a measurement is unavailable.
+
+Grouped and Combined relationship diagnostics now compare curated positive and negative gold relationships against reviewed claim-to-gold mappings from the saved claim inventory. Mappings include suppressed candidates. Unresolved mappings are reported separately, and curated positives without a matching emitted relation count as false negatives. Speech overlap uses timestamp intersections between distinct known speakers. V4 classifies HARD-04 and HARD-05 in that slice, independently of cross-module overlap and duplicate/conflict tags.
+
+The command `.venv/bin/python -m pytest -q tests/evaluation/test_four_module.py tests/evaluation/test_matching.py tests/evaluation/test_llm05_loader.py`, run from `apps/llm-service`, passed 79 tests in 33.53 seconds. A previous run exposed an assertion indexing error in the new test and passed 78 tests. The assertion was corrected before the passing run. No V4 assets or rubric thresholds were changed.
+
+Human reviewers must complete the newly introduced candidate mappings before relationship metrics can be finalized. Their semantic accuracy requires independent review. The full regression remains assigned to 05.4D. Live execution, holdout custody and acceptance remain subject to the existing approvals described below.
+
 Work was performed on `feature/llm-05-evaluation-framework` over `fa037694469b67a30c482c9f7485edf61518fedd`. The scope is offline engineering for 05.4A–C. Results below describe synthetic contracts and control flow. They provide no measurement of model quality, endpoint capacity or real charges.
 
 ## Implemented scope
