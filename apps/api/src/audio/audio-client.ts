@@ -14,8 +14,9 @@ const uploadErrors: Record<string, number> = {
 };
 
 // Only explicit, documented errors emitted before asset creation qualify.
-const preCreationRejections = {
+export const preCreationRejections = {
   UPLOAD_BUSY: 429,
+  INVALID_MULTIPART: 400,
   INVALID_AUDIO_PATH: 400,
   LIMIT_PART_COUNT: 400,
   LIMIT_FILE_COUNT: 400,
@@ -54,6 +55,7 @@ export function unavailable(response?: Response) {
 
 export async function audioJson(
   response: Response,
+  maxBytes = 65536,
 ): Promise<Record<string, unknown> | null> {
   if (!response.body) return null;
   const reader = response.body.getReader();
@@ -65,7 +67,7 @@ export async function audioJson(
       const { done, value } = await reader.read();
       if (done) break;
       bytes += value.byteLength;
-      if (bytes > 65536) return null;
+      if (bytes > maxBytes) return null;
       json += decoder.decode(value, { stream: true });
     }
     const value: unknown = JSON.parse(json + decoder.decode());
@@ -101,7 +103,146 @@ export function audioAccessError(
   ) {
     return new AppError(404, "AUDIO_NOT_FOUND", "Không tìm thấy tệp audio.");
   }
+  if (response.status === 409 && code === "TRANSCRIPT_NOT_READY") {
+    return new AppError(
+      409,
+      "TRANSCRIPT_NOT_READY",
+      "Bản chép lời chưa sẵn sàng.",
+    );
+  }
+  if (
+    response.status === 503 &&
+    (code === "PROVIDER_KEY_MISSING" || code === "OPENAI_KEY_MISSING")
+  ) {
+    return new AppError(
+      503,
+      "SERVICE_UNAVAILABLE",
+      "Dịch vụ phiên âm chưa được cấu hình đầy đủ.",
+    );
+  }
   return unavailable(response);
+}
+
+export interface UpstreamTranscriptSpeaker {
+  id: string;
+  name: string;
+}
+
+export interface UpstreamTranscriptSegment {
+  id: string;
+  start: number;
+  end: number;
+  speaker: string;
+  text: string;
+}
+
+export interface UpstreamAudioTranscript {
+  schema_version: 2;
+  audio_id: string;
+  language: string;
+  timeline: "source";
+  source_audio_start_sec: number;
+  duration_sec: number;
+  speakers: UpstreamTranscriptSpeaker[];
+  segments: UpstreamTranscriptSegment[];
+  warnings: string[];
+}
+
+export function validateUpstreamTranscript(
+  audioId: string,
+  data: Record<string, unknown> | null,
+): UpstreamAudioTranscript {
+  if (
+    !data ||
+    data.schema_version !== 2 ||
+    data.audio_id !== audioId ||
+    typeof data.language !== "string" ||
+    !data.language.trim() ||
+    data.timeline !== "source" ||
+    typeof data.source_audio_start_sec !== "number" ||
+    !Number.isFinite(data.source_audio_start_sec) ||
+    data.source_audio_start_sec < 0 ||
+    typeof data.duration_sec !== "number" ||
+    !Number.isFinite(data.duration_sec) ||
+    data.duration_sec <= 0 ||
+    !Array.isArray(data.speakers) ||
+    !Array.isArray(data.segments) ||
+    !Array.isArray(data.warnings)
+  ) {
+    throw unavailable();
+  }
+  const speakers: UpstreamTranscriptSpeaker[] = [];
+  const speakerIds = new Set<string>();
+  for (const item of data.speakers) {
+    if (
+      !item ||
+      typeof item !== "object" ||
+      Array.isArray(item) ||
+      typeof (item as Record<string, unknown>).id !== "string" ||
+      typeof (item as Record<string, unknown>).name !== "string"
+    ) {
+      throw unavailable();
+    }
+    const id = ((item as Record<string, unknown>).id as string).trim();
+    const name = ((item as Record<string, unknown>).name as string).trim();
+    if (!id || !name || speakerIds.has(id)) throw unavailable();
+    speakerIds.add(id);
+    speakers.push({ id, name });
+  }
+  const segments: UpstreamTranscriptSegment[] = [];
+  const segmentIds = new Set<string>();
+  let previousStart = -1;
+  for (const item of data.segments) {
+    if (!item || typeof item !== "object" || Array.isArray(item)) {
+      throw unavailable();
+    }
+    const seg = item as Record<string, unknown>;
+    if (
+      typeof seg.id !== "string" ||
+      !seg.id.trim() ||
+      segmentIds.has(seg.id.trim()) ||
+      typeof seg.start !== "number" ||
+      !Number.isFinite(seg.start) ||
+      typeof seg.end !== "number" ||
+      !Number.isFinite(seg.end) ||
+      seg.start < 0 ||
+      seg.start >= seg.end ||
+      seg.end > data.duration_sec ||
+      seg.start < previousStart ||
+      typeof seg.speaker !== "string" ||
+      !seg.speaker.trim() ||
+      !speakerIds.has(seg.speaker.trim()) ||
+      typeof seg.text !== "string" ||
+      !seg.text.trim()
+    ) {
+      throw unavailable();
+    }
+    previousStart = seg.start;
+    segmentIds.add(seg.id.trim());
+    segments.push({
+      id: seg.id.trim(),
+      start: seg.start,
+      end: seg.end,
+      speaker: seg.speaker.trim(),
+      text: seg.text.normalize("NFC").trim(),
+    });
+  }
+  const warnings: string[] = [];
+  for (const warning of data.warnings) {
+    if (typeof warning !== "string") throw unavailable();
+    warnings.push(warning);
+  }
+  return {
+    schema_version: 2,
+    audio_id: audioId,
+    language: data.language.trim(),
+    timeline: "source",
+    source_audio_start_sec: data.source_audio_start_sec,
+    duration_sec: data.duration_sec,
+    speakers,
+    segments,
+    warnings,
+  };
 }
 
 function isAudioId(value: unknown): value is string {
@@ -276,6 +417,17 @@ export class AudioClient {
       throw unavailable();
     }
     return { status, progress, attempts, error };
+  }
+
+  async transcript(audioId: string): Promise<UpstreamAudioTranscript> {
+    const response = await this.request(
+      `/api/audio/${encodeURIComponent(audioId)}/transcript`,
+    );
+    const data = await audioJson(response, 10_000_000);
+    if (!response.ok) {
+      throw audioAccessError(response, data);
+    }
+    return validateUpstreamTranscript(audioId, data);
   }
 
   media(audioId: string, range: string | undefined, signal: AbortSignal) {

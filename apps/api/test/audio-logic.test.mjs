@@ -1,6 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { audioJson, normalizeAudioRange } from "../dist/audio/audio-client.js";
+import {
+  audioAccessError,
+  audioJson,
+  normalizeAudioRange,
+  preCreationRejections,
+  validateUpstreamTranscript,
+} from "../dist/audio/audio-client.js";
 import { canRetry, processingState } from "../dist/audio/processing.service.js";
 
 test("processing progress reserves extraction and App completion for later stages", () => {
@@ -55,4 +61,59 @@ test("only single byte ranges reach Audio unchanged", () => {
   for (const range of ["bytes=0-1,2-3", "items=0-10", "bytes=", ""]) {
     assert.equal(normalizeAudioRange(range), "bytes=-");
   }
+});
+
+test("audio client recognizes INVALID_MULTIPART pre-creation rejection and PROVIDER_KEY_MISSING / TRANSCRIPT_NOT_READY access errors", () => {
+  assert.equal(preCreationRejections.INVALID_MULTIPART, 400);
+
+  for (const code of ["PROVIDER_KEY_MISSING", "OPENAI_KEY_MISSING"]) {
+    const err = audioAccessError(new Response(null, { status: 503 }), {
+      error: { code },
+    });
+    assert.equal(err.getStatus(), 503);
+    assert.equal(err.getResponse().code, "SERVICE_UNAVAILABLE");
+    assert.match(err.getResponse().message, /chưa được cấu hình/);
+  }
+
+  const notReady = audioAccessError(new Response(null, { status: 409 }), {
+    error: { code: "TRANSCRIPT_NOT_READY" },
+  });
+  assert.equal(notReady.getStatus(), 409);
+  assert.equal(notReady.getResponse().code, "TRANSCRIPT_NOT_READY");
+
+  const valid = validateUpstreamTranscript("aud-1", {
+    schema_version: 2,
+    audio_id: "aud-1",
+    language: "vi",
+    timeline: "source",
+    source_audio_start_sec: 0.25,
+    duration_sec: 10,
+    speakers: [{ id: "speaker_1", name: "speaker_1" }],
+    segments: [
+      {
+        id: "SEG-0001",
+        start: 0.5,
+        end: 2.5,
+        speaker: "speaker_1",
+        text: "  Xin chào  ",
+      },
+    ],
+    warnings: [],
+  });
+  assert.equal(valid.segments[0].text, "Xin chào");
+  assert.throws(() =>
+    validateUpstreamTranscript("aud-1", {
+      schema_version: 2,
+      audio_id: "aud-1",
+      language: "vi",
+      timeline: "source",
+      source_audio_start_sec: 0,
+      duration_sec: 10,
+      speakers: [],
+      segments: [
+        { id: "SEG-0001", start: 5, end: 2, speaker: "speaker_1", text: "bad" },
+      ],
+      warnings: [],
+    }),
+  );
 });
