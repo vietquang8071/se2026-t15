@@ -8,14 +8,14 @@ from app.prompts.registry import GroupedEvidencePromptBundle, PromptRegistryErro
 from app.prompts.renderer import PromptRenderer, PromptRendererError
 from app.providers.models import ProviderMessage, ProviderRequest
 from app.schemas.candidates import _raw_candidate_data
-from app.services.grouped_execution_models import GroupedExecutionResult
+from app.services.grouped_execution_models import GroupedExecutionResult, EvaluationOrigin
 from app.services.pipeline_profile import FOUR_MODULE_PROFILE
 
 
 def project_grouped_evidence(extraction: GroupedExecutionResult) -> tuple[dict, list]:
     """Project source-valid artifacts once per target and canonical claims."""
     try:
-        if type(extraction) is not GroupedExecutionResult:
+        if type(extraction) not in (GroupedExecutionResult, EvaluationOrigin):
             raise ValueError()
         extraction.validate()
         if extraction.plan.profile != FOUR_MODULE_PROFILE:
@@ -59,7 +59,7 @@ def project_grouped_evidence(extraction: GroupedExecutionResult) -> tuple[dict, 
 
 def _make_request(extraction, bundle, budget):
     try:
-        if type(extraction) is not GroupedExecutionResult or type(bundle) is not GroupedEvidencePromptBundle:
+        if type(extraction) not in (GroupedExecutionResult, EvaluationOrigin) or type(bundle) is not GroupedEvidencePromptBundle:
             raise ValueError()
         extraction.validate()
         validate_grouped_evidence_bundle(bundle)

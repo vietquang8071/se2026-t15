@@ -790,28 +790,7 @@ class EvaluationTraceSession:
         if self._validated is None or self._response is None:
             return None
         response = self._response[0]
-        result = []
-        if response.modules.meeting_summary is not None:
-            result.append(PublishedTargetMapping('meeting_summary', 'meeting_summary', 'summary'))
-            result.extend(PublishedTargetMapping('meeting_summary', f'meeting_summary.key_topics[{index}]', item.target_id)
-                          for index, item in enumerate(self._validated.topics))
-        starts = {segment.id: segment.start for segment in self._request.transcript.segments}
-        for module, entries, public_entries in (
-            ('action_items', self._validated.actions, response.modules.action_items),
-            ('decision_log', self._validated.decisions, response.modules.decision_log),
-            ('open_issues', self._validated.issues, response.modules.open_issues),
-        ):
-            if public_entries is not None:
-                ordered = []
-                for entry in entries:
-                    original = json.loads(entry.source.original_candidate_json)
-                    timestamp = min(starts[source_id] for source_id in original['source_segment_ids'])
-                    index = int(entry.target_id[entry.target_id.rfind('[') + 1:-1])
-                    ordered.append((timestamp, index, entry))
-                ordered.sort(key=lambda item: (item[0], item[1]))
-                result.extend(PublishedTargetMapping(module, public.id, entry.target_id)
-                              for (_, _, entry), public in zip(ordered, public_entries, strict=True))
-        return tuple(result)
+        return published_target_map(self._request, self._validated, response)
 
     def _build_trace(self):
         request = self._request
@@ -927,3 +906,29 @@ class EvaluationTraceSession:
     @property
     def trace(self):
         return self._trace if isinstance(self._trace, EvaluationTraceSnapshot) else None
+
+
+
+def published_target_map(request, validated, response):
+    result = []
+    if response.modules.meeting_summary is not None:
+        result.append(PublishedTargetMapping('meeting_summary', 'meeting_summary', 'summary'))
+        result.extend(PublishedTargetMapping('meeting_summary', f'meeting_summary.key_topics[{index}]', item.target_id)
+                      for index, item in enumerate(validated.topics))
+    starts = {segment.id: segment.start for segment in request.transcript.segments}
+    for module, entries, public_entries in (
+        ('action_items', validated.actions, response.modules.action_items),
+        ('decision_log', validated.decisions, response.modules.decision_log),
+        ('open_issues', validated.issues, response.modules.open_issues),
+    ):
+        if public_entries is not None:
+            ordered = []
+            for entry in entries:
+                original = json.loads(entry.source.original_candidate_json)
+                timestamp = min(starts[source_id] for source_id in original['source_segment_ids'])
+                index = int(entry.target_id[entry.target_id.rfind('[') + 1:-1])
+                ordered.append((timestamp, index, entry))
+            ordered.sort(key=lambda item: (item[0], item[1]))
+            result.extend(PublishedTargetMapping(module, public.id, entry.target_id)
+                          for (_, _, entry), public in zip(ordered, public_entries, strict=True))
+    return tuple(result)

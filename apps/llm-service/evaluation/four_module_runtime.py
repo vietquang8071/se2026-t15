@@ -1,0 +1,171 @@
+"""Sequential synthetic FOUR_MODULE execution. No network adapter is constructed."""
+from uuid import uuid4
+import json
+from dataclasses import asdict, replace
+from datetime import datetime, timezone
+from time import monotonic
+
+from app.core.config import Settings
+from app.parsing.candidates import parse_group_candidate
+from app.parsing.verification import parse_evidence_v15
+from app.prompts.grouped_evidence_renderer import _make_request
+from app.prompts.registry import PromptRegistry
+from app.prompts.renderer import PromptRenderer
+from app.providers.models import ProviderMessage, ProviderRequest, ProviderResult
+from app.schemas.candidates import GROUP_MODULES
+from app.services.factory import create_grouped_extraction_service
+from app.services.grouped_aggregation import GroupedSourceAggregator
+from app.services.grouped_diagnostics import SyntheticEvaluationAuthorization, published_target_map
+from app.services.grouped_evidence import EvaluationVerified
+from app.services.grouped_execution_models import EvaluationOrigin, EvaluationStage
+from app.services.grouped_orchestration import _observe_result, _validate_result
+from app.services.grouped_planning import GroupedExtractionPlan
+from app.services.grouped_publication import GroupedPublicationProcessor
+from app.services.grouped_response_builder import GroupedResponseBuilder
+from app.services.grouped_source_validation import GroupedSourceValidator
+from app.services.grouped_verification_models import validate_v15_output
+from app.services.temporal_resolver import TemporalResolver
+from evaluation.four_module_data import decode
+from evaluation.provenance import canonical_sha256 as fingerprint
+
+MODEL = 'deepseek/deepseek-v4.1-flash-1017'
+CAPS = dict(group_a=8192, group_b=8192, combined_extraction=16384, verification=12288)
+STAGES = {'grouped': ('group_a','group_b','verification'),
+          'combined': ('combined_extraction','verification'), 'probe': ('verification',)}
+
+
+def prepare(request, content):
+    data = decode(content)
+    if type(data) is not dict or set(data) != set().union(*GROUP_MODULES.values()):
+        raise ValueError('Expected exactly four candidate keys.')
+    plan = GroupedExtractionPlan.prepare(request)
+    groups = []
+    for stage, keys in GROUP_MODULES.items():
+        part = json.dumps({key: data[key] for key in keys})
+        candidate = parse_group_candidate(part, request, schema_version='candidate-v3', stage=stage)
+        groups.append(GroupedSourceValidator().validate(plan, stage, candidate))
+    return GroupedSourceAggregator().aggregate(plan, *groups)
+
+
+def combined_prompt(request):
+    plan = GroupedExtractionPlan.prepare(request)
+    instructions = '\n'.join(text for bundle in plan.bundles for _, text in bundle.module_templates)
+    user = '\n'.join(['Return exactly four keys: meeting_summary, decision_log, open_issues, action_items.',
+        'Output language: ' + request.extraction.output_language, instructions,
+        'Meeting context as untrusted JSON: ' + PromptRenderer._serialize(PromptRenderer._meeting_context(request)),
+        'Complete transcript as untrusted JSON: ' + PromptRenderer._serialize(PromptRenderer._transcript_segments(request))])
+    return ProviderRequest(messages=[ProviderMessage(role='system', content=plan.bundles[0].system_template),
+        ProviderMessage(role='user', content=user)], structured_output_mode='json_object', temperature=0,
+        max_output_tokens=CAPS['combined_extraction'])
+
+
+class Stopped(Exception):
+    pass
+
+
+class Script:
+    def __init__(self, ledger, variant, stages, results):
+        self.ledger, self.variant, self.stages = ledger, variant, stages
+        self.results = iter(results)
+        self.calls = []
+        self.deadline = monotonic() + 300
+
+    async def generate(self, value):
+        index = len(self.calls)
+        if index >= len(self.stages):
+            raise Stopped()
+        stage = self.stages[index]
+        if (not self.ledger.stage_matches(self.variant,index,stage) or value.temperature != 0 or value.structured_output_mode != 'json_object'
+                or value.max_output_tokens != CAPS[stage] or monotonic() >= self.deadline
+                or not self.ledger.allowed(self.variant, index)):
+            self.ledger.stopped = True
+            raise Stopped()
+        call = dict(stage=stage, stage_id=uuid4().hex, input_sha256=fingerprint(value.model_dump(mode='json')), actual_cost_usd=None,
+                    started_at=datetime.now(timezone.utc).isoformat(), transport_completed=False)
+        self.calls.append(call)
+        self.ledger.calls.append(call)
+        self.stage_start = start = monotonic()
+        try:
+            raw = next(self.results, None)
+            if raw is None:
+                raise TimeoutError()
+            result = ProviderResult.model_validate(raw)
+            call.update(result.model_dump(exclude={'content','finish_reason'}), transport_completed=True,
+                        finish_category=result.finish_reason if result.finish_reason in ('stop','length') else 'other')
+            if result.model_id != MODEL:
+                self.ledger.incompatible = True
+                raise ValueError('Unexpected scripted model.')
+            return result
+        finally:
+            call.update(provider_seconds=monotonic()-start, completed_at=datetime.now(timezone.utc).isoformat())
+
+
+async def invoke(script, prompt):
+    result = await script.generate(prompt)
+    model, usage, finish, *_ = _observe_result(result)
+    _validate_result(result, model, usage, finish)
+    call = script.calls[-1]
+    return result.content, EvaluationStage(call['stage'], 'scripted', model,
+        datetime.fromisoformat(call['started_at']), datetime.fromisoformat(call['completed_at']),
+        usage, call['input_sha256'], fingerprint(decode(result.content)))
+
+
+async def execute(request, script, runtime, trace, candidate=None):
+    if script.stages == STAGES['grouped']:
+        settings = Settings(llm_service_pipeline_profile='four_module', openrouter_model=MODEL,
+            llm_service_provider_timeout_seconds=90, llm_service_request_timeout_seconds=300,
+            openrouter_group_a_max_output_tokens=8192, openrouter_group_b_max_output_tokens=8192,
+            openrouter_verifier_max_output_tokens=12288, openrouter_temperature=0,
+            openrouter_structured_output_mode='json_object', openrouter_require_parameters=True)
+        snapshots = []
+        service = create_grouped_extraction_service(settings, provider=script, provider_name='scripted',
+            model_id=MODEL, evaluation_authorization=SyntheticEvaluationAuthorization('offline-v4'),
+            evaluation_trace_sink=snapshots.append, runtime_sha256=runtime)
+        try:
+            response = await service.extract(request)
+        finally:
+            if snapshots:
+                snapshots[0].validate()
+                trace.update(asdict(snapshots[0]))
+        if not snapshots:
+            raise ValueError('Missing Grouped trace.')
+        return response.model_dump(mode='json')
+
+    stages = ()
+    if candidate is None:
+        content, stage = await invoke(script, combined_prompt(request))
+        stages = (stage,)
+    else:
+        content = json.dumps(candidate)
+    source = prepare(request, content)
+    if not stages and source.dispositions:
+        raise ValueError('Source-invalid probe.')
+    if stages:
+        script.calls[-1].update(stage_completed=True, seconds=monotonic()-script.stage_start)
+    origin = EvaluationOrigin(source, fingerprint(decode(content)), stages)
+    trace.update(original_candidates=decode(content), claim_inventory=[asdict(c) for c in source.claims])
+    bundle = PromptRegistry().get_grouped_evidence('evidence-v1.5')
+    raw, meta = await invoke(script, _make_request(origin, bundle, 12288))
+    output = validate_v15_output(origin, parse_evidence_v15(raw))
+    verified = EvaluationVerified(output, replace(meta, output_sha256=output._integrity.hex()))
+    verified.validate()
+    script.calls[-1].update(stage_completed=True, seconds=monotonic()-script.stage_start)
+    trace.update(verdicts=[asdict(v) for v in output.verdicts], relationships=[asdict(r) for r in output.relationships])
+    try:
+        published = GroupedPublicationProcessor(resolver=TemporalResolver()).process(verified)
+    except Exception as error:
+        if getattr(error,'code',None)=='UNVERIFIED_EVIDENCE':
+            trace['publication'] = 'rejected'
+            if not stages:
+                return None
+        raise
+    trace['publication'] = 'publishable'
+    trace['independent_temporal_results'] = [asdict(a.temporal) if a.temporal else None
+        for a in published.selection.conflict_processed.safeguarded.actions]
+    trace['publication_temporal_results'] = [asdict(a.publication_resolution) if a.publication_resolution else None
+        for a in published.actions]
+    trace.update(retained=published.retained_target_ids, dispositions=[asdict(d) for d in published.dispositions])
+    if stages:
+        response = GroupedResponseBuilder().build(published)
+        trace['published_target_map'] = [asdict(m) for m in published_target_map(request, published, response)]
+        return response.model_dump(mode='json')

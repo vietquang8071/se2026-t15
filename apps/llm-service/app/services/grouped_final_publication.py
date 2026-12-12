@@ -6,7 +6,7 @@ from dataclasses import dataclass, field
 from hashlib import sha256
 import pickle
 
-from app.services.grouped_evidence import GroupedEvidenceVerifiedExtraction
+from app.services.grouped_evidence import GroupedEvidenceVerifiedExtraction, EvaluationVerified
 from app.services.grouped_publication_models import ArtifactDisposition
 from app.services.temporal_resolver import TemporalResolver, _ORIGINAL_RESOLVE_CODE, _ORIGINAL_RESOLVE_METHOD
 from app.services.validation_models import EvidenceVerificationFailure
@@ -149,7 +149,7 @@ def _pipeline(verified, resolver, diagnostics=None):
     from app.services.grouped_safeguards import GroupedPublicationSafeguardProcessor
     from app.services.grouped_conflicts import GroupedConflictProcessor
     from app.services.grouped_duplicates import GroupedDuplicateProcessor
-    if type(verified) is not GroupedEvidenceVerifiedExtraction:
+    if type(verified) not in (GroupedEvidenceVerifiedExtraction, EvaluationVerified):
         raise ValueError()
     _check_resolver(resolver)
     mandatory = GroupedMandatoryPublicationProcessor().process(verified)
@@ -193,7 +193,7 @@ class GroupedValidatedExtraction:
         from app.services.grouped_duplicates import GroupedDuplicateSelectedExtraction
         from app.services.grouped_conflicts import ConflictAction, ConflictDecision, ConflictIssue
         try:
-            if (type(self.verified) is not GroupedEvidenceVerifiedExtraction
+            if (type(self.verified) not in (GroupedEvidenceVerifiedExtraction, EvaluationVerified)
                     or type(self.selection) is not GroupedDuplicateSelectedExtraction
                     or type(self.original_target_ids) is not tuple or type(self.retained_target_ids) is not tuple
                     or any(type(x) is not str for x in self.original_target_ids + self.retained_target_ids)

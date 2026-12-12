@@ -16,6 +16,7 @@ from app.providers.timeout import ProviderTimeoutBound
 from app.providers.models import ProviderMessage, ProviderRequest
 from app.schemas.candidates import _raw_candidate_data
 from app.services.grouped_execution_models import (GroupedExecutionResult, GenerationStageMetadata,
+    EvaluationOrigin, EvaluationStage, evaluation_digest,
     RequestStageDiagnostics, EffectiveGenerationSettings, UsageSnapshot, _utc)
 from app.services.grouped_orchestration import (_check_deadline, _clean_model,
     _observe_provider_error, _observe_result, _prompt_input_digest, _validate_result)
@@ -311,3 +312,40 @@ class GroupedEvidenceVerifier:
             raise caught
         _check_deadline(deadline)
         return final
+
+
+@dataclass(frozen=True, slots=True)
+class EvaluationVerified:
+    validated_output: ValidatedV15Output
+    verification_metadata: EvaluationStage
+
+    @property
+    def extraction(self):
+        return self.validated_output.extraction
+
+    @property
+    def verdicts(self):
+        return self.validated_output.verdicts
+
+    @property
+    def relationships(self):
+        return self.validated_output.relationships
+
+    def validate(self):
+        from app.prompts.registry import PromptRegistry
+        if (type(self.validated_output) is not ValidatedV15Output or type(self.extraction) is not EvaluationOrigin
+                or type(self.verification_metadata) is not EvaluationStage):
+            raise ValueError()
+        self.validated_output.validate()
+        meta = self.verification_metadata
+        meta.validate('verification')
+        bundle = PromptRegistry().get_grouped_evidence('evidence-v1.5')
+        prompt = _make_request(self.extraction, bundle, 12288)
+        if (meta.output_sha256 != self.validated_output._integrity.hex()
+                or meta.input_sha256 != evaluation_digest(prompt.model_dump(mode='json'))):
+            raise ValueError()
+        if self.extraction.stage_metadata:
+            first, = self.extraction.stage_metadata
+            if (first.completed_at > meta.started_at or first.provider != meta.provider
+                    or first.returned_model_id != meta.returned_model_id):
+                raise ValueError()

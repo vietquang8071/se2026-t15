@@ -5,7 +5,7 @@ from hashlib import sha256
 from app.schemas.candidates import _raw_candidate_data
 from app.schemas.verification import EvidenceVerificationOutputV15, VerificationCheckV15, VerificationRelationshipV15
 from app.services.grouped_claims import GroupedClaimIdentity
-from app.services.grouped_execution_models import GroupedExecutionResult
+from app.services.grouped_execution_models import GroupedExecutionResult, EvaluationOrigin
 from app.services.validation_models import EvidenceVerificationFailure
 
 
@@ -120,6 +120,10 @@ def _binding_components(context, source_binding, stage_metadata, extraction_comp
 
 
 def _binding(extraction, verdicts, relationships):
+    if type(extraction) is EvaluationOrigin:
+        import pickle
+        return sha256(pickle.dumps((extraction.source_validated._binding, extraction.snapshot_sha256,
+                                    extraction.stage_metadata, verdicts, relationships), protocol=5)).digest()
     return _binding_components(extraction.executed_groups[0].metadata.context, extraction.source_validated._binding,
                                tuple(group.metadata for group in extraction.executed_groups),
                                extraction.extraction_completed_at, verdicts, relationships)
@@ -184,7 +188,7 @@ class ValidatedV15Output:
 
     def validate(self):
         try:
-            if type(self.extraction) is not GroupedExecutionResult or type(self._integrity) is not bytes:
+            if type(self.extraction) not in (GroupedExecutionResult, EvaluationOrigin) or type(self._integrity) is not bytes:
                 raise ValueError()
             self.extraction.validate()
             _validate_content(self.extraction, self.verdicts, self.relationships)
@@ -196,7 +200,7 @@ class ValidatedV15Output:
 
 def validate_v15_output(extraction: GroupedExecutionResult, output: EvidenceVerificationOutputV15) -> ValidatedV15Output:
     try:
-        if type(extraction) is not GroupedExecutionResult:
+        if type(extraction) not in (GroupedExecutionResult, EvaluationOrigin):
             raise ValueError()
         extraction.validate()
     except (ValueError, TypeError, AttributeError, KeyError, RecursionError):

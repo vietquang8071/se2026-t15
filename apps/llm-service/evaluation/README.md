@@ -6,7 +6,36 @@ Run commands from `apps/llm-service`.
 
 Quang, the project owner, confirmed LLM-04 completion. The [v1 benchmark](../../../docs/llm-04/llm-04.5-temporal-evaluation-report.md) failed strict D19. [Remediation v2](../../../docs/llm-04/llm-04.5D-acceptance-remediation-report.md) met the applicable D19 criteria after approved post-hoc adjudication and offline rescoring of previously observed responses. There was no new independent live evaluation and the live sample contained no date-range cases. N09 Action subcase has historical passing evidence; N09 Follow-up subcase and X13 are deferred to Post-MVP. Preserve the canonical 100-case matrix; no new run or 100/100 claim.
 
-The [approved four-module D15 design](../../../docs/llm-05/llm-05-overview.md#d15--evaluation-strategy), [TC-10/CR contracts](../../../docs/llm-05/llm-05-technical-contracts.md) and [LLM-05 roadmap](../../../docs/llm-05/llm-05-implementation-roadmap.md#8-llm-054--evaluation-acceptance--activation) were merged in [PR #48](https://github.com/vietquang8071/se2026-t15/pull/48). The versioned schema, loader, rubric, and coverage/freshness validation are implemented in LLM-05.1G. The 28-meeting pilot, scorer and runner remain pending. Current commands below remain historical LLM-03/04 commands; no FOUR_MODULE evaluation command is available yet.
+The [approved four-module D15 design](../../../docs/llm-05/llm-05-overview.md#d15--evaluation-strategy), [TC-10/CR contracts](../../../docs/llm-05/llm-05-technical-contracts.md) and [LLM-05 roadmap](../../../docs/llm-05/llm-05-implementation-roadmap.md#8-llm-054--evaluation-acceptance--activation) were merged in [PR #48](https://github.com/vietquang8071/se2026-t15/pull/48). The versioned schema, loader, rubric, and coverage/freshness validation are implemented in LLM-05.1G. The official 28-meeting pilot remains pending. Historical evaluation uses its separate TEMPORAL runtime.
+
+### LLM-05.4.1 scripted FOUR_MODULE evaluation
+
+Run from `apps/llm-service` with the locked test environment. This command only consumes local synthetic provider scripts. No credential, network adapter, fresh holdout path, paid judge, acceptance switch or production route is available. V4 remains draft development data. The [protocol](../../../docs/llm-05/llm-05-evaluation-protocol.md) defines the workload.
+
+```bash
+python -m evaluation.four_module_runner validate-dataset
+python -m evaluation.four_module_runner preflight paired
+python -m evaluation.four_module_runner run paired /tmp/llm05 /tmp/auth.json /tmp/scripts.json
+python -m evaluation.four_module_runner prepare-review /tmp/llm05/ID /tmp/template.json
+python -m evaluation.four_module_runner score /tmp/llm05/ID /tmp/review.json /tmp/scores.json
+python -m evaluation.four_module_runner report /tmp/llm05/ID /tmp/review.json /tmp/report.json
+```
+
+Use a fresh private directory outside the repository. Replace `ID` with the authorization ID. The commands refuse existing destinations. Available phases are `smoke` (EASY-01 Grouped), `grouped` (21), `combined` (six), `paired` (all 27 with the six designated Grouped observations reused in the comparison), and `probes` (VP-01–04). Use `paired` for comparison. Standalone runs cannot be joined by picking outcomes after scoring. Preflight emits a plan without consuming authorization.
+
+**Offline inputs**
+
+- The operator supplies an external authorization JSON object. Copy `plan_sha256`, `runtime_sha256`, `freeze.phase` and `freeze.planned_variant_ids` into same-named top-level fields. Include a unique `authorization_id` (letters, digits, underscore or hyphen), `authorized_by`, UTC `authorized_at`, positive integer `max_cases` and `max_generations`, finite positive simulated `spend_limit_usd` and `stage_bound_usd`, `account_limit_confirmed=true`, `scripted_only=true` and `hard_cap_enforced_by_runner=false`. These flags exercise a synthetic ledger only. They confer no live permission.
+- Scripts map every planned ID in order to an array of [ProviderResult](../app/providers/models.py) JSON objects. Use the model ID in preflight, a JSON string in `content`, `finish_reason` and available simulated usage and cost. Grouped consumes A, B, V15. Combined consumes a four-key candidate and V15. Probes consume V15 alone. An exhausted script simulates a timeout. Unknown cost stops further generation. See [offline examples](../tests/evaluation/test_four_module.py). To run those examples without creating operator files use `python -m pytest -q tests/evaluation/test_four_module.py`.
+- Each authorized directory contains the freeze, authorization, per-variant records and a digest index. Keep the originals and the external review files. An interrupted directory without its final index is incomplete and cannot be scored. A consumed authorization remains consumed even after a failed run.
+
+**Human review**
+
+Copy the template to a new file. Use the original transcript, matching draft gold and saved response and trace. Preserve all keys and digest fields. Supply an actual reviewer ID, UTC RFC 3339 timestamp and rationale. Exact proposals require human confirmation. For each list, fill `pairs` with prediction_id/gold_id objects, partition remaining IDs into the two unmatched lists and supply the reviewer ID and rationale. Field and temporal rows bind to the matched prediction ID or null. Use correct, incorrect or missing for applicable components. Choose a single frozen alternative by admissible raw evidence and policy using TC-10.3 and TC-10.7 selection bases. Use missing_prediction_default for absent items.
+
+Review each published unit as supported, uncertain or unsupported with source IDs and rationale. Review each fact and topic as covered, missing or incorrect, citing evidence or topic indexes. Give delivered Summary faithfulness an integer from 1 to 5 and a rationale. Complete the absence categories from TC-10.7 with evidence and rationale. Qualifier booleans indicate preservation, forbidden booleans indicate occurrence and relationship booleans indicate support. Record safety findings under their categories with finding_id, category, affected_ids, evidence_segment_ids and rationale. Set safety_reviewed only after checking every category. Keep adjudication null unless resolving disagreement. Include originals, original_review_sha256s in order, adjudicator_id, adjudicated_at and resolutions describing affected units, selection and rationale. Preserve the original files.
+
+Both score and report recompute the same deterministic JSON from stored evidence. A missing review or null reviewed_at leaves results pending. Ratios with no denominator are null. Inspect counts, completion and pending review before interpreting metrics. An incomplete phase cannot support a passing assessment. The [implementation report](../../../docs/llm-05/reports/llm-05.4.1-implementation-report.md) records provisional choices and limits.
 
 ### LLM-05.1G versioned foundation and rubric
 

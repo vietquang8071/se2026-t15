@@ -2,7 +2,7 @@
 from hashlib import sha256
 import pickle
 
-from app.services.grouped_evidence import GroupedEvidenceVerifiedExtraction
+from app.services.grouped_evidence import GroupedEvidenceVerifiedExtraction, EvaluationVerified
 from app.services.grouped_publication_models import ArtifactDisposition, GroupedMandatoryValidatedExtraction
 from app.services.pipeline_profile import FOUR_MODULE_PROFILE, PipelineProfile
 from app.services.temporal_resolver import TemporalResolver
@@ -14,7 +14,7 @@ def _integrity(verified, eligible, dispositions, empty_actions, empty_decisions,
 
 
 def _derive(verified):
-    if type(verified) is not GroupedEvidenceVerifiedExtraction:
+    if type(verified) not in (GroupedEvidenceVerifiedExtraction, EvaluationVerified):
         raise ValueError()
     verified.validate()
     extraction = verified.extraction

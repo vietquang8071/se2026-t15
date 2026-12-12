@@ -21,6 +21,8 @@ class GroupedResponseBuilder:
             request = verified.extraction.plan.request
             stages = verified.extraction.stage_metadata + (verified.verification_metadata,)
             first = stages[0]
+            if len(verified.extraction.stage_metadata) == 0:
+                raise ValueError('Probe cannot publish a public response.')
             summary = None
             if extraction.summary is not None:
                 summary = MeetingSummary(
@@ -89,7 +91,7 @@ class GroupedResponseBuilder:
                 input_tokens=sum(s.token_usage.input_tokens for s in stages),
                 output_tokens=sum(s.token_usage.output_tokens for s in stages))
             processing = ProcessingMetadata(provider=first.provider, model_id=first.returned_model_id,
-                prompt_version=first.profile.extraction, evidence_prompt_version=first.profile.evidence,
+                prompt_version=('combined-v1' if first.stage == 'combined_extraction' else first.profile.extraction), evidence_prompt_version=first.profile.evidence,
                 started_at=first.started_at.isoformat().replace('+00:00', 'Z'),
                 completed_at=max(datetime.now(timezone.utc), *(s.completed_at for s in stages)).isoformat().replace('+00:00', 'Z'),
                 token_usage=usage)

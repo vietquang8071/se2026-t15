@@ -1,5 +1,6 @@
 """Internal finalized execution records for grouped extraction; no provider calls."""
 
+import json
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from hashlib import sha256
@@ -503,3 +504,58 @@ class RequestStageDiagnostics:
             return self._records
         except (ValueError, TypeError, AttributeError):
             raise ValueError('Invalid diagnostic context.') from None
+
+
+def evaluation_digest(value):
+    encoded = json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(',', ':'), allow_nan=False)
+    return sha256(encoded.encode()).hexdigest()
+
+
+@dataclass(frozen=True, slots=True)
+class EvaluationStage:
+    stage: str
+    provider: str
+    returned_model_id: str
+    started_at: datetime
+    completed_at: datetime
+    token_usage: UsageSnapshot | None
+    input_sha256: str
+    output_sha256: str
+
+    def validate(self, expected):
+        if (self.stage != expected or self.provider != 'scripted' or not _identity(self.returned_model_id)
+                or not _utc(self.started_at) or not _utc(self.completed_at) or self.completed_at < self.started_at
+                or any(len(bytes.fromhex(d)) != 32 for d in (self.input_sha256, self.output_sha256))):
+            raise ValueError('Invalid evaluation generation.')
+        if self.token_usage is not None:
+            if type(self.token_usage) is not UsageSnapshot:
+                raise ValueError()
+            self.token_usage.validate()
+
+    @property
+    def profile(self):
+        return FOUR_MODULE_PROFILE
+
+
+@dataclass(frozen=True, slots=True)
+class EvaluationOrigin:
+    source_validated: GroupedSourceValidatedExtraction
+    snapshot_sha256: str
+    stage_metadata: tuple[EvaluationStage, ...]
+
+    @property
+    def plan(self):
+        return self.source_validated.plan
+
+    def validate(self):
+        if type(self.source_validated) is not GroupedSourceValidatedExtraction:
+            raise ValueError()
+        self.source_validated.validate()
+        candidate = self.source_validated.original_candidate.model_dump(mode='json')
+        if type(self.stage_metadata) is not tuple or self.snapshot_sha256 != evaluation_digest(candidate):
+            raise ValueError('Candidate snapshot changed.')
+        if self.stage_metadata:
+            stage, = self.stage_metadata
+            if type(stage) is not EvaluationStage or stage.output_sha256 != self.snapshot_sha256:
+                raise ValueError()
+            stage.validate('combined_extraction')
