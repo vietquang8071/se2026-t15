@@ -10,6 +10,12 @@ The combined 05.3 implementation is complete for the in-scope work, with N09 Fol
 
 ## Changes
 
+### Temporal trace source ordering after `25395fe`
+
+The trace validator compared normalized temporal evidence directly with the provider's original candidate order. A valid candidate listing transcript sources in reverse order could therefore cause an otherwise successful evaluation trace to be discarded. Validation now reconciles the original candidate with its bound raw-expression claim using the source validator's `(start, transcript order)` rule, then checks independent and publication provenance against that claim. The original candidate remains unchanged; missing, duplicate, foreign, substituted and incorrectly ordered evidence is rejected.
+
+Diagnostics-enabled HTTP regression covers reverse source ordering for a normal exact date, conflict clearing and conflict downgrade. It checks original candidate order, canonical claim and resolution sources, sink delivery, enabled/disabled response equivalence and mutated provenance. These scripted cases do not measure model semantic accuracy.
+
 ### Final diagnostics corrections after `e15ec0c`
 
 Temporal trace validation had assumed every resolution used only expression sources and that every snapshot retained the candidate's original temporal sources. This discarded valid traces when verified context contributed to an exact date or range, or when a deadline was safely cleared. Validation now checks the transcript-ordered union for resolved expressions using supported context, expression-only provenance for unresolved results, and the separate independent and publication states for conflicts and clearing. It does not recompute dates or rerun publication.
@@ -93,6 +99,14 @@ The mapping reports executed test nodes, not model semantic accuracy. HTTP accep
 ## Validation
 
 All Python checks ran from `apps/llm-service` in the locked offline environment.
+
+For the temporal source-ordering correction, the new HTTP regression passed **3 cases in 49.02s**. The affected diagnostics, temporal context, HTTP, conflict and final-publication tests then ran:
+
+```text
+env UV_CACHE_DIR=/tmp/llm-uv-cache uv run --locked --offline --extra test python -m pytest -q tests/unit/services/test_grouped_diagnostics.py tests/unit/services/test_temporal_context.py tests/integration/test_grouped_http.py tests/integration/test_grouped_conflicts.py tests/integration/test_grouped_final_publication.py
+```
+
+Result: **206 passed in 523.27s**. No new full regression was run for this correction. The full 3,280-test run and canonical mapping below are historical evidence from `d895a67`; N09 Follow-up and X13 remain deferred.
 
 For the pending temporal correction, the three new diagnostics-enabled HTTP scenarios passed (**3 passed in 18.38s**). The affected HTTP, conflict, final-publication and diagnostics suites then ran together:
 

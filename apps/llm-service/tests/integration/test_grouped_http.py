@@ -900,6 +900,68 @@ def test_action_temporal_context_union_matches_explicit_temporal_profile(raw, ex
     assert temporal_projection(grouped_response) == expected
 
 
+@pytest.mark.parametrize('mode', ['normal', 'clear', 'downgrade'])
+def test_temporal_trace_normalizes_candidate_source_order(mode):
+    from dataclasses import replace
+    from app.services.grouped_diagnostics import _publication_snapshot_binding
+
+    req = request(['action_items'])
+    req.meeting.anchor_date = date(2026, 12, 7)
+    req.transcript.segments = [
+        TranscriptSegment(id='seg-a1', start=1, end=2, speaker_id='speaker_1', text='Hạn 2026-12-11.'),
+        TranscriptSegment(id='seg-a2', start=3, end=4, speaker_id='speaker_1', text='Hạn 2026-12-14.'),
+    ]
+    first = dated('2026-12-11')
+    first['source_segment_ids'] = ['seg-a2', 'seg-a1']
+    first['temporal_source_segment_ids'] = ['seg-a2', 'seg-a1']
+    actions = [first]
+    relationships = []
+    if mode != 'normal':
+        second = dated('2026-12-14')
+        second['source_segment_ids'] = ['seg-a2']
+        second['temporal_source_segment_ids'] = ['seg-a2']
+        actions.append(second)
+        relationships.append(relation('conflict' if mode == 'clear' else 'same_temporal_target',
+            'actions[0].raw_due_expression', 'actions[1].raw_due_expression'))
+    traces = []
+    enabled = asyncio.run(call(TemporalProvider(actions=actions, relationships=relationships),
+        ['action_items'], req=req, evaluation_trace_sink=traces.append,
+        evaluation_authorization=SyntheticEvaluationAuthorization('temporal source ordering')))
+    disabled = asyncio.run(call(TemporalProvider(actions=actions, relationships=relationships),
+        ['action_items'], req=req))
+    assert enabled.status_code == disabled.status_code == 200
+    left, right = enabled.json(), disabled.json()
+    for key in ('started_at', 'completed_at'):
+        left['processing'].pop(key)
+        right['processing'].pop(key)
+    assert left == right
+    assert len(traces) == 1
+    trace = traces[0].validate()
+    original = json.loads(trace.original_candidates[0].payload_json)['action_items'][0]
+    assert original['temporal_source_segment_ids'] == ['seg-a2', 'seg-a1']
+    claim = next(c for c in trace.claim_inventory if c.claim_id == 'actions[0].raw_due_expression')
+    assert claim.source_segment_ids == ('seg-a1', 'seg-a2')
+    independent = trace.independent_temporal_results[0]
+    published = trace.publication_temporal_results[0]
+    assert independent.expression_source_ids == independent.resolution.source_segment_ids == claim.source_segment_ids
+    assert published.expression_source_ids == claim.source_segment_ids
+    assert published.resolution is None if mode == 'clear' else published.resolution.source_segment_ids == claim.source_segment_ids
+
+    # Rebind the modified projection so these checks exercise provenance validation itself.
+    for section_name in ('independent_temporal_results', 'publication_temporal_results'):
+        section = getattr(trace, section_name)
+        for bad in (('seg-a2', 'seg-a1'), ('seg-a1',), ('seg-a1', 'seg-a1'), ('seg-a1', 'foreign')):
+            changed = (replace(section[0], expression_source_ids=bad), *section[1:])
+            altered = replace(trace, **{section_name: changed})
+            verifier = next(s for s in altered.executed_stages if s.stage == 'verification')
+            binding = _publication_snapshot_binding(altered.execution_id, altered.claim_inventory_binding,
+                verifier.verification_binding, altered.publication_stage, altered.publication_integrity,
+                altered.independent_temporal_results, altered.publication_temporal_results,
+                altered.dispositions, altered.published_target_map)
+            with pytest.raises(ValueError):
+                replace(altered, publication_snapshot_binding=binding).validate()
+
+
 def test_exhausted_actions_fail_and_do_not_notify():
     class Notifier:
         def __init__(self): self.events = []

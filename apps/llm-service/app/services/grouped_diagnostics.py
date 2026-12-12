@@ -387,6 +387,8 @@ class EvaluationTraceSnapshot:
                 item.claim_id: item for item in self.claim_inventory}
             request = None if first_context is None else first_context.plan.request
             segment_ids = set() if request is None else {item.id for item in request.transcript.segments}
+            source_order = {} if request is None else {
+                item.id: (item.start, index) for index, item in enumerate(request.transcript.segments)}
             if self.dispositions is not None:
                 seen_targets = set()
                 previous_position = -1
@@ -441,15 +443,28 @@ class EvaluationTraceSnapshot:
                     seen_temporal_targets.add(result.target_id)
                     previous = target_positions[result.target_id]
                     original_action = action_candidates[result.target_id]
-                    original_sources = tuple(original_action.temporal_source_segment_ids)
                     raw_id = f'{result.target_id}.raw_due_expression'
+                    raw_claim = claim_by_id.get(raw_id)
+                    candidate_sources = tuple(original_action.temporal_source_segment_ids)
+                    if (len(set(candidate_sources)) != len(candidate_sources)
+                            or any(source not in source_order for source in candidate_sources)):
+                        raise ValueError('Invalid original temporal sources.')
+                    canonical_sources = tuple(sorted(candidate_sources, key=source_order.__getitem__))
+                    if original_action.raw_due_expression is not None:
+                        if (raw_claim is None or raw_claim.target_id != result.target_id
+                                or raw_claim.module != 'action_items' or raw_claim.claim_type != 'raw_due_expression'
+                                or raw_claim.content != original_action.raw_due_expression
+                                or raw_claim.source_segment_ids != canonical_sources):
+                            raise ValueError('Temporal claim differs from original candidate evidence.')
+                        original_sources = raw_claim.source_segment_ids
+                    else:
+                        original_sources = ()
                     pending = result.pending_relationships
                     if type(pending) is not tuple:
                         raise ValueError('Invalid pending relationships.')
                     if pending:
                         expected_pending = tuple(r for r in (self.relationships or ())
                             if r.kind == 'conflict' and raw_id in (r.left_claim_id, r.right_claim_id))
-                        raw_claim = claim_by_id.get(raw_id)
                         if (section is not self.independent_temporal_results or pending != expected_pending
                                 or raw_claim is None or result.raw_expression is None
                                 or result.resolution is not None or result.expression_source_ids or result.context_source_ids
