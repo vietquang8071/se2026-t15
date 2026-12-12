@@ -24,6 +24,27 @@
   2. *Lặp từ đệm (`disfluencies`) và tên riêng OOV:* Model giữ nguyên tiếng ngập ngừng lặp từ theo mặc định và vẫn nhận lệch tên tổ chức/thuật ngữ ít phổ biến (`Spiderum`, `Reapra`, `Collège de Mỹ Tho`) khi chưa có từ điển ngữ cảnh (`keyterms_prompt`/`prompt`).
   3. *Worker tuần tự 1 job:* `AudioService` vẫn chỉ chạy 1 job tại một thời điểm dù phần lớn thời gian là chờ inference phía provider.
 
+## Tối ưu Vòng 2 và kiểm chứng trước/sau — 12/12/2026
+
+- **Ba cải tiến triển khai ở Vòng 2:**
+  1. *Tách utterance dài bằng word-level timestamps thực:* `normalizeAssemblyAIResponse` tách các utterance vượt `ASSEMBLYAI_MAX_SEGMENT_SEC` (mặc định `15s`, trần cứng `~20s`) tại dấu kết câu, khoảng ngắt im lặng thực (`>= 450 ms` / `>= 250 ms`) và ranh giới mệnh đề dựa hoàn toàn trên mốc từ thực của AssemblyAI (không nội suy/bịa timestamp).
+  2. *Hỗ trợ ngữ cảnh và từ khóa tùy chọn trên `POST /api/audio/:id/process`:* Chấp nhận body JSON tùy chọn `{ prompt, keyterms, speaker_options }` (tương thích ngược 100% khi gọi không có body; validate chặt giới hạn `<= 1.000` keyterms, tối đa 6 từ/cụm, `400 INVALID_PROCESS_OPTIONS` nếu sai) và cấu hình mặc định qua `ASSEMBLYAI_PROMPT`, `ASSEMBLYAI_KEYTERMS`, `ASSEMBLYAI_DISFLUENCIES`.
+  3. *Worker pool đồng thời có giới hạn và semaphore FFmpeg:* Nâng `AudioService` sang `activeJobs = new Map()` (`AUDIO_WORKER_CONCURRENCY`, mặc định `3`) kèm giới hạn chuẩn bị FFmpeg (`AUDIO_PREPARE_CONCURRENCY`, mặc định `2`), vẫn giữ khóa phiên PostgreSQL và hủy chính xác từng job khi gọi `DELETE`.
+- **Kết quả kiểm thử tự động sau Vòng 2:** `build`, `lint`, `typecheck` pass; `test:audio`: **52/52 pass**; `test:http`: **19/19 pass** (thêm ca validate/forward `prompt`/`keyterms`/`speaker_options` và chạy đồng thời 2 job + hủy riêng 1 job bằng `DELETE`).
+- **Đối chiếu live Vòng 1 vs Vòng 2** (chạy đồng thời 3 mẫu với `AUDIO_WORKER_CONCURRENCY=3`, kết quả tại `artifacts/private/assemblyai-r2-20261212/`):
+
+| Mẫu kiểm thử | Cấu hình | Số speaker | Số segment | TB / Max segment | Segment > 20s | Tên riêng mục tiêu |
+| --- | --- | --- | --- | --- | --- | --- |
+| YouTube CC `69mGjc54FYA` Đoạn 1 (150,0s) | Vòng 1 (chưa tách) | 3/3 | 6 | 24,32s / **76,60s** | 2 | `Reapra`: 0, `Spiderum`: 0, `Việt Anh`: 3 |
+| YouTube CC `69mGjc54FYA` Đoạn 1 (150,0s) | **Vòng 2 (tách + keyterms/prompt)** | **3/3** | **17** | **8,27s / 18,23s** (-76%) | **0** | **`Reapra`: 7**, `Spiderum`: 1, **`Việt Anh`: 5** |
+| YouTube CC `69mGjc54FYA` Đoạn 2 (150,0s) | Vòng 1 (chưa tách) | 1/1 | 1 | 149,99s / **149,99s** | 1 | Không gợi ý (zero-hint) |
+| YouTube CC `69mGjc54FYA` Đoạn 2 (150,0s) | **Vòng 2 (chỉ tách, zero-hint)** | **1/1** | **10** | **14,74s / 20,06s** (-87%) | 1 (20,06s; 0 > 25s) | Không gợi ý (so sánh công bằng) |
+| YouTube CC `R55XdLVenQA` (190,0s) | Vòng 1 (chưa tách) | 2/2 | 4 | 47,12s / **111,23s** | 2 | `Collège de Mỹ Tho`: 0 |
+| YouTube CC `R55XdLVenQA` (190,0s) | **Vòng 2 (tách + keyterms/prompt)** | **2/2** | **16** | **11,41s / 16,93s** (-85%) | **0** | **`Collège de Mỹ Tho`: 1** |
+
+- **Thông lượng đồng thời thực tế:** Tổng thời gian hoàn thành cả 3 job chạy song song giảm từ **65,27s** (tổng chạy tuần tự Vòng 1) xuống còn **29s** (**nhanh hơn 2,25 lần**).
+- **Lưu ý kỹ thuật về `keyterms_prompt`:** Tăng nhận diện rõ rệt với tên riêng OOV hiếm (`Reapra` 0 → 7, `Collège de Mỹ Tho` 0 → 1), nhưng nếu đưa từ ngắn gần âm với cụm phổ thông (`Việt Anh` gần âm `"việc tại"` đọc nhanh) có thể gây thiên lệch cục bộ (1 điểm ở `SEG-0010` Đoạn 1). Khuyến nghị chỉ truyền tên riêng hiếm, tên dự án và từ viết tắt chuyên ngành vào `keyterms`.
+
 ## Cập nhật kiểm chứng contract v2 và tích hợp liên dịch vụ — 10/12/2026
 
 - **Gia cố validation & ranh giới Transcript v2 (`AUD-01`):**
