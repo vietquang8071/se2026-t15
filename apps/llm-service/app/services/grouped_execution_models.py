@@ -523,7 +523,8 @@ class EvaluationStage:
     output_sha256: str
 
     def validate(self, expected):
-        if (self.stage != expected or self.provider != 'scripted' or not _identity(self.returned_model_id)
+        if (self.stage != expected or self.provider not in ('scripted', 'openrouter')
+                or not _identity(self.returned_model_id)
                 or not _utc(self.started_at) or not _utc(self.completed_at) or self.completed_at < self.started_at
                 or any(len(bytes.fromhex(d)) != 32 for d in (self.input_sha256, self.output_sha256))):
             raise ValueError('Invalid evaluation generation.')

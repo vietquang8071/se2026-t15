@@ -106,7 +106,7 @@ def create_grouped_extraction_orchestrator(
                 or adapter_settings.openrouter_require_parameters is not True
                 or snapshot.openrouter_require_parameters is not True):
             raise ProviderConfigurationError()
-        selected = OpenRouterAdapter(adapter_settings, transport_factory=selected._transport_factory)
+        selected = selected.with_settings(adapter_settings)
     selected_renderer = renderer if renderer is not None else GroupedPromptRenderer(snapshot)
     return GroupedExtractionOrchestrator(
         provider=selected, provider_name=selected_name, model_id=configured_model,

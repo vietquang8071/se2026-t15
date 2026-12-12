@@ -3,6 +3,7 @@ from uuid import uuid4
 import json
 from dataclasses import asdict, replace
 from datetime import datetime, timezone
+from hashlib import sha256
 from time import monotonic
 
 from app.core.config import Settings
@@ -12,6 +13,7 @@ from app.prompts.grouped_evidence_renderer import _make_request
 from app.prompts.registry import PromptRegistry
 from app.prompts.renderer import PromptRenderer
 from app.providers.models import ProviderMessage, ProviderRequest, ProviderResult
+from app.providers.openrouter import OpenRouterAdapter
 from app.schemas.candidates import GROUP_MODULES
 from app.services.factory import create_grouped_extraction_service
 from app.services.grouped_aggregation import GroupedSourceAggregator
@@ -64,13 +66,84 @@ class Stopped(Exception):
 
 
 class Script:
-    def __init__(self, ledger, variant, stages, results):
+    def __init__(self, ledger, variant, stages, results=None, *, settings=None,
+                 transport_factory=None):
         self.ledger, self.variant, self.stages = ledger, variant, stages
-        self.results = iter(results)
+        self.results = iter(results or ())
         self.calls = []
         self.deadline = monotonic() + 300
+        self.settings = settings
+        self.provider_name = 'scripted' if settings is None else 'openrouter'
+        self.provider = None if settings is None else OpenRouterAdapter(
+            settings,
+            transport_factory=transport_factory,
+            before_generate=self._before_live_generate,
+            after_generate=self._after_live_generate,
+            on_generate_error=self._on_live_error,
+        )
+
+    def _before_live_generate(self, request):
+        index = len(self.calls)
+        if (index >= len(self.stages) or not self.ledger.stage_matches(self.variant, index, self.stages[index])
+                or request.temperature != 0 or request.structured_output_mode != 'json_object'
+                or request.max_output_tokens != CAPS[self.stages[index]] or monotonic() >= self.deadline
+                or not self.ledger.allowed(self.variant, index)):
+            self.ledger.stopped = True
+            raise Stopped()
+        if monotonic() >= self.deadline:
+            self.ledger.stopped = True
+            raise Stopped()
+        call = dict(stage=self.stages[index], stage_id=uuid4().hex, invocation_started=True,
+                    input_sha256=fingerprint(request.model_dump(mode='json')), actual_cost_usd=None,
+                    transport_completed=False, started_at=datetime.now(timezone.utc).isoformat())
+        self.calls.append(call)
+        self.ledger.calls.append(call)
+        self.stage_start = monotonic()
+        return call
+
+    @staticmethod
+    def _result_observations(result):
+        usage = result.usage.model_dump(mode='json') if result.usage is not None else None
+        return dict(model_id=result.model_id, usage=usage, input_tokens=usage.get('input_tokens') if usage else None,
+                    output_tokens=usage.get('output_tokens') if usage else None,
+                    reasoning_tokens=usage.get('reasoning_tokens') if usage else None,
+                    actual_cost_usd=result.actual_cost_usd, upstream_route=result.upstream_route,
+                    finish_reason=result.finish_reason, finish_category=result.finish_reason)
+
+    def _after_live_generate(self, call, result):
+        call.update(self._result_observations(result), transport_completed=True,
+                    response_sha256=sha256(result.content.encode('utf-8')).hexdigest(),
+                    provider_seconds=monotonic() - self.stage_start,
+                    completed_at=datetime.now(timezone.utc).isoformat())
+        if result.model_id != MODEL:
+            self.ledger.incompatible = True
+            raise ValueError('Unexpected live model.')
+
+    def _on_live_error(self, call, error):
+        observations = getattr(error, 'observations', None)
+        if observations is not None:
+            call.update(returned_model_id=observations.returned_model_id,
+                        input_tokens=observations.input_tokens,
+                        output_tokens=observations.output_tokens,
+                        reasoning_tokens=observations.reasoning_tokens,
+                        actual_cost_usd=observations.actual_cost_usd,
+                        upstream_route=observations.upstream_route,
+                        finish_reason=observations.finish_category,
+                        finish_category=observations.finish_category)
+        call.update(error_code=getattr(error, 'code', type(error).__name__),
+                    http_status=getattr(error, 'http_status', None),
+                    response_sha256=getattr(error, 'response_sha256', None),
+                    transport_completed=getattr(error, 'http_status', None) is not None or observations is not None,
+                    provider_seconds=monotonic() - self.stage_start,
+                    completed_at=datetime.now(timezone.utc).isoformat())
 
     async def generate(self, value):
+        if self.provider is not None:
+            result = await self.provider.generate(value)
+            if result.model_id != MODEL:
+                self.ledger.incompatible = True
+                raise ValueError('Unexpected live model.')
+            return result
         index = len(self.calls)
         if index >= len(self.stages):
             raise Stopped()
@@ -80,7 +153,8 @@ class Script:
                 or not self.ledger.allowed(self.variant, index)):
             self.ledger.stopped = True
             raise Stopped()
-        call = dict(stage=stage, stage_id=uuid4().hex, input_sha256=fingerprint(value.model_dump(mode='json')), actual_cost_usd=None,
+        call = dict(stage=stage, stage_id=uuid4().hex, invocation_started=True,
+                    input_sha256=fingerprint(value.model_dump(mode='json')), actual_cost_usd=None,
                     started_at=datetime.now(timezone.utc).isoformat(), transport_completed=False)
         self.calls.append(call)
         self.ledger.calls.append(call)
@@ -104,21 +178,25 @@ async def invoke(script, prompt):
     result = await script.generate(prompt)
     model, usage, finish, *_ = _observe_result(result)
     _validate_result(result, model, usage, finish)
+    if model != MODEL:
+        script.ledger.incompatible = True
+        raise ValueError('Unexpected provider model.')
     call = script.calls[-1]
-    return result.content, EvaluationStage(call['stage'], 'scripted', model,
+    return result.content, EvaluationStage(call['stage'], script.provider_name, model,
         datetime.fromisoformat(call['started_at']), datetime.fromisoformat(call['completed_at']),
         usage, call['input_sha256'], fingerprint(decode(result.content)))
 
 
 async def execute(request, script, runtime, trace, candidate=None):
     if script.stages == STAGES['grouped']:
-        settings = Settings(llm_service_pipeline_profile='four_module', openrouter_model=MODEL,
+        settings = script.settings or Settings(llm_service_pipeline_profile='four_module', openrouter_model=MODEL,
             llm_service_provider_timeout_seconds=90, llm_service_request_timeout_seconds=300,
             openrouter_group_a_max_output_tokens=8192, openrouter_group_b_max_output_tokens=8192,
             openrouter_verifier_max_output_tokens=12288, openrouter_temperature=0,
             openrouter_structured_output_mode='json_object', openrouter_require_parameters=True)
         snapshots = []
-        service = create_grouped_extraction_service(settings, provider=script, provider_name='scripted',
+        service = create_grouped_extraction_service(settings,
+            provider=script.provider if script.provider is not None else script, provider_name=script.provider_name,
             model_id=MODEL, evaluation_authorization=SyntheticEvaluationAuthorization('offline-v4'),
             evaluation_trace_sink=snapshots.append, runtime_sha256=runtime)
         try:

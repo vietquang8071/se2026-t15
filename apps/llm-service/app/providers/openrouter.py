@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import math
 from collections.abc import Callable
 from datetime import datetime, timezone
@@ -16,6 +17,7 @@ from app.core.config import Settings
 from app.providers.errors import (
     ProviderConfigurationError,
     ProviderEmptyContentError,
+    ProviderError,
     ProviderFailureError,
     ProviderMalformedResponseError,
     ProviderRateLimitError,
@@ -195,9 +197,24 @@ class OpenRouterAdapter:
         settings: Settings,
         *,
         transport_factory: Callable[[], httpx.AsyncBaseTransport] | None = None,
+        before_generate: Callable[[ProviderRequest], object] | None = None,
+        after_generate: Callable[[object, ProviderResult], None] | None = None,
+        on_generate_error: Callable[[object, Exception], None] | None = None,
     ) -> None:
         self._settings = settings
         self._transport_factory = transport_factory
+        self._before_generate = before_generate
+        self._after_generate = after_generate
+        self._on_generate_error = on_generate_error
+
+    def with_settings(self, settings: Settings) -> OpenRouterAdapter:
+        return OpenRouterAdapter(
+            settings,
+            transport_factory=self._transport_factory,
+            before_generate=self._before_generate,
+            after_generate=self._after_generate,
+            on_generate_error=self._on_generate_error,
+        )
 
     async def generate(self, request: ProviderRequest) -> ProviderResult:
         endpoint, key = _endpoint_and_key(self._settings)
@@ -224,6 +241,7 @@ class OpenRouterAdapter:
         if mode == "json_object":
             payload["response_format"] = {"type": "json_object"}
         timeout = self._settings.llm_service_provider_timeout_seconds
+        context = None
         failure: ProviderFailureError | ProviderTimeoutError | None = None
         try:
             async with asyncio.timeout(timeout):
@@ -232,25 +250,41 @@ class OpenRouterAdapter:
                     timeout=timeout,
                     follow_redirects=False,
                 ) as client:
+                    context = self._before_generate(request) if self._before_generate else None
                     response = await client.post(
                         endpoint, json=payload, headers={"Authorization": f"Bearer {key}"}
                     )
+            if response.status_code in (401, 403):
+                raise ProviderConfigurationError()
+            if response.status_code == 404:
+                raise ProviderUnavailableError()
+            if response.status_code == 429:
+                raise ProviderRateLimitError(
+                    retry_after_seconds=_retry_after(response.headers.get("Retry-After"))
+                )
+            if response.status_code != 200:
+                raise ProviderFailureError()
+            result = _normalize_response(response)
         except (TimeoutError, httpx.TimeoutException):
             failure = ProviderTimeoutError()
         except httpx.RequestError:
             failure = ProviderFailureError()
-
+        except asyncio.CancelledError as error:
+            if context is not None and self._on_generate_error:
+                self._on_generate_error(context, error)
+            raise
+        except Exception as error:
+            if context is not None and self._on_generate_error:
+                if isinstance(error, ProviderError):
+                    if "response" in locals():
+                        error.http_status = response.status_code
+                        error.response_sha256 = hashlib.sha256(response.content).hexdigest()
+                self._on_generate_error(context, error)
+            raise
         if failure is not None:
+            if context is not None and self._on_generate_error:
+                self._on_generate_error(context, failure)
             raise failure
-
-        if response.status_code in (401, 403):
-            raise ProviderConfigurationError()
-        if response.status_code == 404:
-            raise ProviderUnavailableError()
-        if response.status_code == 429:
-            raise ProviderRateLimitError(
-                retry_after_seconds=_retry_after(response.headers.get("Retry-After"))
-            )
-        if response.status_code != 200:
-            raise ProviderFailureError()
-        return _normalize_response(response)
+        if context is not None and self._after_generate:
+            self._after_generate(context, result)
+        return result

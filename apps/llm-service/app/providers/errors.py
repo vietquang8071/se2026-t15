@@ -14,6 +14,8 @@ class ProviderError(Exception):
         if observations is not None and type(observations) is not ProviderObservations:
             raise ValueError("Invalid provider observations.")
         self.observations = observations
+        self.http_status: int | None = None
+        self.response_sha256: str | None = None
         super().__init__(self.message)
 
 
