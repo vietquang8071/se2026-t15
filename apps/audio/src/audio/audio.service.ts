@@ -13,7 +13,7 @@ import { Prisma } from "../generated/prisma/client.js";
 import { PrismaService } from "../prisma.service.js";
 import { inspectAudio } from "./audio-inspection.js";
 import type { AudioMetadata } from "./audio-inspection.js";
-import { AudioServiceError } from "./audio-types.js";
+import { AudioServiceError, positiveNumber } from "./audio-types.js";
 import type {
   AudioTranscript,
   TranscriptionOptions,
@@ -25,6 +25,20 @@ import { buildTranscript, validateDiarization } from "./audio-transcript.js";
 
 function json(value: unknown): Prisma.InputJsonValue {
   return JSON.parse(JSON.stringify(value));
+}
+
+function positiveInteger(name: string, fallback: number, max: number) {
+  const value = positiveNumber(name, fallback, max);
+  if (!Number.isInteger(value)) {
+    throw new Error(`Invalid configuration: ${name}`);
+  }
+  return value;
+}
+
+interface ActiveJob {
+  audioId: string;
+  controller: AbortController;
+  done: Promise<void>;
 }
 
 @Injectable()
@@ -40,11 +54,9 @@ export class AudioService implements OnModuleInit, OnModuleDestroy {
   private tickPromise?: Promise<void>;
   private lastCleanupAt = 0;
   private stopping = false;
-  private active?: {
-    audioId: string;
-    controller: AbortController;
-    done: Promise<void>;
-  };
+  private readonly activeJobs = new Map<string, ActiveJob>();
+  private activePrepares = 0;
+  private readonly prepareWaiters: Array<() => void> = [];
   provider?: SpeechDiarizationProvider["transcribe"];
   uploads = 0;
 
@@ -57,6 +69,46 @@ export class AudioService implements OnModuleInit, OnModuleDestroy {
   }
   get sttProvider(): SpeechDiarizationProvider {
     return activeSttProvider();
+  }
+  private get workerConcurrency() {
+    return positiveInteger("AUDIO_WORKER_CONCURRENCY", 3, 8);
+  }
+  private get prepareConcurrency() {
+    return positiveInteger("AUDIO_PREPARE_CONCURRENCY", 2, 4);
+  }
+
+  private async acquirePrepareSlot(signal: AbortSignal): Promise<() => void> {
+    signal.throwIfAborted();
+    if (this.activePrepares >= this.prepareConcurrency) {
+      await new Promise<void>((resolveSlot, rejectSlot) => {
+        const onAbort = () => {
+          const idx = this.prepareWaiters.indexOf(grant);
+          if (idx !== -1) this.prepareWaiters.splice(idx, 1);
+          rejectSlot(signal.reason);
+        };
+        const grant = () => {
+          signal.removeEventListener("abort", onAbort);
+          resolveSlot();
+        };
+        signal.addEventListener("abort", onAbort, { once: true });
+        this.prepareWaiters.push(grant);
+      });
+    }
+    this.activePrepares++;
+    let released = false;
+    return () => {
+      if (released) return;
+      released = true;
+      this.activePrepares = Math.max(0, this.activePrepares - 1);
+      const next = this.prepareWaiters.shift();
+      if (next) next();
+    };
+  }
+
+  private abortAllJobs() {
+    for (const active of this.activeJobs.values()) {
+      active.controller.abort();
+    }
   }
 
   private logEvent(
@@ -94,7 +146,7 @@ export class AudioService implements OnModuleInit, OnModuleDestroy {
     const handleLockLost = () => {
       if (this.stopping) return;
       this.stopping = true;
-      this.active?.controller.abort();
+      this.abortAllJobs();
       this.logEvent("error", "worker_lock_lost", {});
     };
     this.lock.on("error", handleLockLost);
@@ -130,9 +182,11 @@ export class AudioService implements OnModuleInit, OnModuleDestroy {
   async onModuleDestroy() {
     this.stopping = true;
     if (this.timer) clearInterval(this.timer);
-    this.active?.controller.abort();
+    this.abortAllJobs();
     await this.tickPromise;
-    await this.active?.done;
+    await Promise.allSettled(
+      [...this.activeJobs.values()].map((active) => active.done),
+    );
     await this.lock?.end();
   }
 
@@ -359,9 +413,10 @@ export class AudioService implements OnModuleInit, OnModuleDestroy {
         data: { status: "deleted", transcript: Prisma.DbNull },
       });
     });
-    if (this.active?.audioId === id) {
-      this.active.controller.abort();
-      await this.active.done;
+    const active = this.activeJobs.get(id);
+    if (active) {
+      active.controller.abort();
+      await active.done;
     }
     await rm(join(this.root, id), { recursive: true, force: true });
     await this.db.audioAsset.deleteMany({ where: { id, status: "deleted" } });
@@ -393,18 +448,29 @@ export class AudioService implements OnModuleInit, OnModuleDestroy {
         this.lastCleanupAt = now;
         await this.cleanup();
       }
-      if (this.stopping || this.active) return;
-      const job = await this.db.audioJob.findFirst({
-        where: { status: "queued" },
+      const slots = this.workerConcurrency - this.activeJobs.size;
+      if (this.stopping || slots <= 0) return;
+      const activeIds = [...this.activeJobs.keys()];
+      const jobs = await this.db.audioJob.findMany({
+        where: {
+          status: "queued",
+          ...(activeIds.length > 0 && { audioId: { notIn: activeIds } }),
+        },
         orderBy: { createdAt: "asc" },
+        take: slots,
       });
-      if (!job || this.stopping) return;
-      const controller = new AbortController();
-      const done = this.run(job.id, job.audioId, controller.signal);
-      this.active = { audioId: job.audioId, controller, done };
-      void done.finally(() => {
-        if (this.active?.done === done) this.active = undefined;
-      });
+      for (const job of jobs) {
+        if (this.stopping || this.activeJobs.has(job.audioId)) continue;
+        const controller = new AbortController();
+        const done = this.run(job.id, job.audioId, controller.signal);
+        const entry: ActiveJob = { audioId: job.audioId, controller, done };
+        this.activeJobs.set(job.audioId, entry);
+        void done.finally(() => {
+          if (this.activeJobs.get(job.audioId) === entry) {
+            this.activeJobs.delete(job.audioId);
+          }
+        });
+      }
     } catch {
       this.logger.error("Audio worker tick failed; will retry");
     }
@@ -476,15 +542,21 @@ export class AudioService implements OnModuleInit, OnModuleDestroy {
       signal.throwIfAborted();
       preparedByThisRun = true;
       const prepareStartedAt = Date.now();
-      const prepared = await prepareAudio(
-        join(this.root, asset.sourceKey),
-        directory,
-        signal,
-        {
-          format: stt.mediaFormat,
-          skipProviderMedia: Boolean(checkpoints.diarization),
-        },
-      );
+      const releasePrepare = await this.acquirePrepareSlot(signal);
+      let prepared;
+      try {
+        prepared = await prepareAudio(
+          join(this.root, asset.sourceKey),
+          directory,
+          signal,
+          {
+            format: stt.mediaFormat,
+            skipProviderMedia: Boolean(checkpoints.diarization),
+          },
+        );
+      } finally {
+        releasePrepare();
+      }
       this.logEvent("log", "job_stage_prepared", {
         audio_id: audioId,
         job_id: jobId,

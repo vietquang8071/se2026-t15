@@ -706,3 +706,128 @@ test("database session lock prevents two audio workers owning the same storage",
     await other.end();
   }
 });
+
+test("process accepts validated optional prompt/keyterms/speaker_options and rejects invalid options", async () => {
+  const uploaded = await (await upload()).json();
+  const audioId = uploaded.audio_id;
+  try {
+    const bad = await request(`/api/audio/${audioId}/process`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        keyterms: ["mot hai ba bon nam sau bay"],
+      }),
+    });
+    assert.equal(bad.status, 400);
+    assert.equal((await bad.json()).error.code, "INVALID_PROCESS_OPTIONS");
+
+    let receivedOptions;
+    service.provider = async (_file, _signal, beforeCall, options) => {
+      await beforeCall();
+      receivedOptions = options;
+      return {
+        text: "Spiderum gọi vốn",
+        segments: [
+          { speaker: "A", text: "Spiderum gọi vốn", start: 0.05, end: 0.5 },
+        ],
+      };
+    };
+    const started = await request(`/api/audio/${audioId}/process`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        prompt: "Cuộc họp về Spiderum",
+        keyterms: ["Spiderum", "Reapra"],
+        speaker_options: { min_speakers_expected: 2, max_speakers_expected: 3 },
+      }),
+    });
+    assert.equal(started.status, 202);
+    const done = await poll((await started.json()).job_id);
+    assert.equal(done.status, "completed", done.error);
+    assert.deepEqual(receivedOptions, {
+      prompt: "Cuộc họp về Spiderum",
+      keyterms: ["Spiderum", "Reapra"],
+      speaker_options: { min_speakers_expected: 2, max_speakers_expected: 3 },
+    });
+  } finally {
+    service.provider = fakeProvider;
+    await request(`/api/audio/${audioId}`, { method: "DELETE" });
+  }
+});
+
+test("bounded worker pool runs two jobs concurrently and DELETE cancels only the targeted job", async () => {
+  const first = await (await upload()).json();
+  const second = await (await upload()).json();
+  let inFlight = 0;
+  let maxInFlight = 0;
+  let releaseBoth;
+  const bothStarted = new Promise((resolveBoth) => {
+    releaseBoth = resolveBoth;
+  });
+  let finishSecond;
+  const secondGate = new Promise((resolveSecond) => {
+    finishSecond = resolveSecond;
+  });
+  const activeSignals = new Map();
+
+  service.provider = async (filePath, signal, beforeCall) => {
+    await beforeCall();
+    inFlight++;
+    maxInFlight = Math.max(maxInFlight, inFlight);
+    const isFirst = filePath.includes(first.audio_id);
+    activeSignals.set(isFirst ? first.audio_id : second.audio_id, signal);
+    if (inFlight >= 2) releaseBoth();
+    try {
+      if (isFirst) {
+        await new Promise((_resolve, reject) => {
+          signal.addEventListener("abort", () => reject(signal.reason), {
+            once: true,
+          });
+        });
+      } else {
+        await secondGate;
+      }
+      return {
+        text: "Job hai hoàn tất",
+        segments: [
+          { speaker: "A", text: "Job hai hoàn tất", start: 0.05, end: 0.5 },
+        ],
+      };
+    } finally {
+      inFlight--;
+    }
+  };
+
+  try {
+    const job1 = await (
+      await request(`/api/audio/${first.audio_id}/process`, { method: "POST" })
+    ).json();
+    const job2 = await (
+      await request(`/api/audio/${second.audio_id}/process`, { method: "POST" })
+    ).json();
+    await Promise.race([
+      bothStarted,
+      new Promise((_, reject) =>
+        setTimeout(() => reject(new Error("jobs did not run concurrently")), 10_000),
+      ),
+    ]);
+    assert.equal(maxInFlight, 2);
+
+    const del = await request(`/api/audio/${first.audio_id}`, {
+      method: "DELETE",
+    });
+    assert.equal(del.status, 204);
+    assert.equal(activeSignals.get(first.audio_id)?.aborted, true);
+    assert.equal(activeSignals.get(second.audio_id)?.aborted, false);
+
+    finishSecond();
+    const result2 = await poll(job2.job_id);
+    assert.equal(result2.status, "completed", result2.error);
+    assert.equal((await request(`/api/audio/jobs/${job1.job_id}`)).status, 404);
+  } finally {
+    finishSecond();
+    service.provider = fakeProvider;
+    await request(`/api/audio/${first.audio_id}`, { method: "DELETE" });
+    await request(`/api/audio/${second.audio_id}`, { method: "DELETE" });
+  }
+});
