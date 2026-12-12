@@ -45,6 +45,24 @@
 - **Thông lượng đồng thời thực tế:** Tổng thời gian hoàn thành cả 3 job chạy song song giảm từ **65,27s** (tổng chạy tuần tự Vòng 1) xuống còn **29s** (**nhanh hơn 2,25 lần**).
 - **Lưu ý kỹ thuật về `keyterms_prompt`:** Tăng nhận diện rõ rệt với tên riêng OOV hiếm (`Reapra` 0 → 7, `Collège de Mỹ Tho` 0 → 1), nhưng nếu đưa từ ngắn gần âm với cụm phổ thông (`Việt Anh` gần âm `"việc tại"` đọc nhanh) có thể gây thiên lệch cục bộ (1 điểm ở `SEG-0010` Đoạn 1). Khuyến nghị chỉ truyền tên riêng hiếm, tên dự án và từ viết tắt chuyên ngành vào `keyterms`.
 
+## Đánh giá cuối cùng trên hội thoại dài >10 phút (YouTube CC `TG_bKtlvXcw`) — 12/12/2026
+
+- **Nguồn mẫu:** Video hội thoại Creative Commons Attribution `TG_bKtlvXcw` (*TALK SHOW: Startup - Làm sao để dẫn đầu Thị Trường? (Phần 2)*), chưa từng xuất hiện ở Vòng 1 và Vòng 2; cắt đoạn liên tục **11 phút** (`00:30–11:30`, `660,024 giây`, `10,56 MB` MP3 48 kHz stereo, có nhạc nền nhẹ xuyên suốt, 3 người nói thực tế: 1 nam miền Bắc + 1 nữ miền Bắc + 1 nữ miền Nam). Lưu cục bộ tại `artifacts/private/assemblyai-final-10m-20261212/` (không commit).
+- **Cấu hình chạy:** `AUDIO_STT_PROVIDER=assemblyai` (`assemblyai-stt-3-7`), tách utterance bằng word timestamps (`ASSEMBLYAI_MAX_SEGMENT_SEC=15`), truyền ngữ cảnh `prompt` cuộc trò chuyện và `keyterms` chọn lọc (`["Spiderum", "Reapra"]`).
+- **Số liệu vận hành & đầu ra:**
+  - Tổng thời gian end-to-end (upload + kiểm tra FFmpeg `1,56s` + chuẩn hóa WAV `1,77s` + AssemblyAI `49,36s` + xuất đủ 6 định dạng): **54 giây** (~**13,4x realtime** cho bước STT/diarization, **1 provider call**).
+  - Transcript v2: **59 segments**, **3 speakers**, **2.401 từ**; độ dài segment: `min = 0,20s`, `trung bình = 10,63s`, `trung vị = 10,85s`, **`max = 19,86s`** (`> 20s: 0`, `> 25s: 0`).
+  - Tính toàn vẹn: `0` lỗi timestamp, `0` segment đảo chiều, `0` khoảng trắng thừa đầu/cuối, `0` nhiễu float IEEE-754.
+  - Phân bổ người nói xuyên suốt 11 phút: `speaker_1` (nam): 28 segment / `308,1s` (46,7%); `speaker_2` (nữ Bắc): 19 segment / `196,8s` (29,8%); `speaker_3` (nữ Nam): 12 segment / `122,5s` (18,6%).
+  - Tên riêng mục tiêu: `Reapra` đúng **13/13** lần, `Spiderum` đúng **1/1** lần (trong khi phụ đề tự động YouTube chép `Spiderum` thành `"xa Yuri"`).
+  - Cả 6 định dạng xuất (`transcript.json` 35,5 KB, `.txt` 15,2 KB, `.srt` 16,3 KB, `.md` 17,0 KB, `.xlsx` 14,3 KB gồm hai sheet `Transcript`/`Metadata`, `.pdf` 29,8 KB) đều hợp lệ.
+- **Kiểm chứng bằng nghe trực tiếp 3 mốc 30 giây (`00:45–01:15`, `05:05–05:35`, `07:25–07:55`):**
+  - *Diarization:* Chính xác ở cả 3 mốc, kể cả lượt chuyển trực tiếp **nữ Nam → nữ Bắc không có khoảng lặng** tại `451,49s` (`speaker_3 → speaker_2`), lượt chuyển về nam tại `466,92s`, và lượt xen ngắn **0,20 giây** (`SEG-0029: "Ngoài"`) tại `317,20s` khi hai người nói chồng nhau nhẹ trên nền nhạc.
+  - *Nhược điểm ASR còn tồn tại:* Cụm nói xen tiếng Anh có trọng âm Việt (`"limited resources"` → `"limit vì sụt"`), đoạn nói nhanh có tiếng cười (`"mặt bằng chung"` → `"mặt quần chúng"`, `"chị Hiền nói cụ thể"` → `"thực hiện cái tự thế"`), tên người không đưa vào `keyterms` (`"Việt Anh"` → `"vì anh"` ở vài vị trí), và mật độ dấu câu ở lượt nói dài tiếng Việt vẫn còn thưa.
+- **Đánh giá chung và hướng cải thiện tiếp theo:**
+  - Pipeline `apps/audio` với AssemblyAI STT 3.7 và các tối ưu Vòng 2 đã cải thiện rõ rệt so với baseline OpenAI trước đó trên mọi trục chính: độ chính xác (WER VietMed 16,76% → 12,08%), tách người nói cùng giới tính (3/3 trên cả clip ngắn lẫn hội thoại 11 phút có nhạc nền), độ trễ (nhanh hơn 3,4–4,1 lần; chạy đồng thời 3 job nhanh hơn 2,25 lần), độ mịn segment (`max <= 20s` bằng word timestamps thực) và loại bỏ rủi ro ngừng hỗ trợ model vào 26/02/2027.
+  - Các hướng tiếp theo ưu tiên cho giai đoạn tích hợp hệ thống: (1) truyền danh sách thuật ngữ hiếm/dự án từ tầng App vào `keyterms` của `POST /api/audio/:id/process` (tránh từ ngắn dễ đụng âm), (2) hỗ trợ sửa/tách nhãn speaker theo từng segment trong revision transcript ở App (`APP-07`/`APP-10`) trước khi gọi LLM, (3) đồng bộ mã `INVALID_MULTIPART` / `PROVIDER_KEY_MISSING` trong `apps/api/src/audio/audio-client.ts`, và (4) chạy benchmark sức bền 1 mẫu dài 45–60 phút trên môi trường staging.
+
 ## Cập nhật kiểm chứng contract v2 và tích hợp liên dịch vụ — 10/12/2026
 
 - **Gia cố validation & ranh giới Transcript v2 (`AUD-01`):**

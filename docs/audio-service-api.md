@@ -15,7 +15,7 @@ Không trả filesystem path, storage key, checkpoint hoặc raw provider error 
 | ------ | ------------------------------------------------ | --------------------------------------------------------------------------------------- |
 | POST   | `/api/audio`                                     | Multipart `file` + `retention_days` (30/60), 201 metadata                               |
 | GET    | `/api/audio/{audio_id}`                          | Metadata, trạng thái, job_id                                                            |
-| POST   | `/api/audio/{audio_id}/process`                  | 202 + job_id; gọi lặp trả cùng ID; failed cho retry có giới hạn                         |
+| POST   | `/api/audio/{audio_id}/process`                  | 202 + job_id; hỗ trợ body JSON tùy chọn `{ prompt, keyterms, speaker_options }`; gọi lặp trả cùng ID; failed cho retry có giới hạn |
 | GET    | `/api/audio/jobs/{job_id}`                       | Stage/progress/error, attempts/provider_calls                                           |
 | GET    | `/api/audio/{audio_id}/transcript`               | Transcript v2 có segment timestamps và speaker; 409 nếu chưa có                       |
 | PATCH  | `/api/audio/{audio_id}/speakers/{speaker_id}`    | JSON `{ "name": "Sơn" }`, trả danh sách speaker; tên 1–100 ký tự, không control/newline |
@@ -56,7 +56,17 @@ Response minh họa:
 ```
 
 Upload chưa gọi provider. POST process trả
-`{ "audio_id": "...", "job_id": "...", "status": "queued" }`.
+`{ "audio_id": "...", "job_id": "...", "status": "queued" }` và chấp nhận body JSON tùy chọn:
+
+```json
+{
+  "prompt": "Cuộc họp nội bộ về sản phẩm X",
+  "keyterms": ["ProductX", "OKR"],
+  "speaker_options": { "min_speakers_expected": 2, "max_speakers_expected": 6 }
+}
+```
+
+Khi bỏ trống body, endpoint giữ nguyên hành vi mặc định (tương thích ngược hoàn toàn). Tham số sai định dạng, khóa lạ, `keyterms` quá 1.000 mục hoặc cụm vượt quá 6 từ trả `400 INVALID_PROCESS_OPTIONS`.
 Mỗi audio có một job; các request đồng thời được serialize bằng row lock.
 Metadata có `process_preconditions: true` khi hỗ trợ header tùy chọn
 `X-Audio-Process-If`. Giá trị `new` yêu cầu asset chưa có job. Giá trị
@@ -70,11 +80,12 @@ GET job trả `job_id`, `audio_id`, `status`, `stage`, `progress`, `attempts`,
 Ngày giờ UTC ISO 8601. Stages: queued/recovered → preparing →
 transcribing_diarizing → building_transcript → completed hoặc failed. Progress theo stage, không phải ETA.
 
-Một worker xử lý tuần tự. DB lưu một checkpoint diarization; restart
+Một worker pool giới hạn đồng thời trong cùng instance (`AUDIO_WORKER_CONCURRENCY`, mặc định `3`, tối đa `8`; giới hạn FFmpeg qua `AUDIO_PREPARE_CONCURRENCY`, mặc định `2`, tối đa `4`) xử lý các job song song dưới một khóa phiên PostgreSQL duy nhất. DB lưu một checkpoint diarization; restart
 khôi phục running thành queued. Mỗi job tối đa ba lượt chạy; từng request provider
 tối đa ba attempt cho network/429/5xx, không retry auth/quota/request sai.
 `provider_calls` đếm mọi attempt; crash trước persist checkpoint có thể cần gọi lại.
 Không có cam kết exactly-once phía provider. Không có chế độ provider mock qua API.
+Với provider mặc định AssemblyAI (`assemblyai-stt-3-7`), service tự gửi yêu cầu xóa bản ghi tạm phía provider (`DELETE /v2/transcript/{id}`) theo best-effort ngay sau khi nhận kết quả.
 
 ## Transcript và timestamp
 
@@ -92,15 +103,14 @@ Job mới trả transcript `schema_version: 2`, theo segment từ provider:
   "speakers": [{ "id": "speaker_1", "name": "speaker_1" }],
   "segments": [{ "id": "SEG-0001", "start": 1.25, "end": 2.5, "speaker": "speaker_1", "text": "Xin chào" }],
   "warnings": ["Nhãn người nói do model suy luận, không phải danh tính đã xác thực."],
-  "models": { "transcription_and_diarization": "gpt-4o-transcribe-diarize" }
+  "models": { "transcription_and_diarization": "assemblyai-stt-3-7" }
 }
 ```
 
 Không có `words` trong v2. Timestamp giây theo **file nguồn**, đã cộng MP4 audio
 start offset một lần; seek WAV normalized trừ offset. Mọi segment xuất ra trong v2
-đều có `0 <= start < end <= duration_sec`, sắp theo `start` không giảm và có `text`
-không rỗng (các lượt rỗng/chỉ có khoảng trắng từ provider được bỏ qua). Giữ ranh giới
-segment và text lời nói của provider, cho phép overlap; nhãn `unknown` chỉ phản ánh
+đều có `0 <= start < end <= duration_sec` (làm tròn mức mili-giây), sắp theo `start` không giảm và có `text`
+đã chuẩn hóa Unicode NFC, cắt khoảng trắng thừa và không rỗng (các lượt rỗng/chỉ có khoảng trắng từ provider được bỏ qua). Với AssemblyAI, các utterance nguyên khối dài vượt `ASSEMBLYAI_MAX_SEGMENT_SEC` (mặc định `15s`) được tách theo câu/khoảng lặng thực dựa hoàn toàn trên mốc từ thực của provider. Giữ text lời nói của provider, cho phép overlap; nhãn `unknown` chỉ phản ánh
 provider không xác định (`speakers` có mục `{ "id": "unknown", "name": "Chưa xác định" }`).
 Nhãn không xác minh danh tính. PATCH chỉ đổi tên hiển thị.
 
@@ -118,7 +128,7 @@ Job đã hoàn thành vẫn giữ transcript và lịch sử. Các file client �
 - Quyết định mới: xóa **cả transcript/checkpoint** cùng nguồn/WAV/MP3; không xóa
   meeting/biên bản của App/LLM. App sở hữu thông báo gần hạn.
 - Hết hạn trả 410 ngay cho đọc/xử lý, dù chưa cleanup; sau khi xóa DB trả 404.
-- Cleanup chạy startup và mỗi tick (~1 giây), retry nếu IO/DB lỗi.
+- Cleanup vật lý chạy khi startup và định kỳ mỗi ~30 giây (đọc tài nguyên hết hạn vẫn bị chặn `410` tức thì trong `get()`), retry nếu IO/DB lỗi.
 - DELETE tombstone trước để cấm đọc, hủy/chờ job đang chạy rồi xóa file và DB row
   (cascade jobs). Nếu IO lỗi, không trả thành công; tombstone để cleanup thử lại.
 - Restart dọn incoming và thư mục không có asset DB; xử lý lại derived files,
@@ -133,7 +143,7 @@ dùng envelope NestJS. Lỗi worker nằm trong `job.error`, không đổi HTTP 
 
 | HTTP | Code tiêu biểu                                                                                                                                                                                       |
 | ---- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 400  | FILE_REQUIRED, INVALID_MULTIPART, INVALID_RETENTION_DAYS, INVALID_PROCESS_CONDITION, INVALID_SPEAKER_NAME, INVALID_EXPORT_FORMAT, INVALID_MEDIA_VARIANT, INVALID_AUDIO_PATH, EMPTY_AUDIO, LIMIT_* (multer) |
+| 400  | FILE_REQUIRED, INVALID_MULTIPART, INVALID_RETENTION_DAYS, INVALID_PROCESS_CONDITION, INVALID_PROCESS_OPTIONS, INVALID_SPEAKER_NAME, INVALID_EXPORT_FORMAT, INVALID_MEDIA_VARIANT, INVALID_AUDIO_PATH, EMPTY_AUDIO, LIMIT_* (multer) |
 | 401  | Thiếu/sai service key                                                                                                                                                                                |
 | 404  | AUDIO_NOT_FOUND, JOB_NOT_FOUND, SPEAKER_NOT_FOUND, MEDIA_NOT_FOUND                                                                                                                                   |
 | 409  | PROCESS_CONDITION_FAILED, TRANSCRIPT_NOT_READY, MEDIA_NOT_READY, JOB_RETRY_LIMIT, JOB_CONFIGURATION_CHANGED, LEGACY_PIPELINE_CHECKPOINT                                                              |
@@ -144,7 +154,7 @@ dùng envelope NestJS. Lỗi worker nằm trong `job.error`, không đổi HTTP 
 | 422  | INVALID_AUDIO, AUDIO_TOO_LONG, PROVIDER_FILE_TOO_LARGE, INVALID_PROCESSED_DURATION, INVALID_SOURCE_TIMELINE                                                                                          |
 | 429  | UPLOAD_BUSY (kèm header `Retry-After: 2`)                                                                                                                                                            |
 | 502  | PROVIDER_AUTH_FAILED, PROVIDER_REQUEST_REJECTED, PROVIDER_INVALID_RESPONSE, PROVIDER_INVALID_DIARIZATION |
-| 503  | OPENAI_KEY_MISSING, PROVIDER_QUOTA_EXHAUSTED, PROVIDER_UNAVAILABLE, AUDIO_TOOL_UNAVAILABLE, AUDIO_INSPECTION_TIMEOUT, AUDIO_PROCESSING_TIMEOUT, AUDIO_PROCESSING_FAILED, PDF_FONT_UNAVAILABLE        |
+| 503  | PROVIDER_KEY_MISSING, OPENAI_KEY_MISSING, PROVIDER_QUOTA_EXHAUSTED, PROVIDER_UNAVAILABLE, AUDIO_TOOL_UNAVAILABLE, AUDIO_INSPECTION_TIMEOUT, AUDIO_PROCESSING_TIMEOUT, AUDIO_PROCESSING_FAILED, PDF_FONT_UNAVAILABLE |
 
 Ngoài các mã trên, `job.error` trong worker còn có thể ghi `JOB_CANCELLED` (khi job bị hủy do xóa/hết hạn) hoặc `AUDIO_JOB_FAILED` (lỗi bất ngờ khi thực thi job). Query lạ ngoài `format` trên `/export` và ngoài `variant` trên `/media` bị từ chối `400` tương ứng với `INVALID_EXPORT_FORMAT` và `INVALID_MEDIA_VARIANT`.
 
@@ -174,7 +184,7 @@ Bộ mẫu JSON chuẩn đã được kiểm thử tự động tại [`apps/aud
 
 - **Playback & seek (`APP-09`, `APP-10`, `AUD-03`):** Khi phát bản gốc (`variant=source` qua `/api/meetings/{id}/media`), trình phát tua trực tiếp tới `segment.start` (kể cả MP4 có `audio_start_sec > 0`). Chỉ khi phát trực tiếp WAV chuẩn hóa (`variant=normalized`) mới dùng `Math.max(0, segment.start - source_audio_start_sec)`.
 - **Retry job (`APP-06`):** Chỉ hai mã `job.error` là tạm thời và cho phép retry khi `attempts < 3`: `PROVIDER_UNAVAILABLE` và `AUDIO_PROCESSING_TIMEOUT` (gửi kèm `X-Audio-Process-If: <attempts_hiện_tại>`). Các mã lỗi job khác là lỗi cố định, không retry tự động.
-- **Cấu hình staging nội bộ (`AUD-01`/`AUD-02`):** Đặt `AUDIO_HOST`, `AUDIO_PORT`, `AUDIO_DATABASE_URL` (tách riêng khỏi `DATABASE_URL` của App), `AUDIO_STORAGE_DIR` bền vững, `AUDIO_API_KEY` (>= 24 ký tự, khớp với `APP_AUDIO_API_KEY` ở App backend), `OPENAI_API_KEY` và `AUDIO_PDF_FONT`. Có thể kiểm tra nhanh endpoint staging bằng `AUDIO_BASE_URL=<origin> pnpm --filter @meeting-minutes/audio verify:staging` (thêm `-- --with-process` khi muốn kiểm tra cả một job thật qua provider).
+- **Cấu hình staging nội bộ (`AUD-01`/`AUD-02`):** Đặt `AUDIO_HOST`, `AUDIO_PORT`, `AUDIO_DATABASE_URL` (tách riêng khỏi `DATABASE_URL` của App), `AUDIO_STORAGE_DIR` bền vững, `AUDIO_API_KEY` (>= 24 ký tự, khớp với `APP_AUDIO_API_KEY` ở App backend), `AUDIO_STT_PROVIDER` (`assemblyai` mặc định hoặc `openai`), `ASSEMBLYAI_API_KEY` (hoặc `OPENAI_API_KEY` nếu dùng fallback) và `AUDIO_PDF_FONT`. Có thể kiểm tra nhanh endpoint staging bằng `AUDIO_BASE_URL=<origin> pnpm --filter @meeting-minutes/audio verify:staging` (thêm `-- --with-process` khi muốn kiểm tra cả một job thật qua provider).
 
 Xem [README service](../apps/audio/README.md) về cấu hình, giới hạn chất lượng,
 model/provider lifecycle, chạy Docker và kiểm thử thực tế.

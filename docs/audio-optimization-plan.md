@@ -1,6 +1,6 @@
 # Kế hoạch tối ưu và cải thiện Audio Service
 
-- **Trạng thái:** Kế hoạch đề xuất (chưa triển khai các hạng mục mới bên dưới)
+- **Trạng thái:** Đã triển khai và kiểm chứng phần lớn hạng mục (`OPT-01`, `OPT-03`, `OPT-04`, `OPT-05`, `OPT-06`, `OPT-07`, `OPT-08`, `OPT-09`, `OPT-10` và phần `apps/audio` của `OPT-11`) qua đợt chuyển đổi sang **AssemblyAI STT 3.7 (`assemblyai-stt-3-7`)** và hai vòng tối ưu ngày `12/12/2026` (xem chi tiết số liệu tại [Audio Validation](audio-validation.md)). Còn tồn đọng phạm vi liên dịch vụ: sửa speaker theo segment trong revision của App (`OPT-02`), đồng bộ `INVALID_MULTIPART`/`PROVIDER_KEY_MISSING` tại `apps/api/src/audio/audio-client.ts`, và benchmark sức bền 45–60 phút trên staging.
 - **Phạm vi:** `apps/audio` và điểm tiếp giáp tích hợp với `apps/api/src/audio`, `apps/llm-service`
 - **Tài liệu đối chiếu:** [Audio Service API](audio-service-api.md), [Audio Ingestion](audio-ingestion.md), [Audio Validation](audio-validation.md), [App Audio Integration](app-audio-integration.md), [LLM Service Contract](llm/llm-service-contract.md), [SECURITY.md](../SECURITY.md)
 
