@@ -45,6 +45,15 @@ export interface DiarizationResult {
   segments: { start: number; end: number; speaker: string; text: string }[];
 }
 
+export interface TranscriptionOptions {
+  prompt?: string;
+  keyterms?: string[];
+  speaker_options?: {
+    min_speakers_expected?: number;
+    max_speakers_expected?: number;
+  };
+}
+
 export class AudioServiceError extends Error {
   constructor(
     readonly code: string,

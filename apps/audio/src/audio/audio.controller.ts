@@ -32,6 +32,7 @@ import { AudioService } from "./audio.service.js";
 import { AudioInspectionError, MAX_AUDIO_BYTES } from "./audio-inspection.js";
 import type { AudioMetadata } from "./audio-inspection.js";
 import { AudioServiceError } from "./audio-types.js";
+import { parseProcessOptions } from "./audio-provider.js";
 import {
   exportTranscript,
   exportTypes,
@@ -168,11 +169,13 @@ export class AudioController {
   process(
     @Param("id") id: string,
     @Headers("x-audio-process-if") condition?: string,
+    @Body() body?: unknown,
   ) {
     if (condition !== undefined && !/^(new|[12])$/.test(condition)) {
       throw new AudioServiceError("INVALID_PROCESS_CONDITION", 400);
     }
-    return this.audio.process(id, condition);
+    const options = parseProcessOptions(body);
+    return this.audio.process(id, condition, options);
   }
 
   @Get(":id/transcript")

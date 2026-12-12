@@ -11,6 +11,7 @@ import {
 } from "../../dist/audio-test/audio/audio-media.js";
 import {
   normalizeAssemblyAIResponse,
+  parseProcessOptions,
   transcribeWithAssemblyAI,
   transcribeWithOpenAI,
 } from "../../dist/audio-test/audio/audio-provider.js";
@@ -369,4 +370,90 @@ test("normalizeAssemblyAIResponse splits long utterances on sentence breaks, rea
   );
   assert.equal(shortResult.segments.length, 1);
   assert.equal(shortResult.segments[0].text, "Một câu. Hai câu.");
+});
+
+test("parseProcessOptions validates prompt, keyterms and speaker_options and forwards them to AssemblyAI", async (t) => {
+  assert.equal(parseProcessOptions(undefined), undefined);
+  assert.equal(parseProcessOptions({}), undefined);
+  assert.deepEqual(
+    parseProcessOptions({
+      prompt: "  Cuộc họp khởi nghiệp  ",
+      keyterms: ["Spiderum", "Spiderum", "Reapra", "  Việt  Anh "],
+      speaker_options: { min_speakers_expected: 2, max_speakers_expected: 4 },
+    }),
+    {
+      prompt: "Cuộc họp khởi nghiệp",
+      keyterms: ["Spiderum", "Reapra", "Việt Anh"],
+      speaker_options: { min_speakers_expected: 2, max_speakers_expected: 4 },
+    },
+  );
+  for (const invalid of [
+    ["not-an-object"],
+    { unknown_key: 1 },
+    { prompt: "bad\u0000char" },
+    { keyterms: ["one two three four five six seven"] },
+    { speaker_options: { min_speakers_expected: 4, max_speakers_expected: 2 } },
+    { speaker_options: { min_speakers_expected: 0 } },
+  ]) {
+    assert.throws(() => parseProcessOptions(invalid), {
+      code: "INVALID_PROCESS_OPTIONS",
+    });
+  }
+
+  const path = join(root, "sample.wav");
+  const prevKey = process.env.ASSEMBLYAI_API_KEY;
+  const prevTerms = process.env.ASSEMBLYAI_KEYTERMS;
+  const prevDisfluencies = process.env.ASSEMBLYAI_DISFLUENCIES;
+  process.env.ASSEMBLYAI_API_KEY = "unit-assemblyai-key";
+  process.env.ASSEMBLYAI_KEYTERMS = "Reapra, Meeting Minutes";
+  process.env.ASSEMBLYAI_DISFLUENCIES = "false";
+  let submittedBody = null;
+  try {
+    const mock = t.mock.method(globalThis, "fetch", async (url, request) => {
+      if (url.endsWith("/upload")) {
+        return Response.json({ upload_url: "https://cdn.assemblyai.com/up/2" });
+      }
+      if (url.endsWith("/transcript") && request.method === "POST") {
+        submittedBody = JSON.parse(request.body);
+        return Response.json({
+          id: "tr_opt_1",
+          status: "completed",
+          utterances: [],
+        });
+      }
+      if (url.endsWith("/transcript/tr_opt_1") && request.method === "DELETE") {
+        return Response.json({ id: "tr_opt_1", status: "deleted" });
+      }
+      throw new Error(`Unexpected fetch ${request.method} ${url}`);
+    });
+    await transcribeWithAssemblyAI(
+      path,
+      new AbortController().signal,
+      async () => {},
+      {
+        prompt: "Startup fundraising discussion",
+        keyterms: ["Spiderum", "Reapra"],
+        speaker_options: { min_speakers_expected: 2, max_speakers_expected: 3 },
+      },
+    );
+    mock.mock.restore();
+    assert.equal(submittedBody.prompt, "Startup fundraising discussion");
+    assert.deepEqual(submittedBody.keyterms_prompt, [
+      "Spiderum",
+      "Reapra",
+      "Meeting Minutes",
+    ]);
+    assert.deepEqual(submittedBody.speaker_options, {
+      min_speakers_expected: 2,
+      max_speakers_expected: 3,
+    });
+    assert.equal(submittedBody.disfluencies, false);
+  } finally {
+    if (prevKey === undefined) delete process.env.ASSEMBLYAI_API_KEY;
+    else process.env.ASSEMBLYAI_API_KEY = prevKey;
+    if (prevTerms === undefined) delete process.env.ASSEMBLYAI_KEYTERMS;
+    else process.env.ASSEMBLYAI_KEYTERMS = prevTerms;
+    if (prevDisfluencies === undefined) delete process.env.ASSEMBLYAI_DISFLUENCIES;
+    else process.env.ASSEMBLYAI_DISFLUENCIES = prevDisfluencies;
+  }
 });

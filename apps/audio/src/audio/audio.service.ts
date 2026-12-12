@@ -14,7 +14,10 @@ import { PrismaService } from "../prisma.service.js";
 import { inspectAudio } from "./audio-inspection.js";
 import type { AudioMetadata } from "./audio-inspection.js";
 import { AudioServiceError } from "./audio-types.js";
-import type { AudioTranscript } from "./audio-types.js";
+import type {
+  AudioTranscript,
+  TranscriptionOptions,
+} from "./audio-types.js";
 import { prepareAudio } from "./audio-media.js";
 import { activeSttProvider } from "./audio-provider.js";
 import type { SpeechDiarizationProvider } from "./audio-provider.js";
@@ -223,7 +226,11 @@ export class AudioService implements OnModuleInit, OnModuleDestroy {
     };
   }
 
-  async process(id: string, condition?: string) {
+  async process(
+    id: string,
+    condition?: string,
+    options?: TranscriptionOptions,
+  ) {
     await this.get(id);
     const stt = this.sttProvider;
     if (!stt.hasKey()) throw new AudioServiceError(stt.missingKeyCode(), 503);
@@ -247,12 +254,36 @@ export class AudioService implements OnModuleInit, OnModuleDestroy {
       if (job?.status === "failed") {
         if (job.attempts >= 3)
           throw new AudioServiceError("JOB_RETRY_LIMIT", 409);
+        const existingCheckpoints =
+          job.checkpoints &&
+          typeof job.checkpoints === "object" &&
+          !Array.isArray(job.checkpoints)
+            ? { ...(job.checkpoints as Record<string, unknown>) }
+            : {};
+        if (options && !existingCheckpoints.diarization) {
+          existingCheckpoints._options = options;
+        }
         job = await tx.audioJob.update({
           where: { id: job.id },
-          data: { status: "queued", stage: "queued", errorCode: null },
+          data: {
+            status: "queued",
+            stage: "queued",
+            errorCode: null,
+            ...(options &&
+              !existingCheckpoints.diarization && {
+                checkpoints: json(existingCheckpoints),
+              }),
+          },
         });
       }
-      if (!job) job = await tx.audioJob.create({ data: { audioId: id } });
+      if (!job) {
+        job = await tx.audioJob.create({
+          data: {
+            audioId: id,
+            ...(options && { checkpoints: json({ _options: options }) }),
+          },
+        });
+      }
       return { job_id: job.id, audio_id: id, status: job.status };
     });
   }
@@ -410,7 +441,9 @@ export class AudioService implements OnModuleInit, OnModuleDestroy {
         model: stt.model,
       });
       // A legacy checkpoint must never be treated as a v2 response.
-      const checkpointKeys = Object.keys(checkpoints);
+      const checkpointKeys = Object.keys(checkpoints).filter(
+        (key) => key !== "_options",
+      );
       if (
         checkpointKeys.some((key) => key.startsWith("whisper_")) ||
         (checkpointKeys.length > 0 && !checkpoints._configuration)
@@ -483,9 +516,15 @@ export class AudioService implements OnModuleInit, OnModuleDestroy {
       });
       const providerStartedAt = Date.now();
       const transcribeFn = this.provider ?? stt.transcribe;
+      const options = checkpoints._options as TranscriptionOptions | undefined;
       const turns = validateDiarization(
         checkpoints.diarization ??
-          (await transcribeFn(prepared.providerMedia, signal, beforeCall)),
+          (await transcribeFn(
+            prepared.providerMedia,
+            signal,
+            beforeCall,
+            options,
+          )),
         prepared.duration,
       );
       if (!checkpoints.diarization) {

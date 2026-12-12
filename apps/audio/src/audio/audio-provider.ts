@@ -2,7 +2,10 @@ import { openAsBlob } from "node:fs";
 import { stat } from "node:fs/promises";
 import { setTimeout as delay } from "node:timers/promises";
 import { AudioServiceError, positiveNumber } from "./audio-types.js";
-import type { DiarizationResult } from "./audio-types.js";
+import type {
+  DiarizationResult,
+  TranscriptionOptions,
+} from "./audio-types.js";
 
 export const OPENAI_MAX_BYTES = 24_000_000;
 export const ASSEMBLYAI_MAX_BYTES = 2_200_000_000;
@@ -24,7 +27,150 @@ export interface SpeechDiarizationProvider {
     filePath: string,
     signal: AbortSignal,
     beforeCall: () => Promise<void>,
+    options?: TranscriptionOptions,
   ): Promise<unknown>;
+}
+
+const CONTROL_CHARS = /[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/;
+const ALLOWED_PROCESS_OPTION_KEYS = new Set([
+  "prompt",
+  "keyterms",
+  "speaker_options",
+]);
+const ALLOWED_SPEAKER_OPTION_KEYS = new Set([
+  "min_speakers_expected",
+  "max_speakers_expected",
+]);
+
+function normalizeKeytermList(raw: unknown): string[] {
+  if (!Array.isArray(raw) || raw.length > 1000) {
+    throw new AudioServiceError("INVALID_PROCESS_OPTIONS", 400);
+  }
+  const seen = new Set<string>();
+  const terms: string[] = [];
+  for (const item of raw) {
+    if (typeof item !== "string" || CONTROL_CHARS.test(item)) {
+      throw new AudioServiceError("INVALID_PROCESS_OPTIONS", 400);
+    }
+    const cleaned = item.normalize("NFC").replace(/\s+/g, " ").trim();
+    if (!cleaned || cleaned.length > 100 || cleaned.split(" ").length > 6) {
+      throw new AudioServiceError("INVALID_PROCESS_OPTIONS", 400);
+    }
+    if (!seen.has(cleaned)) {
+      seen.add(cleaned);
+      terms.push(cleaned);
+    }
+  }
+  return terms;
+}
+
+export function parseProcessOptions(
+  body: unknown,
+): TranscriptionOptions | undefined {
+  if (body === undefined || body === null) return undefined;
+  if (typeof body !== "object" || Array.isArray(body)) {
+    throw new AudioServiceError("INVALID_PROCESS_OPTIONS", 400);
+  }
+  const record = body as Record<string, unknown>;
+  const keys = Object.keys(record);
+  if (keys.length === 0) return undefined;
+  if (keys.some((key) => !ALLOWED_PROCESS_OPTION_KEYS.has(key))) {
+    throw new AudioServiceError("INVALID_PROCESS_OPTIONS", 400);
+  }
+  const options: TranscriptionOptions = {};
+  if (record.prompt !== undefined) {
+    if (typeof record.prompt !== "string" || CONTROL_CHARS.test(record.prompt)) {
+      throw new AudioServiceError("INVALID_PROCESS_OPTIONS", 400);
+    }
+    const prompt = record.prompt.normalize("NFC").trim();
+    if (prompt.length > 1500) {
+      throw new AudioServiceError("INVALID_PROCESS_OPTIONS", 400);
+    }
+    if (prompt) options.prompt = prompt;
+  }
+  if (record.keyterms !== undefined) {
+    const keyterms = normalizeKeytermList(record.keyterms);
+    if (keyterms.length > 0) options.keyterms = keyterms;
+  }
+  if (record.speaker_options !== undefined) {
+    if (
+      !record.speaker_options ||
+      typeof record.speaker_options !== "object" ||
+      Array.isArray(record.speaker_options)
+    ) {
+      throw new AudioServiceError("INVALID_PROCESS_OPTIONS", 400);
+    }
+    const sp = record.speaker_options as Record<string, unknown>;
+    if (Object.keys(sp).some((key) => !ALLOWED_SPEAKER_OPTION_KEYS.has(key))) {
+      throw new AudioServiceError("INVALID_PROCESS_OPTIONS", 400);
+    }
+    const min = sp.min_speakers_expected;
+    const max = sp.max_speakers_expected;
+    if (
+      min !== undefined &&
+      (!Number.isInteger(min) || (min as number) < 1 || (min as number) > 20)
+    ) {
+      throw new AudioServiceError("INVALID_PROCESS_OPTIONS", 400);
+    }
+    if (
+      max !== undefined &&
+      (!Number.isInteger(max) || (max as number) < 1 || (max as number) > 20)
+    ) {
+      throw new AudioServiceError("INVALID_PROCESS_OPTIONS", 400);
+    }
+    if (
+      typeof min === "number" &&
+      typeof max === "number" &&
+      min > max
+    ) {
+      throw new AudioServiceError("INVALID_PROCESS_OPTIONS", 400);
+    }
+    if (min !== undefined || max !== undefined) {
+      options.speaker_options = {
+        ...(typeof min === "number" && { min_speakers_expected: min }),
+        ...(typeof max === "number" && { max_speakers_expected: max }),
+      };
+    }
+  }
+  return Object.keys(options).length > 0 ? options : undefined;
+}
+
+function envDefaultTranscriptionOptions(): {
+  prompt?: string;
+  keyterms: string[];
+  disfluencies?: boolean;
+} {
+  const prompt = process.env.ASSEMBLYAI_PROMPT?.normalize("NFC").trim();
+  const rawTerms = process.env.ASSEMBLYAI_KEYTERMS?.trim();
+  const keyterms: string[] = [];
+  if (rawTerms) {
+    const seen = new Set<string>();
+    for (const part of rawTerms.split(/[,\n]/)) {
+      const cleaned = part.normalize("NFC").replace(/\s+/g, " ").trim();
+      if (
+        cleaned &&
+        cleaned.length <= 100 &&
+        cleaned.split(" ").length <= 6 &&
+        !seen.has(cleaned) &&
+        keyterms.length < 1000
+      ) {
+        seen.add(cleaned);
+        keyterms.push(cleaned);
+      }
+    }
+  }
+  const rawDisfluencies = process.env.ASSEMBLYAI_DISFLUENCIES?.trim().toLowerCase();
+  const disfluencies =
+    rawDisfluencies === "false"
+      ? false
+      : rawDisfluencies === "true"
+        ? true
+        : undefined;
+  return {
+    prompt: prompt ? prompt.slice(0, 1500) : undefined,
+    keyterms,
+    disfluencies,
+  };
 }
 
 export function sttProviderName(): SttProviderName {
@@ -376,6 +522,7 @@ export async function transcribeWithAssemblyAI(
   filePath: string,
   signal: AbortSignal,
   beforeCall: () => Promise<void>,
+  options?: TranscriptionOptions,
 ): Promise<DiarizationResult> {
   const key = assemblyAIKey();
   if (!key) throw new AudioServiceError("PROVIDER_KEY_MISSING", 503);
@@ -430,20 +577,34 @@ export async function transcribeWithAssemblyAI(
         throw new AudioServiceError("PROVIDER_INVALID_RESPONSE", 502);
       }
 
+      const envDefaults = envDefaultTranscriptionOptions();
+      const prompt = options?.prompt ?? envDefaults.prompt;
+      const mergedKeyterms = [
+        ...new Set([...(options?.keyterms ?? []), ...envDefaults.keyterms]),
+      ].slice(0, 1000);
+      const createPayload: Record<string, unknown> = {
+        audio_url: uploadBody.upload_url,
+        speech_models: [ASSEMBLYAI_DIARIZATION_MODEL],
+        language_code: "vi",
+        speaker_labels: true,
+        punctuate: true,
+        format_text: true,
+      };
+      if (prompt) createPayload.prompt = prompt;
+      if (mergedKeyterms.length > 0)
+        createPayload.keyterms_prompt = mergedKeyterms;
+      if (options?.speaker_options)
+        createPayload.speaker_options = options.speaker_options;
+      if (envDefaults.disfluencies !== undefined)
+        createPayload.disfluencies = envDefaults.disfluencies;
+
       const createResponse = await fetch(`${base}/transcript`, {
         method: "POST",
         headers: {
           Authorization: key,
           "Content-Type": "application/json",
         },
-        body: JSON.stringify({
-          audio_url: uploadBody.upload_url,
-          speech_models: [ASSEMBLYAI_DIARIZATION_MODEL],
-          language_code: "vi",
-          speaker_labels: true,
-          punctuate: true,
-          format_text: true,
-        }),
+        body: JSON.stringify(createPayload),
         signal: combinedSignal,
       });
       if (!createResponse.ok) {
@@ -609,6 +770,7 @@ export function transcribeWithDiarization(
   filePath: string,
   signal: AbortSignal,
   beforeCall: () => Promise<void>,
+  options?: TranscriptionOptions,
 ) {
-  return activeSttProvider().transcribe(filePath, signal, beforeCall);
+  return activeSttProvider().transcribe(filePath, signal, beforeCall, options);
 }
