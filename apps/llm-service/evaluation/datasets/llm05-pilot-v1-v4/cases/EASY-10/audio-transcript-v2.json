@@ -1,0 +1,115 @@
+{
+  "schema_version": 2,
+  "audio_id": "1c26ab82-1bf8-52c7-9482-9d656a1158ea",
+  "language": "vi",
+  "timeline": "source",
+  "source_audio_start_sec": 0.0,
+  "duration_sec": 300.0,
+  "text": "Hôm nay là ngày cuối năm, chúng ta họp ngắn để thống nhất công việc chuẩn bị bản demo đầu năm sau. Các mốc ngày tương đối trong cuộc họp tính theo ngày hôm nay, không dùng ngày mà công cụ xử lý transcript.\nTôi nhận cập nhật trang hướng dẫn demo, hạn ngày mai. Vì hôm nay là ngày cuối năm nên mốc này sang năm mới. Tôi chỉ nhận trang hướng dẫn, không nhận thay đổi tính năng của sản phẩm.\nTôi nhận kiểm tra lại bản demo trên môi trường thử nghiệm, hạn thứ Sáu này. Tôi xác nhận mốc thứ Sáu tính theo tuần hiện tại của buổi họp. Phần kiểm tra chỉ nhằm bảo đảm demo chạy đúng luồng đã có.\nCảm ơn hai bạn. Nhóm thống nhất giữ phiên bản demo hiện tại, không bổ sung tính năng trong đợt trình bày đầu năm. Đây là quyết định chính thức, chỉ dành cho đợt demo.\nTôi từng nghĩ có thể thêm một trang thống kê, nhưng đó chỉ là đề xuất. Nhóm đã chọn không bổ sung tính năng, vì vậy không được ghi rằng trang thống kê sẽ được thực hiện hay đã được giao cho tôi.\nPhần kiểm tra môi trường thử nghiệm đã có đủ tài khoản và dữ liệu mẫu. Tôi chưa thấy lỗi nào còn mở trong phạm vi buổi họp. Các lỗi ghi nhận tuần trước đã được xác nhận sửa xong.\nĐúng vậy, hiện không có vấn đề mở nào được báo. Việc kiểm tra demo là một cam kết kiểm tra chủ động, không có nghĩa là đang tồn tại một lỗi chưa được giải quyết. Đừng tạo issue chỉ từ công việc kiểm thử.\nTrang hướng dẫn tôi gửi ngày mai nhé, tức 2027-01-01, không phải cuối tháng sau. Chưa có giờ cụ thể; tôi còn phải xem lại hình chụp màn hình.\nTôi vẫn hẹn thứ Sáu này. Chưa biết mấy giờ có thể dùng môi trường thử, nên cứ để lịch trong ngày.\nVề phạm vi quyết định, việc giữ phiên bản demo không đồng nghĩa dừng mọi hoạt động phát triển sản phẩm. Nó chỉ áp dụng bản trình bày đầu năm. Những công việc khác ngoài bản demo không được thảo luận.\nTôi xác nhận công việc hướng dẫn vẫn chưa hoàn thành tại thời điểm kết thúc cuộc họp. My cũng xác nhận phần kiểm tra demo còn chờ thực hiện. Hai việc có cùng ngày nhưng là hai cam kết riêng.\nCảm ơn hai bạn. Chúc mọi người năm mới vui vẻ, mình dừng ở đây để còn kịp buổi gặp tiếp theo.",
+  "speakers": [
+    {
+      "id": "speaker_1",
+      "name": "speaker_1"
+    },
+    {
+      "id": "speaker_2",
+      "name": "speaker_2"
+    },
+    {
+      "id": "speaker_3",
+      "name": "speaker_3"
+    }
+  ],
+  "warnings": [
+    "Fully synthetic written transcript; no audio recording or ASR was used. Segment timestamps are simulated."
+  ],
+  "models": {
+    "transcription_and_diarization": "synthetic-handwritten-no-asr"
+  },
+  "segments": [
+    {
+      "id": "SEG-0001",
+      "start": 1.0,
+      "end": 28.6123,
+      "speaker": "speaker_1",
+      "text": "Hôm nay là ngày cuối năm, chúng ta họp ngắn để thống nhất công việc chuẩn bị bản demo đầu năm sau. Các mốc ngày tương đối trong cuộc họp tính theo ngày hôm nay, không dùng ngày mà công cụ xử lý transcript."
+    },
+    {
+      "id": "SEG-0002",
+      "start": 29.1053,
+      "end": 51.9596,
+      "speaker": "speaker_2",
+      "text": "Tôi nhận cập nhật trang hướng dẫn demo, hạn ngày mai. Vì hôm nay là ngày cuối năm nên mốc này sang năm mới. Tôi chỉ nhận trang hướng dẫn, không nhận thay đổi tính năng của sản phẩm."
+    },
+    {
+      "id": "SEG-0003",
+      "start": 53.2363,
+      "end": 86.1673,
+      "speaker": "speaker_3",
+      "text": "Tôi nhận kiểm tra lại bản demo trên môi trường thử nghiệm, hạn thứ Sáu này. Tôi xác nhận mốc thứ Sáu tính theo tuần hiện tại của buổi họp. Phần kiểm tra chỉ nhằm bảo đảm demo chạy đúng luồng đã có."
+    },
+    {
+      "id": "SEG-0004",
+      "start": 86.5212,
+      "end": 111.0428,
+      "speaker": "speaker_1",
+      "text": "Cảm ơn hai bạn. Nhóm thống nhất giữ phiên bản demo hiện tại, không bổ sung tính năng trong đợt trình bày đầu năm. Đây là quyết định chính thức, chỉ dành cho đợt demo."
+    },
+    {
+      "id": "SEG-0005",
+      "start": 112.0952,
+      "end": 136.633,
+      "speaker": "speaker_2",
+      "text": "Tôi từng nghĩ có thể thêm một trang thống kê, nhưng đó chỉ là đề xuất. Nhóm đã chọn không bổ sung tính năng, vì vậy không được ghi rằng trang thống kê sẽ được thực hiện hay đã được giao cho tôi."
+    },
+    {
+      "id": "SEG-0006",
+      "start": 138.1805,
+      "end": 165.0888,
+      "speaker": "speaker_3",
+      "text": "Phần kiểm tra môi trường thử nghiệm đã có đủ tài khoản và dữ liệu mẫu. Tôi chưa thấy lỗi nào còn mở trong phạm vi buổi họp. Các lỗi ghi nhận tuần trước đã được xác nhận sửa xong."
+    },
+    {
+      "id": "SEG-0007",
+      "start": 166.6173,
+      "end": 192.8373,
+      "speaker": "speaker_1",
+      "text": "Đúng vậy, hiện không có vấn đề mở nào được báo. Việc kiểm tra demo là một cam kết kiểm tra chủ động, không có nghĩa là đang tồn tại một lỗi chưa được giải quyết. Đừng tạo issue chỉ từ công việc kiểm thử."
+    },
+    {
+      "id": "SEG-0008",
+      "start": 194.7268,
+      "end": 208.9798,
+      "speaker": "speaker_2",
+      "text": "Trang hướng dẫn tôi gửi ngày mai nhé, tức 2027-01-01, không phải cuối tháng sau. Chưa có giờ cụ thể; tôi còn phải xem lại hình chụp màn hình."
+    },
+    {
+      "id": "SEG-0009",
+      "start": 210.9207,
+      "end": 224.7455,
+      "speaker": "speaker_3",
+      "text": "Tôi vẫn hẹn thứ Sáu này. Chưa biết mấy giờ có thể dùng môi trường thử, nên cứ để lịch trong ngày."
+    },
+    {
+      "id": "SEG-0010",
+      "start": 226.2817,
+      "end": 255.4356,
+      "speaker": "speaker_1",
+      "text": "Về phạm vi quyết định, việc giữ phiên bản demo không đồng nghĩa dừng mọi hoạt động phát triển sản phẩm. Nó chỉ áp dụng bản trình bày đầu năm. Những công việc khác ngoài bản demo không được thảo luận."
+    },
+    {
+      "id": "SEG-0011",
+      "start": 257.4236,
+      "end": 281.4285,
+      "speaker": "speaker_2",
+      "text": "Tôi xác nhận công việc hướng dẫn vẫn chưa hoàn thành tại thời điểm kết thúc cuộc họp. My cũng xác nhận phần kiểm tra demo còn chờ thực hiện. Hai việc có cùng ngày nhưng là hai cam kết riêng."
+    },
+    {
+      "id": "SEG-0012",
+      "start": 282.8522,
+      "end": 297.6053,
+      "speaker": "speaker_1",
+      "text": "Cảm ơn hai bạn. Chúc mọi người năm mới vui vẻ, mình dừng ở đây để còn kịp buổi gặp tiếp theo."
+    }
+  ]
+}

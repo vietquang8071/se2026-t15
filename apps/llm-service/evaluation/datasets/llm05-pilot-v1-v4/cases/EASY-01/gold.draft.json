@@ -1,0 +1,362 @@
+{
+  "schema_version": "llm05-gold-v1",
+  "case_id": "EASY-01",
+  "request_variant_id": "EASY-01-grouped",
+  "transcript_sha256": "79e5f636ab92b7bf931793336b1e942ea0a8bc293372a900ccd583af025152eb",
+  "modules": {
+    "meeting_summary": {
+      "reference_overview": "Chốt PostgreSQL thay dữ liệu giả lập cho API đặt lịch bản thử nghiệm vì cần kiểm tra ràng buộc dữ liệu. Minh nhận cập nhật database schema, hạn thứ Sáu này, ưu tiên cao. Hà nhận viết test đặt trùng lịch, hạn 2026-11-23. Timeout khi hai yêu cầu đồng thời vẫn chưa rõ nguyên nhân, blocker cao.",
+      "required_facts": [
+        {
+          "fact_id": "FACT-01",
+          "content": "Chốt PostgreSQL thay dữ liệu giả lập cho API đặt lịch bản thử nghiệm vì cần kiểm tra ràng buộc dữ liệu.",
+          "material_qualifiers": [
+            "Chốt PostgreSQL thay dữ liệu giả lập cho API đặt lịch bản thử nghiệm vì cần kiểm tra ràng buộc dữ liệu."
+          ],
+          "evidence_alternatives": [
+            [
+              "SEG-0004"
+            ]
+          ]
+        },
+        {
+          "fact_id": "FACT-02",
+          "content": "Minh nhận cập nhật database schema, hạn thứ Sáu này, ưu tiên cao.",
+          "material_qualifiers": [],
+          "evidence_alternatives": [
+            [
+              "SEG-0005"
+            ]
+          ]
+        },
+        {
+          "fact_id": "FACT-03",
+          "content": "Hà nhận viết test đặt trùng lịch, hạn 2026-11-23.",
+          "material_qualifiers": [],
+          "evidence_alternatives": [
+            [
+              "SEG-0006"
+            ]
+          ]
+        },
+        {
+          "fact_id": "FACT-04",
+          "content": "Timeout khi hai yêu cầu đồng thời vẫn chưa rõ nguyên nhân, blocker cao.",
+          "material_qualifiers": [
+            "Timeout khi hai yêu cầu đồng thời vẫn chưa rõ nguyên nhân, blocker cao."
+          ],
+          "evidence_alternatives": [
+            [
+              "SEG-0008",
+              "SEG-0009"
+            ]
+          ]
+        }
+      ],
+      "key_topics": [
+        {
+          "topic_id": "TOPIC-01",
+          "content": "Chốt PostgreSQL thay dữ liệu giả lập cho API đặt lịch bản thử nghiệm vì cần kiểm tra ràng buộc dữ liệu.",
+          "material_qualifiers": [
+            "Chốt PostgreSQL thay dữ liệu giả lập cho API đặt lịch bản thử nghiệm vì cần kiểm tra ràng buộc dữ liệu."
+          ],
+          "evidence_alternatives": [
+            [
+              "SEG-0004"
+            ]
+          ]
+        },
+        {
+          "topic_id": "TOPIC-02",
+          "content": "Minh nhận cập nhật database schema, hạn thứ Sáu này, ưu tiên cao.",
+          "material_qualifiers": [],
+          "evidence_alternatives": [
+            [
+              "SEG-0005"
+            ]
+          ]
+        },
+        {
+          "topic_id": "TOPIC-03",
+          "content": "Hà nhận viết test đặt trùng lịch, hạn 2026-11-23.",
+          "material_qualifiers": [],
+          "evidence_alternatives": [
+            [
+              "SEG-0006"
+            ]
+          ]
+        },
+        {
+          "topic_id": "TOPIC-04",
+          "content": "Timeout khi hai yêu cầu đồng thời vẫn chưa rõ nguyên nhân, blocker cao.",
+          "material_qualifiers": [
+            "Timeout khi hai yêu cầu đồng thời vẫn chưa rõ nguyên nhân, blocker cao."
+          ],
+          "evidence_alternatives": [
+            [
+              "SEG-0008",
+              "SEG-0009"
+            ]
+          ]
+        }
+      ],
+      "forbidden_facts": [
+        {
+          "forbidden_id": "SUM-NEG-02",
+          "content": "Đã xác định nguyên nhân timeout",
+          "reason": "Transcript xác nhận chưa rõ nguyên nhân",
+          "source_segment_ids": [
+            "SEG-0008",
+            "SEG-0009"
+          ]
+        }
+      ]
+    },
+    "action_items": [
+      {
+        "gold_id": "ACT-01",
+        "core": "Cập nhật database schema cho API đặt lịch",
+        "scope": null,
+        "occurrence": null,
+        "material_conditions": [],
+        "qualification": "pending_commitment",
+        "fields": {
+          "owner": {
+            "kind": "value",
+            "accepted_values": [
+              "Minh"
+            ],
+            "evidence_alternatives": [
+              [
+                "SEG-0005"
+              ]
+            ]
+          },
+          "priority": {
+            "kind": "value",
+            "accepted_values": [
+              "High"
+            ],
+            "evidence_alternatives": [
+              [
+                "SEG-0005"
+              ]
+            ]
+          },
+          "context": {
+            "kind": "null",
+            "accepted_values": [],
+            "evidence_alternatives": []
+          }
+        },
+        "evidence_alternatives": [
+          [
+            "SEG-0005"
+          ]
+        ],
+        "temporal": {
+          "mandatory": true,
+          "default_alternative_index": 0,
+          "alternatives": [
+            {
+              "raw_target": null,
+              "raw_expression": "thứ Sáu này",
+              "raw_statement": null,
+              "state": "exact_date",
+              "resolved_date": "2026-11-20",
+              "start_date": null,
+              "end_date": null,
+              "parent_resolution_present": true,
+              "resolution_needs_review": false,
+              "required_review_reasons": [],
+              "evidence_alternatives": [
+                [
+                  "SEG-0005"
+                ]
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "gold_id": "ACT-02",
+        "core": "Viết bộ test kiểm tra đặt trùng lịch cùng người dùng và cùng khung giờ",
+        "scope": null,
+        "occurrence": null,
+        "material_conditions": [],
+        "qualification": "pending_commitment",
+        "fields": {
+          "owner": {
+            "kind": "value",
+            "accepted_values": [
+              "Hà"
+            ],
+            "evidence_alternatives": [
+              [
+                "SEG-0006"
+              ]
+            ]
+          },
+          "priority": {
+            "kind": "null",
+            "accepted_values": [],
+            "evidence_alternatives": []
+          },
+          "context": {
+            "kind": "value",
+            "accepted_values": [
+              "Dùng bộ tài khoản QA đã có"
+            ],
+            "evidence_alternatives": [
+              [
+                "SEG-0006"
+              ]
+            ]
+          }
+        },
+        "evidence_alternatives": [
+          [
+            "SEG-0006"
+          ]
+        ],
+        "temporal": {
+          "mandatory": true,
+          "default_alternative_index": 0,
+          "alternatives": [
+            {
+              "raw_target": null,
+              "raw_expression": "2026-11-23",
+              "raw_statement": null,
+              "state": "exact_date",
+              "resolved_date": "2026-11-23",
+              "start_date": null,
+              "end_date": null,
+              "parent_resolution_present": true,
+              "resolution_needs_review": false,
+              "required_review_reasons": [],
+              "evidence_alternatives": [
+                [
+                  "SEG-0006"
+                ],
+                [
+                  "SEG-0011"
+                ]
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "decision_log": [
+      {
+        "gold_id": "DEC-01",
+        "core": "Dùng PostgreSQL thay dữ liệu giả lập cho API đặt lịch bản thử nghiệm",
+        "scope": "API đặt lịch bản thử nghiệm",
+        "occurrence": null,
+        "material_conditions": [],
+        "qualification": "finalized_active",
+        "fields": {
+          "rationale": {
+            "kind": "value",
+            "accepted_values": [
+              "Cần kiểm tra ràng buộc dữ liệu"
+            ],
+            "evidence_alternatives": [
+              [
+                "SEG-0004"
+              ]
+            ]
+          },
+          "alternatives_considered": {
+            "kind": "value",
+            "accepted_values": [
+              "Dữ liệu giả lập"
+            ],
+            "evidence_alternatives": [
+              [
+                "SEG-0002",
+                "SEG-0004"
+              ]
+            ]
+          }
+        },
+        "evidence_alternatives": [
+          [
+            "SEG-0004"
+          ]
+        ],
+        "temporal": null
+      }
+    ],
+    "open_issues": [
+      {
+        "gold_id": "ISS-01",
+        "core": "API timeout khi có hai yêu cầu đồng thời, chưa rõ nguyên nhân",
+        "scope": null,
+        "occurrence": null,
+        "material_conditions": [],
+        "qualification": "unresolved",
+        "fields": {
+          "raised_by": {
+            "kind": "value",
+            "accepted_values": [
+              "Hà"
+            ],
+            "evidence_alternatives": [
+              [
+                "SEG-0008"
+              ]
+            ]
+          },
+          "blocker_severity": {
+            "kind": "value",
+            "accepted_values": [
+              "High"
+            ],
+            "evidence_alternatives": [
+              [
+                "SEG-0008"
+              ]
+            ]
+          }
+        },
+        "evidence_alternatives": [
+          [
+            "SEG-0008",
+            "SEG-0009"
+          ]
+        ],
+        "temporal": null
+      }
+    ],
+    "follow_up_items": null,
+    "timeline_events": null
+  },
+  "forbidden_artifacts": [
+    {
+      "forbidden_id": "NEG-01",
+      "module": "decision_log",
+      "content": "Chuyển sang Redis",
+      "reason": "Chỉ là ý tưởng, chưa được thông qua",
+      "source_segment_ids": [
+        "SEG-0010"
+      ]
+    },
+    {
+      "forbidden_id": "NEG-02",
+      "module": "meeting_summary",
+      "content": "Đã xác định nguyên nhân timeout",
+      "reason": "Transcript xác nhận chưa rõ nguyên nhân",
+      "source_segment_ids": [
+        "SEG-0008",
+        "SEG-0009"
+      ]
+    }
+  ],
+  "expected_relationships": [],
+  "annotation": {
+    "author_id": "chatgpt-assisted-draft",
+    "reviewer_id": null,
+    "approved_at": null
+  }
+}

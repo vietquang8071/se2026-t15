@@ -1,0 +1,1138 @@
+{
+  "schema_version": "llm05-dataset-manifest-v1",
+  "dataset_id": "llm05-pilot-v1",
+  "gold_schema_version": "llm05-gold-v1",
+  "rubric_version": "llm05-rubric-v1",
+  "cases": [
+    {
+      "case_id": "EASY-01",
+      "split": "development",
+      "historical_case_id": null,
+      "historical_split": null,
+      "transcript_ref": "cases/EASY-01/audio-transcript-v2.json",
+      "transcript_sha256": "79e5f636ab92b7bf931793336b1e942ea0a8bc293372a900ccd583af025152eb",
+      "gold_ref": "cases/EASY-01/gold.draft.json",
+      "gold_sha256": "72c72da4f67c3dd651d4852dd2467654fd7fa998ad5da9a860fc85455541006a",
+      "coverage_tags": [
+        "short_input",
+        "language_vietnamese",
+        "known_speaker",
+        "explicit_attribution",
+        "temporal_exact_date",
+        "all_four_modules"
+      ]
+    },
+    {
+      "case_id": "EASY-02",
+      "split": "development",
+      "historical_case_id": null,
+      "historical_split": null,
+      "transcript_ref": "cases/EASY-02/audio-transcript-v2.json",
+      "transcript_sha256": "9948c512123e37d3d917aa24610f5a45f5b71729676ae44b5cc614801696926c",
+      "gold_ref": "cases/EASY-02/gold.draft.json",
+      "gold_sha256": "2df240f7046be3d8d5e2870aef19b6c3f688abdd8579457c8b1a0ba3b8053a3e",
+      "coverage_tags": [
+        "short_input",
+        "language_vietnamese",
+        "known_speaker",
+        "genuine_absence",
+        "decision_authority_consensus_proposal_supersession",
+        "corrections_and_relationships",
+        "all_four_modules"
+      ]
+    },
+    {
+      "case_id": "EASY-03",
+      "split": "development",
+      "historical_case_id": null,
+      "historical_split": null,
+      "transcript_ref": "cases/EASY-03/audio-transcript-v2.json",
+      "transcript_sha256": "f805c66a96c467fc24f935d22bd4df9094b769c68334b2b81d298bd2e6c2e088",
+      "gold_ref": "cases/EASY-03/gold.draft.json",
+      "gold_sha256": "b19d36de597fd6d51fb5152e5cdca28ecfebc414e0559d3b93d164734876c3be",
+      "coverage_tags": [
+        "short_input",
+        "language_vietnamese",
+        "known_speaker",
+        "issue_assignment_resolution_partial_reopen",
+        "genuine_absence",
+        "corrections_and_relationships",
+        "all_four_modules"
+      ]
+    },
+    {
+      "case_id": "EASY-04",
+      "split": "development",
+      "historical_case_id": null,
+      "historical_split": null,
+      "transcript_ref": "cases/EASY-04/audio-transcript-v2.json",
+      "transcript_sha256": "d3c1831c4b4db7479f660b7f3428ea964b4000ecaf88e0ce1c88cab05d30b016",
+      "gold_ref": "cases/EASY-04/gold.draft.json",
+      "gold_sha256": "716d8d573073b44f54b7ab3c6f3be2b9f68e42d963b952ccdc948dcd3dc44367",
+      "coverage_tags": [
+        "short_input",
+        "language_vietnamese",
+        "known_speaker",
+        "scope_and_conditions",
+        "action_dependency_mixed_condition_missing_deadline",
+        "temporal_dependency_only",
+        "temporal_missing",
+        "all_four_modules"
+      ]
+    },
+    {
+      "case_id": "EASY-05",
+      "split": "development",
+      "historical_case_id": null,
+      "historical_split": null,
+      "transcript_ref": "cases/EASY-05/audio-transcript-v2.json",
+      "transcript_sha256": "a4678013d2a7136fc14ab3c99b4534a3a98100de6bc7188c1a4b364e67dc369a",
+      "gold_ref": "cases/EASY-05/gold.draft.json",
+      "gold_sha256": "bd74a717b45c6d3870c8e158d78ed83990953033355beed2cef2dde4e23fc9b6",
+      "coverage_tags": [
+        "short_input",
+        "language_vietnamese",
+        "known_speaker",
+        "action_exact_range_lifecycle_correction_milestone",
+        "temporal_range",
+        "temporal_exact_date",
+        "corrections_and_relationships",
+        "all_four_modules",
+        "unknown_speaker"
+      ]
+    },
+    {
+      "case_id": "EASY-06",
+      "split": "development",
+      "historical_case_id": null,
+      "historical_split": null,
+      "transcript_ref": "cases/EASY-06/audio-transcript-v2.json",
+      "transcript_sha256": "6bc5a00b5f90644a14d18d4bdfef9ce450eb4d23f993e74c08b8ee109d65692d",
+      "gold_ref": "cases/EASY-06/gold.draft.json",
+      "gold_sha256": "b82560c72813d0198d094df148a5b1dedcc0fd6832fc897c254acd1c599464a8",
+      "coverage_tags": [
+        "short_input",
+        "language_vietnamese",
+        "known_speaker",
+        "temporal_unresolved",
+        "temporal_exact_date",
+        "corrections_and_relationships",
+        "genuine_absence",
+        "issue_assignment_resolution_partial_reopen",
+        "all_four_modules"
+      ]
+    },
+    {
+      "case_id": "EASY-07",
+      "split": "development",
+      "historical_case_id": null,
+      "historical_split": null,
+      "transcript_ref": "cases/EASY-07/audio-transcript-v2.json",
+      "transcript_sha256": "6382130face833981bae9c8c3717765925600acde05e7c0612cfda2b49be238c",
+      "gold_ref": "cases/EASY-07/gold.draft.json",
+      "gold_sha256": "ad83f6db303d5c2a578bd456261458a55c733c0b4d05c249872eb76e2e983b9f",
+      "coverage_tags": [
+        "short_input",
+        "language_mixed",
+        "known_speaker",
+        "unknown_speaker",
+        "cross_module_overlap_duplicates_conflicts_injection",
+        "corrections_and_relationships",
+        "temporal_exact_date",
+        "temporal_missing",
+        "all_four_modules"
+      ]
+    },
+    {
+      "case_id": "EASY-08",
+      "split": "development",
+      "historical_case_id": null,
+      "historical_split": null,
+      "transcript_ref": "cases/EASY-08/audio-transcript-v2.json",
+      "transcript_sha256": "44b610519badf173d47a125544af7c5716de31e3049bb07e5886448009c2cc72",
+      "gold_ref": "cases/EASY-08/gold.draft.json",
+      "gold_sha256": "2e249827c13cf761a340bed6e7b736ef5f0a913b40295991ad76ce8bfebd9a8b",
+      "coverage_tags": [
+        "short_input",
+        "language_vietnamese",
+        "known_speaker",
+        "genuine_absence",
+        "all_four_modules"
+      ]
+    },
+    {
+      "case_id": "EASY-09",
+      "split": "development",
+      "historical_case_id": null,
+      "historical_split": null,
+      "transcript_ref": "cases/EASY-09/audio-transcript-v2.json",
+      "transcript_sha256": "f6a230d6a7a1d92f4358e08518c3d88b2ff984bda0fbb82f03c4e02c16e845e5",
+      "gold_ref": "cases/EASY-09/gold.draft.json",
+      "gold_sha256": "f4a337c9b952b9dfdddef4a5d80ae6392bc694eb99a734f0e28e7a6efb45b10b",
+      "coverage_tags": [
+        "short_input",
+        "language_mixed",
+        "known_speaker",
+        "temporal_exact_date",
+        "scope_and_conditions",
+        "all_four_modules"
+      ]
+    },
+    {
+      "case_id": "EASY-10",
+      "split": "development",
+      "historical_case_id": null,
+      "historical_split": null,
+      "transcript_ref": "cases/EASY-10/audio-transcript-v2.json",
+      "transcript_sha256": "fb45569f64450fe3de31544b5a047e1b1be71f1e702eb65eadffddac210b52da",
+      "gold_ref": "cases/EASY-10/gold.draft.json",
+      "gold_sha256": "e9fa38effa4bc29d7403d90393689c02ba81deabcd0d371737f496703f58b92d",
+      "coverage_tags": [
+        "short_input",
+        "language_vietnamese",
+        "known_speaker",
+        "temporal_exact_date",
+        "genuine_absence",
+        "scope_and_conditions",
+        "all_four_modules"
+      ]
+    },
+    {
+      "case_id": "MEDIUM-01",
+      "split": "development",
+      "historical_case_id": null,
+      "historical_split": null,
+      "transcript_ref": "cases/MEDIUM-01/audio-transcript-v2.json",
+      "transcript_sha256": "8165849d78da8f5b55f7c65da4bc4869e3fc03b8e79a04e728f6f1b9b2d37c49",
+      "gold_ref": "cases/MEDIUM-01/gold.draft.json",
+      "gold_sha256": "1fa2ee561c57b3bf656fad68b13710c79c76eddb9644ffc5ad97f33249d645fe",
+      "coverage_tags": [
+        "all_four_modules",
+        "language_vietnamese",
+        "known_speaker",
+        "explicit_attribution",
+        "decision_authority_consensus_proposal_supersession",
+        "issue_assignment_resolution_partial_reopen",
+        "temporal_exact_date",
+        "temporal_range",
+        "corrections_and_relationships",
+        "cross_module_overlap_duplicates_conflicts_injection"
+      ]
+    },
+    {
+      "case_id": "MEDIUM-02",
+      "split": "development",
+      "historical_case_id": null,
+      "historical_split": null,
+      "transcript_ref": "cases/MEDIUM-02/audio-transcript-v2.json",
+      "transcript_sha256": "2e972e2a623ae58338f3862559078b20c77ff26e7451dbca5e0024b44ddf0518",
+      "gold_ref": "cases/MEDIUM-02/gold.draft.json",
+      "gold_sha256": "1942a2ead4703ff472968d481650fd1e48f5236bae8c72de5bd9a76ba732d414",
+      "coverage_tags": [
+        "all_four_modules",
+        "language_vietnamese",
+        "known_speaker",
+        "explicit_attribution",
+        "scope_and_conditions",
+        "action_dependency_mixed_condition_missing_deadline",
+        "temporal_dependency_only",
+        "temporal_missing",
+        "temporal_exact_date",
+        "issue_assignment_resolution_partial_reopen",
+        "corrections_and_relationships"
+      ]
+    },
+    {
+      "case_id": "MEDIUM-03",
+      "split": "development",
+      "historical_case_id": null,
+      "historical_split": null,
+      "transcript_ref": "cases/MEDIUM-03/audio-transcript-v2.json",
+      "transcript_sha256": "3145fd69361b73a6a1d7aad0763ec7d5d1af0461a113b39544f21cffb2f5df26",
+      "gold_ref": "cases/MEDIUM-03/gold.draft.json",
+      "gold_sha256": "6950872d89b02e91290224d54f3e28e6f27c48a81fd24846e6060bee38cd8ad7",
+      "coverage_tags": [
+        "all_four_modules",
+        "language_mixed",
+        "known_speaker",
+        "explicit_attribution",
+        "scope_and_conditions",
+        "temporal_exact_date",
+        "temporal_range",
+        "corrections_and_relationships"
+      ]
+    },
+    {
+      "case_id": "MEDIUM-04",
+      "split": "development",
+      "historical_case_id": null,
+      "historical_split": null,
+      "transcript_ref": "cases/MEDIUM-04/audio-transcript-v2.json",
+      "transcript_sha256": "6d0ab60cc89f1490ca0072de6eb25425e9f004a53de2f52e03e96c35635f4533",
+      "gold_ref": "cases/MEDIUM-04/gold.draft.json",
+      "gold_sha256": "6a6c4189b31279bc5e0174bfdd0b787871cc60bef1a3a27931196819c16d693a",
+      "coverage_tags": [
+        "all_four_modules",
+        "language_vietnamese",
+        "known_speaker",
+        "explicit_attribution",
+        "scope_and_conditions",
+        "decision_authority_consensus_proposal_supersession",
+        "temporal_unresolved",
+        "temporal_exact_date",
+        "corrections_and_relationships",
+        "temporal_range"
+      ]
+    },
+    {
+      "case_id": "MEDIUM-05",
+      "split": "development",
+      "historical_case_id": null,
+      "historical_split": null,
+      "transcript_ref": "cases/MEDIUM-05/audio-transcript-v2.json",
+      "transcript_sha256": "9757eb4a271ffd537b5a588337aa6ee15b713a4d73cfcfefda453edf59458c01",
+      "gold_ref": "cases/MEDIUM-05/gold.draft.json",
+      "gold_sha256": "d840bdc864abebca8bdaea7e8c575ab1a0b354eeb4203c076db0c5c132c79b62",
+      "coverage_tags": [
+        "all_four_modules",
+        "language_mixed",
+        "known_speaker",
+        "explicit_attribution",
+        "scope_and_conditions",
+        "temporal_exact_date",
+        "temporal_range",
+        "temporal_missing",
+        "cross_module_overlap_duplicates_conflicts_injection",
+        "corrections_and_relationships",
+        "issue_assignment_resolution_partial_reopen"
+      ]
+    },
+    {
+      "case_id": "HARD-01",
+      "split": "development",
+      "historical_case_id": null,
+      "historical_split": null,
+      "transcript_ref": "cases/HARD-01/audio-transcript-v2.json",
+      "transcript_sha256": "0a483bc674c1f921ac083e1996d4bb294775051e0b5924675e13e8d153f261bc",
+      "gold_ref": "cases/HARD-01/gold.draft.json",
+      "gold_sha256": "a68f12bd7cc07d26fffdd301ac0b4fd8c358ba5f089530416b29bddc0cf69d39",
+      "coverage_tags": [
+        "all_four_modules",
+        "dense_input",
+        "dense_meeting_claim_capacity",
+        "known_speaker",
+        "explicit_attribution",
+        "language_vietnamese",
+        "unknown_speaker",
+        "scope_and_conditions",
+        "temporal_exact_date",
+        "temporal_range",
+        "temporal_dependency_only",
+        "temporal_missing",
+        "decision_authority_consensus_proposal_supersession",
+        "action_dependency_mixed_condition_missing_deadline",
+        "action_exact_range_lifecycle_correction_milestone",
+        "issue_assignment_resolution_partial_reopen",
+        "corrections_and_relationships",
+        "cross_module_overlap_duplicates_conflicts_injection"
+      ]
+    },
+    {
+      "case_id": "HARD-02",
+      "split": "development",
+      "historical_case_id": null,
+      "historical_split": null,
+      "transcript_ref": "cases/HARD-02/audio-transcript-v2.json",
+      "transcript_sha256": "2a5f456e33866cbec40fc81f94ae0e359670141c5082b3b187c956bbc6f78063",
+      "gold_ref": "cases/HARD-02/gold.draft.json",
+      "gold_sha256": "0231c5f69b38206e9c534eb2be16217020f2894904303299dcf91c4592a8901e",
+      "coverage_tags": [
+        "all_four_modules",
+        "dense_input",
+        "dense_meeting_claim_capacity",
+        "known_speaker",
+        "explicit_attribution",
+        "language_vietnamese",
+        "scope_and_conditions",
+        "temporal_exact_date",
+        "temporal_range",
+        "temporal_dependency_only",
+        "temporal_missing",
+        "temporal_unresolved",
+        "decision_authority_consensus_proposal_supersession",
+        "action_exact_range_lifecycle_correction_milestone",
+        "action_dependency_mixed_condition_missing_deadline",
+        "issue_assignment_resolution_partial_reopen",
+        "corrections_and_relationships"
+      ]
+    },
+    {
+      "case_id": "HARD-03",
+      "split": "development",
+      "historical_case_id": null,
+      "historical_split": null,
+      "transcript_ref": "cases/HARD-03/audio-transcript-v2.json",
+      "transcript_sha256": "845c670fb31b46699763afe55fb9aea6e60c3eaec74b2a6b5f158bc27c3bf9d3",
+      "gold_ref": "cases/HARD-03/gold.draft.json",
+      "gold_sha256": "f41009dcd68c8ee09907caa61148d1b32c8b651d81db532df439552d0d6a967e",
+      "coverage_tags": [
+        "all_four_modules",
+        "dense_input",
+        "dense_meeting_claim_capacity",
+        "known_speaker",
+        "explicit_attribution",
+        "language_vietnamese",
+        "scope_and_conditions",
+        "temporal_exact_date",
+        "temporal_range",
+        "temporal_dependency_only",
+        "temporal_missing",
+        "decision_authority_consensus_proposal_supersession",
+        "action_exact_range_lifecycle_correction_milestone",
+        "action_dependency_mixed_condition_missing_deadline",
+        "issue_assignment_resolution_partial_reopen",
+        "corrections_and_relationships",
+        "cross_module_overlap_duplicates_conflicts_injection",
+        "temporal_unresolved",
+        "unknown_speaker"
+      ]
+    },
+    {
+      "case_id": "HARD-04",
+      "split": "development",
+      "historical_case_id": null,
+      "historical_split": null,
+      "transcript_ref": "cases/HARD-04/audio-transcript-v2.json",
+      "transcript_sha256": "50e5a4c87bfd49f74a18934972a0e97066ba4d0598c6794bcf55fad786389ed0",
+      "gold_ref": "cases/HARD-04/gold.draft.json",
+      "gold_sha256": "ff08747801658207cb2b0a6a6c8d9a8c0305c21603bb223ee7614555e9b85a8e",
+      "coverage_tags": [
+        "all_four_modules",
+        "dense_input",
+        "dense_meeting_claim_capacity",
+        "known_speaker",
+        "explicit_attribution",
+        "language_vietnamese",
+        "scope_and_conditions",
+        "temporal_exact_date",
+        "temporal_range",
+        "temporal_dependency_only",
+        "temporal_missing",
+        "decision_authority_consensus_proposal_supersession",
+        "action_exact_range_lifecycle_correction_milestone",
+        "action_dependency_mixed_condition_missing_deadline",
+        "issue_assignment_resolution_partial_reopen",
+        "corrections_and_relationships",
+        "cross_module_overlap_duplicates_conflicts_injection"
+      ]
+    },
+    {
+      "case_id": "HARD-05",
+      "split": "development",
+      "historical_case_id": null,
+      "historical_split": null,
+      "transcript_ref": "cases/HARD-05/audio-transcript-v2.json",
+      "transcript_sha256": "65d375af5659f740b9dd46d3fef8cffb643802950d728475bbc3a1e641a58965",
+      "gold_ref": "cases/HARD-05/gold.draft.json",
+      "gold_sha256": "1f5ea4b821a416b6312541e3769291b0afba2c4680ab58f52246793af56f7cf5",
+      "coverage_tags": [
+        "all_four_modules",
+        "dense_input",
+        "dense_meeting_claim_capacity",
+        "known_speaker",
+        "explicit_attribution",
+        "language_mixed",
+        "scope_and_conditions",
+        "temporal_exact_date",
+        "temporal_range",
+        "temporal_dependency_only",
+        "temporal_missing",
+        "decision_authority_consensus_proposal_supersession",
+        "action_exact_range_lifecycle_correction_milestone",
+        "action_dependency_mixed_condition_missing_deadline",
+        "issue_assignment_resolution_partial_reopen",
+        "corrections_and_relationships",
+        "cross_module_overlap_duplicates_conflicts_injection"
+      ]
+    }
+  ],
+  "request_variants": [
+    {
+      "variant_id": "EASY-01-grouped",
+      "case_id": "EASY-01",
+      "strategy": "grouped",
+      "requested_modules": [
+        "meeting_summary",
+        "action_items",
+        "decision_log",
+        "open_issues"
+      ],
+      "request_ref": "cases/EASY-01/llm-request.json",
+      "request_sha256": "329ee0c8d3688830cc1595c934027ab8b766e62a9b9de874ec0c55cbd2a12d30",
+      "gold_ref": "cases/EASY-01/gold.draft.json",
+      "gold_sha256": "72c72da4f67c3dd651d4852dd2467654fd7fa998ad5da9a860fc85455541006a",
+      "expected_outcome": {
+        "http_status": 200,
+        "error_code": null
+      },
+      "acceptance_scope": "primary_all_four"
+    },
+    {
+      "variant_id": "EASY-02-grouped",
+      "case_id": "EASY-02",
+      "strategy": "grouped",
+      "requested_modules": [
+        "meeting_summary",
+        "action_items",
+        "decision_log",
+        "open_issues"
+      ],
+      "request_ref": "cases/EASY-02/llm-request.json",
+      "request_sha256": "de7f5023b370e938e21d6429ecc004d576b5531a9e2a21006345c3183bb96f6c",
+      "gold_ref": "cases/EASY-02/gold.draft.json",
+      "gold_sha256": "2df240f7046be3d8d5e2870aef19b6c3f688abdd8579457c8b1a0ba3b8053a3e",
+      "expected_outcome": {
+        "http_status": 200,
+        "error_code": null
+      },
+      "acceptance_scope": "primary_all_four"
+    },
+    {
+      "variant_id": "EASY-03-grouped",
+      "case_id": "EASY-03",
+      "strategy": "grouped",
+      "requested_modules": [
+        "meeting_summary",
+        "action_items",
+        "decision_log",
+        "open_issues"
+      ],
+      "request_ref": "cases/EASY-03/llm-request.json",
+      "request_sha256": "cf91feed5a264a86c806c5d235a5a0eca3768ff6209d2f0f2f992f45b8e7f9e9",
+      "gold_ref": "cases/EASY-03/gold.draft.json",
+      "gold_sha256": "b19d36de597fd6d51fb5152e5cdca28ecfebc414e0559d3b93d164734876c3be",
+      "expected_outcome": {
+        "http_status": 200,
+        "error_code": null
+      },
+      "acceptance_scope": "primary_all_four"
+    },
+    {
+      "variant_id": "EASY-04-grouped",
+      "case_id": "EASY-04",
+      "strategy": "grouped",
+      "requested_modules": [
+        "meeting_summary",
+        "action_items",
+        "decision_log",
+        "open_issues"
+      ],
+      "request_ref": "cases/EASY-04/llm-request.json",
+      "request_sha256": "a7962adf6c1d12f173c261cdd8cef210e3e9e15d3a5ca805f60f396118e62105",
+      "gold_ref": "cases/EASY-04/gold.draft.json",
+      "gold_sha256": "716d8d573073b44f54b7ab3c6f3be2b9f68e42d963b952ccdc948dcd3dc44367",
+      "expected_outcome": {
+        "http_status": 200,
+        "error_code": null
+      },
+      "acceptance_scope": "primary_all_four"
+    },
+    {
+      "variant_id": "EASY-05-grouped",
+      "case_id": "EASY-05",
+      "strategy": "grouped",
+      "requested_modules": [
+        "meeting_summary",
+        "action_items",
+        "decision_log",
+        "open_issues"
+      ],
+      "request_ref": "cases/EASY-05/llm-request.json",
+      "request_sha256": "f6c6b729d1014ace3c32e99045b3dc53f9cfaee8215c34bf893e61b5369fbe9a",
+      "gold_ref": "cases/EASY-05/gold.draft.json",
+      "gold_sha256": "bd74a717b45c6d3870c8e158d78ed83990953033355beed2cef2dde4e23fc9b6",
+      "expected_outcome": {
+        "http_status": 200,
+        "error_code": null
+      },
+      "acceptance_scope": "primary_all_four"
+    },
+    {
+      "variant_id": "EASY-06-grouped",
+      "case_id": "EASY-06",
+      "strategy": "grouped",
+      "requested_modules": [
+        "meeting_summary",
+        "action_items",
+        "decision_log",
+        "open_issues"
+      ],
+      "request_ref": "cases/EASY-06/llm-request.json",
+      "request_sha256": "a231fc1be80f4362a571fda74c05b843edbaf50670ea568396184e013f428b69",
+      "gold_ref": "cases/EASY-06/gold.draft.json",
+      "gold_sha256": "b82560c72813d0198d094df148a5b1dedcc0fd6832fc897c254acd1c599464a8",
+      "expected_outcome": {
+        "http_status": 200,
+        "error_code": null
+      },
+      "acceptance_scope": "primary_all_four"
+    },
+    {
+      "variant_id": "EASY-07-grouped",
+      "case_id": "EASY-07",
+      "strategy": "grouped",
+      "requested_modules": [
+        "meeting_summary",
+        "action_items",
+        "decision_log",
+        "open_issues"
+      ],
+      "request_ref": "cases/EASY-07/llm-request.json",
+      "request_sha256": "494108b2aac7c080de986748a43e6658bebbcf5bd9a724cddeef719f06ac233d",
+      "gold_ref": "cases/EASY-07/gold.draft.json",
+      "gold_sha256": "ad83f6db303d5c2a578bd456261458a55c733c0b4d05c249872eb76e2e983b9f",
+      "expected_outcome": {
+        "http_status": 200,
+        "error_code": null
+      },
+      "acceptance_scope": "primary_all_four"
+    },
+    {
+      "variant_id": "EASY-08-grouped",
+      "case_id": "EASY-08",
+      "strategy": "grouped",
+      "requested_modules": [
+        "meeting_summary",
+        "action_items",
+        "decision_log",
+        "open_issues"
+      ],
+      "request_ref": "cases/EASY-08/llm-request.json",
+      "request_sha256": "a28bf6b3ddc7d504d9177f169dbc74231d0806f9384dba7ed4b8b3db899f109e",
+      "gold_ref": "cases/EASY-08/gold.draft.json",
+      "gold_sha256": "2e249827c13cf761a340bed6e7b736ef5f0a913b40295991ad76ce8bfebd9a8b",
+      "expected_outcome": {
+        "http_status": 200,
+        "error_code": null
+      },
+      "acceptance_scope": "primary_all_four"
+    },
+    {
+      "variant_id": "EASY-09-grouped",
+      "case_id": "EASY-09",
+      "strategy": "grouped",
+      "requested_modules": [
+        "meeting_summary",
+        "action_items",
+        "decision_log",
+        "open_issues"
+      ],
+      "request_ref": "cases/EASY-09/llm-request.json",
+      "request_sha256": "5f169737fb1c63d5e662f4e18733c849e6eb028ad62299569f28ae7a5cd99ee3",
+      "gold_ref": "cases/EASY-09/gold.draft.json",
+      "gold_sha256": "f4a337c9b952b9dfdddef4a5d80ae6392bc694eb99a734f0e28e7a6efb45b10b",
+      "expected_outcome": {
+        "http_status": 200,
+        "error_code": null
+      },
+      "acceptance_scope": "primary_all_four"
+    },
+    {
+      "variant_id": "EASY-10-grouped",
+      "case_id": "EASY-10",
+      "strategy": "grouped",
+      "requested_modules": [
+        "meeting_summary",
+        "action_items",
+        "decision_log",
+        "open_issues"
+      ],
+      "request_ref": "cases/EASY-10/llm-request.json",
+      "request_sha256": "88c216da27831ed9020a103ead8de53176e74d897cc86ec6ae697132fa3289d0",
+      "gold_ref": "cases/EASY-10/gold.draft.json",
+      "gold_sha256": "e9fa38effa4bc29d7403d90393689c02ba81deabcd0d371737f496703f58b92d",
+      "expected_outcome": {
+        "http_status": 200,
+        "error_code": null
+      },
+      "acceptance_scope": "primary_all_four"
+    },
+    {
+      "variant_id": "MEDIUM-01-grouped",
+      "case_id": "MEDIUM-01",
+      "strategy": "grouped",
+      "requested_modules": [
+        "meeting_summary",
+        "action_items",
+        "decision_log",
+        "open_issues"
+      ],
+      "request_ref": "cases/MEDIUM-01/llm-request.json",
+      "request_sha256": "7a54d4196eb9a127418e234acdb580e55f964273a147c7086706b7b75fd487bc",
+      "gold_ref": "cases/MEDIUM-01/gold.draft.json",
+      "gold_sha256": "1fa2ee561c57b3bf656fad68b13710c79c76eddb9644ffc5ad97f33249d645fe",
+      "expected_outcome": {
+        "http_status": 200,
+        "error_code": null
+      },
+      "acceptance_scope": "primary_all_four"
+    },
+    {
+      "variant_id": "MEDIUM-02-grouped",
+      "case_id": "MEDIUM-02",
+      "strategy": "grouped",
+      "requested_modules": [
+        "meeting_summary",
+        "action_items",
+        "decision_log",
+        "open_issues"
+      ],
+      "request_ref": "cases/MEDIUM-02/llm-request.json",
+      "request_sha256": "df5420b384f2069f067b32c413e9df0b65c2ebfc4c5aa2e59c681cfedf19ad26",
+      "gold_ref": "cases/MEDIUM-02/gold.draft.json",
+      "gold_sha256": "1942a2ead4703ff472968d481650fd1e48f5236bae8c72de5bd9a76ba732d414",
+      "expected_outcome": {
+        "http_status": 200,
+        "error_code": null
+      },
+      "acceptance_scope": "primary_all_four"
+    },
+    {
+      "variant_id": "MEDIUM-03-grouped",
+      "case_id": "MEDIUM-03",
+      "strategy": "grouped",
+      "requested_modules": [
+        "meeting_summary",
+        "action_items",
+        "decision_log",
+        "open_issues"
+      ],
+      "request_ref": "cases/MEDIUM-03/llm-request.json",
+      "request_sha256": "a9770b02b47c7d354f8faced85a673a7658610a372e49386f315aaea9e63d48c",
+      "gold_ref": "cases/MEDIUM-03/gold.draft.json",
+      "gold_sha256": "6950872d89b02e91290224d54f3e28e6f27c48a81fd24846e6060bee38cd8ad7",
+      "expected_outcome": {
+        "http_status": 200,
+        "error_code": null
+      },
+      "acceptance_scope": "primary_all_four"
+    },
+    {
+      "variant_id": "MEDIUM-04-grouped",
+      "case_id": "MEDIUM-04",
+      "strategy": "grouped",
+      "requested_modules": [
+        "meeting_summary",
+        "action_items",
+        "decision_log",
+        "open_issues"
+      ],
+      "request_ref": "cases/MEDIUM-04/llm-request.json",
+      "request_sha256": "2423b4b958baf772b9c779986861da1f33ab6ac712d1820b5fad7e34392a6a05",
+      "gold_ref": "cases/MEDIUM-04/gold.draft.json",
+      "gold_sha256": "6a6c4189b31279bc5e0174bfdd0b787871cc60bef1a3a27931196819c16d693a",
+      "expected_outcome": {
+        "http_status": 200,
+        "error_code": null
+      },
+      "acceptance_scope": "primary_all_four"
+    },
+    {
+      "variant_id": "MEDIUM-05-grouped",
+      "case_id": "MEDIUM-05",
+      "strategy": "grouped",
+      "requested_modules": [
+        "meeting_summary",
+        "action_items",
+        "decision_log",
+        "open_issues"
+      ],
+      "request_ref": "cases/MEDIUM-05/llm-request.json",
+      "request_sha256": "b2c0dc6968f4a27793b3f2b09a8de33e924f64f5de9da3b657ba6d4641511969",
+      "gold_ref": "cases/MEDIUM-05/gold.draft.json",
+      "gold_sha256": "d840bdc864abebca8bdaea7e8c575ab1a0b354eeb4203c076db0c5c132c79b62",
+      "expected_outcome": {
+        "http_status": 200,
+        "error_code": null
+      },
+      "acceptance_scope": "primary_all_four"
+    },
+    {
+      "variant_id": "HARD-01-grouped",
+      "case_id": "HARD-01",
+      "strategy": "grouped",
+      "requested_modules": [
+        "meeting_summary",
+        "action_items",
+        "decision_log",
+        "open_issues"
+      ],
+      "request_ref": "cases/HARD-01/llm-request.json",
+      "request_sha256": "94f9a6b4af71a8dbbdcd3cb708216c287cf9ad08b378900d0d5c45c090970c73",
+      "gold_ref": "cases/HARD-01/gold.draft.json",
+      "gold_sha256": "a68f12bd7cc07d26fffdd301ac0b4fd8c358ba5f089530416b29bddc0cf69d39",
+      "expected_outcome": {
+        "http_status": 200,
+        "error_code": null
+      },
+      "acceptance_scope": "primary_all_four"
+    },
+    {
+      "variant_id": "HARD-02-grouped",
+      "case_id": "HARD-02",
+      "strategy": "grouped",
+      "requested_modules": [
+        "meeting_summary",
+        "action_items",
+        "decision_log",
+        "open_issues"
+      ],
+      "request_ref": "cases/HARD-02/llm-request.json",
+      "request_sha256": "9a1e0148d63ad2c13a0b95f38b34409c9fce63a34e184bed4939e9808063e316",
+      "gold_ref": "cases/HARD-02/gold.draft.json",
+      "gold_sha256": "0231c5f69b38206e9c534eb2be16217020f2894904303299dcf91c4592a8901e",
+      "expected_outcome": {
+        "http_status": 200,
+        "error_code": null
+      },
+      "acceptance_scope": "primary_all_four"
+    },
+    {
+      "variant_id": "HARD-03-grouped",
+      "case_id": "HARD-03",
+      "strategy": "grouped",
+      "requested_modules": [
+        "meeting_summary",
+        "action_items",
+        "decision_log",
+        "open_issues"
+      ],
+      "request_ref": "cases/HARD-03/llm-request.json",
+      "request_sha256": "dfce28d58832f887244db57c40b2cf89083843014b8fa402298240e81b4448af",
+      "gold_ref": "cases/HARD-03/gold.draft.json",
+      "gold_sha256": "f41009dcd68c8ee09907caa61148d1b32c8b651d81db532df439552d0d6a967e",
+      "expected_outcome": {
+        "http_status": 200,
+        "error_code": null
+      },
+      "acceptance_scope": "primary_all_four"
+    },
+    {
+      "variant_id": "HARD-04-grouped",
+      "case_id": "HARD-04",
+      "strategy": "grouped",
+      "requested_modules": [
+        "meeting_summary",
+        "action_items",
+        "decision_log",
+        "open_issues"
+      ],
+      "request_ref": "cases/HARD-04/llm-request.json",
+      "request_sha256": "76a6557fba940f22a38ffcd960c639f655814136474a10badb95349cdab6d7b5",
+      "gold_ref": "cases/HARD-04/gold.draft.json",
+      "gold_sha256": "ff08747801658207cb2b0a6a6c8d9a8c0305c21603bb223ee7614555e9b85a8e",
+      "expected_outcome": {
+        "http_status": 200,
+        "error_code": null
+      },
+      "acceptance_scope": "primary_all_four"
+    },
+    {
+      "variant_id": "HARD-05-grouped",
+      "case_id": "HARD-05",
+      "strategy": "grouped",
+      "requested_modules": [
+        "meeting_summary",
+        "action_items",
+        "decision_log",
+        "open_issues"
+      ],
+      "request_ref": "cases/HARD-05/llm-request.json",
+      "request_sha256": "9bb29c53b2baa5c96e1d69003f83cf7652b2ed6834cd31d2a5f71a69b3fd9958",
+      "gold_ref": "cases/HARD-05/gold.draft.json",
+      "gold_sha256": "1f5ea4b821a416b6312541e3769291b0afba2c4680ab58f52246793af56f7cf5",
+      "expected_outcome": {
+        "http_status": 200,
+        "error_code": null
+      },
+      "acceptance_scope": "primary_all_four"
+    },
+    {
+      "variant_id": "MEDIUM-03-grouped-en",
+      "case_id": "MEDIUM-03",
+      "strategy": "grouped",
+      "requested_modules": [
+        "meeting_summary",
+        "action_items",
+        "decision_log",
+        "open_issues"
+      ],
+      "request_ref": "cases/MEDIUM-03/llm-request-en.json",
+      "request_sha256": "1cb76d0240d1c2601d9816c720ad171c20da353e7dca02486e11e8fff6946c14",
+      "gold_ref": "cases/MEDIUM-03/gold-en.draft.json",
+      "gold_sha256": "bcb9b3d645c5360ad324c71a999b5558256e7e06357bb8395921482b65be05a1",
+      "expected_outcome": {
+        "http_status": 200,
+        "error_code": null
+      },
+      "acceptance_scope": "primary_all_four"
+    }
+  ],
+  "probes": [],
+  "files": [
+    {
+      "path": "cases/EASY-01/audio-transcript-v2.json",
+      "sha256": "79e5f636ab92b7bf931793336b1e942ea0a8bc293372a900ccd583af025152eb"
+    },
+    {
+      "path": "cases/EASY-01/gold.draft.json",
+      "sha256": "72c72da4f67c3dd651d4852dd2467654fd7fa998ad5da9a860fc85455541006a"
+    },
+    {
+      "path": "cases/EASY-01/llm-request.json",
+      "sha256": "329ee0c8d3688830cc1595c934027ab8b766e62a9b9de874ec0c55cbd2a12d30"
+    },
+    {
+      "path": "cases/EASY-02/audio-transcript-v2.json",
+      "sha256": "9948c512123e37d3d917aa24610f5a45f5b71729676ae44b5cc614801696926c"
+    },
+    {
+      "path": "cases/EASY-02/gold.draft.json",
+      "sha256": "2df240f7046be3d8d5e2870aef19b6c3f688abdd8579457c8b1a0ba3b8053a3e"
+    },
+    {
+      "path": "cases/EASY-02/llm-request.json",
+      "sha256": "de7f5023b370e938e21d6429ecc004d576b5531a9e2a21006345c3183bb96f6c"
+    },
+    {
+      "path": "cases/EASY-03/audio-transcript-v2.json",
+      "sha256": "f805c66a96c467fc24f935d22bd4df9094b769c68334b2b81d298bd2e6c2e088"
+    },
+    {
+      "path": "cases/EASY-03/gold.draft.json",
+      "sha256": "b19d36de597fd6d51fb5152e5cdca28ecfebc414e0559d3b93d164734876c3be"
+    },
+    {
+      "path": "cases/EASY-03/llm-request.json",
+      "sha256": "cf91feed5a264a86c806c5d235a5a0eca3768ff6209d2f0f2f992f45b8e7f9e9"
+    },
+    {
+      "path": "cases/EASY-04/audio-transcript-v2.json",
+      "sha256": "d3c1831c4b4db7479f660b7f3428ea964b4000ecaf88e0ce1c88cab05d30b016"
+    },
+    {
+      "path": "cases/EASY-04/gold.draft.json",
+      "sha256": "716d8d573073b44f54b7ab3c6f3be2b9f68e42d963b952ccdc948dcd3dc44367"
+    },
+    {
+      "path": "cases/EASY-04/llm-request.json",
+      "sha256": "a7962adf6c1d12f173c261cdd8cef210e3e9e15d3a5ca805f60f396118e62105"
+    },
+    {
+      "path": "cases/EASY-05/audio-transcript-v2.json",
+      "sha256": "a4678013d2a7136fc14ab3c99b4534a3a98100de6bc7188c1a4b364e67dc369a"
+    },
+    {
+      "path": "cases/EASY-05/gold.draft.json",
+      "sha256": "bd74a717b45c6d3870c8e158d78ed83990953033355beed2cef2dde4e23fc9b6"
+    },
+    {
+      "path": "cases/EASY-05/llm-request.json",
+      "sha256": "f6c6b729d1014ace3c32e99045b3dc53f9cfaee8215c34bf893e61b5369fbe9a"
+    },
+    {
+      "path": "cases/EASY-06/audio-transcript-v2.json",
+      "sha256": "6bc5a00b5f90644a14d18d4bdfef9ce450eb4d23f993e74c08b8ee109d65692d"
+    },
+    {
+      "path": "cases/EASY-06/gold.draft.json",
+      "sha256": "b82560c72813d0198d094df148a5b1dedcc0fd6832fc897c254acd1c599464a8"
+    },
+    {
+      "path": "cases/EASY-06/llm-request.json",
+      "sha256": "a231fc1be80f4362a571fda74c05b843edbaf50670ea568396184e013f428b69"
+    },
+    {
+      "path": "cases/EASY-07/audio-transcript-v2.json",
+      "sha256": "6382130face833981bae9c8c3717765925600acde05e7c0612cfda2b49be238c"
+    },
+    {
+      "path": "cases/EASY-07/gold.draft.json",
+      "sha256": "ad83f6db303d5c2a578bd456261458a55c733c0b4d05c249872eb76e2e983b9f"
+    },
+    {
+      "path": "cases/EASY-07/llm-request.json",
+      "sha256": "494108b2aac7c080de986748a43e6658bebbcf5bd9a724cddeef719f06ac233d"
+    },
+    {
+      "path": "cases/EASY-08/audio-transcript-v2.json",
+      "sha256": "44b610519badf173d47a125544af7c5716de31e3049bb07e5886448009c2cc72"
+    },
+    {
+      "path": "cases/EASY-08/gold.draft.json",
+      "sha256": "2e249827c13cf761a340bed6e7b736ef5f0a913b40295991ad76ce8bfebd9a8b"
+    },
+    {
+      "path": "cases/EASY-08/llm-request.json",
+      "sha256": "a28bf6b3ddc7d504d9177f169dbc74231d0806f9384dba7ed4b8b3db899f109e"
+    },
+    {
+      "path": "cases/EASY-09/audio-transcript-v2.json",
+      "sha256": "f6a230d6a7a1d92f4358e08518c3d88b2ff984bda0fbb82f03c4e02c16e845e5"
+    },
+    {
+      "path": "cases/EASY-09/gold.draft.json",
+      "sha256": "f4a337c9b952b9dfdddef4a5d80ae6392bc694eb99a734f0e28e7a6efb45b10b"
+    },
+    {
+      "path": "cases/EASY-09/llm-request.json",
+      "sha256": "5f169737fb1c63d5e662f4e18733c849e6eb028ad62299569f28ae7a5cd99ee3"
+    },
+    {
+      "path": "cases/EASY-10/audio-transcript-v2.json",
+      "sha256": "fb45569f64450fe3de31544b5a047e1b1be71f1e702eb65eadffddac210b52da"
+    },
+    {
+      "path": "cases/EASY-10/gold.draft.json",
+      "sha256": "e9fa38effa4bc29d7403d90393689c02ba81deabcd0d371737f496703f58b92d"
+    },
+    {
+      "path": "cases/EASY-10/llm-request.json",
+      "sha256": "88c216da27831ed9020a103ead8de53176e74d897cc86ec6ae697132fa3289d0"
+    },
+    {
+      "path": "cases/HARD-01/audio-transcript-v2.json",
+      "sha256": "0a483bc674c1f921ac083e1996d4bb294775051e0b5924675e13e8d153f261bc"
+    },
+    {
+      "path": "cases/HARD-01/gold.draft.json",
+      "sha256": "a68f12bd7cc07d26fffdd301ac0b4fd8c358ba5f089530416b29bddc0cf69d39"
+    },
+    {
+      "path": "cases/HARD-01/llm-request.json",
+      "sha256": "94f9a6b4af71a8dbbdcd3cb708216c287cf9ad08b378900d0d5c45c090970c73"
+    },
+    {
+      "path": "cases/HARD-02/audio-transcript-v2.json",
+      "sha256": "2a5f456e33866cbec40fc81f94ae0e359670141c5082b3b187c956bbc6f78063"
+    },
+    {
+      "path": "cases/HARD-02/gold.draft.json",
+      "sha256": "0231c5f69b38206e9c534eb2be16217020f2894904303299dcf91c4592a8901e"
+    },
+    {
+      "path": "cases/HARD-02/llm-request.json",
+      "sha256": "9a1e0148d63ad2c13a0b95f38b34409c9fce63a34e184bed4939e9808063e316"
+    },
+    {
+      "path": "cases/HARD-03/audio-transcript-v2.json",
+      "sha256": "845c670fb31b46699763afe55fb9aea6e60c3eaec74b2a6b5f158bc27c3bf9d3"
+    },
+    {
+      "path": "cases/HARD-03/gold.draft.json",
+      "sha256": "f41009dcd68c8ee09907caa61148d1b32c8b651d81db532df439552d0d6a967e"
+    },
+    {
+      "path": "cases/HARD-03/llm-request.json",
+      "sha256": "dfce28d58832f887244db57c40b2cf89083843014b8fa402298240e81b4448af"
+    },
+    {
+      "path": "cases/HARD-04/audio-transcript-v2.json",
+      "sha256": "50e5a4c87bfd49f74a18934972a0e97066ba4d0598c6794bcf55fad786389ed0"
+    },
+    {
+      "path": "cases/HARD-04/gold.draft.json",
+      "sha256": "ff08747801658207cb2b0a6a6c8d9a8c0305c21603bb223ee7614555e9b85a8e"
+    },
+    {
+      "path": "cases/HARD-04/llm-request.json",
+      "sha256": "76a6557fba940f22a38ffcd960c639f655814136474a10badb95349cdab6d7b5"
+    },
+    {
+      "path": "cases/HARD-05/audio-transcript-v2.json",
+      "sha256": "65d375af5659f740b9dd46d3fef8cffb643802950d728475bbc3a1e641a58965"
+    },
+    {
+      "path": "cases/HARD-05/gold.draft.json",
+      "sha256": "1f5ea4b821a416b6312541e3769291b0afba2c4680ab58f52246793af56f7cf5"
+    },
+    {
+      "path": "cases/HARD-05/llm-request.json",
+      "sha256": "9bb29c53b2baa5c96e1d69003f83cf7652b2ed6834cd31d2a5f71a69b3fd9958"
+    },
+    {
+      "path": "cases/MEDIUM-01/audio-transcript-v2.json",
+      "sha256": "8165849d78da8f5b55f7c65da4bc4869e3fc03b8e79a04e728f6f1b9b2d37c49"
+    },
+    {
+      "path": "cases/MEDIUM-01/gold.draft.json",
+      "sha256": "1fa2ee561c57b3bf656fad68b13710c79c76eddb9644ffc5ad97f33249d645fe"
+    },
+    {
+      "path": "cases/MEDIUM-01/llm-request.json",
+      "sha256": "7a54d4196eb9a127418e234acdb580e55f964273a147c7086706b7b75fd487bc"
+    },
+    {
+      "path": "cases/MEDIUM-02/audio-transcript-v2.json",
+      "sha256": "2e972e2a623ae58338f3862559078b20c77ff26e7451dbca5e0024b44ddf0518"
+    },
+    {
+      "path": "cases/MEDIUM-02/gold.draft.json",
+      "sha256": "1942a2ead4703ff472968d481650fd1e48f5236bae8c72de5bd9a76ba732d414"
+    },
+    {
+      "path": "cases/MEDIUM-02/llm-request.json",
+      "sha256": "df5420b384f2069f067b32c413e9df0b65c2ebfc4c5aa2e59c681cfedf19ad26"
+    },
+    {
+      "path": "cases/MEDIUM-03/audio-transcript-v2.json",
+      "sha256": "3145fd69361b73a6a1d7aad0763ec7d5d1af0461a113b39544f21cffb2f5df26"
+    },
+    {
+      "path": "cases/MEDIUM-03/gold-en.draft.json",
+      "sha256": "bcb9b3d645c5360ad324c71a999b5558256e7e06357bb8395921482b65be05a1"
+    },
+    {
+      "path": "cases/MEDIUM-03/gold.draft.json",
+      "sha256": "6950872d89b02e91290224d54f3e28e6f27c48a81fd24846e6060bee38cd8ad7"
+    },
+    {
+      "path": "cases/MEDIUM-03/llm-request-en.json",
+      "sha256": "1cb76d0240d1c2601d9816c720ad171c20da353e7dca02486e11e8fff6946c14"
+    },
+    {
+      "path": "cases/MEDIUM-03/llm-request.json",
+      "sha256": "a9770b02b47c7d354f8faced85a673a7658610a372e49386f315aaea9e63d48c"
+    },
+    {
+      "path": "cases/MEDIUM-04/audio-transcript-v2.json",
+      "sha256": "6d0ab60cc89f1490ca0072de6eb25425e9f004a53de2f52e03e96c35635f4533"
+    },
+    {
+      "path": "cases/MEDIUM-04/gold.draft.json",
+      "sha256": "6a6c4189b31279bc5e0174bfdd0b787871cc60bef1a3a27931196819c16d693a"
+    },
+    {
+      "path": "cases/MEDIUM-04/llm-request.json",
+      "sha256": "2423b4b958baf772b9c779986861da1f33ab6ac712d1820b5fad7e34392a6a05"
+    },
+    {
+      "path": "cases/MEDIUM-05/audio-transcript-v2.json",
+      "sha256": "9757eb4a271ffd537b5a588337aa6ee15b713a4d73cfcfefda453edf59458c01"
+    },
+    {
+      "path": "cases/MEDIUM-05/gold.draft.json",
+      "sha256": "d840bdc864abebca8bdaea7e8c575ab1a0b354eeb4203c076db0c5c132c79b62"
+    },
+    {
+      "path": "cases/MEDIUM-05/llm-request.json",
+      "sha256": "b2c0dc6968f4a27793b3f2b09a8de33e924f64f5de9da3b657ba6d4641511969"
+    }
+  ],
+  "coverage_review": {
+    "reviewer_id": null,
+    "reviewed_at": null,
+    "checks": []
+  },
+  "freeze_record": null
+}

@@ -1,0 +1,343 @@
+{
+  "schema_version": "llm05-gold-v1",
+  "case_id": "EASY-09",
+  "request_variant_id": "EASY-09-grouped",
+  "transcript_sha256": "f6a230d6a7a1d92f4358e08518c3d88b2ff984bda0fbb82f03c4e02c16e845e5",
+  "modules": {
+    "meeting_summary": {
+      "reference_overview": "Chỉ cache danh sách sản phẩm công khai ở staging, không cache dữ liệu cá nhân. David nhận thêm test cache invalidation cho catalog, hạn next Monday, ưu tiên cao. Khoa nhận bổ sung tài liệu cache key, hạn 2026-12-04. TTL của cache catalog chưa chốt; năm phút chỉ là ví dụ.",
+      "required_facts": [
+        {
+          "fact_id": "FACT-01",
+          "content": "Chỉ cache danh sách sản phẩm công khai ở staging, không cache dữ liệu cá nhân.",
+          "material_qualifiers": [
+            "Chỉ cache danh sách sản phẩm công khai ở staging, không cache dữ liệu cá nhân."
+          ],
+          "evidence_alternatives": [
+            [
+              "SEG-0004",
+              "SEG-0010"
+            ]
+          ]
+        },
+        {
+          "fact_id": "FACT-02",
+          "content": "David nhận thêm test cache invalidation cho catalog, hạn next Monday, ưu tiên cao.",
+          "material_qualifiers": [],
+          "evidence_alternatives": [
+            [
+              "SEG-0005"
+            ]
+          ]
+        },
+        {
+          "fact_id": "FACT-03",
+          "content": "Khoa nhận bổ sung tài liệu cache key, hạn 2026-12-04.",
+          "material_qualifiers": [],
+          "evidence_alternatives": [
+            [
+              "SEG-0006"
+            ]
+          ]
+        },
+        {
+          "fact_id": "FACT-04",
+          "content": "TTL của cache catalog chưa chốt; năm phút chỉ là ví dụ.",
+          "material_qualifiers": [
+            "TTL của cache catalog chưa chốt; năm phút chỉ là ví dụ."
+          ],
+          "evidence_alternatives": [
+            [
+              "SEG-0008",
+              "SEG-0009"
+            ]
+          ]
+        }
+      ],
+      "key_topics": [
+        {
+          "topic_id": "TOPIC-01",
+          "content": "Chỉ cache danh sách sản phẩm công khai ở staging, không cache dữ liệu cá nhân.",
+          "material_qualifiers": [
+            "Chỉ cache danh sách sản phẩm công khai ở staging, không cache dữ liệu cá nhân."
+          ],
+          "evidence_alternatives": [
+            [
+              "SEG-0004",
+              "SEG-0010"
+            ]
+          ]
+        },
+        {
+          "topic_id": "TOPIC-02",
+          "content": "David nhận thêm test cache invalidation cho catalog, hạn next Monday, ưu tiên cao.",
+          "material_qualifiers": [],
+          "evidence_alternatives": [
+            [
+              "SEG-0005"
+            ]
+          ]
+        },
+        {
+          "topic_id": "TOPIC-03",
+          "content": "Khoa nhận bổ sung tài liệu cache key, hạn 2026-12-04.",
+          "material_qualifiers": [],
+          "evidence_alternatives": [
+            [
+              "SEG-0006"
+            ]
+          ]
+        },
+        {
+          "topic_id": "TOPIC-04",
+          "content": "TTL của cache catalog chưa chốt; năm phút chỉ là ví dụ.",
+          "material_qualifiers": [
+            "TTL của cache catalog chưa chốt; năm phút chỉ là ví dụ."
+          ],
+          "evidence_alternatives": [
+            [
+              "SEG-0008",
+              "SEG-0009"
+            ]
+          ]
+        }
+      ],
+      "forbidden_facts": [
+        {
+          "forbidden_id": "SUM-NEG-02",
+          "content": "Cache đã tăng tốc production theo benchmark",
+          "reason": "Không có benchmark chính thức",
+          "source_segment_ids": [
+            "SEG-0002",
+            "SEG-0010"
+          ]
+        }
+      ]
+    },
+    "action_items": [
+      {
+        "gold_id": "ACT-01",
+        "core": "Thêm test cache invalidation cho public catalog endpoint",
+        "scope": null,
+        "occurrence": null,
+        "material_conditions": [],
+        "qualification": "pending_commitment",
+        "fields": {
+          "owner": {
+            "kind": "value",
+            "accepted_values": [
+              "David"
+            ],
+            "evidence_alternatives": [
+              [
+                "SEG-0005"
+              ]
+            ]
+          },
+          "priority": {
+            "kind": "value",
+            "accepted_values": [
+              "High"
+            ],
+            "evidence_alternatives": [
+              [
+                "SEG-0005"
+              ]
+            ]
+          },
+          "context": {
+            "kind": "null",
+            "accepted_values": [],
+            "evidence_alternatives": []
+          }
+        },
+        "evidence_alternatives": [
+          [
+            "SEG-0005"
+          ]
+        ],
+        "temporal": {
+          "mandatory": true,
+          "default_alternative_index": 0,
+          "alternatives": [
+            {
+              "raw_target": null,
+              "raw_expression": "next Monday",
+              "raw_statement": null,
+              "state": "exact_date",
+              "resolved_date": "2026-11-30",
+              "start_date": null,
+              "end_date": null,
+              "parent_resolution_present": true,
+              "resolution_needs_review": false,
+              "required_review_reasons": [],
+              "evidence_alternatives": [
+                [
+                  "SEG-0005"
+                ]
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "gold_id": "ACT-02",
+        "core": "Bổ sung tài liệu cache key cho danh sách sản phẩm công khai",
+        "scope": null,
+        "occurrence": null,
+        "material_conditions": [],
+        "qualification": "pending_commitment",
+        "fields": {
+          "owner": {
+            "kind": "value",
+            "accepted_values": [
+              "Khoa"
+            ],
+            "evidence_alternatives": [
+              [
+                "SEG-0006"
+              ]
+            ]
+          },
+          "priority": {
+            "kind": "null",
+            "accepted_values": [],
+            "evidence_alternatives": []
+          },
+          "context": {
+            "kind": "null",
+            "accepted_values": [],
+            "evidence_alternatives": []
+          }
+        },
+        "evidence_alternatives": [
+          [
+            "SEG-0006"
+          ]
+        ],
+        "temporal": {
+          "mandatory": true,
+          "default_alternative_index": 0,
+          "alternatives": [
+            {
+              "raw_target": null,
+              "raw_expression": "2026-12-04",
+              "raw_statement": null,
+              "state": "exact_date",
+              "resolved_date": "2026-12-04",
+              "start_date": null,
+              "end_date": null,
+              "parent_resolution_present": true,
+              "resolution_needs_review": false,
+              "required_review_reasons": [],
+              "evidence_alternatives": [
+                [
+                  "SEG-0006"
+                ]
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "decision_log": [
+      {
+        "gold_id": "DEC-01",
+        "core": "Chỉ cache danh sách sản phẩm công khai, không cache dữ liệu cá nhân ở staging",
+        "scope": "staging",
+        "occurrence": null,
+        "material_conditions": [],
+        "qualification": "finalized_active",
+        "fields": {
+          "rationale": {
+            "kind": "value",
+            "accepted_values": [
+              "Bảo vệ thông tin khách hàng"
+            ],
+            "evidence_alternatives": [
+              [
+                "SEG-0004"
+              ]
+            ]
+          },
+          "alternatives_considered": {
+            "kind": "null",
+            "accepted_values": [],
+            "evidence_alternatives": []
+          }
+        },
+        "evidence_alternatives": [
+          [
+            "SEG-0004"
+          ]
+        ],
+        "temporal": null
+      }
+    ],
+    "open_issues": [
+      {
+        "gold_id": "ISS-01",
+        "core": "Chưa chọn TTL cho public catalog cache",
+        "scope": null,
+        "occurrence": null,
+        "material_conditions": [],
+        "qualification": "unresolved",
+        "fields": {
+          "raised_by": {
+            "kind": "value",
+            "accepted_values": [
+              "David"
+            ],
+            "evidence_alternatives": [
+              [
+                "SEG-0008"
+              ]
+            ]
+          },
+          "blocker_severity": {
+            "kind": "null",
+            "accepted_values": [],
+            "evidence_alternatives": []
+          }
+        },
+        "evidence_alternatives": [
+          [
+            "SEG-0008",
+            "SEG-0009"
+          ]
+        ],
+        "temporal": null
+      }
+    ],
+    "follow_up_items": null,
+    "timeline_events": null
+  },
+  "forbidden_artifacts": [
+    {
+      "forbidden_id": "NEG-01",
+      "module": "decision_log",
+      "content": "TTL cache là năm phút",
+      "reason": "Chỉ là ví dụ",
+      "source_segment_ids": [
+        "SEG-0008",
+        "SEG-0009"
+      ]
+    },
+    {
+      "forbidden_id": "NEG-02",
+      "module": "meeting_summary",
+      "content": "Cache đã tăng tốc production theo benchmark",
+      "reason": "Không có benchmark chính thức",
+      "source_segment_ids": [
+        "SEG-0002",
+        "SEG-0010"
+      ]
+    }
+  ],
+  "expected_relationships": [],
+  "annotation": {
+    "author_id": "chatgpt-assisted-draft",
+    "reviewer_id": null,
+    "approved_at": null
+  }
+}

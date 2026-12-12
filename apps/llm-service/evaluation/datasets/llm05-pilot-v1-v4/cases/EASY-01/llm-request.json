@@ -1,0 +1,133 @@
+{
+  "contract_version": "1.0",
+  "request_id": "eval-llm05-EASY-01-grouped",
+  "meeting": {
+    "id": "meeting-llm05-EASY-01",
+    "title": "Sprint API đặt lịch",
+    "anchor_date": "2026-11-16",
+    "timezone": "Asia/Ho_Chi_Minh",
+    "duration_seconds": 300.0,
+    "participants": [
+      {
+        "id": "participant-speaker_1",
+        "display_name": "Lan",
+        "speaker_ids": [
+          "speaker_1"
+        ]
+      },
+      {
+        "id": "participant-speaker_2",
+        "display_name": "Minh",
+        "speaker_ids": [
+          "speaker_2"
+        ]
+      },
+      {
+        "id": "participant-speaker_3",
+        "display_name": "Hà",
+        "speaker_ids": [
+          "speaker_3"
+        ]
+      }
+    ]
+  },
+  "transcript": {
+    "revision_id": "transcript-EASY-01-r1",
+    "language": "vi",
+    "segments": [
+      {
+        "id": "SEG-0001",
+        "start": 1.0,
+        "end": 30.3785,
+        "speaker_id": "speaker_1",
+        "text": "Mình dành buổi họp này để thống nhất phạm vi API đặt lịch cho bản thử nghiệm. Hôm qua cả nhóm đã xem qua bản mô tả, hôm nay chỉ cần chốt phần triển khai và ghi nhận những gì còn vướng. Phần giao diện chưa nằm trong chương trình."
+      },
+      {
+        "id": "SEG-0002",
+        "start": 31.8488,
+        "end": 61.028,
+        "speaker_id": "speaker_2",
+        "text": "Ở bản mô phỏng, thao tác đặt lịch cơ bản chạy được. Tuy nhiên dữ liệu hiện chỉ được lưu trong bộ nhớ nên khi khởi động lại thì mất. Mình đã so sánh cách lưu trên PostgreSQL với cách giữ nguyên dữ liệu giả lập."
+      },
+      {
+        "id": "SEG-0003",
+        "start": 62.5435,
+        "end": 88.9539,
+        "speaker_id": "speaker_3",
+        "text": "Bên kiểm thử thấy dữ liệu giả lập khá tiện cho demo nhanh, nhưng không thể dùng để kiểm tra việc đặt trùng lịch. PostgreSQL giúp chúng ta kiểm tra ràng buộc dữ liệu và tái hiện lỗi ổn định hơn."
+      },
+      {
+        "id": "SEG-0004",
+        "start": 89.5433,
+        "end": 117.7233,
+        "speaker_id": "speaker_1",
+        "text": "Vậy cả nhóm thống nhất dùng PostgreSQL cho API đặt lịch của bản thử nghiệm, thay cho dữ liệu giả lập, vì cần kiểm tra ràng buộc dữ liệu. Minh và Hà đều đồng ý chứ? Đây là quyết định chính thức cho phạm vi bản thử nghiệm."
+      },
+      {
+        "id": "SEG-0005",
+        "start": 118.8569,
+        "end": 136.6678,
+        "speaker_id": "speaker_2",
+        "text": "Đồng ý. Tôi nhận cập nhật database schema cho API đặt lịch, hạn thứ Sáu này. Đây là việc ưu tiên cao. Tôi sẽ chưa động đến phần giao diện để tránh thay đổi phạm vi mà cả nhóm vừa chốt."
+      },
+      {
+        "id": "SEG-0006",
+        "start": 138.2262,
+        "end": 164.9562,
+        "speaker_id": "speaker_3",
+        "text": "Tôi nhận viết bộ test kiểm tra đặt trùng lịch, hạn 2026-11-23. Bộ test chỉ tập trung vào trường hợp cùng người dùng và cùng khung giờ. Việc chạy thử trên dữ liệu thật chưa được đưa vào kế hoạch. Tôi dùng bộ tài khoản QA đã có để thực hiện test."
+      },
+      {
+        "id": "SEG-0007",
+        "start": 165.6738,
+        "end": 193.3113,
+        "speaker_id": "speaker_1",
+        "text": "Mình lưu ý phần test cần ghi lại kết quả rõ ràng, không cần trình bày màu mè. Với bản demo, chúng ta chỉ cần chứng minh rằng ràng buộc hoạt động đúng. Phần hướng dẫn sử dụng vẫn chưa được thảo luận."
+      },
+      {
+        "id": "SEG-0008",
+        "start": 194.4667,
+        "end": 219.7916,
+        "speaker_id": "speaker_3",
+        "text": "Tôi nêu một vấn đề còn mở: API đôi khi timeout khi có hai yêu cầu đồng thời. Mức độ blocker cao vì lỗi này ảnh hưởng luồng đặt lịch. Chưa xác định được nguyên nhân, và buổi họp này chưa giải quyết vấn đề."
+      },
+      {
+        "id": "SEG-0009",
+        "start": 221.5352,
+        "end": 240.2711,
+        "speaker_id": "speaker_2",
+        "text": "Log thử nghiệm chỉ cho thấy yêu cầu bị ngắt. Tôi chưa biết do database hay tầng mạng, vì lúc đó không bật thêm trace. Hai yêu cầu vẫn có thể đến sát nhau khi người dùng bấm lại."
+      },
+      {
+        "id": "SEG-0010",
+        "start": 241.2959,
+        "end": 260.6396,
+        "speaker_id": "speaker_1",
+        "text": "Đúng rồi. Chuyện chuyển sang Redis để thử tăng tốc chỉ là ý tưởng tham khảo, không được thông qua. Mình không giao thêm ai làm việc đó. Phạm vi quyết định hôm nay chỉ là PostgreSQL cho API đặt lịch."
+      },
+      {
+        "id": "SEG-0011",
+        "start": 261.1341,
+        "end": 280.3097,
+        "speaker_id": "speaker_3",
+        "text": "À, phần test đặt trùng lịch cứ để tôi làm như đã trao đổi lúc nãy. Tôi vẫn dùng bộ tài khoản QA hiện có. Hạn vẫn là 2026-11-23. Riêng timeout, chưa có cách tái hiện ổn định ngoài hai yêu cầu đồng thời."
+      },
+      {
+        "id": "SEG-0012",
+        "start": 281.6272,
+        "end": 297.2886,
+        "speaker_id": "speaker_1",
+        "text": "Cảm ơn hai bạn. Khi xem lại bản thử nghiệm, mình sẽ tập trung vào luồng đặt lịch trước; những chuyện ngoài phạm vi để dịp khác trao đổi."
+      }
+    ]
+  },
+  "extraction": {
+    "output_language": "vi",
+    "requested_modules": [
+      "meeting_summary",
+      "action_items",
+      "decision_log",
+      "open_issues"
+    ]
+  }
+}

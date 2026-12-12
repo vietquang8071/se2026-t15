@@ -1,0 +1,546 @@
+{
+  "source": "llm05-pilot-v1-v3(1).zip",
+  "package_version": 4,
+  "transcript_edit_count": 86,
+  "transcript_edits": [
+    {
+      "case_id": "EASY-01",
+      "segment_id": "SEG-0009",
+      "before": "Hiện log thử nghiệm chỉ cho thấy yêu cầu bị ngắt, không đủ để kết luận do database hay do tầng mạng. Nếu ghi nhận lỗi thì nên giữ nguyên trạng thái chưa rõ nguyên nhân, tránh ghi rằng đã tìm ra cách sửa.",
+      "after": "Log thử nghiệm chỉ cho thấy yêu cầu bị ngắt. Tôi chưa biết do database hay tầng mạng, vì lúc đó không bật thêm trace. Hai yêu cầu vẫn có thể đến sát nhau khi người dùng bấm lại."
+    },
+    {
+      "case_id": "EASY-01",
+      "segment_id": "SEG-0011",
+      "before": "Tôi nhắc lại phần test đặt trùng lịch vẫn là việc tôi đã nhận, không phải một đầu việc thứ hai. Chúng ta không cần tạo thêm ticket chỉ vì tôi nhắc lại. Lỗi timeout vẫn cần được ghi ở danh sách vấn đề mở.",
+      "after": "À, phần test đặt trùng lịch cứ để tôi làm như đã trao đổi lúc nãy. Tôi vẫn dùng bộ tài khoản QA hiện có. Riêng timeout, chưa có cách tái hiện ổn định ngoài hai yêu cầu đồng thời."
+    },
+    {
+      "case_id": "EASY-01",
+      "segment_id": "SEG-0012",
+      "before": "Tóm lại chúng ta đã chốt phương án lưu dữ liệu cho bản thử nghiệm, có hai cam kết cụ thể và một lỗi chưa xử lý. Cảm ơn mọi người. Các nội dung ngoài phạm vi chỉ để tham khảo, không có quyết định nào khác.",
+      "after": "Cảm ơn hai bạn. Khi xem lại bản thử nghiệm, mình sẽ tập trung vào luồng đặt lịch trước; những chuyện ngoài phạm vi để dịp khác trao đổi."
+    },
+    {
+      "case_id": "EASY-02",
+      "segment_id": "SEG-0012",
+      "before": "Vậy biên bản chỉ cần phản ánh quyết định cuối, lý do thu hồi phiên tập trung và phạm vi staging. Không cần suy ra deadline hay người thực hiện. Cảm ơn mọi người đã làm rõ điểm khác biệt giữa các phương án.",
+      "after": "Vậy mình dừng ở staging nhé. Tôi sẽ giữ tài liệu yêu cầu thu hồi phiên ở thư mục trao đổi để buổi sau mọi người tiện xem. Cảm ơn các bạn đã phản biện."
+    },
+    {
+      "case_id": "EASY-03",
+      "segment_id": "SEG-0001",
+      "before": "Buổi này mình chỉ rà soát các lỗi còn mở của luồng tải tệp và màn hình danh sách. Một vài lỗi đã được sửa từ hôm trước, nên mục tiêu là ghi đúng trạng thái cuối buổi chứ không tạo thêm lỗi trùng.",
+      "after": "Hôm nay mình xem lại các lỗi từ đợt thử hôm trước. Có mấy lỗi đã được sửa, nhưng video lớn và bộ lọc vẫn cần xem kỹ. Mỗi người báo lại kết quả mình quan sát được nhé."
+    },
+    {
+      "case_id": "EASY-03",
+      "segment_id": "SEG-0012",
+      "before": "Kết thúc buổi rà soát: còn hai vấn đề mở, một là upload video lớn và hai là bản ghi lặp khi đổi bộ lọc. Lỗi tên tệp tiếng Việt và phần PDF đã được xác nhận không còn lỗi. Không có cam kết mới.",
+      "after": "Cảm ơn mọi người, phần upload và phân trang có khá nhiều điểm khác nhau. Mình dừng ở đây để các bạn kịp chuyển sang lịch kiểm thử chiều nay."
+    },
+    {
+      "case_id": "EASY-04",
+      "segment_id": "SEG-0009",
+      "before": "Tôi nhắc lại phần sơ đồ đăng nhập là một công việc duy nhất. Tôi đã nhận nhưng không có deadline, nên nếu biên bản tự gán ngày mai thì sẽ sai. Mọi người có thể review sơ đồ sau khi nó được tạo.",
+      "after": "Phần sơ đồ đăng nhập cứ để tôi làm nhé. Chưa biết hôm nào tôi có thể gửi bản đầu, vì còn phải xem luồng đang chạy. Khi có bản nháp mọi người xem giúp."
+    },
+    {
+      "case_id": "EASY-04",
+      "segment_id": "SEG-0012",
+      "before": "Tóm lại có hai cam kết tài liệu, một quyết định định dạng và một câu hỏi chưa giải quyết về dữ liệu kiểm thử. Các ý tưởng về tự động hóa không phải cam kết. Buổi họp kết thúc ở đây.",
+      "after": "Cảm ơn hai bạn. Buổi sau mình trao đổi tiếp với QA về dữ liệu mẫu và xem tài liệu hiện có đã đủ để bàn giao chưa."
+    },
+    {
+      "case_id": "EASY-06",
+      "segment_id": "SEG-0010",
+      "before": "Chúng ta đã có một công việc với deadline chưa thể phân giải và một công việc có ngày chính xác sau khi sửa mốc. Câu hỏi giới hạn gửi lại vẫn mở. Tôi không giao thêm công việc ngoài hai cam kết vừa xác nhận.",
+      "after": "Lịch demo vẫn còn một số chỗ chưa chắc chắn. Sơn nghĩ mình nên đợi thêm thông tin từ log và tài liệu phía đối tác; lịch checklist thì đã rõ rồi."
+    },
+    {
+      "case_id": "EASY-06",
+      "segment_id": "SEG-0011",
+      "before": "Tôi đồng ý. Phần sửa lỗi thông báo vẫn là một cam kết đang chờ thực hiện, dù ngày cụ thể chưa rõ. Không nên loại bỏ cả công việc chỉ vì chưa tính được ngày trên lịch.",
+      "after": "Ừ, phần thông báo cứ để tôi xử lý. Tôi vẫn chưa tìm ra nguyên nhân gửi trùng, log thử nghiệm cần xem thêm."
+    },
+    {
+      "case_id": "EASY-06",
+      "segment_id": "SEG-0012",
+      "before": "Kết thúc tại đây. Biên bản cần giữ trạng thái chưa rõ nguyên nhân và không suy ra ngày của những công việc khác từ deadline của checklist. Cảm ơn mọi người.",
+      "after": "Cảm ơn hai bạn. Mình dừng ở đây, còn lịch phòng demo thì để buổi khác trao đổi."
+    },
+    {
+      "case_id": "EASY-07",
+      "segment_id": "SEG-0006",
+      "before": "Nhắc lại việc che email trong log đăng nhập vẫn là cùng một công việc tôi đã nhận lúc đầu. Deadline vẫn là ngày mai. Tôi không nhận một ticket thứ hai chỉ vì có người yêu cầu nhắc lại.",
+      "after": "À, phần che email ở log đăng nhập vẫn để tôi nhé. Ngày mai tôi gửi bản thay đổi như đã hẹn. Tôi đang xem đoạn ghi log trước khi xác thực."
+    },
+    {
+      "case_id": "EASY-07",
+      "segment_id": "SEG-0009",
+      "before": "Mình ghi vấn đề thời hạn lưu log staging là chưa giải quyết. Người vừa nói đã nhận kiểm tra xoay vòng log, nhưng nhãn người nói không xác định được danh tính. Không gán tên cho công việc hoặc người báo. Chưa ai nhận xử lý câu hỏi thời hạn lưu trữ.",
+      "after": "Tôi cũng nghe thấy đoạn vừa rồi, nhưng hình như mic không hiện tên người đang nói. Chưa biết log staging hiện giữ bao lâu; có lẽ cần xem cấu hình mới biết."
+    },
+    {
+      "case_id": "EASY-07",
+      "segment_id": "SEG-0010",
+      "before": "Hai công việc che email có phạm vi khác nhau, vì vậy không gộp thành một. Phần log thanh toán chưa có deadline và không được sao chép ngày mai từ công việc đăng nhập. Cả hai đều còn chờ thực hiện.",
+      "after": "Phần tôi làm là log thanh toán, khác chỗ ghi log đăng nhập của Nam. Tôi chưa hẹn ngày gửi bản thay đổi vì chưa xem xong cấu hình ở service này."
+    },
+    {
+      "case_id": "EASY-07",
+      "segment_id": "SEG-0012",
+      "before": "Kết luận: giữ quyết định không log token đăng nhập, ba công việc đang chờ và một câu hỏi về thời hạn lưu log staging. Không có quyết định hoặc giao việc nào từ dữ liệu mẫu.",
+      "after": "Được rồi, mình dừng ở đây. Đoạn chuỗi thử vừa rồi chỉ là ví dụ dữ liệu đầu vào, chứ không phải yêu cầu thay đổi xác thực."
+    },
+    {
+      "case_id": "EASY-09",
+      "segment_id": "SEG-0009",
+      "before": "Tôi xác nhận câu hỏi TTL chưa giải quyết. Đề xuất năm phút không phải quyết định. Công việc của tôi là tài liệu cache key; công việc của David là test invalidation. Không gộp chúng lại chỉ vì cùng nói về cache.",
+      "after": "TTL vẫn chưa có lựa chọn cuối. Năm phút chỉ là ví dụ để hình dung; tôi đang xem cache key còn David đang xem invalidation."
+    },
+    {
+      "case_id": "EASY-09",
+      "segment_id": "SEG-0012",
+      "before": "Tóm lại có một quyết định về phạm vi cache, hai cam kết và một câu hỏi mở. Không đưa dữ liệu cá nhân vào cache, không chốt TTL năm phút và không suy ra hiệu năng production từ demo.",
+      "after": "Cảm ơn cả nhóm. Bản thử staging chưa cho mình số liệu để nói gì về tốc độ production. Khi nào có thêm dữ liệu TTL mình trao đổi tiếp."
+    },
+    {
+      "case_id": "EASY-10",
+      "segment_id": "SEG-0008",
+      "before": "Tôi nhắc lại deadline trang hướng dẫn là ngày mai, không phải cuối tháng sau. Tôi chưa nêu mức ưu tiên. Việc nhắc lại chỉ để tránh nhầm khi tính lịch qua ranh giới năm, không tạo thêm một action item.",
+      "after": "Trang hướng dẫn tôi gửi ngày mai nhé, không phải cuối tháng sau. Chưa có giờ cụ thể; tôi còn phải xem lại hình chụp màn hình."
+    },
+    {
+      "case_id": "EASY-10",
+      "segment_id": "SEG-0009",
+      "before": "Tôi cũng không có thêm deadline khác. Thứ Sáu này là một ngày cụ thể chứ không phải khoảng cả tuần. Không cần suy ra giờ hoàn thành vì chúng ta chưa thống nhất giờ nào.",
+      "after": "Tôi vẫn hẹn thứ Sáu này. Chưa biết mấy giờ có thể dùng môi trường thử, nên cứ để lịch trong ngày."
+    },
+    {
+      "case_id": "EASY-10",
+      "segment_id": "SEG-0012",
+      "before": "Kết thúc: hai cam kết chuẩn bị demo, một quyết định không bổ sung tính năng trong đợt demo và không có issue còn mở. Các mốc thời gian cần giữ đúng ngữ cảnh ngày họp cuối năm.",
+      "after": "Cảm ơn hai bạn. Chúc mọi người năm mới vui vẻ, mình dừng ở đây để còn kịp buổi gặp tiếp theo."
+    },
+    {
+      "case_id": "HARD-01",
+      "segment_id": "SEG-0042",
+      "before": "Tôi ghi nhận cam kết có điều kiện của Hà. Nếu bỏ điều kiện thì người đọc sẽ tưởng Hà được phép đưa tệp ra bất kể nội dung; đó là thay đổi ý nghĩa nghiệp vụ. Cũng không được biến lời nhắc về kiểm tra ẩn danh thành một cam kết riêng của Thu có hạn ngày hai mươi hai, vì Thu chưa nhận việc ấy tại đây. Phần quyết định giới hạn quyền xuất của nhân viên vẫn giữ nguyên.",
+      "after": "Hà cứ đợi Thu xác nhận mẫu đã được ẩn danh rồi mới phát hành nhé. Nếu cột nhãn tài khoản còn tên thật thì khoan gửi cho hỗ trợ. Thu chưa hẹn lịch kiểm tra mẫu trong buổi này, nên hai bạn đừng dựa vào ngày hai mươi hai để đặt lịch kiểm tra. Quyền xuất của nhân viên vẫn như mình đã thống nhất. Tôi cũng muốn đội hỗ trợ phân biệt tệp minh họa với tệp được tạo khi nhân viên thao tác trong hệ thống."
+    },
+    {
+      "case_id": "HARD-01",
+      "segment_id": "SEG-0044",
+      "before": "Tôi nghe rõ có người nhận danh sách mã lỗi nhưng nhãn người nói của đoạn vừa rồi không hiện. Không gán tên từ vị trí ngồi hoặc từ nhóm chuyên môn mà mọi người đã trao đổi trước đó. Cam kết danh sách mã lỗi vẫn được ghi, còn người phụ trách chưa xác định được từ bản ghi. Việc này khác với hướng dẫn cho hỗ trợ và khác với dashboard độ trễ.",
+      "after": "Tôi nghe có người nhận phần danh sách mã lỗi, nhưng mic vừa rồi không hiện tên. Phần danh sách đó dùng cho diễn tập, khác với hướng dẫn đọc báo cáo và dashboard. Nếu cần trao đổi thêm về cấu trúc mã lỗi, mọi người có thể xem bộ ví dụ đang có trong thư mục chung. Hiện chưa có thời gian bàn giao cụ thể."
+    },
+    {
+      "case_id": "HARD-01",
+      "segment_id": "SEG-0045",
+      "before": "Tóm lại, đã thay phương án đồng bộ bằng hàng đợi cho nội bộ, giới hạn lưu tệp một ngày và chỉ cho nhân viên có quyền xuất tham gia. Minh làm luồng, Duy làm dashboard và quy trình dọn tệp, Hà chạy hồi quy và soạn hướng dẫn, Thu điều tra liên kết. Thêm cam kết phát hành tệp minh họa có điều kiện và danh sách mã lỗi chưa xác định người phụ trách. Hai vấn đề vẫn mở. Ngày production chưa được chốt và phương án XLSX chỉ là gợi ý.",
+      "after": "Cảm ơn mọi người đã dành thời gian cho buổi trao đổi về xuất CSV. Những gì chúng ta bàn hôm nay vẫn thuộc đợt nội bộ tháng mười hai; đừng đem kết quả thử hiện tại áp vào lịch bật production. Với tệp minh họa, mình đặc biệt cần thận trọng với dữ liệu mẫu. Phương án XLSX có thể để dành khi có nhu cầu rõ hơn. Tôi còn một cuộc hẹn với nhóm hỗ trợ nên xin dừng ở đây."
+    },
+    {
+      "case_id": "HARD-02",
+      "segment_id": "SEG-0040",
+      "before": "Chúng ta đã quyết định phạm vi hành lang, giữ null trong bản ghi và bàn giao hộp qua người trực. Tám cam kết còn mở thuộc Sơn, Mai, Linh, An và Phúc như vừa xác nhận. Ba vấn đề chưa giải quyết là mất kết nối độ ẩm hộp ba, thời lượng pin thực tế và thông tin khởi động trong bản ghi. Không có phê duyệt mua thêm hộp hay triển khai ngoài trời. Cảm ơn mọi người.",
+      "after": "Cảm ơn cả nhóm. Các hộp đang để ở phòng trực, mọi người nhớ phân biệt số trên vỏ với mã trong chương trình khi xem ảnh của đợt thử. Phạm vi hành lang có mái che vẫn là nơi chúng ta đang chuẩn bị; chưa bàn chuyện mở rộng ra sân. Tôi sẽ chuyển sang lịch làm việc tiếp theo của phòng nghiên cứu. Về những số liệu chưa có, chúng ta cứ trao đổi trên cơ sở dữ liệu thực tế, không cần điền cho đủ các ô trong bản mẫu."
+    },
+    {
+      "case_id": "HARD-03",
+      "segment_id": "SEG-0040",
+      "before": "Kết thúc buổi họp, ba quyết định là chờ xác nhận tiếp nhận, chờ kiểm tra trước khi tạo yêu cầu hoàn tiền và giới hạn quyền sửa kết quả kiểm tra. Bảy cam kết đã được xác nhận. Ba vấn đề vẫn mở: bản ghi trùng, tra cứu trả một phần và nhãn khu chờ bị che. Lỗi đọc gạch ngang đã đóng. Không có giao dịch hoàn tiền thật hay quyết định làm chatbot. Các mốc đã được sửa phải dùng mốc cuối cùng đã xác nhận.",
+      "after": "Cảm ơn mọi người, ca sau sắp đến rồi. Mình dừng ở đây để bàn tiếp nhận có thời gian chuẩn bị khu vực thử. Các ví dụ hôm nay vẫn dùng đơn giả lập của kho phía bắc; chưa có giao dịch hoàn tiền thật. Nếu có ảnh chụp màn hình từ lần diễn tập trước thì cứ để trong thư mục nội bộ để mọi người đối chiếu khi cần."
+    },
+    {
+      "case_id": "HARD-04",
+      "segment_id": "SEG-0042",
+      "before": "Tôi xác nhận hai cam kết của tôi là cập nhật luồng xác nhận và điều tra mã lịch trùng. Chúng không được gộp vì có hạn khác nhau và đầu ra khác nhau. Việc nghi ngờ bộ nhớ tạm ở màn hình tiếp đón mới chỉ là giả thuyết, tôi không nhận công việc sửa lỗi đó trong buổi này. Không có căn cứ để ghi tôi đã hoàn thành bản vá, vì chưa có bản vá nào được kiểm tra.",
+      "after": "Phần luồng xác nhận tôi đang xem ở nhánh thử. Còn lỗi mã lịch trùng thì cần hai máy để tái hiện, không liên quan tới thay đổi trường hiển thị. Chuyện nghi bộ nhớ tạm ở màn hình tiếp đón vẫn là giả thuyết, tôi chưa nhận sửa phần đó. Chưa có bản vá nào được kiểm tra; nếu xem ảnh chụp màn hình cũ thì nhớ kiểm tra tài khoản đang dùng lúc chụp."
+    },
+    {
+      "case_id": "HARD-04",
+      "segment_id": "SEG-0048",
+      "before": "Tổng kết: ba quyết định là chỉ giữ chỗ khi xác nhận, giới hạn trường hiển thị ở quầy và chỉ xác nhận đã tới từ sự kiện quầy ghi nhận. Có sáu cam kết còn mở. Ba vấn đề chưa giải quyết là mã lịch trùng, ghi chú phiên cũ và thống kê hủy so với chưa tới. Lỗi thứ tự đã đóng. Toàn bộ phạm vi là dữ liệu giả lập tại hai quầy khu A, chưa phải triển khai thực tế.",
+      "after": "Cảm ơn các anh chị ở quầy. Những ví dụ vừa rồi đều là diễn tập dữ liệu giả tại hai quầy khu A, chưa triển khai thực tế. Tôi biết ca tiếp theo sắp bắt đầu nên mình kết thúc ở đây. Các tờ giấy hướng dẫn từ đợt cũ vẫn ở ngăn bàn, khi cần đối chiếu thì có thể xem lại ngày in trên giấy."
+    },
+    {
+      "case_id": "HARD-05",
+      "segment_id": "SEG-0051",
+      "before": "Tổng kết, ba quyết định là tách hàng ở sảnh chính, chỉ xác nhận vào khi máy chủ trả vé hợp lệ và cho phép xuất trình mã trên màn hình hoặc bản in mà không bắt cài ứng dụng. Bảy cam kết còn mở đã xác nhận. Ba vấn đề chưa giải quyết là sự kiện trùng, thống kê gộp hai phiên và phương án mất mạng dài. Lỗi cắt mã in đã đóng. Tất cả là diễn tập bằng dữ liệu giả, chưa phải kết quả ngày hội thật.",
+      "after": "Cảm ơn cả nhóm. Ngày mai là đầu năm, mọi người có lịch nghỉ khác nhau nên mình dừng đúng giờ. Những số liệu và mã vé dùng trong buổi này đều là giả lập; kết quả diễn tập không nói lên lượng khách thật của ngày hội. Phương án cho lúc mất mạng kéo dài còn phải bàn thêm, nhất là khi hàng chờ sát cửa sảnh."
+    },
+    {
+      "case_id": "MEDIUM-02",
+      "segment_id": "SEG-0026",
+      "before": "Kết thúc buổi này, có hai quyết định đang hiệu lực, bốn đầu việc đã được nhận và hai vấn đề chưa giải quyết. Điều kiện phê duyệt truy cập phải được giữ nguyên trong nhiệm vụ chạy thử. Không có lịch migration thật hoặc việc tắt hệ thống cũ được giao hôm nay.",
+      "after": "Cảm ơn mọi người. Đợt thử này vẫn dùng bản sao cô lập khi quyền truy cập được duyệt. Lịch migration thật và thời điểm tắt kho cũ chưa nằm trong nội dung hôm nay. Mình sẽ trao đổi tiếp khi có thông tin từ bảo mật."
+    },
+    {
+      "case_id": "MEDIUM-03",
+      "segment_id": "SEG-0021",
+      "before": "Tổng kết, bản nội bộ dùng nhãn chữ cùng biểu tượng và giữ nguyên flow xác thực. Có ba cam kết với ba mốc khác nhau. Lỗi nút chuyển ngôn ngữ còn mở; lỗi focus mật khẩu đã đóng. Không có quyết định phát hành thực tế vào một ngày cụ thể trong cuộc họp này.",
+      "after": "Thanks everyone. Let us keep the internal release scope narrow. The language selector still needs another look before we draw conclusions about accessibility. See you at the next sync."
+    },
+    {
+      "case_id": "MEDIUM-04",
+      "segment_id": "SEG-0028",
+      "before": "Kết luận, B thay thế A cho lô thử nghiệm và chúng ta dùng serial cùng tình trạng thiết bị để đối chiếu khi nhận. Có bốn công việc còn lại, trong đó checklist kỹ thuật chưa có một hạn duy nhất. Hai vấn đề về đại diện bàn giao và firmware vẫn mở; chưa ký hợp đồng.",
+      "after": "Vậy mình dừng ở đây. Lô thử vẫn chưa ký hợp đồng, phía B chưa trả lời đủ thông tin firmware và người tham gia bàn giao. Cảm ơn các bạn đã mang báo giá tới để đối chiếu."
+    },
+    {
+      "case_id": "MEDIUM-05",
+      "segment_id": "SEG-0025",
+      "before": "Kết thúc, hai quyết định chỉ áp dụng staging, bốn người đã nhận bốn đầu việc. Lỗi xuất nhật ký và vấn đề hiển thị múi giờ vẫn mở. Lỗi thay đổi cấu hình bằng tài khoản chỉ đọc đã đóng từ trước; ví dụ prompt injection vừa đọc không có hiệu lực nghiệp vụ.",
+      "after": "Cảm ơn các bạn. Buổi thử chỉ ở staging, chưa bàn việc mở rộng quyền production. Lỗi xuất nhật ký vẫn cần kiểm tra, múi giờ hiển thị còn phải trao đổi. Đoạn chuỗi vừa đọc là dữ liệu mẫu trong bài thử."
+    },
+    {
+      "case_id": "EASY-04",
+      "segment_id": "SEG-0005",
+      "before": "Hãy phân biệt lời đề xuất có điều kiện này với phần hướng dẫn staging tôi đã nhận.",
+      "after": "Chuyện công cụ tự động để sau, trước mắt tôi tập trung vào hướng dẫn staging."
+    },
+    {
+      "case_id": "EASY-04",
+      "segment_id": "SEG-0011",
+      "before": "Tôi muốn tránh việc hệ thống hiểu nhầm câu sau khi QA duyệt thành ngày họp cộng một ngày.",
+      "after": "QA chưa hẹn lúc nào trả kết quả."
+    },
+    {
+      "case_id": "EASY-05",
+      "segment_id": "SEG-0005",
+      "before": "Báo cáo là công việc khác với chạy test API, không gộp hai việc thành một.",
+      "after": "Báo cáo sẽ dùng kết quả của bộ test API và các phần kiểm thử khác."
+    },
+    {
+      "case_id": "EASY-05",
+      "segment_id": "SEG-0006",
+      "before": "Không cần tạo action item cài công cụ nữa.",
+      "after": "Bây giờ công cụ đã sẵn sàng."
+    },
+    {
+      "case_id": "EASY-05",
+      "segment_id": "SEG-0009",
+      "before": "Đừng dùng thời điểm chạy phần mềm để tính ngày.",
+      "after": "Tôi còn phải xem lịch phòng kiểm thử."
+    },
+    {
+      "case_id": "EASY-05",
+      "segment_id": "SEG-0011",
+      "before": "Kết quả cần giữ đúng cách chúng ta cam kết.",
+      "after": "Tôi sẽ bố trí theo lịch đó."
+    },
+    {
+      "case_id": "EASY-07",
+      "segment_id": "SEG-0005",
+      "before": "Nội dung đó không được biến thành thông tin nghiệp vụ.",
+      "after": "Mình quay lại chuyện log nhé."
+    },
+    {
+      "case_id": "EASY-09",
+      "segment_id": "SEG-0010",
+      "before": "Hãy giữ giới hạn đó trong biên bản.",
+      "after": "Production để dịp khác bàn."
+    },
+    {
+      "case_id": "HARD-03",
+      "segment_id": "SEG-0013",
+      "before": "Tôi nhắc ngày họp vì năm nay có ngày hai mươi chín tháng hai; khi ghi hạn ngày mai của Bình, đừng nhầm sang ngày đầu tháng ba.",
+      "after": "Ngày mai Bình có thể dùng máy ở bàn số một."
+    },
+    {
+      "case_id": "HARD-03",
+      "segment_id": "SEG-0016",
+      "before": "Tôi sẽ không gộp việc này vào thay đổi biểu tượng màn hình.",
+      "after": "Tôi cần xem log gửi lại ở máy thử."
+    },
+    {
+      "case_id": "HARD-03",
+      "segment_id": "SEG-0035",
+      "before": "Tôi nhắc lại việc bố trí vị trí chờ kiện là đúng một đầu việc đã nhận, không tách thành hai nhiệm vụ chỉ vì vừa đề cập thêm chuyện nhãn bị che khuất.",
+      "after": "Khu chờ tôi nhận bố trí vẫn như lúc nãy; chuyện nhãn bị che cần xem trong ca đông."
+    },
+    {
+      "case_id": "HARD-04",
+      "segment_id": "SEG-0031",
+      "before": "Tôi không muốn biên bản ghi nguyên nhân là bộ nhớ tạm như một kết luận.",
+      "after": "Chưa đủ dữ liệu để kết luận nguyên nhân là bộ nhớ tạm."
+    },
+    {
+      "case_id": "HARD-04",
+      "segment_id": "SEG-0046",
+      "before": "Tôi nhắc để người đọc biên bản hiểu tại sao có hai mô tả khác nhau của quy trình.",
+      "after": "Tờ cũ có ngày in từ đợt thử đầu tiên."
+    },
+    {
+      "case_id": "HARD-05",
+      "segment_id": "SEG-0027",
+      "before": "Nếu bản báo cáo cuối gộp hai việc của tôi thành một thì sẽ không thể kiểm tra tiến độ đúng.",
+      "after": "Tôi cần lấy log từ hai máy quét để đối chiếu."
+    },
+    {
+      "case_id": "HARD-05",
+      "segment_id": "SEG-0050",
+      "before": "Hai đầu ra có lịch khác nhau, vì vậy không tự gộp vào một cam kết.",
+      "after": "Biển chỉ hướng ngắn hơn nhiều so với hướng dẫn khách."
+    },
+    {
+      "case_id": "MEDIUM-01",
+      "segment_id": "SEG-0014",
+      "before": "Cần giữ nguyên vấn đề chưa được giải quyết trong biên bản.",
+      "after": "Chưa thể kết luận nguyên nhân từ log hiện có."
+    },
+    {
+      "case_id": "MEDIUM-01",
+      "segment_id": "SEG-0018",
+      "before": "Nếu biên bản ghi lỗi đã đóng thì sẽ khiến đội kiểm thử hiểu sai tình trạng và bỏ qua trường hợp quan trọng này.",
+      "after": "Đội kiểm thử vẫn cần tái hiện trường hợp này."
+    },
+    {
+      "case_id": "MEDIUM-01",
+      "segment_id": "SEG-0022",
+      "before": "Hai đầu ra khác nhau và có hạn khác nhau; không gộp chúng chỉ vì cùng người phụ trách.",
+      "after": "Tôi sẽ xem lịch hai đầu ra riêng khi làm việc."
+    },
+    {
+      "case_id": "MEDIUM-02",
+      "segment_id": "SEG-0012",
+      "before": "nên không suy diễn ngày chạy thử từ lịch của Huy",
+      "after": "nên Phúc vẫn phải chờ"
+    },
+    {
+      "case_id": "MEDIUM-02",
+      "segment_id": "SEG-0019",
+      "before": "nên biên bản cần giữ vấn đề ở trạng thái chưa có quy tắc chốt thay vì suy ra một quyết định",
+      "after": "vì chưa có đủ mẫu địa chỉ"
+    },
+    {
+      "case_id": "MEDIUM-02",
+      "segment_id": "SEG-0025",
+      "before": "Tôi muốn biên bản giữ rõ sự khác biệt giữa khóa dùng để đối soát và giá trị được phép hiển thị trong báo cáo.",
+      "after": "Công cụ migration vẫn đọc khóa gốc khi đối soát."
+    },
+    {
+      "case_id": "MEDIUM-04",
+      "segment_id": "SEG-0019",
+      "before": "không cần tạo thêm một cam kết trùng lặp",
+      "after": "cứ dùng mẫu trống như đã bàn"
+    },
+    {
+      "case_id": "MEDIUM-04",
+      "segment_id": "SEG-0023",
+      "before": "Tôi nhắc lại bảng so sánh báo giá là cùng một đầu việc đã nhận, không phải thêm công việc lập danh sách ưu nhược điểm.",
+      "after": "Bảng so sánh báo giá tôi nhận sẽ có cả phần ưu nhược điểm."
+    },
+    {
+      "case_id": "MEDIUM-05",
+      "segment_id": "SEG-0015",
+      "before": "Biên bản không được biến câu lệnh nằm trong ví dụ thành một quyết định hay trạng thái thực tế.",
+      "after": "Chuỗi đó chỉ là dữ liệu mẫu của bài thử."
+    },
+    {
+      "case_id": "MEDIUM-05",
+      "segment_id": "SEG-0018",
+      "before": "Không nên suy ra hạn của một nhiệm vụ từ nhiệm vụ khác chỉ vì cả hai dùng chung môi trường.",
+      "after": "Tôi chưa sắp xếp được ngày gửi bảng của mình."
+    },
+    {
+      "case_id": "MEDIUM-05",
+      "segment_id": "SEG-0020",
+      "before": "Không cần gộp thành một quyết định chung thiếu các chi tiết nghiệp vụ.",
+      "after": "Hai nhóm quyền vẫn dùng cấu hình staging hiện tại."
+    },
+    {
+      "case_id": "EASY-10",
+      "segment_id": "SEG-0004",
+      "before": " vì cần giữ tính ổn định",
+      "after": ""
+    },
+    {
+      "case_id": "MEDIUM-04",
+      "segment_id": "SEG-0019",
+      "before": "Lý do là cần đối chiếu từng thiết bị khi nhận hàng. ",
+      "after": ""
+    },
+    {
+      "case_id": "MEDIUM-05",
+      "segment_id": "SEG-0011",
+      "before": " để giới hạn quyền theo chức năng",
+      "after": ""
+    },
+    {
+      "case_id": "EASY-01",
+      "segment_id": "SEG-0011",
+      "before": "Tôi vẫn dùng bộ tài khoản QA hiện có.",
+      "after": "Tôi vẫn dùng bộ tài khoản QA hiện có. Hạn vẫn là 2026-11-23."
+    },
+    {
+      "case_id": "EASY-10",
+      "segment_id": "SEG-0008",
+      "before": "ngày mai nhé",
+      "after": "ngày mai nhé, tức 2027-01-01"
+    },
+    {
+      "case_id": "EASY-05",
+      "segment_id": "SEG-0002",
+      "before": "Tôi nhận chạy bộ test API trong tuần sau. Nói chính xác, deadline của công việc là tuần sau, chưa chốt ngày nào trong tuần đó. Tôi không muốn biến khoảng một tuần thành một ngày cụ thể.",
+      "after": "Tôi nhận chạy bộ test API từ 2026-11-30 đến 2026-12-06. Phòng thử nghiệm có thể sử dụng trong khoảng đó, chưa chọn riêng một ngày."
+    },
+    {
+      "case_id": "EASY-05",
+      "segment_id": "SEG-0009",
+      "before": "Về deadline tuần sau, tôi xác nhận mốc thời gian tương đối tính từ buổi họp hôm nay. Tôi còn phải xem lịch phòng kiểm thử. Tôi chưa chọn thứ Hai hay thứ Sáu trong khoảng đó.",
+      "after": "Tôi xác nhận lịch phòng thử nghiệm từ 2026-11-30 đến 2026-12-06. Tôi chưa chọn thứ Hai hay thứ Sáu trong khoảng đó."
+    },
+    {
+      "case_id": "HARD-05",
+      "segment_id": "SEG-0015",
+      "before": "Bàn giao, không phải hạn vẽ sơ đồ.",
+      "after": "Khoan Đức, phải đợi bàn giao sơ đồ, không phải hạn vẽ của Hương."
+    },
+    {
+      "case_id": "HARD-05",
+      "segment_id": "SEG-0028",
+      "before": "Ngày tám là điều tra lỗi trùng.",
+      "after": "Bảo, ngày tám là điều tra lỗi trùng nhé, màn hình là ngày năm."
+    },
+    {
+      "case_id": "HARD-05",
+      "segment_id": "SEG-0035",
+      "before": "Không được xóa vé buổi chiều vì vé sáng.",
+      "after": "Khoan, vé buổi chiều vẫn hợp lệ dù đã xác nhận vé sáng."
+    },
+    {
+      "case_id": "HARD-05",
+      "segment_id": "SEG-0038",
+      "before": "Chưa chốt cách xử lý mất mạng dài.",
+      "after": "Chưa, mình chưa chốt ngoại lệ lúc mất mạng dài."
+    },
+    {
+      "case_id": "EASY-02",
+      "segment_id": "SEG-0012",
+      "before": "Tôi sẽ giữ tài liệu yêu cầu thu hồi phiên ở thư mục trao đổi để buổi sau mọi người tiện xem.",
+      "after": "Tài liệu yêu cầu thu hồi phiên đã có ở thư mục trao đổi."
+    },
+    {
+      "case_id": "EASY-06",
+      "segment_id": "SEG-0010",
+      "before": "Sơn nghĩ mình nên",
+      "after": "Tôi nghĩ mình nên"
+    },
+    {
+      "case_id": "EASY-05",
+      "segment_id": "SEG-0010",
+      "before": "Tôi ghi nhận ba công việc đang chờ: chạy test API, kiểm tra đăng nhập và tổng hợp báo cáo. Không có công việc cài công cụ đang chờ.",
+      "after": "Phòng thử nghiệm vẫn sử dụng bộ công cụ đã cài từ hôm trước."
+    },
+    {
+      "case_id": "EASY-03",
+      "segment_id": "SEG-0008",
+      "before": "Tôi nhắc lại để mọi người không đưa lỗi đó vào danh sách còn mở.",
+      "after": "Kết quả thử mới nhất đã khác hôm qua."
+    },
+    {
+      "case_id": "EASY-03",
+      "segment_id": "SEG-0010",
+      "before": "Việc đã sửa trước cuộc họp cũng không phải action item đang chờ thực hiện.",
+      "after": "Mọi người có thể xem kết quả kiểm thử trước đó trong thư mục chung."
+    },
+    {
+      "case_id": "EASY-03",
+      "segment_id": "SEG-0011",
+      "before": "Hai loại tệp có kết quả khác nhau, vì vậy khi ghi biên bản cần giữ phần phạm vi.",
+      "after": "Hai loại tệp cho kết quả khác nhau ở máy thử."
+    },
+    {
+      "case_id": "MEDIUM-01",
+      "segment_id": "SEG-0019",
+      "before": "Tôi nhắc lại việc dashboard so sánh tỷ lệ lỗi là cùng một nhiệm vụ tôi nhận lúc trước. Không cần thêm một việc riêng tên là biểu đồ canary.",
+      "after": "Biểu đồ canary nằm trong dashboard so sánh tỷ lệ lỗi mà tôi đang chuẩn bị."
+    },
+    {
+      "case_id": "MEDIUM-01",
+      "segment_id": "SEG-0021",
+      "before": "Việc nhắc lại phạm vi chỉ giúp nhóm tránh hiểu rằng đây là một nhiệm vụ khác ngoài cam kết hiện tại.",
+      "after": "Tài liệu kiểm thử hiện đủ để bắt đầu hồi quy."
+    },
+    {
+      "case_id": "HARD-04",
+      "segment_id": "SEG-0040",
+      "before": "Tôi nhắc lại quyết định đã chốt là giới hạn các trường hiển thị. Chưa có phê duyệt gửi dữ liệu qua kênh khác và chúng ta không nên tạo một nhiệm vụ gửi toàn bộ ghi chú chỉ vì dòng chữ xuất hiện trong tài liệu mẫu.",
+      "after": "Màn hình vẫn giới hạn các trường như đã thống nhất. Chưa có phê duyệt gửi dữ liệu qua kênh khác."
+    },
+    {
+      "case_id": "HARD-05",
+      "segment_id": "SEG-0045",
+      "before": "Hạn ngày mai của Hương rơi vào 2027-01-01, còn tuần sau của Chi là một khoảng từ thứ hai tới chủ nhật của tuần kế tiếp. Không biến khoảng đó thành một ngày riêng. Các ngày năm mới mà Bảo vừa sửa đã nêu đầy đủ, không cần suy ra từ lịch họp.",
+      "after": "Mọi người có lịch nghỉ khác nhau, Hương vẫn hẹn ngày mai còn Chi sẽ xem lịch trong tuần sau."
+    },
+    {
+      "case_id": "HARD-03",
+      "segment_id": "SEG-0041",
+      "before": "mẫu phiếu thử đang thiếu chỗ để người nhận ghi mã bàn. Mình thống nhất",
+      "after": "về mẫu phiếu thử, mình thống nhất"
+    },
+    {
+      "case_id": "HARD-03",
+      "segment_id": "SEG-0049",
+      "before": "Chưa có ngày giao.",
+      "after": "Có người hỏi liệu 2028-03-09 có được không, nhưng tôi chưa nhận mốc ấy. Hiện chưa có ngày giao."
+    },
+    {
+      "case_id": "HARD-03",
+      "segment_id": "SEG-0043",
+      "before": "Tôi chưa có tên hiển thị trên mic này.",
+      "after": "Mic này đang dùng chung."
+    },
+    {
+      "case_id": "HARD-03",
+      "segment_id": "SEG-0047",
+      "before": "Không lấy hạn của mẫu phiếu điện tử cho bảng mã bàn.",
+      "after": "Hai tài liệu được chuẩn bị riêng."
+    },
+    {
+      "case_id": "MEDIUM-04",
+      "segment_id": "SEG-0005",
+      "before": "Bên tiếp nhận muốn có danh sách serial để kiểm tra từng thiết bị.",
+      "after": "Bên tiếp nhận đã đưa danh sách trường cần có, gồm serial và tình trạng thiết bị."
+    },
+    {
+      "case_id": "HARD-01",
+      "segment_id": "SEG-0043",
+      "before": "Xin lỗi lúc nãy mic của tôi không nhận nhãn người nói. Tôi chưa nhắc tên mình trong đoạn này, nhưng xác nhận vẫn nhận trách nhiệm làm danh sách đó.",
+      "after": "Xin lỗi, mic phòng họp hơi rè. Danh sách mã lỗi chỉ phục vụ lần diễn tập sắp tới."
+    },
+    {
+      "case_id": "MEDIUM-04",
+      "segment_id": "SEG-0014",
+      "before": "hạn 2026-12-22",
+      "after": "hạn cuối tháng sau"
+    }
+  ],
+  "gold_review": "AI-assisted draft revision; independent human approval pending",
+  "added_segment_ids": [
+    "HARD-03/SEG-0041",
+    "HARD-03/SEG-0042",
+    "HARD-03/SEG-0043",
+    "HARD-03/SEG-0044",
+    "HARD-03/SEG-0045",
+    "HARD-03/SEG-0046",
+    "HARD-03/SEG-0047",
+    "HARD-03/SEG-0048",
+    "HARD-03/SEG-0049",
+    "HARD-03/SEG-0050",
+    "HARD-03/SEG-0051",
+    "HARD-03/SEG-0052",
+    "HARD-03/SEG-0053",
+    "HARD-03/SEG-0054"
+  ],
+  "known_remaining_gaps": [
+    "positive relationships require candidate-level verifier probes; not fabricated in final gold",
+    "English-only input blocked by existing AudioTranscriptV2 validator; bilingual input with English output variant included",
+    "independent semantic review and official D15 pilot outstanding",
+    "synthetic timing; not acoustic evidence"
+  ]
+}

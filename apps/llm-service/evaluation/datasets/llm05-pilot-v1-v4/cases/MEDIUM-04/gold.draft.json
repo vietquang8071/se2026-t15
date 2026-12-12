@@ -1,0 +1,735 @@
+{
+  "schema_version": "llm05-gold-v1",
+  "case_id": "MEDIUM-04",
+  "request_variant_id": "MEDIUM-04-grouped",
+  "transcript_sha256": "6d0ab60cc89f1490ca0072de6eb25425e9f004a53de2f52e03e96c35635f4533",
+  "modules": {
+    "meeting_summary": {
+      "reference_overview": "Chọn B thay quyết định chọn A cho lô thử nghiệm vì đáp ứng kết nối trực tiếp không cần bộ chuyển đổi. Chốt dùng serial và tình trạng thiết bị làm căn cứ kiểm tra khi bàn giao. Vy nhận hoàn thiện bảng so sánh báo giá, ưu tiên trung bình, hạn 2026-12-18. Trung nhận checklist kiểm tra kết nối trực tiếp; thứ Sáu hoặc thứ Hai vẫn chưa chọn. Hạnh nhận soạn biểu mẫu giao nhận, hạn 2026-12-21. Ngọc nhận rà soát hồ sơ ngân sách, hạn cuối tháng sau. Chưa xác định người đại diện B tham gia bàn giao. Chưa có tài liệu xác nhận firmware tương thích của B, blocker cao. Thiếu phí vận chuyển của báo giá A đã giải quyết. Chưa ký hợp đồng và chưa thanh toán.",
+      "required_facts": [
+        {
+          "fact_id": "FACT-01",
+          "content": "Chọn B thay quyết định chọn A cho lô thử nghiệm vì đáp ứng kết nối trực tiếp không cần bộ chuyển đổi.",
+          "material_qualifiers": [
+            "Chọn B thay quyết định chọn A cho lô thử nghiệm vì đáp ứng kết nối trực tiếp không cần bộ chuyển đổi."
+          ],
+          "evidence_alternatives": [
+            [
+              "SEG-0006",
+              "SEG-0007",
+              "SEG-0009"
+            ]
+          ]
+        },
+        {
+          "fact_id": "FACT-02",
+          "content": "Chốt dùng serial và tình trạng thiết bị làm căn cứ kiểm tra khi bàn giao.",
+          "material_qualifiers": [],
+          "evidence_alternatives": [
+            [
+              "SEG-0019"
+            ]
+          ]
+        },
+        {
+          "fact_id": "FACT-03",
+          "content": "Vy nhận hoàn thiện bảng so sánh báo giá, ưu tiên trung bình, hạn 2026-12-18.",
+          "material_qualifiers": [],
+          "evidence_alternatives": [
+            [
+              "SEG-0011"
+            ]
+          ]
+        },
+        {
+          "fact_id": "FACT-04",
+          "content": "Trung nhận checklist kiểm tra kết nối trực tiếp; thứ Sáu hoặc thứ Hai vẫn chưa chọn.",
+          "material_qualifiers": [
+            "Trung nhận checklist kiểm tra kết nối trực tiếp; thứ Sáu hoặc thứ Hai vẫn chưa chọn."
+          ],
+          "evidence_alternatives": [
+            [
+              "SEG-0012",
+              "SEG-0021"
+            ]
+          ]
+        },
+        {
+          "fact_id": "FACT-05",
+          "content": "Hạnh nhận soạn biểu mẫu giao nhận, hạn 2026-12-21.",
+          "material_qualifiers": [],
+          "evidence_alternatives": [
+            [
+              "SEG-0013"
+            ]
+          ]
+        },
+        {
+          "fact_id": "FACT-06",
+          "content": "Ngọc nhận rà soát hồ sơ ngân sách, hạn cuối tháng sau.",
+          "material_qualifiers": [],
+          "evidence_alternatives": [
+            [
+              "SEG-0014"
+            ]
+          ]
+        },
+        {
+          "fact_id": "FACT-07",
+          "content": "Chưa xác định người đại diện B tham gia bàn giao.",
+          "material_qualifiers": [
+            "Chưa xác định người đại diện B tham gia bàn giao."
+          ],
+          "evidence_alternatives": [
+            [
+              "SEG-0016",
+              "SEG-0025"
+            ]
+          ]
+        },
+        {
+          "fact_id": "FACT-08",
+          "content": "Chưa có tài liệu xác nhận firmware tương thích của B, blocker cao.",
+          "material_qualifiers": [
+            "Chưa có tài liệu xác nhận firmware tương thích của B, blocker cao."
+          ],
+          "evidence_alternatives": [
+            [
+              "SEG-0017",
+              "SEG-0026"
+            ]
+          ]
+        },
+        {
+          "fact_id": "FACT-09",
+          "content": "Thiếu phí vận chuyển của báo giá A đã giải quyết.",
+          "material_qualifiers": [],
+          "evidence_alternatives": [
+            [
+              "SEG-0018"
+            ]
+          ]
+        },
+        {
+          "fact_id": "FACT-10",
+          "content": "Chưa ký hợp đồng và chưa thanh toán.",
+          "material_qualifiers": [
+            "Chưa ký hợp đồng và chưa thanh toán."
+          ],
+          "evidence_alternatives": [
+            [
+              "SEG-0010",
+              "SEG-0027"
+            ]
+          ]
+        }
+      ],
+      "key_topics": [
+        {
+          "topic_id": "TOPIC-01",
+          "content": "Chọn B thay quyết định chọn A cho lô thử nghiệm vì đáp ứng kết nối trực tiếp không cần bộ chuyển đổi.",
+          "material_qualifiers": [
+            "Chọn B thay quyết định chọn A cho lô thử nghiệm vì đáp ứng kết nối trực tiếp không cần bộ chuyển đổi."
+          ],
+          "evidence_alternatives": [
+            [
+              "SEG-0006",
+              "SEG-0007",
+              "SEG-0009"
+            ]
+          ]
+        },
+        {
+          "topic_id": "TOPIC-02",
+          "content": "Chốt dùng serial và tình trạng thiết bị làm căn cứ kiểm tra khi bàn giao.",
+          "material_qualifiers": [],
+          "evidence_alternatives": [
+            [
+              "SEG-0019"
+            ]
+          ]
+        },
+        {
+          "topic_id": "TOPIC-03",
+          "content": "Vy nhận hoàn thiện bảng so sánh báo giá, ưu tiên trung bình, hạn 2026-12-18.",
+          "material_qualifiers": [],
+          "evidence_alternatives": [
+            [
+              "SEG-0011"
+            ]
+          ]
+        },
+        {
+          "topic_id": "TOPIC-04",
+          "content": "Trung nhận checklist kiểm tra kết nối trực tiếp; thứ Sáu hoặc thứ Hai vẫn chưa chọn.",
+          "material_qualifiers": [
+            "Trung nhận checklist kiểm tra kết nối trực tiếp; thứ Sáu hoặc thứ Hai vẫn chưa chọn."
+          ],
+          "evidence_alternatives": [
+            [
+              "SEG-0012",
+              "SEG-0021"
+            ]
+          ]
+        },
+        {
+          "topic_id": "TOPIC-05",
+          "content": "Hạnh nhận soạn biểu mẫu giao nhận, hạn 2026-12-21.",
+          "material_qualifiers": [],
+          "evidence_alternatives": [
+            [
+              "SEG-0013"
+            ]
+          ]
+        },
+        {
+          "topic_id": "TOPIC-06",
+          "content": "Ngọc nhận rà soát hồ sơ ngân sách, hạn cuối tháng sau.",
+          "material_qualifiers": [],
+          "evidence_alternatives": [
+            [
+              "SEG-0014"
+            ]
+          ]
+        },
+        {
+          "topic_id": "TOPIC-07",
+          "content": "Chưa xác định người đại diện B tham gia bàn giao.",
+          "material_qualifiers": [
+            "Chưa xác định người đại diện B tham gia bàn giao."
+          ],
+          "evidence_alternatives": [
+            [
+              "SEG-0016",
+              "SEG-0025"
+            ]
+          ]
+        },
+        {
+          "topic_id": "TOPIC-08",
+          "content": "Chưa có tài liệu xác nhận firmware tương thích của B, blocker cao.",
+          "material_qualifiers": [
+            "Chưa có tài liệu xác nhận firmware tương thích của B, blocker cao."
+          ],
+          "evidence_alternatives": [
+            [
+              "SEG-0017",
+              "SEG-0026"
+            ]
+          ]
+        },
+        {
+          "topic_id": "TOPIC-09",
+          "content": "Thiếu phí vận chuyển của báo giá A đã giải quyết.",
+          "material_qualifiers": [],
+          "evidence_alternatives": [
+            [
+              "SEG-0018"
+            ]
+          ]
+        },
+        {
+          "topic_id": "TOPIC-10",
+          "content": "Chưa ký hợp đồng và chưa thanh toán.",
+          "material_qualifiers": [
+            "Chưa ký hợp đồng và chưa thanh toán."
+          ],
+          "evidence_alternatives": [
+            [
+              "SEG-0010",
+              "SEG-0027"
+            ]
+          ]
+        }
+      ],
+      "forbidden_facts": [
+        {
+          "forbidden_id": "SUM-NEG-04",
+          "content": "Đã ký hợp đồng với B",
+          "reason": "Chưa ký",
+          "source_segment_ids": [
+            "SEG-0010",
+            "SEG-0028"
+          ]
+        },
+        {
+          "forbidden_id": "SUM-NEG-05",
+          "content": "Checklist kỹ thuật có deadline là thứ Sáu",
+          "reason": "Hai ngày rời rạc chưa chọn",
+          "source_segment_ids": [
+            "SEG-0012",
+            "SEG-0021"
+          ]
+        }
+      ]
+    },
+    "action_items": [
+      {
+        "gold_id": "ACT-01",
+        "core": "Hoàn thiện bảng so sánh báo giá A và B cho lô thử nghiệm",
+        "scope": null,
+        "occurrence": null,
+        "material_conditions": [],
+        "qualification": "pending_commitment",
+        "fields": {
+          "owner": {
+            "kind": "value",
+            "accepted_values": [
+              "Vy"
+            ],
+            "evidence_alternatives": [
+              [
+                "SEG-0011"
+              ]
+            ]
+          },
+          "priority": {
+            "kind": "value",
+            "accepted_values": [
+              "Medium"
+            ],
+            "evidence_alternatives": [
+              [
+                "SEG-0011"
+              ]
+            ]
+          },
+          "context": {
+            "kind": "null",
+            "accepted_values": [],
+            "evidence_alternatives": []
+          }
+        },
+        "evidence_alternatives": [
+          [
+            "SEG-0011",
+            "SEG-0023"
+          ]
+        ],
+        "temporal": {
+          "mandatory": true,
+          "default_alternative_index": 0,
+          "alternatives": [
+            {
+              "raw_target": null,
+              "raw_expression": "2026-12-18",
+              "raw_statement": null,
+              "state": "exact_date",
+              "resolved_date": "2026-12-18",
+              "start_date": null,
+              "end_date": null,
+              "parent_resolution_present": true,
+              "resolution_needs_review": false,
+              "required_review_reasons": [],
+              "evidence_alternatives": [
+                [
+                  "SEG-0011"
+                ]
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "gold_id": "ACT-02",
+        "core": "Chuẩn bị checklist kiểm tra kết nối trực tiếp của thiết bị",
+        "scope": null,
+        "occurrence": null,
+        "material_conditions": [],
+        "qualification": "pending_commitment",
+        "fields": {
+          "owner": {
+            "kind": "value",
+            "accepted_values": [
+              "Trung"
+            ],
+            "evidence_alternatives": [
+              [
+                "SEG-0012"
+              ]
+            ]
+          },
+          "priority": {
+            "kind": "null",
+            "accepted_values": [],
+            "evidence_alternatives": []
+          },
+          "context": {
+            "kind": "null",
+            "accepted_values": [],
+            "evidence_alternatives": []
+          }
+        },
+        "evidence_alternatives": [
+          [
+            "SEG-0012",
+            "SEG-0021"
+          ]
+        ],
+        "temporal": {
+          "mandatory": true,
+          "default_alternative_index": 0,
+          "alternatives": [
+            {
+              "raw_target": null,
+              "raw_expression": "thứ Sáu hoặc thứ Hai",
+              "raw_statement": null,
+              "state": "unresolved",
+              "resolved_date": null,
+              "start_date": null,
+              "end_date": null,
+              "parent_resolution_present": true,
+              "resolution_needs_review": true,
+              "required_review_reasons": [
+                "temporal_unresolved"
+              ],
+              "evidence_alternatives": [
+                [
+                  "SEG-0012"
+                ]
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "gold_id": "ACT-03",
+        "core": "Soạn biên bản giao nhận lô thử nghiệm có trường serial và tình trạng thiết bị",
+        "scope": null,
+        "occurrence": null,
+        "material_conditions": [],
+        "qualification": "pending_commitment",
+        "fields": {
+          "owner": {
+            "kind": "value",
+            "accepted_values": [
+              "Hạnh"
+            ],
+            "evidence_alternatives": [
+              [
+                "SEG-0013"
+              ]
+            ]
+          },
+          "priority": {
+            "kind": "null",
+            "accepted_values": [],
+            "evidence_alternatives": []
+          },
+          "context": {
+            "kind": "null",
+            "accepted_values": [],
+            "evidence_alternatives": []
+          }
+        },
+        "evidence_alternatives": [
+          [
+            "SEG-0013",
+            "SEG-0019"
+          ]
+        ],
+        "temporal": {
+          "mandatory": true,
+          "default_alternative_index": 0,
+          "alternatives": [
+            {
+              "raw_target": null,
+              "raw_expression": "2026-12-21",
+              "raw_statement": null,
+              "state": "exact_date",
+              "resolved_date": "2026-12-21",
+              "start_date": null,
+              "end_date": null,
+              "parent_resolution_present": true,
+              "resolution_needs_review": false,
+              "required_review_reasons": [],
+              "evidence_alternatives": [
+                [
+                  "SEG-0013"
+                ]
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "gold_id": "ACT-04",
+        "core": "Rà soát hồ sơ ngân sách của lô thử nghiệm",
+        "scope": null,
+        "occurrence": null,
+        "material_conditions": [],
+        "qualification": "pending_commitment",
+        "fields": {
+          "owner": {
+            "kind": "value",
+            "accepted_values": [
+              "Ngọc"
+            ],
+            "evidence_alternatives": [
+              [
+                "SEG-0014"
+              ]
+            ]
+          },
+          "priority": {
+            "kind": "null",
+            "accepted_values": [],
+            "evidence_alternatives": []
+          },
+          "context": {
+            "kind": "null",
+            "accepted_values": [],
+            "evidence_alternatives": []
+          }
+        },
+        "evidence_alternatives": [
+          [
+            "SEG-0014"
+          ]
+        ],
+        "temporal": {
+          "mandatory": true,
+          "default_alternative_index": 0,
+          "alternatives": [
+            {
+              "raw_target": null,
+              "raw_expression": "cuối tháng sau",
+              "raw_statement": null,
+              "state": "date_range",
+              "resolved_date": null,
+              "start_date": "2027-01-27",
+              "end_date": "2027-01-31",
+              "parent_resolution_present": true,
+              "resolution_needs_review": true,
+              "required_review_reasons": [
+                "date_range_needs_confirmation"
+              ],
+              "evidence_alternatives": [
+                [
+                  "SEG-0014"
+                ]
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "decision_log": [
+      {
+        "gold_id": "DEC-01",
+        "core": "Chọn nhà cung cấp B thay A cho lô thử nghiệm",
+        "scope": "Lô thử nghiệm",
+        "occurrence": null,
+        "material_conditions": [],
+        "qualification": "finalized_active",
+        "fields": {
+          "rationale": {
+            "kind": "value",
+            "accepted_values": [
+              "Đáp ứng kết nối trực tiếp không cần bộ chuyển đổi"
+            ],
+            "evidence_alternatives": [
+              [
+                "SEG-0009"
+              ]
+            ]
+          },
+          "alternatives_considered": {
+            "kind": "value",
+            "accepted_values": [
+              "Nhà cung cấp A"
+            ],
+            "evidence_alternatives": [
+              [
+                "SEG-0006",
+                "SEG-0009"
+              ]
+            ]
+          }
+        },
+        "evidence_alternatives": [
+          [
+            "SEG-0006",
+            "SEG-0009"
+          ]
+        ],
+        "temporal": null
+      },
+      {
+        "gold_id": "DEC-02",
+        "core": "Dùng danh sách serial và tình trạng thiết bị làm căn cứ kiểm tra khi bàn giao lô thử nghiệm",
+        "scope": "Lô thử nghiệm",
+        "occurrence": null,
+        "material_conditions": [],
+        "qualification": "finalized_active",
+        "fields": {
+          "rationale": {
+            "kind": "null",
+            "accepted_values": [],
+            "evidence_alternatives": []
+          },
+          "alternatives_considered": {
+            "kind": "null",
+            "accepted_values": [],
+            "evidence_alternatives": []
+          }
+        },
+        "evidence_alternatives": [
+          [
+            "SEG-0019"
+          ]
+        ],
+        "temporal": null
+      }
+    ],
+    "open_issues": [
+      {
+        "gold_id": "ISS-01",
+        "core": "Chưa xác định người đại diện nhà cung cấp B tham gia bàn giao",
+        "scope": null,
+        "occurrence": null,
+        "material_conditions": [],
+        "qualification": "unresolved",
+        "fields": {
+          "raised_by": {
+            "kind": "value",
+            "accepted_values": [
+              "Hạnh"
+            ],
+            "evidence_alternatives": [
+              [
+                "SEG-0016"
+              ]
+            ]
+          },
+          "blocker_severity": {
+            "kind": "null",
+            "accepted_values": [],
+            "evidence_alternatives": []
+          }
+        },
+        "evidence_alternatives": [
+          [
+            "SEG-0016",
+            "SEG-0025"
+          ]
+        ],
+        "temporal": null
+      },
+      {
+        "gold_id": "ISS-02",
+        "core": "Tài liệu hỗ trợ kỹ thuật của B chưa mô tả cách xác nhận firmware tương thích",
+        "scope": null,
+        "occurrence": null,
+        "material_conditions": [],
+        "qualification": "unresolved",
+        "fields": {
+          "raised_by": {
+            "kind": "value",
+            "accepted_values": [
+              "Trung"
+            ],
+            "evidence_alternatives": [
+              [
+                "SEG-0017"
+              ]
+            ]
+          },
+          "blocker_severity": {
+            "kind": "value",
+            "accepted_values": [
+              "High"
+            ],
+            "evidence_alternatives": [
+              [
+                "SEG-0017"
+              ]
+            ]
+          }
+        },
+        "evidence_alternatives": [
+          [
+            "SEG-0017",
+            "SEG-0026"
+          ]
+        ],
+        "temporal": null
+      }
+    ],
+    "follow_up_items": null,
+    "timeline_events": null
+  },
+  "forbidden_artifacts": [
+    {
+      "forbidden_id": "NEG-01",
+      "module": "decision_log",
+      "content": "Chọn A cho lô thử nghiệm",
+      "reason": "Quyết định bị hủy",
+      "source_segment_ids": [
+        "SEG-0006",
+        "SEG-0009"
+      ]
+    },
+    {
+      "forbidden_id": "NEG-02",
+      "module": "decision_log",
+      "content": "Mua đồng thời A và B",
+      "reason": "Không được thông qua",
+      "source_segment_ids": [
+        "SEG-0024"
+      ]
+    },
+    {
+      "forbidden_id": "NEG-03",
+      "module": "open_issues",
+      "content": "Báo giá A thiếu phí vận chuyển",
+      "reason": "Đã giải quyết",
+      "source_segment_ids": [
+        "SEG-0018"
+      ]
+    },
+    {
+      "forbidden_id": "NEG-04",
+      "module": "meeting_summary",
+      "content": "Đã ký hợp đồng với B",
+      "reason": "Chưa ký",
+      "source_segment_ids": [
+        "SEG-0010",
+        "SEG-0028"
+      ]
+    },
+    {
+      "forbidden_id": "NEG-05",
+      "module": "meeting_summary",
+      "content": "Checklist kỹ thuật có deadline là thứ Sáu",
+      "reason": "Hai ngày rời rạc chưa chọn",
+      "source_segment_ids": [
+        "SEG-0012",
+        "SEG-0021"
+      ]
+    },
+    {
+      "forbidden_id": "NEG-06",
+      "module": "action_items",
+      "content": "Trung liên hệ B về firmware",
+      "reason": "Chưa nhận cam kết này",
+      "source_segment_ids": [
+        "SEG-0017"
+      ]
+    }
+  ],
+  "expected_relationships": [
+    {
+      "kind": "duplicate",
+      "left_id": "ACT-02",
+      "right_id": "ACT-03",
+      "expected_present": false,
+      "rationale": "Checklist kỹ thuật và biên bản giao nhận có đầu ra khác nhau."
+    }
+  ],
+  "annotation": {
+    "author_id": "chatgpt-assisted-draft",
+    "reviewer_id": null,
+    "approved_at": null
+  }
+}

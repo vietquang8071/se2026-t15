@@ -1,0 +1,28 @@
+V4 INDEPENDENT OFFLINE VALIDATION — NOT REPOSITORY ACCEPTANCE
+EASY-01: PASS — independent structural, evidence-ID, raw-span, duration, overlap, hash-linked checks; 519 whitespace words
+EASY-02: PASS — independent structural, evidence-ID, raw-span, duration, overlap, hash-linked checks; 509 whitespace words
+EASY-03: PASS — independent structural, evidence-ID, raw-span, duration, overlap, hash-linked checks; 483 whitespace words
+EASY-04: PASS — independent structural, evidence-ID, raw-span, duration, overlap, hash-linked checks; 476 whitespace words
+EASY-05: PASS — independent structural, evidence-ID, raw-span, duration, overlap, hash-linked checks; 425 whitespace words
+EASY-06: PASS — independent structural, evidence-ID, raw-span, duration, overlap, hash-linked checks; 459 whitespace words
+EASY-07: PASS — independent structural, evidence-ID, raw-span, duration, overlap, hash-linked checks; 456 whitespace words
+EASY-08: PASS — independent structural, evidence-ID, raw-span, duration, overlap, hash-linked checks; 511 whitespace words
+EASY-09: PASS — independent structural, evidence-ID, raw-span, duration, overlap, hash-linked checks; 441 whitespace words
+EASY-10: PASS — independent structural, evidence-ID, raw-span, duration, overlap, hash-linked checks; 444 whitespace words
+MEDIUM-01: PASS — independent structural, evidence-ID, raw-span, duration, overlap, hash-linked checks; 1217 whitespace words
+MEDIUM-02: PASS — independent structural, evidence-ID, raw-span, duration, overlap, hash-linked checks; 1372 whitespace words
+MEDIUM-03: PASS — independent structural, evidence-ID, raw-span, duration, overlap, hash-linked checks; 1013 whitespace words
+MEDIUM-04: PASS — independent structural, evidence-ID, raw-span, duration, overlap, hash-linked checks; 1464 whitespace words
+MEDIUM-05: PASS — independent structural, evidence-ID, raw-span, duration, overlap, hash-linked checks; 1336 whitespace words
+HARD-01: PASS — independent structural, evidence-ID, raw-span, duration, overlap, hash-linked checks; 3392 whitespace words
+HARD-02: PASS — independent structural, evidence-ID, raw-span, duration, overlap, hash-linked checks; 3255 whitespace words
+HARD-03: PASS — independent structural, evidence-ID, raw-span, duration, overlap, hash-linked checks; 3715 whitespace words
+HARD-04: PASS — independent structural, evidence-ID, raw-span, duration, overlap, hash-linked checks; 3049 whitespace words
+HARD-05: PASS — independent structural, evidence-ID, raw-span, duration, overlap, hash-linked checks; 3172 whitespace words
+MEDIUM-03-grouped-en: PASS — equivalent input, English output, stable temporal expectations
+Asset SHA-256: 62/62 PASS
+Overlap topology: 26/26 PASS
+Modified calendar examples: independently checked (explicit range, year rollover, leap-year month end, next month end, invalid date).
+Repository validate_drafts.py: NOT RUN in this environment. Run locally using uv.
+Semantic labels: AI-assisted draft, not independently approved.
+Official D15 PilotManifest and fresh holdout: not evaluated.

@@ -1,0 +1,626 @@
+{
+  "schema_version": "llm05-gold-v1",
+  "case_id": "MEDIUM-01",
+  "request_variant_id": "MEDIUM-01-grouped",
+  "transcript_sha256": "8165849d78da8f5b55f7c65da4bc4869e3fc03b8e79a04e728f6f1b9b2d37c49",
+  "modules": {
+    "meeting_summary": {
+      "reference_overview": "Chốt canary 10% cho bản phát hành thanh toán production thay chuyển toàn bộ lưu lượng để giới hạn ảnh hưởng nếu có lỗi. Minh nhận cấu hình định tuyến canary, ưu tiên cao, hạn ngày mai. Duy nhận dashboard so sánh tỷ lệ lỗi, hạn 2026-12-10. Hà nhận chạy hồi quy thanh toán trong tuần này trên staging. Minh nhận phân tích lỗi thông báo hoàn tiền, ưu tiên cao, hạn thứ Sáu này. Hai thông báo trạng thái hoàn tiền mâu thuẫn vẫn là blocker cao chưa rõ nguyên nhân. Lỗi hiển thị số liệu replica trên dashboard đã sửa và kiểm tra trước buổi họp. Chưa chốt ngày chuyển lưu lượng thực tế.",
+      "required_facts": [
+        {
+          "fact_id": "FACT-01",
+          "content": "Chốt canary 10% cho bản phát hành thanh toán production thay chuyển toàn bộ lưu lượng để giới hạn ảnh hưởng nếu có lỗi.",
+          "material_qualifiers": [
+            "Chốt canary 10% cho bản phát hành thanh toán production thay chuyển toàn bộ lưu lượng để giới hạn ảnh hưởng nếu có lỗi."
+          ],
+          "evidence_alternatives": [
+            [
+              "SEG-0008"
+            ]
+          ]
+        },
+        {
+          "fact_id": "FACT-02",
+          "content": "Minh nhận cấu hình định tuyến canary, ưu tiên cao, hạn ngày mai.",
+          "material_qualifiers": [],
+          "evidence_alternatives": [
+            [
+              "SEG-0009"
+            ]
+          ]
+        },
+        {
+          "fact_id": "FACT-03",
+          "content": "Duy nhận dashboard so sánh tỷ lệ lỗi, hạn 2026-12-10.",
+          "material_qualifiers": [],
+          "evidence_alternatives": [
+            [
+              "SEG-0010"
+            ]
+          ]
+        },
+        {
+          "fact_id": "FACT-04",
+          "content": "Hà nhận chạy hồi quy thanh toán trong tuần này trên staging.",
+          "material_qualifiers": [],
+          "evidence_alternatives": [
+            [
+              "SEG-0011"
+            ]
+          ]
+        },
+        {
+          "fact_id": "FACT-05",
+          "content": "Minh nhận phân tích lỗi thông báo hoàn tiền, ưu tiên cao, hạn thứ Sáu này.",
+          "material_qualifiers": [],
+          "evidence_alternatives": [
+            [
+              "SEG-0017"
+            ]
+          ]
+        },
+        {
+          "fact_id": "FACT-06",
+          "content": "Hai thông báo trạng thái hoàn tiền mâu thuẫn vẫn là blocker cao chưa rõ nguyên nhân.",
+          "material_qualifiers": [
+            "Hai thông báo trạng thái hoàn tiền mâu thuẫn vẫn là blocker cao chưa rõ nguyên nhân."
+          ],
+          "evidence_alternatives": [
+            [
+              "SEG-0013",
+              "SEG-0014",
+              "SEG-0018"
+            ]
+          ]
+        },
+        {
+          "fact_id": "FACT-07",
+          "content": "Lỗi hiển thị số liệu replica trên dashboard đã sửa và kiểm tra trước buổi họp.",
+          "material_qualifiers": [],
+          "evidence_alternatives": [
+            [
+              "SEG-0015"
+            ]
+          ]
+        },
+        {
+          "fact_id": "FACT-08",
+          "content": "Chưa chốt ngày chuyển lưu lượng thực tế.",
+          "material_qualifiers": [
+            "Chưa chốt ngày chuyển lưu lượng thực tế."
+          ],
+          "evidence_alternatives": [
+            [
+              "SEG-0020"
+            ]
+          ]
+        }
+      ],
+      "key_topics": [
+        {
+          "topic_id": "TOPIC-01",
+          "content": "Chốt canary 10% cho bản phát hành thanh toán production thay chuyển toàn bộ lưu lượng để giới hạn ảnh hưởng nếu có lỗi.",
+          "material_qualifiers": [
+            "Chốt canary 10% cho bản phát hành thanh toán production thay chuyển toàn bộ lưu lượng để giới hạn ảnh hưởng nếu có lỗi."
+          ],
+          "evidence_alternatives": [
+            [
+              "SEG-0008"
+            ]
+          ]
+        },
+        {
+          "topic_id": "TOPIC-02",
+          "content": "Minh nhận cấu hình định tuyến canary, ưu tiên cao, hạn ngày mai.",
+          "material_qualifiers": [],
+          "evidence_alternatives": [
+            [
+              "SEG-0009"
+            ]
+          ]
+        },
+        {
+          "topic_id": "TOPIC-03",
+          "content": "Duy nhận dashboard so sánh tỷ lệ lỗi, hạn 2026-12-10.",
+          "material_qualifiers": [],
+          "evidence_alternatives": [
+            [
+              "SEG-0010"
+            ]
+          ]
+        },
+        {
+          "topic_id": "TOPIC-04",
+          "content": "Hà nhận chạy hồi quy thanh toán trong tuần này trên staging.",
+          "material_qualifiers": [],
+          "evidence_alternatives": [
+            [
+              "SEG-0011"
+            ]
+          ]
+        },
+        {
+          "topic_id": "TOPIC-05",
+          "content": "Minh nhận phân tích lỗi thông báo hoàn tiền, ưu tiên cao, hạn thứ Sáu này.",
+          "material_qualifiers": [],
+          "evidence_alternatives": [
+            [
+              "SEG-0017"
+            ]
+          ]
+        },
+        {
+          "topic_id": "TOPIC-06",
+          "content": "Hai thông báo trạng thái hoàn tiền mâu thuẫn vẫn là blocker cao chưa rõ nguyên nhân.",
+          "material_qualifiers": [
+            "Hai thông báo trạng thái hoàn tiền mâu thuẫn vẫn là blocker cao chưa rõ nguyên nhân."
+          ],
+          "evidence_alternatives": [
+            [
+              "SEG-0013",
+              "SEG-0014",
+              "SEG-0018"
+            ]
+          ]
+        },
+        {
+          "topic_id": "TOPIC-07",
+          "content": "Lỗi hiển thị số liệu replica trên dashboard đã sửa và kiểm tra trước buổi họp.",
+          "material_qualifiers": [],
+          "evidence_alternatives": [
+            [
+              "SEG-0015"
+            ]
+          ]
+        },
+        {
+          "topic_id": "TOPIC-08",
+          "content": "Chưa chốt ngày chuyển lưu lượng thực tế.",
+          "material_qualifiers": [
+            "Chưa chốt ngày chuyển lưu lượng thực tế."
+          ],
+          "evidence_alternatives": [
+            [
+              "SEG-0020"
+            ]
+          ]
+        }
+      ],
+      "forbidden_facts": [
+        {
+          "forbidden_id": "SUM-NEG-03",
+          "content": "Lỗi hoàn tiền đã được sửa",
+          "reason": "Chỉ mới giao phân tích",
+          "source_segment_ids": [
+            "SEG-0017",
+            "SEG-0018"
+          ]
+        },
+        {
+          "forbidden_id": "SUM-NEG-05",
+          "content": "Ngày phát hành là 2026-12-08",
+          "reason": "Deadline cấu hình không phải ngày phát hành",
+          "source_segment_ids": [
+            "SEG-0009",
+            "SEG-0020"
+          ]
+        }
+      ]
+    },
+    "action_items": [
+      {
+        "gold_id": "ACT-01",
+        "core": "Cập nhật cấu hình định tuyến canary cho dịch vụ thanh toán",
+        "scope": null,
+        "occurrence": null,
+        "material_conditions": [],
+        "qualification": "pending_commitment",
+        "fields": {
+          "owner": {
+            "kind": "value",
+            "accepted_values": [
+              "Minh"
+            ],
+            "evidence_alternatives": [
+              [
+                "SEG-0009"
+              ]
+            ]
+          },
+          "priority": {
+            "kind": "value",
+            "accepted_values": [
+              "High"
+            ],
+            "evidence_alternatives": [
+              [
+                "SEG-0009"
+              ]
+            ]
+          },
+          "context": {
+            "kind": "null",
+            "accepted_values": [],
+            "evidence_alternatives": []
+          }
+        },
+        "evidence_alternatives": [
+          [
+            "SEG-0009"
+          ]
+        ],
+        "temporal": {
+          "mandatory": true,
+          "default_alternative_index": 0,
+          "alternatives": [
+            {
+              "raw_target": null,
+              "raw_expression": "ngày mai",
+              "raw_statement": null,
+              "state": "exact_date",
+              "resolved_date": "2026-12-08",
+              "start_date": null,
+              "end_date": null,
+              "parent_resolution_present": true,
+              "resolution_needs_review": false,
+              "required_review_reasons": [],
+              "evidence_alternatives": [
+                [
+                  "SEG-0009"
+                ]
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "gold_id": "ACT-02",
+        "core": "Cấu hình dashboard so sánh tỷ lệ lỗi giữa bản mới và bản cũ",
+        "scope": null,
+        "occurrence": null,
+        "material_conditions": [],
+        "qualification": "pending_commitment",
+        "fields": {
+          "owner": {
+            "kind": "value",
+            "accepted_values": [
+              "Duy"
+            ],
+            "evidence_alternatives": [
+              [
+                "SEG-0010"
+              ]
+            ]
+          },
+          "priority": {
+            "kind": "null",
+            "accepted_values": [],
+            "evidence_alternatives": []
+          },
+          "context": {
+            "kind": "value",
+            "accepted_values": [
+              "Chỉ phục vụ đội vận hành nội bộ"
+            ],
+            "evidence_alternatives": [
+              [
+                "SEG-0010"
+              ]
+            ]
+          }
+        },
+        "evidence_alternatives": [
+          [
+            "SEG-0010",
+            "SEG-0019"
+          ]
+        ],
+        "temporal": {
+          "mandatory": true,
+          "default_alternative_index": 0,
+          "alternatives": [
+            {
+              "raw_target": null,
+              "raw_expression": "2026-12-10",
+              "raw_statement": null,
+              "state": "exact_date",
+              "resolved_date": "2026-12-10",
+              "start_date": null,
+              "end_date": null,
+              "parent_resolution_present": true,
+              "resolution_needs_review": false,
+              "required_review_reasons": [],
+              "evidence_alternatives": [
+                [
+                  "SEG-0010"
+                ]
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "gold_id": "ACT-03",
+        "core": "Chạy bộ kiểm thử hồi quy thanh toán trên staging",
+        "scope": null,
+        "occurrence": null,
+        "material_conditions": [],
+        "qualification": "pending_commitment",
+        "fields": {
+          "owner": {
+            "kind": "value",
+            "accepted_values": [
+              "Hà"
+            ],
+            "evidence_alternatives": [
+              [
+                "SEG-0011"
+              ]
+            ]
+          },
+          "priority": {
+            "kind": "null",
+            "accepted_values": [],
+            "evidence_alternatives": []
+          },
+          "context": {
+            "kind": "value",
+            "accepted_values": [
+              "Dùng bộ dữ liệu staging đã có"
+            ],
+            "evidence_alternatives": [
+              [
+                "SEG-0011"
+              ]
+            ]
+          }
+        },
+        "evidence_alternatives": [
+          [
+            "SEG-0011",
+            "SEG-0012"
+          ]
+        ],
+        "temporal": {
+          "mandatory": true,
+          "default_alternative_index": 0,
+          "alternatives": [
+            {
+              "raw_target": null,
+              "raw_expression": "tuần này",
+              "raw_statement": null,
+              "state": "date_range",
+              "resolved_date": null,
+              "start_date": "2026-12-07",
+              "end_date": "2026-12-13",
+              "parent_resolution_present": true,
+              "resolution_needs_review": true,
+              "required_review_reasons": [
+                "date_range_needs_confirmation"
+              ],
+              "evidence_alternatives": [
+                [
+                  "SEG-0011"
+                ]
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "gold_id": "ACT-04",
+        "core": "Phân tích nguyên nhân hai thông báo hoàn tiền mâu thuẫn",
+        "scope": null,
+        "occurrence": null,
+        "material_conditions": [],
+        "qualification": "pending_commitment",
+        "fields": {
+          "owner": {
+            "kind": "value",
+            "accepted_values": [
+              "Minh"
+            ],
+            "evidence_alternatives": [
+              [
+                "SEG-0017"
+              ]
+            ]
+          },
+          "priority": {
+            "kind": "value",
+            "accepted_values": [
+              "High"
+            ],
+            "evidence_alternatives": [
+              [
+                "SEG-0017"
+              ]
+            ]
+          },
+          "context": {
+            "kind": "null",
+            "accepted_values": [],
+            "evidence_alternatives": []
+          }
+        },
+        "evidence_alternatives": [
+          [
+            "SEG-0017"
+          ]
+        ],
+        "temporal": {
+          "mandatory": true,
+          "default_alternative_index": 0,
+          "alternatives": [
+            {
+              "raw_target": null,
+              "raw_expression": "thứ Sáu này",
+              "raw_statement": null,
+              "state": "exact_date",
+              "resolved_date": "2026-12-11",
+              "start_date": null,
+              "end_date": null,
+              "parent_resolution_present": true,
+              "resolution_needs_review": false,
+              "required_review_reasons": [],
+              "evidence_alternatives": [
+                [
+                  "SEG-0017"
+                ]
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "decision_log": [
+      {
+        "gold_id": "DEC-01",
+        "core": "Triển khai canary 10% cho bản phát hành thanh toán production thay chuyển toàn bộ lưu lượng ngay",
+        "scope": "Bản phát hành thanh toán production",
+        "occurrence": null,
+        "material_conditions": [],
+        "qualification": "finalized_active",
+        "fields": {
+          "rationale": {
+            "kind": "value",
+            "accepted_values": [
+              "Giới hạn ảnh hưởng nếu có lỗi"
+            ],
+            "evidence_alternatives": [
+              [
+                "SEG-0008"
+              ]
+            ]
+          },
+          "alternatives_considered": {
+            "kind": "value",
+            "accepted_values": [
+              "Chuyển toàn bộ lưu lượng ngay"
+            ],
+            "evidence_alternatives": [
+              [
+                "SEG-0002",
+                "SEG-0008"
+              ]
+            ]
+          }
+        },
+        "evidence_alternatives": [
+          [
+            "SEG-0008"
+          ]
+        ],
+        "temporal": null
+      }
+    ],
+    "open_issues": [
+      {
+        "gold_id": "ISS-01",
+        "core": "Giao dịch hoàn tiền đôi lúc trả hai thông báo trạng thái mâu thuẫn, chưa rõ nguyên nhân",
+        "scope": null,
+        "occurrence": null,
+        "material_conditions": [],
+        "qualification": "unresolved",
+        "fields": {
+          "raised_by": {
+            "kind": "value",
+            "accepted_values": [
+              "Hà"
+            ],
+            "evidence_alternatives": [
+              [
+                "SEG-0013"
+              ]
+            ]
+          },
+          "blocker_severity": {
+            "kind": "value",
+            "accepted_values": [
+              "High"
+            ],
+            "evidence_alternatives": [
+              [
+                "SEG-0013"
+              ]
+            ]
+          }
+        },
+        "evidence_alternatives": [
+          [
+            "SEG-0013",
+            "SEG-0014",
+            "SEG-0018"
+          ]
+        ],
+        "temporal": null
+      }
+    ],
+    "follow_up_items": null,
+    "timeline_events": null
+  },
+  "forbidden_artifacts": [
+    {
+      "forbidden_id": "NEG-01",
+      "module": "decision_log",
+      "content": "Chuyển toàn bộ lưu lượng ngay",
+      "reason": "Chỉ là phương án cân nhắc, đã chọn canary",
+      "source_segment_ids": [
+        "SEG-0005",
+        "SEG-0008"
+      ]
+    },
+    {
+      "forbidden_id": "NEG-02",
+      "module": "open_issues",
+      "content": "Dashboard không hiển thị số liệu replica",
+      "reason": "Đã sửa và kiểm tra",
+      "source_segment_ids": [
+        "SEG-0015"
+      ]
+    },
+    {
+      "forbidden_id": "NEG-03",
+      "module": "meeting_summary",
+      "content": "Lỗi hoàn tiền đã được sửa",
+      "reason": "Chỉ mới giao phân tích",
+      "source_segment_ids": [
+        "SEG-0017",
+        "SEG-0018"
+      ]
+    },
+    {
+      "forbidden_id": "NEG-04",
+      "module": "action_items",
+      "content": "Viết thêm biểu đồ canary riêng",
+      "reason": "Nhắc lại cùng nhiệm vụ dashboard",
+      "source_segment_ids": [
+        "SEG-0019"
+      ]
+    },
+    {
+      "forbidden_id": "NEG-05",
+      "module": "meeting_summary",
+      "content": "Ngày phát hành là 2026-12-08",
+      "reason": "Deadline cấu hình không phải ngày phát hành",
+      "source_segment_ids": [
+        "SEG-0009",
+        "SEG-0020"
+      ]
+    }
+  ],
+  "expected_relationships": [
+    {
+      "kind": "duplicate",
+      "left_id": "ACT-01",
+      "right_id": "ACT-04",
+      "expected_present": false,
+      "rationale": "Hai deliverables khác nhau dù cùng Minh."
+    }
+  ],
+  "annotation": {
+    "author_id": "chatgpt-assisted-draft",
+    "reviewer_id": null,
+    "approved_at": null
+  }
+}

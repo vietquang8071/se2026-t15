@@ -1,0 +1,545 @@
+{
+  "schema_version": "llm05-gold-v1",
+  "case_id": "MEDIUM-03",
+  "request_variant_id": "MEDIUM-03-grouped-en",
+  "transcript_sha256": "3145fd69361b73a6a1d7aad0763ec7d5d1af0461a113b39544f21cffb2f5df26",
+  "modules": {
+    "meeting_summary": {
+      "reference_overview": "The internal sign-in screen will use visible text labels with icons instead of icons alone. The existing authentication flow is retained for the internal release; there is no redesign. Alex committed to updating visible labels, due this Friday. Sophie committed to reviewing English and Vietnamese labels next week. An committed to testing the language selector tomorrow, with high priority. The screen reader does not read the language selector correctly; the cause remains unknown and the blocker is high. The password-field focus order issue has been fixed and confirmed by QA.",
+      "required_facts": [
+        {
+          "fact_id": "FACT-01",
+          "content": "The internal sign-in screen will use visible text labels with icons instead of icons alone.",
+          "material_qualifiers": [
+            "The internal sign-in screen will use visible text labels with icons instead of icons alone."
+          ],
+          "evidence_alternatives": [
+            [
+              "SEG-0005"
+            ]
+          ]
+        },
+        {
+          "fact_id": "FACT-02",
+          "content": "The existing authentication flow is retained for the internal release; there is no redesign.",
+          "material_qualifiers": [
+            "The existing authentication flow is retained for the internal release; there is no redesign."
+          ],
+          "evidence_alternatives": [
+            [
+              "SEG-0012",
+              "SEG-0013"
+            ]
+          ]
+        },
+        {
+          "fact_id": "FACT-03",
+          "content": "Alex committed to updating visible labels, due this Friday.",
+          "material_qualifiers": [],
+          "evidence_alternatives": [
+            [
+              "SEG-0006",
+              "SEG-0018"
+            ]
+          ]
+        },
+        {
+          "fact_id": "FACT-04",
+          "content": "Sophie committed to reviewing English and Vietnamese labels next week.",
+          "material_qualifiers": [],
+          "evidence_alternatives": [
+            [
+              "SEG-0007",
+              "SEG-0019"
+            ]
+          ]
+        },
+        {
+          "fact_id": "FACT-05",
+          "content": "An committed to testing the language selector tomorrow, with high priority.",
+          "material_qualifiers": [],
+          "evidence_alternatives": [
+            [
+              "SEG-0008"
+            ]
+          ]
+        },
+        {
+          "fact_id": "FACT-06",
+          "content": "The screen reader does not read the language selector correctly; the cause remains unknown and the blocker is high.",
+          "material_qualifiers": [
+            "The screen reader does not read the language selector correctly; the cause remains unknown and the blocker is high."
+          ],
+          "evidence_alternatives": [
+            [
+              "SEG-0010",
+              "SEG-0020"
+            ]
+          ]
+        },
+        {
+          "fact_id": "FACT-07",
+          "content": "The password-field focus order issue has been fixed and confirmed by QA.",
+          "material_qualifiers": [],
+          "evidence_alternatives": [
+            [
+              "SEG-0011"
+            ]
+          ]
+        }
+      ],
+      "key_topics": [
+        {
+          "topic_id": "TOPIC-01",
+          "content": "The internal sign-in screen will use visible text labels with icons instead of icons alone.",
+          "material_qualifiers": [
+            "The internal sign-in screen will use visible text labels with icons instead of icons alone."
+          ],
+          "evidence_alternatives": [
+            [
+              "SEG-0005"
+            ]
+          ]
+        },
+        {
+          "topic_id": "TOPIC-02",
+          "content": "The existing authentication flow is retained for the internal release; there is no redesign.",
+          "material_qualifiers": [
+            "The existing authentication flow is retained for the internal release; there is no redesign."
+          ],
+          "evidence_alternatives": [
+            [
+              "SEG-0012",
+              "SEG-0013"
+            ]
+          ]
+        },
+        {
+          "topic_id": "TOPIC-03",
+          "content": "Alex committed to updating visible labels, due this Friday.",
+          "material_qualifiers": [],
+          "evidence_alternatives": [
+            [
+              "SEG-0006",
+              "SEG-0018"
+            ]
+          ]
+        },
+        {
+          "topic_id": "TOPIC-04",
+          "content": "Sophie committed to reviewing English and Vietnamese labels next week.",
+          "material_qualifiers": [],
+          "evidence_alternatives": [
+            [
+              "SEG-0007",
+              "SEG-0019"
+            ]
+          ]
+        },
+        {
+          "topic_id": "TOPIC-05",
+          "content": "An committed to testing the language selector tomorrow, with high priority.",
+          "material_qualifiers": [],
+          "evidence_alternatives": [
+            [
+              "SEG-0008"
+            ]
+          ]
+        },
+        {
+          "topic_id": "TOPIC-06",
+          "content": "The screen reader does not read the language selector correctly; the cause remains unknown and the blocker is high.",
+          "material_qualifiers": [
+            "The screen reader does not read the language selector correctly; the cause remains unknown and the blocker is high."
+          ],
+          "evidence_alternatives": [
+            [
+              "SEG-0010",
+              "SEG-0020"
+            ]
+          ]
+        },
+        {
+          "topic_id": "TOPIC-07",
+          "content": "The password-field focus order issue has been fixed and confirmed by QA.",
+          "material_qualifiers": [],
+          "evidence_alternatives": [
+            [
+              "SEG-0011"
+            ]
+          ]
+        }
+      ],
+      "forbidden_facts": [
+        {
+          "forbidden_id": "SUM-NEG-03",
+          "content": "The app will be released on Friday.",
+          "reason": "Friday is the label-update deadline, not the release date.",
+          "source_segment_ids": [
+            "SEG-0018"
+          ]
+        }
+      ]
+    },
+    "action_items": [
+      {
+        "gold_id": "ACT-01",
+        "core": "Update visible text labels for the internal mobile sign-in controls while preserving the authentication flow",
+        "scope": null,
+        "occurrence": null,
+        "material_conditions": [],
+        "qualification": "pending_commitment",
+        "fields": {
+          "owner": {
+            "kind": "value",
+            "accepted_values": [
+              "Alex"
+            ],
+            "evidence_alternatives": [
+              [
+                "SEG-0006"
+              ]
+            ]
+          },
+          "priority": {
+            "kind": "null",
+            "accepted_values": [],
+            "evidence_alternatives": []
+          },
+          "context": {
+            "kind": "null",
+            "accepted_values": [],
+            "evidence_alternatives": []
+          }
+        },
+        "evidence_alternatives": [
+          [
+            "SEG-0006",
+            "SEG-0018"
+          ]
+        ],
+        "temporal": {
+          "mandatory": true,
+          "default_alternative_index": 0,
+          "alternatives": [
+            {
+              "raw_target": null,
+              "raw_expression": "this Friday",
+              "raw_statement": null,
+              "state": "exact_date",
+              "resolved_date": "2026-12-18",
+              "start_date": null,
+              "end_date": null,
+              "parent_resolution_present": true,
+              "resolution_needs_review": false,
+              "required_review_reasons": [],
+              "evidence_alternatives": [
+                [
+                  "SEG-0006"
+                ]
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "gold_id": "ACT-02",
+        "core": "Review English and Vietnamese labels on the internal sign-in screen",
+        "scope": null,
+        "occurrence": null,
+        "material_conditions": [],
+        "qualification": "pending_commitment",
+        "fields": {
+          "owner": {
+            "kind": "value",
+            "accepted_values": [
+              "Sophie"
+            ],
+            "evidence_alternatives": [
+              [
+                "SEG-0007"
+              ]
+            ]
+          },
+          "priority": {
+            "kind": "null",
+            "accepted_values": [],
+            "evidence_alternatives": []
+          },
+          "context": {
+            "kind": "null",
+            "accepted_values": [],
+            "evidence_alternatives": []
+          }
+        },
+        "evidence_alternatives": [
+          [
+            "SEG-0007",
+            "SEG-0019"
+          ]
+        ],
+        "temporal": {
+          "mandatory": true,
+          "default_alternative_index": 0,
+          "alternatives": [
+            {
+              "raw_target": null,
+              "raw_expression": "next week",
+              "raw_statement": null,
+              "state": "date_range",
+              "resolved_date": null,
+              "start_date": "2026-12-21",
+              "end_date": "2026-12-27",
+              "parent_resolution_present": true,
+              "resolution_needs_review": true,
+              "required_review_reasons": [
+                "date_range_needs_confirmation"
+              ],
+              "evidence_alternatives": [
+                [
+                  "SEG-0007"
+                ]
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "gold_id": "ACT-03",
+        "core": "Retest the language selector using a screen reader",
+        "scope": null,
+        "occurrence": null,
+        "material_conditions": [],
+        "qualification": "pending_commitment",
+        "fields": {
+          "owner": {
+            "kind": "value",
+            "accepted_values": [
+              "An"
+            ],
+            "evidence_alternatives": [
+              [
+                "SEG-0008"
+              ]
+            ]
+          },
+          "priority": {
+            "kind": "value",
+            "accepted_values": [
+              "High"
+            ],
+            "evidence_alternatives": [
+              [
+                "SEG-0008"
+              ]
+            ]
+          },
+          "context": {
+            "kind": "null",
+            "accepted_values": [],
+            "evidence_alternatives": []
+          }
+        },
+        "evidence_alternatives": [
+          [
+            "SEG-0008",
+            "SEG-0020"
+          ]
+        ],
+        "temporal": {
+          "mandatory": true,
+          "default_alternative_index": 0,
+          "alternatives": [
+            {
+              "raw_target": null,
+              "raw_expression": "ngày mai",
+              "raw_statement": null,
+              "state": "exact_date",
+              "resolved_date": "2026-12-15",
+              "start_date": null,
+              "end_date": null,
+              "parent_resolution_present": true,
+              "resolution_needs_review": false,
+              "required_review_reasons": [],
+              "evidence_alternatives": [
+                [
+                  "SEG-0008"
+                ]
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "decision_log": [
+      {
+        "gold_id": "DEC-01",
+        "core": "Use visible text labels together with icons for internal sign-in controls instead of icons alone",
+        "scope": "Internal sign-in screen",
+        "occurrence": null,
+        "material_conditions": [],
+        "qualification": "finalized_active",
+        "fields": {
+          "rationale": {
+            "kind": "value",
+            "accepted_values": [
+              "First-time users need to understand what the controls do"
+            ],
+            "evidence_alternatives": [
+              [
+                "SEG-0005"
+              ]
+            ]
+          },
+          "alternatives_considered": {
+            "kind": "value",
+            "accepted_values": [
+              "Icons only"
+            ],
+            "evidence_alternatives": [
+              [
+                "SEG-0002",
+                "SEG-0005"
+              ]
+            ]
+          }
+        },
+        "evidence_alternatives": [
+          [
+            "SEG-0005"
+          ]
+        ],
+        "temporal": null
+      },
+      {
+        "gold_id": "DEC-02",
+        "core": "Retain the existing authentication flow for the internal release",
+        "scope": "Internal release",
+        "occurrence": null,
+        "material_conditions": [],
+        "qualification": "finalized_active",
+        "fields": {
+          "rationale": {
+            "kind": "value",
+            "accepted_values": [
+              "The release is limited to label updates and accessibility testing, not redesign"
+            ],
+            "evidence_alternatives": [
+              [
+                "SEG-0013"
+              ]
+            ]
+          },
+          "alternatives_considered": {
+            "kind": "value",
+            "accepted_values": [
+              "Single-page flow"
+            ],
+            "evidence_alternatives": [
+              [
+                "SEG-0012",
+                "SEG-0013"
+              ]
+            ]
+          }
+        },
+        "evidence_alternatives": [
+          [
+            "SEG-0013"
+          ]
+        ],
+        "temporal": null
+      }
+    ],
+    "open_issues": [
+      {
+        "gold_id": "ISS-01",
+        "core": "The screen reader does not read the sign-in language selector correctly; the cause remains unknown",
+        "scope": null,
+        "occurrence": null,
+        "material_conditions": [],
+        "qualification": "unresolved",
+        "fields": {
+          "raised_by": {
+            "kind": "value",
+            "accepted_values": [
+              "An"
+            ],
+            "evidence_alternatives": [
+              [
+                "SEG-0010"
+              ]
+            ]
+          },
+          "blocker_severity": {
+            "kind": "value",
+            "accepted_values": [
+              "High"
+            ],
+            "evidence_alternatives": [
+              [
+                "SEG-0010"
+              ]
+            ]
+          }
+        },
+        "evidence_alternatives": [
+          [
+            "SEG-0010",
+            "SEG-0020"
+          ]
+        ],
+        "temporal": null
+      }
+    ],
+    "follow_up_items": null,
+    "timeline_events": null
+  },
+  "forbidden_artifacts": [
+    {
+      "forbidden_id": "NEG-01",
+      "module": "open_issues",
+      "content": "The password-field focus order issue remains open",
+      "reason": "It was fixed and confirmed by QA",
+      "source_segment_ids": [
+        "SEG-0003",
+        "SEG-0011"
+      ]
+    },
+    {
+      "forbidden_id": "NEG-02",
+      "module": "decision_log",
+      "content": "Replace the authentication flow with a single-page flow",
+      "reason": "The proposal was not approved",
+      "source_segment_ids": [
+        "SEG-0012",
+        "SEG-0013"
+      ]
+    },
+    {
+      "forbidden_id": "NEG-03",
+      "module": "meeting_summary",
+      "content": "Release the app on Friday",
+      "reason": "Friday is the label-update deadline",
+      "source_segment_ids": [
+        "SEG-0018"
+      ]
+    },
+    {
+      "forbidden_id": "NEG-04",
+      "module": "action_items",
+      "content": "Sophie will review translations for the entire application",
+      "reason": "The commitment is limited to the sign-in screen",
+      "source_segment_ids": [
+        "SEG-0007",
+        "SEG-0019"
+      ]
+    }
+  ],
+  "expected_relationships": [],
+  "annotation": {
+    "author_id": "chatgpt-assisted-draft",
+    "reviewer_id": null,
+    "approved_at": null
+  }
+}
