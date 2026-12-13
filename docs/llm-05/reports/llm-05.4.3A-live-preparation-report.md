@@ -34,7 +34,7 @@ The table below records the initial 05.4.3A preparation, not the subsequent corr
 
 ### Correction validation and gate status
 
-The correction starts at commit `21d6115`; the tested correction is the working tree to be committed. `uv sync --locked --extra test --python 3.12` passed (30 packages resolved, 27 checked). `uv run --locked --extra test pytest -q` passed **3314 tests in 705.59 seconds**. The focused evaluation suite passed 38 tests in 90.53 seconds; both validators passed (16 historical cases and 21 V4 requests with four synthetic probes). Scripted preflight recorded runtime SHA `5b2dd449f0e0369932c29360bba63334aae00d6491905c009fba7bfaad316ce9` against base `21d6115` with `worktree_clean=false` and source SHA `7b36d7a45121fe54a2ed34013b735cfbe13fce6b5ed3b6de8d84c4582ae2e160`. This is not a live freeze. CI is pending.
+The correction starts at commit `21d6115`; local tests ran on the working tree subsequently committed as `10adffd837a7236e30daea6436b833e719b3f886`. `uv sync --locked --extra test --python 3.12` passed (30 packages resolved, 27 checked). `uv run --locked --extra test pytest -q` passed **3314 tests in 705.59 seconds**. The focused evaluation suite passed 38 tests in 90.53 seconds; both validators passed (16 historical cases and 21 V4 requests with four synthetic probes). Scripted preflight recorded runtime SHA `5b2dd449f0e0369932c29360bba63334aae00d6491905c009fba7bfaad316ce9` against base `21d6115` with `worktree_clean=false` and source SHA `7b36d7a45121fe54a2ed34013b735cfbe13fce6b5ed3b6de8d84c4582ae2e160`. This is not a live freeze. CI #84 passed on the correction commit, as recorded below.
 
 | Gate | Scope | Status | Expected and observed evidence | Runtime SHA / evaluation fingerprint | Reviewer / reviewed at |
 |---|---|---|---|---|---|
@@ -46,11 +46,13 @@ The correction starts at commit `21d6115`; the tested correction is the working 
 | G06 | Offline evidence | passed | Lifecycle, absence, relationships and publication tests passed in the full suite. | Scripted SHA above / null | null / null |
 | G07 | Offline security and provenance | passed | Injection, isolation, failures and cancellation tests passed in the full suite. | Scripted SHA above / null | null / null |
 | G08 | Offline configuration | passed | Profile, settings, provider, provenance and usage tests passed in the full suite and focused evaluation suite. | Scripted SHA above / null | null / null |
-| G09 | CI | pending | Locked local tests and both validators passed; CI against the correction commit has not yet been observed. | Scripted SHA above / null | null / null |
+| G09 | CI | passed | Locked local tests and both validators passed; [CI #84](https://github.com/vietquang8071/se2026-t15/actions/runs/49068428626) passed on `10adffd837a7236e30daea6436b833e719b3f886`. | Scripted SHA above / null | null / null |
+
+The tested working tree was committed as `10adffd837a7236e30daea6436b833e719b3f886`. CI #84 completed successfully on that exact commit: `ci-web`, `ci-api`, `ci-app-integration`, `ci-audio`, and `ci-llm` all passed. This subsequent documentation-only evidence update is not the CI-tested commit.
 
 Coverage includes Grouped, six-case Combined and four-probe adapter composition through MockTransport; strict request settings and no gold leakage; telemetry persistence and offline restore; settings/capability mismatches including exact variant/runtime binding; phase mismatch before calls; insufficient generation reservation; cost exhaustion; unknown-cost stop; replay across result directories; failed stage and HTTP error hash without retry; cancellation persistence as a distinct terminal outcome; and historical runner compatibility. The live preflight emitted `ready=false` and made no provider request.
 
-The full locked `pytest -q` suite and GitHub CI were **not** rerun for these changes. The offline acceptance gates must be revalidated on a clean committed revision before any live phase. No live inference, API spending, fresh holdout access, or production activation occurred.
+The initial 05.4.3A preparation did not rerun the full suite or CI; the later correction results and CI evidence are recorded above. No live inference, API spending, fresh holdout access, or production activation occurred.
 
 ## Effective configuration and timeout review
 
@@ -95,7 +97,7 @@ Remaining blockers:
 
 1. LP-01–LP-07 are owner-approved; no dollar limit, capability schema approval, capability evidence, or per-phase authorization exists. The test-only authorizations and attestations are synthetic fixtures, not approvals.
 2. Confirm the restricted OpenRouter account/key restrictions; exact model availability; planned input/context capacity; 16384-token output support for Combined phases; JSON mode; route; pricing bound; reasoning telemetry; privacy/retention; and external timeout/cancellation behavior.
-3. Re-run the full LLM-05.4.2 offline acceptance suite and required CI on the clean committed implementation before any smoke. Targeted tests here do not revalidate G01–G09.
+3. Revalidate offline gates and CI if the executable or evaluation inputs change after `10adffd`. The documentation-only record of CI evidence is not itself the CI-tested revision.
 4. CR-19 holdout custody and fresh data remain inaccessible and unresolved. CR-21 Combined safety acceptance remains pending and requires reviewed comparison evidence. No D15 or G10 claim follows from these preparations.
 
-**Smoke readiness: blocked.** MockTransport confirms the software path only. Live smoke remains blocked by the dirty worktree, currently absent credentials and mismatched defaults, missing external capability evidence, pending owner approval, unconfirmed account restrictions, and absent smoke authorization. Production remains TEMPORAL by default; no profile, public endpoint, or activation policy changed.
+**Smoke readiness: blocked.** MockTransport confirms the software path only. Non-generating live preflight on clean commit `10adffd` found absent credentials, mismatched model and timeout defaults, missing external capability evidence, and absent phase authorization. Account restrictions, capability schema approval and model-specific tokenizer/framing evidence remain unverified. Production remains TEMPORAL by default; no profile, public endpoint, or activation policy changed.
