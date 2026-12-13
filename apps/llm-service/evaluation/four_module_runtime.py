@@ -90,6 +90,12 @@ class Script:
                 or not self.ledger.allowed(self.variant, index)):
             self.ledger.stopped = True
             raise Stopped()
+        capacity = self.ledger.capacity_attestation
+        input_bound = (len(request.model_dump_json().encode('utf-8')) * capacity.input_tokens_per_utf8_byte
+                       + capacity.input_framing_tokens)
+        if input_bound > capacity.stage_input_token_bounds[self.stages[index]]:
+            self.ledger.stopped = True
+            raise Stopped()
         if monotonic() >= self.deadline:
             self.ledger.stopped = True
             raise Stopped()
@@ -115,6 +121,7 @@ class Script:
                     response_sha256=sha256(result.content.encode('utf-8')).hexdigest(),
                     provider_seconds=monotonic() - self.stage_start,
                     completed_at=datetime.now(timezone.utc).isoformat())
+        self._check_cost_bound(call)
         if result.model_id != MODEL:
             self.ledger.incompatible = True
             raise ValueError('Unexpected live model.')
@@ -136,6 +143,13 @@ class Script:
                     transport_completed=getattr(error, 'http_status', None) is not None or observations is not None,
                     provider_seconds=monotonic() - self.stage_start,
                     completed_at=datetime.now(timezone.utc).isoformat())
+        self._check_cost_bound(call)
+
+    def _check_cost_bound(self, call):
+        cost, bound = call.get('actual_cost_usd'), self.ledger.attested_cost_bound
+        if cost is not None and bound is not None and cost > bound:
+            call['attested_cost_bound_exceeded'] = True
+            self.ledger.stopped = True
 
     async def generate(self, value):
         if self.provider is not None:

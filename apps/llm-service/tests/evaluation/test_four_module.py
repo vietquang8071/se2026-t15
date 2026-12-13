@@ -378,7 +378,12 @@ def capability_attestation(phase='smoke', planned_variant_ids=None):
         attested_by='synthetic-test', attested_at=datetime.now(timezone.utc), model_id=MODEL,
         phase=phase, planned_variant_ids=planned_variant_ids,
         runtime_sha256=fingerprint(runtime_identity('live', live_settings())),
-        context_window_tokens=65536, max_output_tokens=16384, max_generation_cost_bound_usd=0.25,
+        context_window_tokens=1048576, max_output_tokens=16384, max_generation_cost_bound_usd=0.25,
+        input_tokens_per_utf8_byte=1, input_framing_tokens=0,
+        stage_input_token_bounds={stage: 800000 for strategy in
+            (('probe',) if phase == 'probes' else ('combined',) if phase == 'combined'
+             else ('grouped', 'combined') if phase == 'paired' else ('grouped',)) for stage in STAGES[strategy]},
+        tokenizer_bound_evidence=evidence,
         model_availability=evidence, context_capacity=evidence, json_object_mode=evidence,
         provider_routing=evidence, pricing=evidence, reasoning_behavior=evidence,
         privacy_retention=evidence, timeout_compatibility=evidence)
@@ -411,6 +416,13 @@ def test_live_mocktransport_uses_openrouter_adapter_and_persists_telemetry(tmp_p
     mark_live_test_revision_clean(monkeypatch)
     settings = live_settings()
     attestation = capability_attestation()
+    too_large = attestation.model_copy(update={'stage_input_token_bounds':
+        dict(attestation.stage_input_token_bounds, verification=attestation.context_window_tokens)})
+    assert 'Attested stage input and output budgets exceed context capacity.' in live_preflight(
+        settings, too_large, 'smoke')
+    missing_stage = attestation.model_copy(update={'stage_input_token_bounds': {'group_a': 1}})
+    assert 'Capability evidence must bound the complete input of every planned stage.' in live_preflight(
+        settings, missing_stage, 'smoke')
     sha = fingerprint(attestation.model_dump(mode='json'))
     freeze, jobs = plan('smoke', execution_mode='live', settings=settings, capability_sha256=sha)
     auth = live_authorization(freeze, attestation)
@@ -512,15 +524,14 @@ def test_live_probes_use_openrouter_adapter_for_each_verifier_call(tmp_path, mon
 
 def test_live_preflight_is_non_generating_and_fails_closed_without_attestation():
     settings = live_settings()
-    assert live_preflight(settings, None, 'smoke') == ['External capability attestation is missing.']
+    assert 'External capability attestation is missing.' in live_preflight(settings, None, 'smoke')
     assert live_preflight(settings, capability_attestation(), 'smoke') == []
     grouped_capacity = capability_attestation().model_copy(update={'max_output_tokens': 12288})
     assert live_preflight(settings, grouped_capacity, 'smoke') == []
     combined_capacity = capability_attestation('combined', ['EASY-01-combined']).model_copy(
         update={'max_output_tokens': 12288})
-    assert live_preflight(settings, combined_capacity, 'combined') == [
-        'Attested output capacity does not cover the 16384-token planned stage cap.'
-    ]
+    assert 'Attested output capacity does not cover the 16384-token planned stage cap.' in live_preflight(
+        settings, combined_capacity, 'combined')
     attestation = capability_attestation()
     assert 'Capability attestation variants do not match the plan.' in live_preflight(
         settings, attestation, 'smoke', ['different-variant'], attestation.runtime_sha256)
@@ -534,6 +545,29 @@ def test_live_preflight_is_non_generating_and_fails_closed_without_attestation()
     assert live_preflight(bad, capability_attestation(), 'smoke')
 
 
+@pytest.mark.parametrize(('stage', 'expected_calls'), [('group_b', 1), ('verification', 2)])
+def test_live_dynamic_stage_input_bound_blocks_before_provider_call(tmp_path, monkeypatch, stage, expected_calls):
+    mark_live_test_revision_clean(monkeypatch)
+    settings = live_settings()
+    original = capability_attestation()
+    attestation = original.model_copy(update={'stage_input_token_bounds':
+        dict(original.stage_input_token_bounds, **{stage: 1})})
+    sha = fingerprint(attestation.model_dump(mode='json'))
+    freeze, jobs = plan('smoke', execution_mode='live', settings=settings, capability_sha256=sha)
+    auth = live_authorization(freeze, attestation)
+    calls = []
+
+    def handler(request):
+        calls.append(request)
+        return live_http_response(A if len(calls) == 1 else B)
+
+    folder = asyncio.run(run(tmp_path/'results', freeze, jobs, auth, settings=settings,
+        capability_attestation=attestation, transport_factory=lambda: httpx.MockTransport(handler),
+        replay_dir=tmp_path/'replay'))
+    _, records = restore(folder)
+    assert len(calls) == expected_calls and records['EASY-01-grouped']['outcome'] == 'authorization_stopped'
+
+
 def test_live_cli_preflight_reports_pending_without_calling_provider(monkeypatch, capsys):
     from evaluation.four_module_runner import main
     monkeypatch.delenv('OPENROUTER_API_KEY', raising=False)
@@ -543,6 +577,26 @@ def test_live_cli_preflight_reports_pending_without_calling_provider(monkeypatch
     assert not result['prerequisites']['ready']
     assert any('credential' in item.lower() for item in result['prerequisites']['blockers'])
     assert any('authorization' in item.lower() for item in result['prerequisites']['blockers'])
+
+
+def test_live_cli_preflight_rejects_insufficient_first_stage_budget(tmp_path, monkeypatch, capsys):
+    from evaluation.four_module_runner import main
+    mark_live_test_revision_clean(monkeypatch)
+    settings = live_settings()
+    monkeypatch.setattr('evaluation.four_module_runner.Settings', lambda **kwargs: settings)
+    attestation = capability_attestation()
+    sha = fingerprint(attestation.model_dump(mode='json'))
+    freeze, _ = plan('smoke', execution_mode='live', settings=settings, capability_sha256=sha)
+    auth = live_authorization(freeze, attestation, spend_limit_usd=0.1)
+    capability_path, auth_path = tmp_path/'capability.json', tmp_path/'auth.json'
+    capability_path.write_text(attestation.model_dump_json())
+    auth_path.write_text(auth.model_dump_json())
+    monkeypatch.setattr('sys.argv', ['runner', 'preflight', 'smoke', '--mode', 'live',
+        '--capability-attestation', str(capability_path), '--authorization', str(auth_path)])
+    main()
+    result = json.loads(capsys.readouterr().out)
+    assert not result['prerequisites']['ready']
+    assert any('Authorization limits' in item for item in result['prerequisites']['blockers'])
 
 
 @pytest.mark.parametrize(('cost', 'limit', 'expected_calls', 'expected_outcome'), [
@@ -652,6 +706,31 @@ def test_live_failed_stage_is_persisted_without_retry(tmp_path, monkeypatch):
     call, = row['calls']
     assert call['stage'] == 'group_a' and call['transport_completed']
     assert call['actual_cost_usd'] == 0.05 and not call['stage_completed']
+
+
+@pytest.mark.parametrize('violation_stage', [1, 3])
+def test_live_cost_bound_violation_stops_future_calls_and_is_recorded(tmp_path, monkeypatch, violation_stage):
+    mark_live_test_revision_clean(monkeypatch)
+    settings = live_settings()
+    attestation = capability_attestation()
+    sha = fingerprint(attestation.model_dump(mode='json'))
+    freeze, jobs = plan('smoke', execution_mode='live', settings=settings, capability_sha256=sha)
+    auth = live_authorization(freeze, attestation)
+    replies = iter([A, B, V['content']])
+    calls = []
+
+    def handler(request):
+        calls.append(request)
+        return live_http_response(next(replies), cost=0.30 if len(calls) == violation_stage else 0.05)
+
+    folder = asyncio.run(run(tmp_path/'results', freeze, jobs, auth, settings=settings,
+        capability_attestation=attestation, transport_factory=lambda: httpx.MockTransport(handler),
+        replay_dir=tmp_path/'replay'))
+    _, records = restore(folder)
+    row = records['EASY-01-grouped']
+    assert len(calls) == violation_stage
+    assert row['calls'][-1]['attested_cost_bound_exceeded'] is True
+    assert row['calls'][-1]['actual_cost_usd'] == 0.30
 
 
 def test_live_provider_error_persists_http_status_and_raw_response_hash(tmp_path, monkeypatch):

@@ -76,6 +76,10 @@ class CapabilityAttestation(BaseModel):
     context_window_tokens: PositiveInt
     max_output_tokens: PositiveInt
     max_generation_cost_bound_usd: float = Field(gt=0)
+    input_tokens_per_utf8_byte: PositiveInt
+    input_framing_tokens: int = Field(ge=0)
+    stage_input_token_bounds: dict[str, PositiveInt]
+    tokenizer_bound_evidence: CapabilityEvidence
     model_availability: CapabilityEvidence
     context_capacity: CapabilityEvidence
     json_object_mode: CapabilityEvidence
@@ -202,8 +206,8 @@ class Authorization(BaseModel):
 
 def load_capability_attestation(path):
     raw = external(path).read_bytes()
-    value = decode(raw)
-    attestation = CapabilityAttestation.model_validate(value)
+    decode(raw)
+    attestation = CapabilityAttestation.model_validate_json(raw)
     return attestation, fingerprint(attestation.model_dump(mode='json'))
 
 
@@ -234,6 +238,12 @@ def live_preflight(settings, attestation, phase, planned_variant_ids=None, runti
             'paired': ('grouped', 'combined'), 'combined': ('combined',), 'probes': ('probe',),
         }
         required_output_tokens = max(CAPS[stage] for strategy in strategies[phase] for stage in STAGES[strategy])
+        required_stages = {stage for strategy in strategies[phase] for stage in STAGES[strategy]}
+        if set(attestation.stage_input_token_bounds) != required_stages:
+            blockers.append('Capability evidence must bound the complete input of every planned stage.')
+        elif any(attestation.stage_input_token_bounds[stage] + CAPS[stage] > attestation.context_window_tokens
+                 for stage in required_stages):
+            blockers.append('Attested stage input and output budgets exceed context capacity.')
         if attestation.phase != phase:
             blockers.append('Capability attestation phase does not match the plan.')
         if planned_variant_ids is not None and attestation.planned_variant_ids != planned_variant_ids:
@@ -263,6 +273,7 @@ class Ledger:
         if auth.execution_mode == 'live' and (not auth.live_policy_approval_ref or not auth.capability_attestation_sha256):
             raise ValueError('Live authorization is blocked pending approved policy and capability evidence.')
         self.incompatible = False
+        self.attested_cost_bound = None
         self.frozen_hash = fingerprint(freeze)
         self.freeze = freeze
         self.settings = settings
@@ -360,6 +371,9 @@ async def run(root, freeze, jobs, auth, scripts=None, *, settings=None,
     if expected != freeze or expected_jobs != jobs:
         raise ValueError('Runtime or job mismatch.')
     ledger = Ledger(auth, freeze, settings=settings)
+    if capability_attestation is not None:
+        ledger.attested_cost_bound = capability_attestation.max_generation_cost_bound_usd
+        ledger.capacity_attestation = capability_attestation
     folder = external(root)/auth.authorization_id
     _claim_replay_slot(auth, freeze, replay_dir)
     folder.mkdir(mode=0o700, parents=True, exist_ok=False)
@@ -550,7 +564,8 @@ def main():
                         first_variant = freeze['planned_variant_ids'][0]
                         first_stage_count = len(STAGES[freeze['entries'][first_variant]['strategy']])
                         if (attestation is None or auth.stage_bound_usd < attestation.max_generation_cost_bound_usd
-                                or auth.max_generations < first_stage_count):
+                                or auth.max_generations < first_stage_count
+                                or auth.spend_limit_usd < auth.stage_bound_usd):
                             blockers.append('Authorization limits do not cover the attested bound and first invocation plan.')
                     except Exception as exc:
                         blockers.append(f'Live authorization check failed: {getattr(exc, "message", str(exc))}')

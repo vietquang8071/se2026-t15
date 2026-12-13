@@ -21,6 +21,8 @@
 
 The following checks were run from `apps/llm-service` against the current uncommitted implementation. All provider-path tests use synthetic providers or `httpx.MockTransport`; none contacted OpenRouter.
 
+The table below records the initial 05.4.3A preparation, not the subsequent correction. Correction evidence and gates are recorded separately below.
+
 | Command | Result |
 |---|---|
 | `uv run --locked --extra test python -m pytest -q tests/evaluation/test_four_module.py tests/evaluation/test_deepseek_runner.py tests/unit/providers/test_openrouter.py tests/unit/services/test_grouped_factory.py tests/integration/test_grouped_execution.py` | **213 passed** in 75.22s |
@@ -29,6 +31,22 @@ The following checks were run from `apps/llm-service` against the current uncomm
 | `uv run --locked --extra test python -m evaluation.four_module_runner preflight smoke --mode live` | Non-generating; correctly **blocked** on missing credential and capability evidence, wrong model/timeouts, dirty worktree and absent phase authorization |
 | `test_live_cli_preflight_reports_pending_without_calling_provider` | **1 passed**; no provider call |
 | `git diff --check` | Passed |
+
+### Correction validation and gate status
+
+The correction starts at commit `21d6115`; the tested correction is the working tree to be committed. `uv sync --locked --extra test --python 3.12` passed (30 packages resolved, 27 checked). `uv run --locked --extra test pytest -q` passed **3314 tests in 705.59 seconds**. The focused evaluation suite passed 38 tests in 90.53 seconds; both validators passed (16 historical cases and 21 V4 requests with four synthetic probes). Scripted preflight recorded runtime SHA `5b2dd449f0e0369932c29360bba63334aae00d6491905c009fba7bfaad316ce9` against base `21d6115` with `worktree_clean=false` and source SHA `7b36d7a45121fe54a2ed34013b735cfbe13fce6b5ed3b6de8d84c4582ae2e160`. This is not a live freeze. CI is pending.
+
+| Gate | Scope | Status | Expected and observed evidence | Runtime SHA / evaluation fingerprint | Reviewer / reviewed at |
+|---|---|---|---|---|---|
+| G01 | Offline contract | passed | Public contract tests in the locked full suite passed. | Scripted SHA above / null | null / null |
+| G02 | Offline compatibility | passed | LEGACY/TEMPORAL tests and production default checks passed in the full suite. | Scripted SHA above / null | null / null |
+| G03 | Offline four modules | passed | Grouped behavior and publication tests passed in the full suite. | Scripted SHA above / null | null / null |
+| G04 | Offline module subsets | passed | Full suite covers 15 supported masks, 37 fake generations and 48 rejected masks. | Scripted SHA above / null | null / null |
+| G05 | Offline temporal | passed | Applicable canonical matrix passed; N09 Follow-up and X13 remain deferred. | Scripted SHA above / null | null / null |
+| G06 | Offline evidence | passed | Lifecycle, absence, relationships and publication tests passed in the full suite. | Scripted SHA above / null | null / null |
+| G07 | Offline security and provenance | passed | Injection, isolation, failures and cancellation tests passed in the full suite. | Scripted SHA above / null | null / null |
+| G08 | Offline configuration | passed | Profile, settings, provider, provenance and usage tests passed in the full suite and focused evaluation suite. | Scripted SHA above / null | null / null |
+| G09 | CI | pending | Locked local tests and both validators passed; CI against the correction commit has not yet been observed. | Scripted SHA above / null | null / null |
 
 Coverage includes Grouped, six-case Combined and four-probe adapter composition through MockTransport; strict request settings and no gold leakage; telemetry persistence and offline restore; settings/capability mismatches including exact variant/runtime binding; phase mismatch before calls; insufficient generation reservation; cost exhaustion; unknown-cost stop; replay across result directories; failed stage and HTTP error hash without retry; cancellation persistence as a distinct terminal outcome; and historical runner compatibility. The live preflight emitted `ready=false` and made no provider request.
 
@@ -60,6 +78,12 @@ Phases are `smoke` (1 Grouped request, 3 generations), `grouped` (21/63), `paire
 
 ## Proposed implementation details and remaining approvals
 
+Owner-approved policies for this correction: LP-01 unknown incurred cost blocks subsequent invocations; LP-02 a charge exceeding the attested bound invalidates that assumption and blocks subsequent invocations; LP-03 reserve the full planned generation allowance before each request; LP-04 consumed authorization is never released after failure, timeout, or cancellation; LP-05 durable exclusive replay protection uses one designated host, account and state directory; LP-06 capability evidence must bind the exact runtime and phase; LP-07 each phase requires explicit authorization and an owner-approved policy reference. The replay ledger is local, not a distributed quota or provider billing cap.
+
+Correction: capability evidence supplies a model-specific conservative token-per-UTF-8-byte bound, framing allowance and full input bounds per planned stage. Preflight checks each input bound plus its output budget against the attested context. Before each call, the runner measures the complete serialized rendered provider request, including dynamic hints and verifier claims, against the corresponding input bound. This relies on independently substantiated tokenizer and upstream framing evidence; an operator must not invent these values. The runner does not authenticate the evidence. An observed charge exceeding the attested bound marks the call and invalidates further invocations, including when observed on the final stage; the report counts violations. Preflight checks first-stage spending and full request generation reservation.
+
+Public, non-generating research: [OpenRouter model listing](https://openrouter.ai/deepseek/deepseek-v4.1-flash-1017?view=api) advertises a 1,048,576 token context and structured output; [OpenRouter's data processing agreement](https://openrouter.ai/assets/data-processing-agreement.pdf) describes conditional zero-data-retention routing. These listings do not establish the actual account, selected upstream route, tokenizer bound, privacy settings, pricing bound or completion capacity for the planned requests. The owner must provide verifiable phase-bound evidence and a separate smoke authorization.
+
 These implementation choices follow TC-10.12/CR-12 conservatively; they are not a spending authorization or acceptance decision.
 
 - A request reserves all its planned application generations before stage one. No call allowance or authorization is released after timeout, failure, cancellation, or an unknown charge. The runner counts a call immediately before `client.post`, after local configuration and transport setup.
@@ -69,7 +93,7 @@ These implementation choices follow TC-10.12/CR-12 conservatively; they are not 
 
 Remaining blockers:
 
-1. No owner-approved live billing policy or dollar limit, capability schema approval, capability evidence, or per-phase authorization exists. The test-only authorizations and attestations are synthetic fixtures, not approvals.
+1. LP-01–LP-07 are owner-approved; no dollar limit, capability schema approval, capability evidence, or per-phase authorization exists. The test-only authorizations and attestations are synthetic fixtures, not approvals.
 2. Confirm the restricted OpenRouter account/key restrictions; exact model availability; planned input/context capacity; 16384-token output support for Combined phases; JSON mode; route; pricing bound; reasoning telemetry; privacy/retention; and external timeout/cancellation behavior.
 3. Re-run the full LLM-05.4.2 offline acceptance suite and required CI on the clean committed implementation before any smoke. Targeted tests here do not revalidate G01–G09.
 4. CR-19 holdout custody and fresh data remain inaccessible and unresolved. CR-21 Combined safety acceptance remains pending and requires reviewed comparison evidence. No D15 or G10 claim follows from these preparations.

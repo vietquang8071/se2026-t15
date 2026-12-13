@@ -79,6 +79,10 @@ Capability evidence currently uses this provisional strict shape; complete every
   "context_window_tokens": 0,
   "max_output_tokens": 0,
   "max_generation_cost_bound_usd": 0.0,
+  "input_tokens_per_utf8_byte": 0,
+  "input_framing_tokens": 0,
+  "stage_input_token_bounds": {"group_a": 0, "group_b": 0, "verification": 0},
+  "tokenizer_bound_evidence": {"source_ref": "<model-specific evidence>", "observation": "<upper bound including provider framing>"},
   "model_availability": {"source_ref": "<ref>", "observation": "<verified fact>"},
   "context_capacity": {"source_ref": "<ref>", "observation": "<planned prompts fit>"},
   "json_object_mode": {"source_ref": "<ref>", "observation": "<verified fact>"},
@@ -90,7 +94,9 @@ Capability evidence currently uses this provisional strict shape; complete every
 }
 ```
 
-All zero values above are invalid placeholders. This nested schema is provisional under §11.4 and requires owner approval before live use.
+The zero capacity, token-rate, stage-bound and cost values above are invalid placeholders. A zero framing allowance is permitted only when the evidence supports it. This nested schema is provisional under §11.4 and requires owner approval before live use.
+
+The operator must establish a conservative model-specific upper bound for tokens per UTF-8 byte of the complete serialized `ProviderRequest`, plus any provider framing tokens. Stage input bounds cover the full rendered prompt, including dynamic hints and claim inventories. Each planned input bound plus its output cap must fit the attested context window. Immediately before every live invocation the runner applies this bound to the actual rendered request; a request exceeding its stage bound stops without a provider call. The runner cannot independently authenticate operator evidence or verify upstream framing. Leave the phase blocked if those bounds cannot be substantiated.
 
 #### Non-generating preflight and live execution
 

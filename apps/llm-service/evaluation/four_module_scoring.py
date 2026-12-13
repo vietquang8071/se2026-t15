@@ -397,6 +397,7 @@ def operations(rows):
         truncation=ratio(sum(call.get('finish_category')=='length' for call in calls),len(calls)),
         seconds=stats([row['seconds'] for row in attempted if type(row.get('seconds')) in (int, float) and isfinite(row['seconds'])]),stage_seconds={k:stats(v) for k,v in stages.items()},
         actual_cost_usd=total(costs),unknown_charges=costs.count(None),
+        attested_cost_bound_violations=sum(call.get('attested_cost_bound_exceeded', False) for call in calls),
         known_cost_usd=total([c for c in costs if c is not None]),
         cost_per_request=total(costs)/len(attempted) if attempted and total(costs) is not None else None,
         **{key:total([(call.get('usage') or {}).get(key) for call in calls]) for key in ('input_tokens','output_tokens')})
@@ -532,7 +533,7 @@ def report(jobs,records,reviews):
                                     for n in groups[a]+groups[b]))
                 deltas[key]['latency_'+stat] = after['seconds'][stat]-before['seconds'][stat] if complete else None
     rubric = decode(RUBRIC.read_bytes())
-    return dict(scope='supplemental-scripted-only', pending_review=pending,
+    return dict(scope='supplemental-development', pending_review=pending,
         incomplete=bool(pending or any(row['outcome']!='completed' for row in records.values())),
         acceptance_enabled=False, rubric_thresholds={k:v for k,v in rubric.items() if k.endswith('_thresholds')},
         evaluation_fingerprint=fingerprint(dict(schema_version='llm05-evaluation-v1',
