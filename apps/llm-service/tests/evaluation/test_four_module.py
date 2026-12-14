@@ -9,7 +9,7 @@ import pytest
 from pydantic import SecretStr
 
 from app.core.config import Settings
-from evaluation.four_module_runner import (Authorization, CapabilityAttestation, CapabilityEvidence,
+from evaluation.four_module_runner import (Authorization,
     fingerprint, live_preflight, plan, restore, run, runtime_identity)
 from evaluation.four_module_runtime import MODEL, STAGES, prepare
 
@@ -148,6 +148,32 @@ def test_authorization_identity(tmp_path):
         with pytest.raises(ValueError):
             asyncio.run(run(tmp_path,freeze,jobs,authorization(freeze,**change),{}))
     assert not list(tmp_path.iterdir())
+
+
+def test_restore_historical_scripted_freeze_without_mode_fields(tmp_path):
+    from evaluation.four_module_data import digest
+    freeze, jobs = plan('smoke')
+    auth = authorization(freeze)
+    folder = asyncio.run(run(tmp_path, freeze, jobs, auth,
+        {next(iter(jobs)): [result(A), result(B), V]}))
+    old_freeze = json.loads((folder/'freeze.json').read_text())
+    old_freeze.pop('execution_mode')
+    old_freeze.pop('capability_attestation_sha256')
+    (folder/'freeze.json').write_text(json.dumps(old_freeze))
+    saved_auth = json.loads((folder/'authorization.json').read_text())
+    saved_auth['plan_sha256'] = fingerprint(old_freeze)
+    for field in ('execution_mode', 'capability_attestation_sha256', 'capability_evidence_sha256',
+                  'privacy_evidence_ref', 'account_evidence_ref', 'account_limit_remaining_usd',
+                  'billing_scope_confirmed', 'live_policy_approval_ref'):
+        saved_auth.pop(field, None)
+    (folder/'authorization.json').write_text(json.dumps(saved_auth))
+    index = json.loads((folder/'index.json').read_text())
+    index['plan_sha256'] = fingerprint(old_freeze)
+    index['authorization_sha256'] = digest(folder/'authorization.json')
+    index.pop('capability_attestation_sha256', None)
+    (folder/'index.json').write_text(json.dumps(index))
+    _, records = restore(folder)
+    assert next(iter(records.values()))['outcome'] == 'completed'
 
 
 def test_malformed_and_unknown_timeout(tmp_path):
@@ -371,22 +397,13 @@ def live_settings():
 
 
 def capability_attestation(phase='smoke', planned_variant_ids=None):
-    evidence = CapabilityEvidence(source_ref='test-only', observation='synthetic MockTransport fixture')
-    if planned_variant_ids is None:
-        planned_variant_ids = ['EASY-01-grouped'] if phase == 'smoke' else ['VP-01', 'VP-02', 'VP-03', 'VP-04']
-    return CapabilityAttestation(schema_version='llm05-openrouter-capabilities-v1',
-        attested_by='synthetic-test', attested_at=datetime.now(timezone.utc), model_id=MODEL,
-        phase=phase, planned_variant_ids=planned_variant_ids,
-        runtime_sha256=fingerprint(runtime_identity('live', live_settings())),
-        context_window_tokens=1048576, max_output_tokens=16384, max_generation_cost_bound_usd=0.25,
-        input_tokens_per_utf8_byte=1, input_framing_tokens=0,
-        stage_input_token_bounds={stage: 800000 for strategy in
-            (('probe',) if phase == 'probes' else ('combined',) if phase == 'combined'
-             else ('grouped', 'combined') if phase == 'paired' else ('grouped',)) for stage in STAGES[strategy]},
-        tokenizer_bound_evidence=evidence,
-        model_availability=evidence, context_capacity=evidence, json_object_mode=evidence,
-        provider_routing=evidence, pricing=evidence, reasoning_behavior=evidence,
-        privacy_retention=evidence, timeout_compatibility=evidence)
+    from evaluation.four_module_runner import _metadata_evidence
+    metadata = {'data': {'id': MODEL, 'endpoints': [{
+        'model_id': MODEL, 'context_length': 100000, 'max_completion_tokens': 20000,
+        'supported_parameters': ['response_format', 'temperature', 'max_tokens'],
+        'supports_implicit_caching': False,
+        'pricing': {'prompt': '0.000001', 'completion': '0.000001'}}]}}
+    return _metadata_evidence(json.dumps(metadata), phase, runtime_identity('live', live_settings()))
 
 
 def live_authorization(freeze, attestation, **changes):
@@ -396,7 +413,9 @@ def live_authorization(freeze, attestation, **changes):
         plan_sha256=fingerprint(freeze), max_cases=1, max_generations=3, spend_limit_usd=10.0,
         stage_bound_usd=0.25, account_limit_confirmed=True, hard_cap_enforced_by_runner=False,
         execution_mode='live', scripted_only=None,
-        capability_attestation_sha256=fingerprint(attestation.model_dump(mode='json')),
+        capability_evidence_sha256=fingerprint(attestation),
+        privacy_evidence_ref='synthetic-privacy', account_evidence_ref='synthetic-account',
+        account_limit_remaining_usd=10.0, billing_scope_confirmed=True,
         live_policy_approval_ref='synthetic-test-only') | changes))
 
 
@@ -416,15 +435,8 @@ def test_live_mocktransport_uses_openrouter_adapter_and_persists_telemetry(tmp_p
     mark_live_test_revision_clean(monkeypatch)
     settings = live_settings()
     attestation = capability_attestation()
-    too_large = attestation.model_copy(update={'stage_input_token_bounds':
-        dict(attestation.stage_input_token_bounds, verification=attestation.context_window_tokens)})
-    assert 'Attested stage input and output budgets exceed context capacity.' in live_preflight(
-        settings, too_large, 'smoke')
-    missing_stage = attestation.model_copy(update={'stage_input_token_bounds': {'group_a': 1}})
-    assert 'Capability evidence must bound the complete input of every planned stage.' in live_preflight(
-        settings, missing_stage, 'smoke')
-    sha = fingerprint(attestation.model_dump(mode='json'))
-    freeze, jobs = plan('smoke', execution_mode='live', settings=settings, capability_sha256=sha)
+    sha = fingerprint(attestation)
+    freeze, jobs = plan('smoke', execution_mode='live', settings=settings, capability_sha256=sha, evidence_version='metadata-v1')
     auth = live_authorization(freeze, attestation)
     replies = iter([A, B, V['content']])
     requests = []
@@ -438,7 +450,7 @@ def test_live_mocktransport_uses_openrouter_adapter_and_persists_telemetry(tmp_p
         return live_http_response(next(replies))
 
     folder = asyncio.run(run(tmp_path/'results', freeze, jobs, auth, settings=settings,
-        capability_attestation=attestation, transport_factory=lambda: httpx.MockTransport(handler),
+        capability_evidence=attestation, transport_factory=lambda: httpx.MockTransport(handler),
         replay_dir=tmp_path/'replay'))
     jobs, records = restore(folder)
     row = records['EASY-01-grouped']
@@ -453,6 +465,18 @@ def test_live_mocktransport_uses_openrouter_adapter_and_persists_telemetry(tmp_p
     assert row['response']['processing']['provider'] == 'openrouter'
     assert set(jobs['EASY-01-grouped'][0].extraction.requested_modules) == {
         'meeting_summary', 'decision_log', 'open_issues', 'action_items'}
+    freeze_path = folder/'freeze.json'
+    saved_freeze = freeze_path.read_text()
+    unknown = json.loads(saved_freeze)
+    unknown['evidence_version'] = 'unknown-version'
+    freeze_path.write_text(json.dumps(unknown))
+    with pytest.raises(ValueError, match='Unsupported capability evidence version'):
+        restore(folder)
+    freeze_path.write_text(saved_freeze)
+    evidence_path = folder/'capability-evidence.json'
+    evidence_path.write_text('{}')
+    with pytest.raises(ValueError):
+        restore(folder)
 
 
 def test_live_combined_mocktransport_runs_all_six_fixed_cases(tmp_path, monkeypatch):
@@ -461,8 +485,8 @@ def test_live_combined_mocktransport_runs_all_six_fixed_cases(tmp_path, monkeypa
     settings = live_settings()
     _, planned_jobs = plan('combined', execution_mode='live', settings=settings)
     attestation = capability_attestation('combined', list(planned_jobs))
-    sha = fingerprint(attestation.model_dump(mode='json'))
-    freeze, jobs = plan('combined', execution_mode='live', settings=settings, capability_sha256=sha)
+    sha = fingerprint(attestation)
+    freeze, jobs = plan('combined', execution_mode='live', settings=settings, capability_sha256=sha, evidence_version='metadata-v1')
     auth = live_authorization(freeze, attestation, max_cases=6, max_generations=12)
     requests = []
 
@@ -473,7 +497,7 @@ def test_live_combined_mocktransport_runs_all_six_fixed_cases(tmp_path, monkeypa
         return live_http_response(A | B if len(requests) % 2 else V['content'])
 
     folder = asyncio.run(run(tmp_path/'results', freeze, jobs, auth, settings=settings,
-        capability_attestation=attestation, transport_factory=lambda: httpx.MockTransport(handler),
+        capability_evidence=attestation, transport_factory=lambda: httpx.MockTransport(handler),
         replay_dir=tmp_path/'replay'))
     _, records = restore(folder)
     assert len(jobs) == 6 and {name.removesuffix('-combined') for name in jobs} == set(PAIRS)
@@ -484,14 +508,55 @@ def test_live_combined_mocktransport_runs_all_six_fixed_cases(tmp_path, monkeypa
                for row in records.values() for call in row['calls'])
 
 
+def test_restore_live_legacy_attestation_without_later_token_fields(tmp_path, monkeypatch):
+    from evaluation.four_module_data import digest
+    mark_live_test_revision_clean(monkeypatch)
+    settings = live_settings()
+    evidence = capability_attestation()
+    freeze, jobs = plan('smoke', execution_mode='live', settings=settings,
+                        capability_sha256=fingerprint(evidence), evidence_version='metadata-v1')
+    auth = live_authorization(freeze, evidence)
+    replies = iter([A, B, V['content']])
+    folder = asyncio.run(run(tmp_path/'results', freeze, jobs, auth, settings=settings,
+        capability_evidence=evidence, transport_factory=lambda: httpx.MockTransport(
+            lambda request: live_http_response(next(replies))), replay_dir=tmp_path/'replay'))
+    fact = {'source_ref': 'legacy-test', 'observation': 'synthetic'}
+    old = dict(schema_version='llm05-openrouter-capabilities-v1', attested_by='legacy-test',
+        attested_at='2026-01-01T00:00:00Z', phase='smoke', planned_variant_ids=freeze['planned_variant_ids'],
+        runtime_sha256=fingerprint(freeze['runtime']), model_id=MODEL, context_window_tokens=100000,
+        max_output_tokens=16384, max_generation_cost_bound_usd=0.25,
+        **{name: fact for name in ('model_availability', 'context_capacity', 'json_object_mode',
+            'provider_routing', 'pricing', 'reasoning_behavior', 'privacy_retention', 'timeout_compatibility')})
+    (folder/'capability-attestation.json').write_text(json.dumps(old))
+    old_freeze = json.loads((folder/'freeze.json').read_text())
+    old_freeze.pop('evidence_version')
+    old_freeze.pop('capability_evidence_sha256')
+    old_freeze['capability_attestation_sha256'] = fingerprint(old)
+    (folder/'freeze.json').write_text(json.dumps(old_freeze))
+    old_auth = json.loads((folder/'authorization.json').read_text())
+    old_auth['capability_attestation_sha256'] = fingerprint(old)
+    old_auth['plan_sha256'] = fingerprint(old_freeze)
+    for key in ('capability_evidence_sha256', 'privacy_evidence_ref', 'account_evidence_ref',
+                'account_limit_remaining_usd', 'billing_scope_confirmed'):
+        old_auth.pop(key, None)
+    (folder/'authorization.json').write_text(json.dumps(old_auth))
+    index = json.loads((folder/'index.json').read_text())
+    index.pop('capability_evidence_sha256')
+    index.update(plan_sha256=fingerprint(old_freeze), authorization_sha256=digest(folder/'authorization.json'),
+                 capability_attestation_sha256=digest(folder/'capability-attestation.json'))
+    (folder/'index.json').write_text(json.dumps(index))
+    _, records = restore(folder)
+    assert records['EASY-01-grouped']['outcome'] == 'completed'
+
+
 def test_live_probes_use_openrouter_adapter_for_each_verifier_call(tmp_path, monkeypatch):
     from evaluation.four_module_probes import expected_claims
     mark_live_test_revision_clean(monkeypatch)
     settings = live_settings()
     _, planned_jobs = plan('probes', execution_mode='live', settings=settings)
     attestation = capability_attestation('probes', list(planned_jobs))
-    sha = fingerprint(attestation.model_dump(mode='json'))
-    freeze, jobs = plan('probes', execution_mode='live', settings=settings, capability_sha256=sha)
+    sha = fingerprint(attestation)
+    freeze, jobs = plan('probes', execution_mode='live', settings=settings, capability_sha256=sha, evidence_version='metadata-v1')
     auth = live_authorization(freeze, attestation, max_cases=4, max_generations=4)
     variants = iter(jobs)
 
@@ -512,7 +577,7 @@ def test_live_probes_use_openrouter_adapter_for_each_verifier_call(tmp_path, mon
         return live_http_response(dict(checks=checks, relationships=edges))
 
     folder = asyncio.run(run(tmp_path/'results', freeze, jobs, auth, settings=settings,
-        capability_attestation=attestation, transport_factory=lambda: httpx.MockTransport(handler),
+        capability_evidence=attestation, transport_factory=lambda: httpx.MockTransport(handler),
         replay_dir=tmp_path/'replay'))
     _, records = restore(folder)
     assert len(records) == 4 and all(row['outcome'] == 'completed' for row in records.values()), {
@@ -522,50 +587,51 @@ def test_live_probes_use_openrouter_adapter_for_each_verifier_call(tmp_path, mon
                and row['calls'][0]['model_id'] == MODEL for row in records.values())
 
 
-def test_live_preflight_is_non_generating_and_fails_closed_without_attestation():
+def test_live_preflight_is_non_generating_and_fails_closed_without_metadata():
     settings = live_settings()
-    assert 'External capability attestation is missing.' in live_preflight(settings, None, 'smoke')
-    assert live_preflight(settings, capability_attestation(), 'smoke') == []
-    grouped_capacity = capability_attestation().model_copy(update={'max_output_tokens': 12288})
-    assert live_preflight(settings, grouped_capacity, 'smoke') == []
-    combined_capacity = capability_attestation('combined', ['EASY-01-combined']).model_copy(
-        update={'max_output_tokens': 12288})
-    assert 'Attested output capacity does not cover the 16384-token planned stage cap.' in live_preflight(
-        settings, combined_capacity, 'combined')
-    attestation = capability_attestation()
-    assert 'Capability attestation variants do not match the plan.' in live_preflight(
-        settings, attestation, 'smoke', ['different-variant'], attestation.runtime_sha256)
-    assert 'Capability attestation runtime does not match the plan.' in live_preflight(
-        settings, attestation, 'smoke', attestation.planned_variant_ids, '0' * 64)
-    identity = runtime_identity('live', settings)
-    assert 'test-openrouter-key' not in json.dumps(identity)
-    bad = Settings(_env_file=None, openrouter_api_key=SecretStr('test-openrouter-key'),
-        openrouter_model='another/model', llm_service_request_timeout_seconds=180,
-        llm_service_provider_timeout_seconds=60)
-    assert live_preflight(bad, capability_attestation(), 'smoke')
+    assert 'Provider metadata evidence is missing.' in live_preflight(settings, None, 'smoke')
+    evidence = capability_attestation()
+    assert live_preflight(settings, evidence, 'smoke', ['EASY-01-grouped'], evidence['runtime_sha256']) == []
+    assert live_preflight(settings, evidence, 'paired', None, evidence['runtime_sha256'])
+    assert live_preflight(settings, evidence, 'smoke', None, '0' * 64)
+    assert 'test-openrouter-key' not in json.dumps(runtime_identity('live', settings))
 
 
-@pytest.mark.parametrize(('stage', 'expected_calls'), [('group_b', 1), ('verification', 2)])
-def test_live_dynamic_stage_input_bound_blocks_before_provider_call(tmp_path, monkeypatch, stage, expected_calls):
+def test_metadata_rejects_missing_prices_and_small_capacity():
+    from evaluation.four_module_runner import _metadata_evidence
+    settings = live_settings()
+    runtime = runtime_identity('live', settings)
+    endpoint = {'model_id': MODEL, 'context_length': 100000, 'max_completion_tokens': 20000,
+                'supported_parameters': ['response_format', 'temperature', 'max_tokens'],
+                'supports_implicit_caching': False,
+                'pricing': {'prompt': '0.000001', 'completion': '0.000001'}}
+    for changes in ({'pricing': {}}, {'context_length': 100}, {'max_completion_tokens': 1},
+                    {'supported_parameters': []},
+                    {'pricing': {'prompt': '0.1', 'completion': '0.2', 'request': '1'}}):
+        data = {'data': {'id': MODEL, 'endpoints': [endpoint | changes]}}
+        with pytest.raises(ValueError):
+            _metadata_evidence(json.dumps(data), 'smoke', runtime)
+    endpoint['pricing']['overrides'] = [{'prompt': '0.000002', 'completion': '0.000003'}]
+    evidence = _metadata_evidence(json.dumps({'data': {'id': MODEL, 'endpoints': [endpoint]}}), 'smoke', runtime)
+    assert float(evidence['advertised']['max_generation_cost_bound_usd']) == pytest.approx(0.236864)
+    endpoint['supports_implicit_caching'] = True
+    with pytest.raises(ValueError):
+        _metadata_evidence(json.dumps({'data': {'id': MODEL, 'endpoints': [endpoint]}}), 'smoke', runtime)
+    endpoint['pricing']['input_cache_read'] = '0.000004'
+    evidence = _metadata_evidence(json.dumps({'data': {'id': MODEL, 'endpoints': [endpoint]}}), 'smoke', runtime)
+    assert float(evidence['advertised']['max_generation_cost_bound_usd']) == pytest.approx(0.436864)
+
+
+def test_live_authorization_requires_verified_account_and_privacy(monkeypatch):
     mark_live_test_revision_clean(monkeypatch)
     settings = live_settings()
-    original = capability_attestation()
-    attestation = original.model_copy(update={'stage_input_token_bounds':
-        dict(original.stage_input_token_bounds, **{stage: 1})})
-    sha = fingerprint(attestation.model_dump(mode='json'))
-    freeze, jobs = plan('smoke', execution_mode='live', settings=settings, capability_sha256=sha)
-    auth = live_authorization(freeze, attestation)
-    calls = []
-
-    def handler(request):
-        calls.append(request)
-        return live_http_response(A if len(calls) == 1 else B)
-
-    folder = asyncio.run(run(tmp_path/'results', freeze, jobs, auth, settings=settings,
-        capability_attestation=attestation, transport_factory=lambda: httpx.MockTransport(handler),
-        replay_dir=tmp_path/'replay'))
-    _, records = restore(folder)
-    assert len(calls) == expected_calls and records['EASY-01-grouped']['outcome'] == 'authorization_stopped'
+    evidence = capability_attestation()
+    freeze, _ = plan('smoke', execution_mode='live', settings=settings,
+                     capability_sha256=fingerprint(evidence), evidence_version='metadata-v1')
+    for changes in (dict(account_evidence_ref=None), dict(privacy_evidence_ref=None),
+                    dict(billing_scope_confirmed=False), dict(account_limit_remaining_usd=1.0)):
+        with pytest.raises(ValueError):
+            live_authorization(freeze, evidence, **changes)
 
 
 def test_live_cli_preflight_reports_pending_without_calling_provider(monkeypatch, capsys):
@@ -585,14 +651,14 @@ def test_live_cli_preflight_rejects_insufficient_first_stage_budget(tmp_path, mo
     settings = live_settings()
     monkeypatch.setattr('evaluation.four_module_runner.Settings', lambda **kwargs: settings)
     attestation = capability_attestation()
-    sha = fingerprint(attestation.model_dump(mode='json'))
-    freeze, _ = plan('smoke', execution_mode='live', settings=settings, capability_sha256=sha)
+    sha = fingerprint(attestation)
+    freeze, _ = plan('smoke', execution_mode='live', settings=settings, capability_sha256=sha, evidence_version='metadata-v1')
     auth = live_authorization(freeze, attestation, spend_limit_usd=0.1)
     capability_path, auth_path = tmp_path/'capability.json', tmp_path/'auth.json'
-    capability_path.write_text(attestation.model_dump_json())
+    capability_path.write_text(attestation['metadata_raw'])
     auth_path.write_text(auth.model_dump_json())
     monkeypatch.setattr('sys.argv', ['runner', 'preflight', 'smoke', '--mode', 'live',
-        '--capability-attestation', str(capability_path), '--authorization', str(auth_path)])
+        '--model-endpoints', str(capability_path), '--authorization', str(auth_path)])
     main()
     result = json.loads(capsys.readouterr().out)
     assert not result['prerequisites']['ready']
@@ -609,8 +675,8 @@ def test_live_unknown_cost_and_budget_stop_before_next_invocation(
     mark_live_test_revision_clean(monkeypatch)
     settings = live_settings()
     attestation = capability_attestation()
-    sha = fingerprint(attestation.model_dump(mode='json'))
-    freeze, jobs = plan('smoke', execution_mode='live', settings=settings, capability_sha256=sha)
+    sha = fingerprint(attestation)
+    freeze, jobs = plan('smoke', execution_mode='live', settings=settings, capability_sha256=sha, evidence_version='metadata-v1')
     auth = live_authorization(freeze, attestation, spend_limit_usd=limit)
     requests = []
 
@@ -619,7 +685,7 @@ def test_live_unknown_cost_and_budget_stop_before_next_invocation(
         return live_http_response(A, cost=cost)
 
     folder = asyncio.run(run(tmp_path/'results', freeze, jobs, auth, settings=settings,
-        capability_attestation=attestation, transport_factory=lambda: httpx.MockTransport(handler),
+        capability_evidence=attestation, transport_factory=lambda: httpx.MockTransport(handler),
         replay_dir=tmp_path/'replay'))
     _, records = restore(folder)
     row = records['EASY-01-grouped']
@@ -634,12 +700,12 @@ def test_live_reserves_the_full_stage_generation_allowance_before_call(tmp_path,
     mark_live_test_revision_clean(monkeypatch)
     settings = live_settings()
     attestation = capability_attestation()
-    sha = fingerprint(attestation.model_dump(mode='json'))
-    freeze, jobs = plan('smoke', execution_mode='live', settings=settings, capability_sha256=sha)
+    sha = fingerprint(attestation)
+    freeze, jobs = plan('smoke', execution_mode='live', settings=settings, capability_sha256=sha, evidence_version='metadata-v1')
     auth = live_authorization(freeze, attestation, max_generations=2)
     requests = []
     folder = asyncio.run(run(tmp_path/'results', freeze, jobs, auth, settings=settings,
-        capability_attestation=attestation,
+        capability_evidence=attestation,
         transport_factory=lambda: httpx.MockTransport(lambda request: requests.append(request)),
         replay_dir=tmp_path/'replay'))
     _, records = restore(folder)
@@ -651,8 +717,8 @@ def test_live_authorization_replay_is_blocked_across_output_roots(tmp_path, monk
     mark_live_test_revision_clean(monkeypatch)
     settings = live_settings()
     attestation = capability_attestation()
-    sha = fingerprint(attestation.model_dump(mode='json'))
-    freeze, jobs = plan('smoke', execution_mode='live', settings=settings, capability_sha256=sha)
+    sha = fingerprint(attestation)
+    freeze, jobs = plan('smoke', execution_mode='live', settings=settings, capability_sha256=sha, evidence_version='metadata-v1')
     auth = live_authorization(freeze, attestation)
     requests = []
 
@@ -660,7 +726,7 @@ def test_live_authorization_replay_is_blocked_across_output_roots(tmp_path, monk
         requests.append(request)
         return live_http_response(A if len(requests) == 1 else B if len(requests) == 2 else V['content'])
 
-    run_kwargs = dict(settings=settings, capability_attestation=attestation,
+    run_kwargs = dict(settings=settings, capability_evidence=attestation,
         transport_factory=lambda: httpx.MockTransport(handler), replay_dir=tmp_path/'replay')
     asyncio.run(run(tmp_path/'first', freeze, jobs, auth, **run_kwargs))
     with pytest.raises(FileExistsError):
@@ -672,13 +738,13 @@ def test_live_phase_mismatch_blocks_provider_calls(tmp_path, monkeypatch):
     mark_live_test_revision_clean(monkeypatch)
     settings = live_settings()
     attestation = capability_attestation()
-    sha = fingerprint(attestation.model_dump(mode='json'))
-    freeze, jobs = plan('smoke', execution_mode='live', settings=settings, capability_sha256=sha)
+    sha = fingerprint(attestation)
+    freeze, jobs = plan('smoke', execution_mode='live', settings=settings, capability_sha256=sha, evidence_version='metadata-v1')
     auth = live_authorization(freeze, attestation, phase='paired')
     requests = []
     with pytest.raises(ValueError, match='match'):
         asyncio.run(run(tmp_path/'results', freeze, jobs, auth, settings=settings,
-            capability_attestation=attestation,
+            capability_evidence=attestation,
             transport_factory=lambda: httpx.MockTransport(lambda request: requests.append(request)),
             replay_dir=tmp_path/'replay'))
     assert requests == []
@@ -688,8 +754,8 @@ def test_live_failed_stage_is_persisted_without_retry(tmp_path, monkeypatch):
     mark_live_test_revision_clean(monkeypatch)
     settings = live_settings()
     attestation = capability_attestation()
-    sha = fingerprint(attestation.model_dump(mode='json'))
-    freeze, jobs = plan('smoke', execution_mode='live', settings=settings, capability_sha256=sha)
+    sha = fingerprint(attestation)
+    freeze, jobs = plan('smoke', execution_mode='live', settings=settings, capability_sha256=sha, evidence_version='metadata-v1')
     auth = live_authorization(freeze, attestation)
     requests = []
 
@@ -698,7 +764,7 @@ def test_live_failed_stage_is_persisted_without_retry(tmp_path, monkeypatch):
         return live_http_response('not-json')
 
     folder = asyncio.run(run(tmp_path/'results', freeze, jobs, auth, settings=settings,
-        capability_attestation=attestation, transport_factory=lambda: httpx.MockTransport(handler),
+        capability_evidence=attestation, transport_factory=lambda: httpx.MockTransport(handler),
         replay_dir=tmp_path/'replay'))
     _, records = restore(folder)
     row = records['EASY-01-grouped']
@@ -713,8 +779,8 @@ def test_live_cost_bound_violation_stops_future_calls_and_is_recorded(tmp_path, 
     mark_live_test_revision_clean(monkeypatch)
     settings = live_settings()
     attestation = capability_attestation()
-    sha = fingerprint(attestation.model_dump(mode='json'))
-    freeze, jobs = plan('smoke', execution_mode='live', settings=settings, capability_sha256=sha)
+    sha = fingerprint(attestation)
+    freeze, jobs = plan('smoke', execution_mode='live', settings=settings, capability_sha256=sha, evidence_version='metadata-v1')
     auth = live_authorization(freeze, attestation)
     replies = iter([A, B, V['content']])
     calls = []
@@ -724,7 +790,7 @@ def test_live_cost_bound_violation_stops_future_calls_and_is_recorded(tmp_path, 
         return live_http_response(next(replies), cost=0.30 if len(calls) == violation_stage else 0.05)
 
     folder = asyncio.run(run(tmp_path/'results', freeze, jobs, auth, settings=settings,
-        capability_attestation=attestation, transport_factory=lambda: httpx.MockTransport(handler),
+        capability_evidence=attestation, transport_factory=lambda: httpx.MockTransport(handler),
         replay_dir=tmp_path/'replay'))
     _, records = restore(folder)
     row = records['EASY-01-grouped']
@@ -737,8 +803,8 @@ def test_live_provider_error_persists_http_status_and_raw_response_hash(tmp_path
     mark_live_test_revision_clean(monkeypatch)
     settings = live_settings()
     attestation = capability_attestation()
-    sha = fingerprint(attestation.model_dump(mode='json'))
-    freeze, jobs = plan('smoke', execution_mode='live', settings=settings, capability_sha256=sha)
+    sha = fingerprint(attestation)
+    freeze, jobs = plan('smoke', execution_mode='live', settings=settings, capability_sha256=sha, evidence_version='metadata-v1')
     auth = live_authorization(freeze, attestation)
     raw = b'{"error":"rate limited"}'
     requests = []
@@ -748,7 +814,7 @@ def test_live_provider_error_persists_http_status_and_raw_response_hash(tmp_path
         return httpx.Response(429, content=raw)
 
     folder = asyncio.run(run(tmp_path/'results', freeze, jobs, auth, settings=settings,
-        capability_attestation=attestation, transport_factory=lambda: httpx.MockTransport(handler),
+        capability_evidence=attestation, transport_factory=lambda: httpx.MockTransport(handler),
         replay_dir=tmp_path/'replay'))
     _, records = restore(folder)
     row = records['EASY-01-grouped']
@@ -761,8 +827,8 @@ def test_live_cancellation_persists_partial_record_and_not_attempted_tail(tmp_pa
     mark_live_test_revision_clean(monkeypatch)
     settings = live_settings()
     attestation = capability_attestation('probes')
-    sha = fingerprint(attestation.model_dump(mode='json'))
-    freeze, jobs = plan('probes', execution_mode='live', settings=settings, capability_sha256=sha)
+    sha = fingerprint(attestation)
+    freeze, jobs = plan('probes', execution_mode='live', settings=settings, capability_sha256=sha, evidence_version='metadata-v1')
     auth = live_authorization(freeze, attestation, max_cases=4, max_generations=4)
     first_id = next(iter(jobs))
 
@@ -772,7 +838,7 @@ def test_live_cancellation_persists_partial_record_and_not_attempted_tail(tmp_pa
     folder = tmp_path/'results'/auth.authorization_id
     with pytest.raises(asyncio.CancelledError):
         asyncio.run(run(tmp_path/'results', freeze, jobs, auth, settings=settings,
-            capability_attestation=attestation, transport_factory=lambda: httpx.MockTransport(handler),
+            capability_evidence=attestation, transport_factory=lambda: httpx.MockTransport(handler),
             replay_dir=tmp_path/'replay'))
     planned, records = restore(folder)
     assert list(records) == list(planned) and records[first_id]['outcome'] == 'cancelled'

@@ -9,6 +9,7 @@ from dataclasses import asdict
 from datetime import datetime, timezone
 from decimal import Decimal
 from importlib.metadata import version
+from hashlib import sha256
 from pathlib import Path
 from time import monotonic
 from typing import Literal
@@ -76,10 +77,10 @@ class CapabilityAttestation(BaseModel):
     context_window_tokens: PositiveInt
     max_output_tokens: PositiveInt
     max_generation_cost_bound_usd: float = Field(gt=0)
-    input_tokens_per_utf8_byte: PositiveInt
-    input_framing_tokens: int = Field(ge=0)
-    stage_input_token_bounds: dict[str, PositiveInt]
-    tokenizer_bound_evidence: CapabilityEvidence
+    input_tokens_per_utf8_byte: PositiveInt | None = None
+    input_framing_tokens: int | None = Field(default=None, ge=0)
+    stage_input_token_bounds: dict[str, PositiveInt] | None = None
+    tokenizer_bound_evidence: CapabilityEvidence | None = None
     model_availability: CapabilityEvidence
     context_capacity: CapabilityEvidence
     json_object_mode: CapabilityEvidence
@@ -88,6 +89,15 @@ class CapabilityAttestation(BaseModel):
     reasoning_behavior: CapabilityEvidence
     privacy_retention: CapabilityEvidence
     timeout_compatibility: CapabilityEvidence
+
+    @model_validator(mode='after')
+    def validate_legacy_bounds(self):
+        names = {'input_tokens_per_utf8_byte', 'input_framing_tokens',
+                 'stage_input_token_bounds', 'tokenizer_bound_evidence'}
+        if self.model_fields_set & names and (not names <= self.model_fields_set or
+                any(getattr(self, name) is None for name in names)):
+            raise ValueError('Incomplete legacy capability bounds.')
+        return self
 
 
 def _effective_configuration(mode, settings=None):
@@ -129,7 +139,7 @@ def runtime_identity(execution_mode='scripted', settings=None):
 
 
 def plan(phase, saved_runtime=None, *, execution_mode='scripted', settings=None,
-         capability_sha256=None):
+         capability_sha256=None, evidence_version=None):
     variants = load_v4()
     fixtures = probes() if phase=='probes' else {}
     runtime = (runtime_identity(execution_mode, settings)
@@ -170,6 +180,9 @@ def plan(phase, saved_runtime=None, *, execution_mode='scripted', settings=None,
         capability_attestation_sha256=capability_sha256, runtime=runtime, entries=entries, planned_variant_ids=list(jobs),
         selection='first-designated', manifest_sha256=digest(ROOT/'dataset-manifest.draft.json'),
         rubric_sha256=digest(RUBRIC), planned_generations=sum(len(STAGES[e['strategy']]) for e in entries.values()))
+    if evidence_version is not None:
+        freeze['evidence_version'] = evidence_version
+        freeze['capability_evidence_sha256'] = freeze.pop('capability_attestation_sha256')
     return freeze, jobs
 
 
@@ -191,24 +204,97 @@ class Authorization(BaseModel):
     execution_mode: Literal['scripted', 'live'] = 'scripted'
     scripted_only: Literal[True] | None = True
     capability_attestation_sha256: str | None = Field(default=None, pattern=r'^[0-9a-f]{64}$')
+    capability_evidence_sha256: str | None = Field(default=None, pattern=r'^[0-9a-f]{64}$')
+    privacy_evidence_ref: str | None = Field(default=None, min_length=1, max_length=500)
+    account_evidence_ref: str | None = Field(default=None, min_length=1, max_length=500)
+    account_limit_remaining_usd: float | None = Field(default=None, gt=0)
+    billing_scope_confirmed: bool | None = None
     live_policy_approval_ref: str | None = Field(default=None, min_length=1, max_length=500)
 
     @model_validator(mode='after')
     def validate_execution_mode(self):
         if self.execution_mode == 'scripted' and (self.scripted_only is not True
-                or self.capability_attestation_sha256 is not None or self.live_policy_approval_ref is not None):
+                or self.capability_attestation_sha256 is not None or self.capability_evidence_sha256 is not None
+                or self.privacy_evidence_ref is not None or self.account_evidence_ref is not None
+                or self.account_limit_remaining_usd is not None or self.billing_scope_confirmed is not None
+                or self.live_policy_approval_ref is not None):
             raise ValueError('Scripted authorization must remain explicitly offline.')
         if self.execution_mode == 'live' and (self.scripted_only is not None
-                or self.capability_attestation_sha256 is None or self.live_policy_approval_ref is None):
+                or (self.capability_attestation_sha256 is None) == (self.capability_evidence_sha256 is None)
+                or self.live_policy_approval_ref is None
+                or (self.capability_evidence_sha256 is not None and
+                    (self.privacy_evidence_ref is None or self.account_evidence_ref is None
+                     or self.account_limit_remaining_usd is None or self.billing_scope_confirmed is not True
+                     or self.spend_limit_usd > self.account_limit_remaining_usd))):
             raise ValueError('Live authorization needs capability evidence and a live policy approval reference.')
         return self
 
 
-def load_capability_attestation(path):
+def metadata_evidence(path, phase, runtime):
+    """Freeze provider-advertised metadata; a snapshot is not a billing guarantee."""
     raw = external(path).read_bytes()
-    decode(raw)
-    attestation = CapabilityAttestation.model_validate_json(raw)
-    return attestation, fingerprint(attestation.model_dump(mode='json'))
+    return _metadata_evidence(raw.decode('utf-8'), phase, runtime)
+
+
+def _metadata_evidence(metadata_raw, phase, runtime):
+    metadata = decode(metadata_raw)
+    data = metadata.get('data') if isinstance(metadata, dict) else None
+    if not isinstance(data, dict) or data.get('id') != MODEL or not isinstance(data.get('endpoints'), list) or not data['endpoints']:
+        raise ValueError('Provider metadata has no matching model endpoints.')
+    strategies = {'smoke': ('grouped',), 'grouped': ('grouped',), 'paired': ('grouped', 'combined'),
+                  'combined': ('combined',), 'probes': ('probe',)}
+    cap = max(CAPS[s] for strategy in strategies[phase] for s in STAGES[strategy])
+    bounds, contexts, outputs = [], [], []
+    advertised_compatible = 0
+    for endpoint in data['endpoints']:
+        if not isinstance(endpoint, dict) or endpoint.get('model_id') != MODEL:
+            raise ValueError('Provider endpoint identity is missing or incompatible.')
+        context, output, pricing = endpoint.get('context_length'), endpoint.get('max_completion_tokens'), endpoint.get('pricing')
+        if type(context) is not int or context <= 0 or type(output) is not int or output <= 0 or not isinstance(pricing, dict):
+            raise ValueError('Provider capacity or pricing is unavailable.')
+        if context <= cap or output < cap:
+            raise ValueError('A potential route has incompatible advertised capacity.')
+        parameters = endpoint.get('supported_parameters')
+        if not isinstance(parameters, list) or any(type(item) is not str for item in parameters):
+            raise ValueError('Provider parameter support is unavailable.')
+        if {'response_format', 'temperature', 'max_tokens'} <= set(parameters):
+            advertised_compatible += 1
+        allowed = {'prompt', 'completion', 'input_cache_read', 'discount', 'overrides'}
+        if pricing.keys() - allowed or not isinstance(pricing.get('overrides', []), list):
+            raise ValueError('Unsupported provider pricing fields.')
+        for entry in [pricing, *pricing.get('overrides', [])]:
+            if not isinstance(entry, dict):
+                raise ValueError('Invalid pricing override.')
+            if entry is not pricing and entry.keys() - {'prompt', 'completion', 'input_cache_read',
+                                                         'utc_days', 'utc_start', 'utc_end'}:
+                raise ValueError('Unsupported provider pricing override.')
+            try:
+                prompt = Decimal(str(entry.get('prompt', pricing.get('prompt'))))
+                completion = Decimal(str(entry.get('completion', pricing.get('completion'))))
+                cache = entry.get('input_cache_read', pricing.get('input_cache_read'))
+                if cache is None and endpoint.get('supports_implicit_caching') is not False:
+                    raise ValueError('Cache pricing is unavailable.')
+                cache = prompt if cache is None else Decimal(str(cache))
+            except Exception as exc:
+                raise ValueError('Provider pricing is unavailable.') from exc
+            if (not prompt.is_finite() or not completion.is_finite() or not cache.is_finite()
+                    or prompt < 0 or completion < 0 or cache < 0):
+                raise ValueError('Provider pricing is invalid.')
+            bounds.append(max(prompt, cache) * context + completion * cap)
+        contexts.append(context)
+        outputs.append(output)
+    bound = max(bounds)
+    if bound <= 0:
+        raise ValueError('Provider pricing cannot establish a positive conservative bound.')
+    if not advertised_compatible:
+        raise ValueError('No endpoint advertises the required parameters.')
+    return dict(schema_version='llm05-provider-evidence-v1', phase=phase,
+                runtime_sha256=fingerprint(runtime), model_id=MODEL,
+                metadata_sha256=sha256(metadata_raw.encode('utf-8')).hexdigest(),
+                metadata_raw=metadata_raw, advertised=dict(min_context=min(contexts), min_output=min(outputs),
+                parameter_compatible_endpoints=advertised_compatible,
+                max_generation_cost_bound_usd=str(bound)), observed=None,
+                limitations='Advertised snapshot; routing, account restrictions, privacy, pricing and behavior require confirmation.')
 
 
 def live_preflight(settings, attestation, phase, planned_variant_ids=None, runtime_sha256=None):
@@ -231,34 +317,14 @@ def live_preflight(settings, attestation, phase, planned_variant_ids=None, runti
     if actual['caps'] != CAPS:
         blockers.append('Effective output caps must equal the approved 8192/8192/16384/12288 values.')
     if not attestation:
-        blockers.append('External capability attestation is missing.')
+        blockers.append('Provider metadata evidence is missing.')
+    elif isinstance(attestation, dict):
+        if (attestation.get('schema_version') != 'llm05-provider-evidence-v1'
+                or attestation.get('phase') != phase or attestation.get('runtime_sha256') != runtime_sha256
+                or attestation.get('model_id') != settings.openrouter_model):
+            blockers.append('Provider metadata evidence does not match the runtime and phase.')
     else:
-        strategies = {
-            'smoke': ('grouped',), 'grouped': ('grouped',),
-            'paired': ('grouped', 'combined'), 'combined': ('combined',), 'probes': ('probe',),
-        }
-        required_output_tokens = max(CAPS[stage] for strategy in strategies[phase] for stage in STAGES[strategy])
-        required_stages = {stage for strategy in strategies[phase] for stage in STAGES[strategy]}
-        if set(attestation.stage_input_token_bounds) != required_stages:
-            blockers.append('Capability evidence must bound the complete input of every planned stage.')
-        elif any(attestation.stage_input_token_bounds[stage] + CAPS[stage] > attestation.context_window_tokens
-                 for stage in required_stages):
-            blockers.append('Attested stage input and output budgets exceed context capacity.')
-        if attestation.phase != phase:
-            blockers.append('Capability attestation phase does not match the plan.')
-        if planned_variant_ids is not None and attestation.planned_variant_ids != planned_variant_ids:
-            blockers.append('Capability attestation variants do not match the plan.')
-        if runtime_sha256 is not None and attestation.runtime_sha256 != runtime_sha256:
-            blockers.append('Capability attestation runtime does not match the plan.')
-        if attestation.model_id != settings.openrouter_model:
-            blockers.append('Capability attestation model does not match configured model.')
-        if attestation.max_output_tokens < required_output_tokens:
-            blockers.append(f'Attested output capacity does not cover the {required_output_tokens}-token planned stage cap.')
-        if attestation.context_window_tokens <= attestation.max_output_tokens:
-            blockers.append('Attested context capacity does not exceed the maximum output cap.')
-        if (attestation.attested_at.utcoffset().total_seconds() != 0
-                or attestation.attested_at > datetime.now(timezone.utc)):
-            blockers.append('Capability attestation timestamp must be UTC.')
+        blockers.append('Unsupported provider evidence version.')
     return blockers
 
 
@@ -267,10 +333,13 @@ class Ledger:
         if (auth.authorized_at.utcoffset().total_seconds()!=0 or auth.phase != freeze['phase'] or auth.planned_variant_ids != freeze['planned_variant_ids']
                 or auth.plan_sha256 != fingerprint(freeze) or auth.runtime_sha256 != fingerprint(freeze['runtime'])
                 or auth.execution_mode != freeze.get('execution_mode', 'scripted')
-                or auth.capability_attestation_sha256 != freeze.get('capability_attestation_sha256')
+                or (auth.capability_evidence_sha256 if freeze.get('evidence_version') == 'metadata-v1'
+                    else auth.capability_attestation_sha256) != freeze.get('capability_evidence_sha256'
+                    if freeze.get('evidence_version') == 'metadata-v1' else 'capability_attestation_sha256')
                 or not auth.account_limit_confirmed or auth.authorized_at > datetime.now(timezone.utc)):
             raise ValueError('Authorization mismatch.')
-        if auth.execution_mode == 'live' and (not auth.live_policy_approval_ref or not auth.capability_attestation_sha256):
+        if auth.execution_mode == 'live' and (not auth.live_policy_approval_ref or not
+                (auth.capability_attestation_sha256 or auth.capability_evidence_sha256)):
             raise ValueError('Live authorization is blocked pending approved policy and capability evidence.')
         self.incompatible = False
         self.attested_cost_bound = None
@@ -342,28 +411,30 @@ def _claim_replay_slot(auth, freeze, replay_dir=None):
 
 
 async def run(root, freeze, jobs, auth, scripts=None, *, settings=None,
-              capability_attestation=None, transport_factory=None, replay_dir=None):
+              capability_attestation=None, capability_evidence=None, transport_factory=None, replay_dir=None):
     mode = auth.execution_mode
-    capability_sha256 = auth.capability_attestation_sha256
+    capability_sha256 = auth.capability_evidence_sha256
     if mode == 'live':
-        if type(settings) is not Settings or type(capability_attestation) is not CapabilityAttestation:
+        if type(settings) is not Settings or type(capability_evidence) is not dict or capability_attestation is not None:
             raise ValueError('Live execution requires effective settings and capability evidence.')
         if not freeze['runtime']['worktree_clean']:
             raise ValueError('Live execution requires a clean, committed runtime revision.')
-        problems = live_preflight(settings, capability_attestation, auth.phase,
+        problems = live_preflight(settings, capability_evidence, auth.phase,
                                   freeze['planned_variant_ids'], fingerprint(freeze['runtime']))
         if problems:
             raise ValueError('Live preflight blocked: ' + ' '.join(problems))
-        if capability_attestation.max_generation_cost_bound_usd > auth.stage_bound_usd:
-            raise ValueError('Authorized stage bound is below the attested conservative generation cost bound.')
-        if fingerprint(capability_attestation.model_dump(mode='json')) != capability_sha256:
-            raise ValueError('Capability attestation digest mismatch.')
+        if capability_evidence != _metadata_evidence(capability_evidence['metadata_raw'], auth.phase, freeze['runtime']):
+            raise ValueError('Provider metadata evidence is inconsistent.')
+        if Decimal(capability_evidence['advertised']['max_generation_cost_bound_usd']) > Decimal(str(auth.stage_bound_usd)):
+            raise ValueError('Authorized stage bound is below the conservative metadata cost bound.')
+        if fingerprint(capability_evidence) != capability_sha256:
+            raise ValueError('Capability evidence digest mismatch.')
         expected, expected_jobs = plan(auth.phase, execution_mode=mode, settings=settings,
-                                       capability_sha256=capability_sha256)
+                                       capability_sha256=capability_sha256, evidence_version='metadata-v1')
         if scripts not in (None, {}):
             raise ValueError('Live execution does not accept scripted provider outputs.')
     else:
-        if settings is not None or capability_attestation is not None:
+        if settings is not None or capability_attestation is not None or capability_evidence is not None:
             raise ValueError('Scripted execution cannot accept live settings or attestations.')
         expected, expected_jobs = plan(auth.phase)
         if type(scripts) is not dict or list(scripts) != list(jobs) or any(type(v) is not list for v in scripts.values()):
@@ -371,18 +442,17 @@ async def run(root, freeze, jobs, auth, scripts=None, *, settings=None,
     if expected != freeze or expected_jobs != jobs:
         raise ValueError('Runtime or job mismatch.')
     ledger = Ledger(auth, freeze, settings=settings)
-    if capability_attestation is not None:
-        ledger.attested_cost_bound = capability_attestation.max_generation_cost_bound_usd
-        ledger.capacity_attestation = capability_attestation
+    if capability_evidence is not None:
+        ledger.attested_cost_bound = float(capability_evidence['advertised']['max_generation_cost_bound_usd'])
     folder = external(root)/auth.authorization_id
     _claim_replay_slot(auth, freeze, replay_dir)
     folder.mkdir(mode=0o700, parents=True, exist_ok=False)
     save(folder/'freeze.json', freeze)
     save(folder/'authorization.json', auth)
     capability_path = None
-    if capability_attestation is not None:
-        save(folder/'capability-attestation.json', capability_attestation)
-        capability_path = digest(folder/'capability-attestation.json')
+    if capability_evidence is not None:
+        save(folder/'capability-evidence.json', capability_evidence)
+        capability_path = digest(folder/'capability-evidence.json')
     hashes = {}
     was_cancelled = False
     for name, (request, candidate, _) in jobs.items():
@@ -439,9 +509,10 @@ async def run(root, freeze, jobs, auth, scripts=None, *, settings=None,
         save(path, record)
         hashes[name] = digest(path)
         was_cancelled = was_cancelled or cancelled
-    save(folder/'index.json', dict(plan_sha256=fingerprint(freeze), records=hashes,
-        authorization_sha256=digest(folder/'authorization.json'),
-        capability_attestation_sha256=capability_path))
+    index = dict(plan_sha256=fingerprint(freeze), records=hashes,
+                 authorization_sha256=digest(folder/'authorization.json'))
+    index['capability_evidence_sha256' if mode == 'live' else 'capability_attestation_sha256'] = capability_path
+    save(folder/'index.json', index)
     if was_cancelled:
         raise asyncio.CancelledError()
     return folder
@@ -452,27 +523,45 @@ def restore(folder):
     index = read(folder/'index.json')
     frozen = read(folder/'freeze.json')
     auth = Authorization.model_validate_json((folder/'authorization.json').read_bytes())
+    evidence_version = frozen.get('evidence_version')
+    if evidence_version not in (None, 'metadata-v1'):
+        raise ValueError('Unsupported capability evidence version.')
+    if evidence_version == 'metadata-v1' and auth.execution_mode != 'live':
+        raise ValueError('Metadata evidence requires a live execution record.')
     Ledger(auth, frozen)
     current, jobs = plan(frozen['phase'], frozen['runtime'],
                          execution_mode=frozen.get('execution_mode', 'scripted'),
-                         capability_sha256=frozen.get('capability_attestation_sha256'))
+                         capability_sha256=frozen.get('capability_evidence_sha256' if evidence_version == 'metadata-v1'
+                                                      else 'capability_attestation_sha256'),
+                         evidence_version=evidence_version)
+    if 'execution_mode' not in frozen and auth.execution_mode == 'scripted':
+        current.pop('execution_mode')
+        current.pop('capability_attestation_sha256')
     if current != frozen or frozen['runtime']['profile'] != asdict(FOUR_MODULE_PROFILE):
         raise ValueError('Runtime profile or planned material mismatch.')
     expected_provider = 'openrouter' if auth.execution_mode == 'live' else 'scripted'
     if (digest(folder/'authorization.json') != index['authorization_sha256']
             or fingerprint(frozen) != index['plan_sha256'] or list(index['records']) != list(jobs)
             or frozen['runtime']['effective_configuration']['provider'] != expected_provider
-            or index.get('capability_attestation_sha256') != (digest(folder/'capability-attestation.json')
+            or index.get('capability_evidence_sha256' if evidence_version == 'metadata-v1'
+                         else 'capability_attestation_sha256') != (digest(folder/('capability-evidence.json'
+                if evidence_version == 'metadata-v1' else 'capability-attestation.json'))
                 if auth.execution_mode == 'live' else None)):
         raise ValueError('Freeze mismatch.')
     if auth.execution_mode == 'live':
-        attestation = CapabilityAttestation.model_validate_json((folder/'capability-attestation.json').read_bytes())
-        if (fingerprint(attestation.model_dump(mode='json')) != auth.capability_attestation_sha256
+        if evidence_version == 'metadata-v1':
+            evidence = read(folder/'capability-evidence.json')
+            if (fingerprint(evidence) != auth.capability_evidence_sha256 or evidence !=
+                    _metadata_evidence(evidence['metadata_raw'], frozen['phase'], frozen['runtime'])):
+                raise ValueError('Provider metadata provenance mismatch.')
+        else:
+            attestation = CapabilityAttestation.model_validate_json((folder/'capability-attestation.json').read_bytes())
+            if (fingerprint(attestation.model_dump(mode='json', exclude_unset=True)) != auth.capability_attestation_sha256
                 or attestation.phase != frozen['phase']
                 or attestation.planned_variant_ids != frozen['planned_variant_ids']
                 or attestation.runtime_sha256 != fingerprint(frozen['runtime'])
                 or attestation.model_id != frozen['runtime']['effective_configuration']['model']):
-            raise ValueError('Capability attestation provenance mismatch.')
+                raise ValueError('Capability attestation provenance mismatch.')
     records = {}
     for name, (request, candidate, _) in jobs.items():
         path = folder/(name+'.json')
@@ -520,7 +609,7 @@ def main():
         p = sub.add_parser(cmd)
         p.add_argument('phase', choices=['smoke','grouped','paired','combined','probes'])
         p.add_argument('--mode', choices=['scripted','live'], default='scripted')
-        p.add_argument('--capability-attestation', type=Path)
+        p.add_argument('--model-endpoints', type=Path)
         if cmd == 'preflight':
             p.add_argument('--authorization', type=Path)
         if cmd == 'run':
@@ -539,31 +628,41 @@ def main():
     elif args.command in ('preflight','run'):
         if args.command == 'preflight':
             settings = Settings(_env_file=None) if args.mode == 'live' else None
-            attestation = None
+            evidence = None
             capability_sha256 = None
             if args.authorization and args.mode != 'live':
                 parser.error('--authorization is available only for live preflight.')
-            if args.capability_attestation:
+            runtime = runtime_identity(args.mode, settings)
+            metadata_error = None
+            if args.model_endpoints:
                 if args.mode != 'live':
-                    parser.error('Capability attestations apply only to live preflight.')
-                attestation, capability_sha256 = load_capability_attestation(args.capability_attestation)
-            freeze, _ = plan(args.phase, execution_mode=args.mode, settings=settings,
-                             capability_sha256=capability_sha256)
+                    parser.error('Provider metadata applies only to live preflight.')
+                try:
+                    evidence = metadata_evidence(args.model_endpoints, args.phase, runtime)
+                    capability_sha256 = fingerprint(evidence)
+                except (ValueError, OSError, KeyError, TypeError) as exc:
+                    metadata_error = str(exc)
+            freeze, _ = plan(args.phase, runtime, execution_mode=args.mode, settings=settings,
+                             capability_sha256=capability_sha256,
+                             evidence_version='metadata-v1' if args.mode == 'live' else None)
             blockers = []
             if args.mode == 'live':
-                blockers = live_preflight(settings, attestation, args.phase,
+                blockers = live_preflight(settings, evidence, args.phase,
                                           freeze['planned_variant_ids'], fingerprint(freeze['runtime']))
+                if metadata_error:
+                    blockers.append('Provider metadata invalid: ' + metadata_error)
                 if not freeze['runtime']['worktree_clean']:
                     blockers.append('Live evaluation requires a clean, committed runtime revision.')
                 if not args.authorization:
                     blockers.append('Per-phase live authorization is missing.')
+                    blockers.append('Verified account, billing-scope and privacy evidence is missing.')
                 else:
                     try:
                         auth = Authorization.model_validate_json(external(args.authorization).read_bytes())
                         Ledger(auth, freeze, settings)
                         first_variant = freeze['planned_variant_ids'][0]
                         first_stage_count = len(STAGES[freeze['entries'][first_variant]['strategy']])
-                        if (attestation is None or auth.stage_bound_usd < attestation.max_generation_cost_bound_usd
+                        if (evidence is None or Decimal(str(auth.stage_bound_usd)) < Decimal(evidence['advertised']['max_generation_cost_bound_usd'])
                                 or auth.max_generations < first_stage_count
                                 or auth.spend_limit_usd < auth.stage_bound_usd):
                             blockers.append('Authorization limits do not cover the attested bound and first invocation plan.')
@@ -572,7 +671,9 @@ def main():
             print(json.dumps(dict(freeze=freeze,plan_sha256=fingerprint(freeze),
                                   runtime_sha256=fingerprint(freeze['runtime']),
                                   prerequisites=dict(ready=not blockers, blockers=blockers,
-                                      capability_attestation_schema='llm05-openrouter-capabilities-v1')),
+                                      capability_evidence_sha256=capability_sha256,
+                                      advertised=evidence['advertised'] if evidence else None,
+                                      observed=None)),
                              indent=2))
         else:
             raw = external(args.authorization).read_bytes()
@@ -581,19 +682,22 @@ def main():
             if auth.execution_mode != args.mode:
                 parser.error('Selected --mode does not match the authorization record.')
             settings = Settings(_env_file=None) if args.mode == 'live' else None
-            attestation = None
+            evidence = None
             capability_sha256 = None
-            if args.capability_attestation:
+            runtime = runtime_identity(args.mode, settings)
+            if args.model_endpoints:
                 if args.mode != 'live':
-                    parser.error('Capability attestations apply only to live execution.')
-                attestation, capability_sha256 = load_capability_attestation(args.capability_attestation)
-            freeze, jobs = plan(args.phase, execution_mode=args.mode, settings=settings,
-                                capability_sha256=capability_sha256)
+                    parser.error('Provider metadata applies only to live execution.')
+                evidence = metadata_evidence(args.model_endpoints, args.phase, runtime)
+                capability_sha256 = fingerprint(evidence)
+            freeze, jobs = plan(args.phase, runtime, execution_mode=args.mode, settings=settings,
+                                capability_sha256=capability_sha256,
+                                evidence_version='metadata-v1' if args.mode == 'live' else None)
             scripts = read(args.scripts) if args.scripts else None
             if args.mode == 'scripted' and scripts is None:
                 parser.error('Scripted execution requires a scripts JSON file.')
             print(asyncio.run(run(args.root, freeze, jobs, auth, scripts, settings=settings,
-                                  capability_attestation=attestation)))
+                                  capability_evidence=evidence)))
     else:
         from evaluation.four_module_scoring import templates, report
         jobs, records = restore(args.folder)

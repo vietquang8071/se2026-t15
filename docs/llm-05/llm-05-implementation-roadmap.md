@@ -329,6 +329,8 @@ Implement CR-12 evaluation-only authorization ledger/isolated request context: r
 
 ### 05.4E — Preflight & Exploratory Evaluation
 
+SP-01–06 simplify readiness: retain runtime/phase-bound provider metadata and operational evidence, distinguish advertised from observed capabilities, and remove mandatory standalone attestation and tokenizer/framing/byte-bound proofs. Preserve conservative per-invocation spending, authorization, replay, provenance, privacy and official acceptance safeguards. This policy does not authorize live execution.
+
 **Dependencies:** 05.4D and separate authorization before any paid/model call. **Complexity:** variable. **Trace:** D13/D15, P1-06, P0-06.
 
 **Work:** Verify exact model snapshot/endpoint/JSON parameter support/completion/context capacity; A/B 8192, verifier 12288, Combined proposed 16384; actual provider/route policy, retention/privacy, price, evaluation key limits and spending authorization. Confirm complete transcript envelope, provider 90s/request 300s effective config and evaluator client margin, App HTTP/job and gateway deadlines. No arbitrary input approximation hard reject; existing error mapping for known capacity/config/truncation per B3 technical contracts. Authorized one-case smoke and targeted exploratory development, no fresh holdout. Diagnose failure/truncation/omissions/lifecycle/strict absence/latency; only approved corrective changes, no silent model switch, retries or threshold weakening. Changed settings/runtime require new generation identity and relevant offline revalidation.

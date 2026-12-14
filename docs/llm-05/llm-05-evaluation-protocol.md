@@ -105,6 +105,8 @@ These numerical quality and safety targets are diagnostic development targets on
 
 ## 5. Review and execution protocol
 
+SP-01–06 apply to every evaluation phase: automatically preserve runtime/phase-bound provider metadata and minimal operational evidence, label advertised versus observed behavior, and do not require standalone capability-attestation JSON or tokenizer/framing/byte-bound proofs. Keep conservative spending guards and separately authorized phases; official acceptance and holdout custody are unchanged.
+
 1. **Offline preparation:** validate assets and evidence; independently review semantic gold, required facts, material conditions, temporal alternatives and coverage. Resolve disagreements and record actual human approval where required; never invent reviewer metadata. Keep draft evaluation separate from strict official manifest/freeze validation.
 2. **Preflight and freeze:** record dataset and request/gold hashes, selected variants, runtime/configuration identities, rubric version, expected outcomes and review procedure. Resolve affected §11.4 gaps before their implementation boundaries. No model input may include gold, manifest, coverage, overlap sidecar or revision notes.
 3. **Authorized inference only:** follow TC-10.12/CR-12 phase and per-invocation guards. Use a designated execution selection rule before scores, retain failures and all attempts, and require explicit reuse/rerun approval. No cherry-picking.

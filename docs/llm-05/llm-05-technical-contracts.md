@@ -2478,13 +2478,15 @@ Seven P0 safeguards retained; P1-03 deferred, other applicable findings open; P2
 
 ### 11.4 Residual precision gaps — explicitly not new approved policy
 
+**SP-01–06, approved for evaluation readiness:** Tokenizer and upstream framing proofs, per-stage input token bounds, byte-based hard rejection, and a standalone capability-attestation JSON are not mandatory. Bind automatically retained provider metadata and minimal operational evidence to the exact phase and runtime. Separate advertised capabilities from observed behavior. Preserve LP-01–07, with LP-06 referring to this simplified evidence; retain conservative spending guards, explicit authorization, reservation, replay protection, deadlines and provenance. This policy does not change production, official acceptance gates, or holdout custody.
+
 All 73 TC decisions and 24 CR resolutions are approved. The following details are not fully determined by their text; this consolidation intentionally does not choose new rules. Resolve them before implementing the affected boundary if a choice would alter observable semantics, validation acceptance, billing permission or provenance. Do not treat an example or convenient default as approval.
 
 B3 does not resolve residual gaps by invention. CR-07 applicability gap historical/deferred; conditional tuple reuse, canonical applicability and retained gold coverage require evidence before freeze.
 
 | Boundary | Remaining ambiguity / required review |
 |---|---|
-| CR-14 nested evaluation schemas | Required field inventories and common constraints are integrated, but exact types/nullability/enums for some payloads (e.g. `scope` encodings, `resolutions` adjudication entries, `RelationshipReview.assessment`, component enum, safety-finding affected identity encoding, `expected`/`observed` gate values, `effective_configuration`, `selected_executions`, capability attestation nested evidence) were not fully enumerated. Use existing explicitly approved semantics; request approval of additional field-specific constraints rather than arbitrary dictionaries or invented enums. |
+| CR-14 nested evaluation schemas | Required field inventories and common constraints are integrated, but exact types/nullability/enums for some payloads (e.g. `scope` encodings, `resolutions` adjudication entries, `RelationshipReview.assessment`, component enum, safety-finding affected identity encoding, `expected`/`observed` gate values, `effective_configuration`, `selected_executions`) were not fully enumerated. Use existing explicitly approved semantics; request approval of additional field-specific constraints rather than arbitrary dictionaries or invented enums. |
 | CR-22 compact verifier absence context | Exact module key binding is mandatory, canonical proposition fixed; exact JSON wire shape of the module-level context beyond the approved compact layout is not explicitly frozen. Do not add claims or infer absence from missing context. |
 | CR-02 combined Action `negated` | FC-D02 resolves MVP classification as rejected; exceptional lifecycle-exclusion interpretation is deferred to Post-MVP. Combined-verdict semantic ambiguity and correlated verifier errors remain evaluation concerns. |
 | CR-03/05/07/17 semantic safety | No formal entailment proof or additional model-generated safety labels. Safe removal, duplicate equivalence, temporal role and conflict resolution still depend on independent verifier quality. If safety is not established, fail closed; test correlated errors in D15. |
@@ -3702,7 +3704,7 @@ Positive integer output caps; invalid/incompatible settings rejected before prov
 
 **Timeout hierarchy:** three calls × 90s = 270s nominal, 30s service margin under 300s extraction deadline. Evaluation client wall-clock deadline = service deadline + 30s (initial 330s). Client HTTP timeouts compatible, no premature timeout before mapped service error. Do not reset total deadline between stages or start new generation with exhausted budget. Propagate cancellation; no background extraction after request timeout. Keep provider vs total request error distinct and existing notification isolation (completion only after success). Local cancellation/timeout does not guarantee upstream stops generation/billing. Verify actual Backend HTTP client/job/gateway deadlines before activation, no modifications to other services here. Budgets not latency targets or SLA.
 
-**Capability attestation:** reviewed record includes exact configured provider/model availability, verified output capacity 8192/12288, effective context for rendered input plus output cap, `json_object`/required parameter support, reasoning/default accounting when available, applicable price or uncertainty, privacy/data handling, timeout compatibility, evidence references/checked timestamp/reviewer/result. Model context window alone is not proof of completion capacity. Static checks distinct from authorized smoke; live checks require separate approval. Combined cap conditional in TC-10.13.
+**Capability evidence:** retain provider metadata and minimal operational evidence automatically with evaluation records, bound to runtime and phase. Distinguish advertised capacity, JSON support, pricing and routing from empirically observed behavior; record unresolved privacy, reasoning and timeout evidence. Do not require a standalone attestation, tokenizer or framing proofs, stage input bounds, or byte-based hard rejection. Known incompatible settings still fail closed. Model context window alone is not proof of completion capacity. Live checks require separate approval; Combined cap remains conditional in TC-10.13.
 
 | Failure situation | Handling |
 |---|---|
@@ -3926,6 +3928,8 @@ Do not relabel SHA A as B. Offline re-score binds actual old execution, never pr
 
 **Status: Approved.** D15.6/7, P0-06/07, R06.
 
+SP-01–06 bind automatically retained provider metadata and operational evidence to each phase's runtime and plan. Preserve verified account and privacy restrictions, conservative per-invocation spending checks and all phase controls; advertised metadata and cost estimates do not guarantee provider behavior or a billing cap. Historical execution evidence remains immutable and separately validated.
+
 New `evaluation/four_module_runner.py` proposed; preserve historical DeepSeek runner, reuse compatible HTTP/hash/output/validation/reporting helpers. No new database/dashboard. Phase protocol:
 
 | Phase | Procedure |
@@ -3988,6 +3992,8 @@ SE-Evaluation-Results/llm05/run-001/
 Namespace tied to run/variant/execution, no credentials or unredacted production logs.
 
 #### CR-12 — Evaluation-only per-stage authorization and budget guard
+
+SP-03/04 retain conservative cost bounds grounded in permitted routes, advertised capacity and pricing, and verified account restrictions. Estimates do not guarantee a billing cap. Unknown incurred cost, an exceeded bound or insufficient remaining budget stops subsequent calls; preserve all telemetry and consumed authorization.
 
 Inject an evaluation-only guard at composition boundary, run-scoped authorization ledger plus isolated request-scoped execution context. No distributed quota service or production API. Before starting an execution, reserve enough remaining application-generation allowance for its plan: A-only/B-only=2, A+B=3, Combined=2, probe=1. Insufficient allowance → not_attempted and zero calls. Before every provider invocation require exact authorized phase/variant, matching runtime/settings, remaining call allowance, spending policy permission, and unexpired total deadline. Count invocation immediately when started, including failure, timeout or cancellation. Never count unstarted stages. Reject replay of consumed authorization.
 

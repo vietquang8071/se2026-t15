@@ -39,124 +39,46 @@ When gold contains relationships, review each claim in `candidate_gold_mappings`
 
 Both score and report recompute the same deterministic JSON from stored evidence. A missing review or null reviewed_at leaves results pending. Ratios with no denominator are null. Inspect counts, completion and pending review before interpreting metrics. An incomplete phase cannot support a passing assessment. The [implementation report](../../../docs/llm-05/reports/llm-05.4.1-implementation-report.md) records provisional choices and limits.
 
-### LLM-05.4.3A OpenRouter live preparation
+### LLM-05.4.3B live evaluation readiness
 
-The live path composes the existing `OpenRouterAdapter` directly at the evaluation boundary. It does not change the production TEMPORAL default. The runner is sequential, disables provider fallback and retries, and never sends gold, rubric, review, manifest, coverage, overlap metadata, capability evidence, or authorization to the provider. V4 is draft development data; the runner has no holdout phase.
+SP-01–06 replace mandatory tokenizer, framing and per-stage byte bounds with automatically persisted provider metadata and operational evidence. Advertised metadata is not proof of endpoint behavior. Live evaluation remains sequential, explicitly authorized, without retry or fallback, and keeps complete inputs. Unknown incurred cost, exceeded cost bound or insufficient budget stops further calls. The runner cannot impose a provider billing hard cap.
 
-#### Configuration and capability evidence
-
-Set the approved values in a private environment file outside Git; preflight rejects mismatches instead of changing them. The checked-in `.env.example` currently uses 180/60-second request/provider timeouts and a different model, so those defaults do not satisfy this profile.
-
-```dotenv
-OPENROUTER_API_KEY=<restricted evaluation account key>
-OPENROUTER_BASE_URL=https://openrouter.ai/api/v1
-OPENROUTER_MODEL=deepseek/deepseek-v4.1-flash-1017
-OPENROUTER_STRUCTURED_OUTPUT_MODE=json_object
-OPENROUTER_GROUP_A_MAX_OUTPUT_TOKENS=8192
-OPENROUTER_GROUP_B_MAX_OUTPUT_TOKENS=8192
-OPENROUTER_VERIFIER_MAX_OUTPUT_TOKENS=12288
-OPENROUTER_TEMPERATURE=0
-OPENROUTER_REQUIRE_PARAMETERS=true
-LLM_SERVICE_REQUEST_TIMEOUT_SECONDS=300
-LLM_SERVICE_PROVIDER_TIMEOUT_SECONDS=90
-```
-
-Combined extraction uses the fixed 16384-token cap. The adapter sends `require_parameters=true` and `allow_fallbacks=false`; it does not retry. Preflight checks effective configuration and credential presence without printing or hashing the key. It loads the V4 assets, verifies the planned variants/stages, and emits runtime and plan hashes.
-
-The external capability file must provide evidence for exact model availability, planned input/context capacity, output capacity, JSON mode, routing, pricing and a conservative per-generation cost bound, reasoning behavior, privacy/retention, and timeout compatibility. Keep secrets out of the evidence text. The runner checks the model ID, output capacity for the largest planned stage (12288 for Grouped/probes; 16384 when Combined is planned), context capacity greater than that output cap, and that the approved stage bound covers the attested per-generation cost bound. The context evidence must cover the complete planned inputs and rendered prompts; an output cap alone is insufficient. OpenRouter account restrictions and deployment behavior remain external facts.
-
-Capability evidence currently uses this provisional strict shape; complete every field with real evidence, and do not use the example values as an approval:
-
-```json
-{
-  "schema_version": "llm05-openrouter-capabilities-v1",
-  "attested_by": "<operator>",
-  "attested_at": "<UTC timestamp>",
-  "phase": "smoke",
-  "planned_variant_ids": ["EASY-01-grouped"],
-  "runtime_sha256": "<preflight runtime hash>",
-  "model_id": "deepseek/deepseek-v4.1-flash-1017",
-  "context_window_tokens": 0,
-  "max_output_tokens": 0,
-  "max_generation_cost_bound_usd": 0.0,
-  "input_tokens_per_utf8_byte": 0,
-  "input_framing_tokens": 0,
-  "stage_input_token_bounds": {"group_a": 0, "group_b": 0, "verification": 0},
-  "tokenizer_bound_evidence": {"source_ref": "<model-specific evidence>", "observation": "<upper bound including provider framing>"},
-  "model_availability": {"source_ref": "<ref>", "observation": "<verified fact>"},
-  "context_capacity": {"source_ref": "<ref>", "observation": "<planned prompts fit>"},
-  "json_object_mode": {"source_ref": "<ref>", "observation": "<verified fact>"},
-  "provider_routing": {"source_ref": "<ref>", "observation": "<verified fact>"},
-  "pricing": {"source_ref": "<ref>", "observation": "<conservative bound basis>"},
-  "reasoning_behavior": {"source_ref": "<ref>", "observation": "<verified fact>"},
-  "privacy_retention": {"source_ref": "<ref>", "observation": "<verified policy>"},
-  "timeout_compatibility": {"source_ref": "<ref>", "observation": "<verified behavior>"}
-}
-```
-
-The zero capacity, token-rate, stage-bound and cost values above are invalid placeholders. A zero framing allowance is permitted only when the evidence supports it. This nested schema is provisional under §11.4 and requires owner approval before live use.
-
-The operator must establish a conservative model-specific upper bound for tokens per UTF-8 byte of the complete serialized `ProviderRequest`, plus any provider framing tokens. Stage input bounds cover the full rendered prompt, including dynamic hints and claim inventories. Each planned input bound plus its output cap must fit the attested context window. Immediately before every live invocation the runner applies this bound to the actual rendered request; a request exceeding its stage bound stops without a provider call. The runner cannot independently authenticate operator evidence or verify upstream framing. Leave the phase blocked if those bounds cannot be substantiated.
-
-#### Non-generating preflight and live execution
-
-Use a clean, committed runtime and private result paths outside the repository. Preflight is non-generating:
+Use a clean committed revision, a restricted evaluation account, and private paths outside the repository. Configure the approved model, JSON mode, temperature, caps and 90/300-second timeouts in an external environment file. Preflight does not generate content:
 
 ```bash
-uv run --locked --extra test --env-file /path/to/private-eval.env \
-  python -m evaluation.four_module_runner preflight smoke --mode live \
-  --capability-attestation /path/to/capability-attestation.json
+uv run --locked --extra test --env-file /private/eval.env python -m evaluation.four_module_runner preflight smoke --mode live --model-endpoints /private/model-endpoints.json
 ```
 
-First run preflight without a capability file to obtain the exact runtime hash and planned IDs; then prepare a capability file bound to that runtime, phase, and variant list and rerun preflight with it. The attestation digest is added to the final plan, avoiding a circular hash. Preflight prints `plan_sha256`, `runtime_sha256`, and blockers; without phase authorization it remains not ready. After owner approval, prepare one authorization record per phase, bound to the exact hashes and IDs:
+`--model-endpoints` accepts the OpenRouter endpoint metadata snapshot, including all potential routes and pricing overrides. Preflight checks the model, advertised context/output capacity and parameter support, and calculates a conservative per-generation bound from the largest advertised context, output budget and route prices. It reports the bound, runtime and plan hashes and capability evidence digest. This estimate depends on current route/pricing metadata; it cannot guarantee provider charges, identify actual routes, or independently verify privacy, account policy, reasoning charges, BYOK restrictions, or upstream timeout behavior. An operator must verify these before authorizing a phase. Incompatible capacity, missing/invalid prices or unknown account restrictions block use; do not fabricate evidence.
+
+Prepare a separate authorization per phase with the preflight hashes and exact IDs. The account and privacy references must point to independently verified current evidence, including all eligible routes, current prices and overrides, reasoning billing, account remaining limit and whether BYOK charges are covered or disabled. The runner validates the fields and binding but does not authenticate the referenced evidence. This example uses placeholders, not approval:
 
 ```json
 {
-  "authorization_id": "<unique-id>",
-  "authorized_by": "<operator>",
-  "authorized_at": "<UTC timestamp>",
-  "phase": "smoke",
-  "planned_variant_ids": ["EASY-01-grouped"],
-  "runtime_sha256": "<preflight runtime hash>",
-  "plan_sha256": "<preflight plan hash>",
-  "max_cases": 1,
-  "max_generations": 3,
-  "spend_limit_usd": 0.0,
-  "stage_bound_usd": 0.0,
-  "account_limit_confirmed": true,
-  "hard_cap_enforced_by_runner": false,
-  "execution_mode": "live",
-  "scripted_only": null,
-  "capability_attestation_sha256": "<canonical capability digest>",
+  "authorization_id": "<unique-id>", "authorized_by": "<operator>", "authorized_at": "<UTC timestamp>",
+  "phase": "smoke", "planned_variant_ids": ["EASY-01-grouped"],
+  "runtime_sha256": "<preflight runtime hash>", "plan_sha256": "<preflight plan hash>",
+  "max_cases": 1, "max_generations": 3, "spend_limit_usd": 0.0, "stage_bound_usd": 0.0,
+  "account_limit_confirmed": true, "account_limit_remaining_usd": 0.0,
+  "account_evidence_ref": "<verified account and billing scope evidence>",
+  "privacy_evidence_ref": "<verified account and provider privacy evidence>",
+  "billing_scope_confirmed": true, "hard_cap_enforced_by_runner": false,
+  "execution_mode": "live", "scripted_only": null,
+  "capability_evidence_sha256": "<preflight evidence hash>",
   "live_policy_approval_ref": "<owner approval reference>"
 }
 ```
 
-The zero spending values are invalid placeholders. The protocol has not authorized a dollar amount. Set finite positive limits only after confirming account restrictions and a conservative stage bound. The runner cannot enforce a provider billing hard cap. Repeat preflight with `--authorization /path/to/authorization.json`; it checks phase, IDs, runtime, plan, capability digest, account confirmation, and minimum first-invocation budget before execution.
+The zero amounts are invalid placeholders. The spend limit cannot exceed the verified remaining account allowance; `stage_bound_usd` must cover the metadata-derived bound. Keep current evidence and authorization outside Git. Before execution, rerun the same preflight with `--authorization /private/smoke-auth.json`. A separate owner authorization is required for live smoke:
 
 ```bash
-uv run --locked --extra test --env-file /path/to/private-eval.env \
-  python -m evaluation.four_module_runner run smoke /path/to/results \
-  /path/to/authorization.json --mode live \
-  --capability-attestation /path/to/capability-attestation.json
+uv run --locked --extra test --env-file /private/eval.env python -m evaluation.four_module_runner run smoke /private/results /private/smoke-auth.json --mode live --model-endpoints /private/model-endpoints.json
+uv run --locked --extra test python -m evaluation.four_module_runner prepare-review /private/results/<authorization-id> /private/review.json
+uv run --locked --extra test python -m evaluation.four_module_runner score /private/results/<authorization-id> /private/review.json /private/score.json
+uv run --locked --extra test python -m evaluation.four_module_runner report /private/results/<authorization-id> /private/review.json /private/report.json
 ```
 
-Phase sizes: `smoke` is one Grouped request/3 generations; `grouped` is 21/63; `paired` is 21 Grouped requests plus six exact Combined pairs/27 requests/75 generations; `combined` alone is six/12; `probes` is VP-01–04/4. Use `paired` for comparison. Separate Grouped and Combined outputs cannot be joined after seeing results. Smoke is separately authorized and is not reused by `paired`. Probes remain separately selectable. There is no holdout phase.
-
-Every invocation rechecks the exact runtime/settings and authorization, reserves its full stage allowance, counts started calls including failures and cancellation, and applies the 300-second request and 90-second provider limits; the evaluation-client deadline is 330 seconds. Unknown cost is recorded as unavailable, never zero, and stops any next invocation. Cancellation consumes authorization. The replay ledger is durable per local account at `$XDG_STATE_HOME/llm05/live-replay` or `~/.local/state/llm05/live-replay`; it is not a distributed quota or hard billing cap.
-
-Outputs include capability evidence, freeze, authorization, request records, response/trace hashes, actual model/route, usage including reasoning tokens where reported, cost, finish reason, stage and total latency, and a digest index. Offline scoring remains available after a complete index:
-
-```bash
-uv run --locked --extra test python -m evaluation.four_module_runner prepare-review \
-  /path/to/results/<authorization-id> /path/to/reviews/template.json
-uv run --locked --extra test python -m evaluation.four_module_runner score \
-  /path/to/results/<authorization-id> /path/to/reviews/final.json /path/to/reports/score.json
-uv run --locked --extra test python -m evaluation.four_module_runner report \
-  /path/to/results/<authorization-id> /path/to/reviews/final.json /path/to/reports/report.json
-```
-
-No live authorization is present here. The provisional capability schema, live billing policy, CR-19 holdout custody, CR-21 Combined safety acceptance, external provider capabilities, and required offline-gate revalidation remain blockers. These instructions do not authorize a phase or establish G10/D15 acceptance. See the [05.4.3A preparation report](../../../docs/llm-05/reports/llm-05.4.3A-live-preparation-report.md).
+The same metadata binding applies to `grouped`, `paired`, `combined`, and `probes`; the runner has no fresh holdout phase. Live records persist the exact metadata bytes, derived evidence, authorization, responses, partial traces and digest index outside the repository. Offline restore validates the saved evidence; earlier attestation-based records retain their original validation. The local exclusive replay ledger is durable on one designated host/account and is not a distributed quota. Official acceptance, CR-19 holdout custody and CR-21 Combined safety review remain separate.
 
 ### LLM-05.1G versioned foundation and rubric
 

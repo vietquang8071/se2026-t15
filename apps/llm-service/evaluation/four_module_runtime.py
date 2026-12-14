@@ -90,12 +90,6 @@ class Script:
                 or not self.ledger.allowed(self.variant, index)):
             self.ledger.stopped = True
             raise Stopped()
-        capacity = self.ledger.capacity_attestation
-        input_bound = (len(request.model_dump_json().encode('utf-8')) * capacity.input_tokens_per_utf8_byte
-                       + capacity.input_framing_tokens)
-        if input_bound > capacity.stage_input_token_bounds[self.stages[index]]:
-            self.ledger.stopped = True
-            raise Stopped()
         if monotonic() >= self.deadline:
             self.ledger.stopped = True
             raise Stopped()
