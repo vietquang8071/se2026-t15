@@ -9,8 +9,8 @@ biên bản có cấu trúc, truy ngược được về nguồn. Kiểm tra mã
 | Thành phần | Mã và stack | Trách nhiệm và trạng thái |
 | --- | --- | --- |
 | Web | [apps/web](apps/web/), Next.js App Router, React, TypeScript | Đăng ký pilot, đăng nhập và quản lý phiên qua API. Hiển thị lịch sử, tạo và đọc metadata cuộc họp. Bản minh họa chọn file và biên bản mẫu ở `/demo`. |
-| API (App backend) | [apps/api](apps/api/), NestJS, TypeScript | Phục vụ health, xác thực pilot và tạo, liệt kê, đọc meeting theo chủ sở hữu. Là đích tích hợp cho orchestration. |
-| Audio Service | [apps/audio](apps/audio/), NestJS, Prisma/PostgreSQL riêng, FFmpeg/FFprobe | API nội bộ, worker, storage, kiểm tra và chuẩn hóa file, transcription/diarization qua provider, transcript và media/export. Chạy độc lập với App. |
+| API (App backend) | [apps/api](apps/api/), NestJS, TypeScript | Phục vụ health, xác thực pilot, meeting theo chủ sở hữu, upload, job phiên âm, media proxy và transcript revisions. Điều phối extraction và lưu biên bản thuộc backlog. |
+| Audio Service | [apps/audio](apps/audio/), NestJS, Prisma/PostgreSQL riêng, FFmpeg/FFprobe | API nội bộ, worker, storage, kiểm tra và chuẩn hóa file, transcription/diarization qua provider, transcript và media/export. Chạy độc lập và phục vụ App qua HTTP nội bộ. |
 | LLM Service | [apps/llm-service](apps/llm-service/), Python, FastAPI, Pydantic | API extraction độc lập, kiểm tra schema và evidence, áp dụng policy thời gian theo phần đã triển khai. Đối chiếu module được phục vụ và giới hạn temporal với source, tests và contract. |
 | Database | [packages/database](packages/database/), Prisma, PostgreSQL | Schema, client, migrations và tính toàn vẹn dữ liệu App. Audio quản lý schema và dữ liệu riêng. |
 | Hạ tầng | [Compose](docker-compose.yml), [workspace](pnpm-workspace.yaml), [Turborepo](turbo.json), [GitHub Actions](.github/workflows/ci.yml) | Chạy PostgreSQL local, quản lý build/checks và CI. Xác minh môi trường triển khai từ cấu hình và bằng chứng tương ứng. |
@@ -108,8 +108,9 @@ và các tệp `.env.example`. Chạy lệnh Node ở root trừ khi có ghi ch�
 
 Chạy checks theo phạm vi và thêm tests ở app sở hữu hành vi mới. Kiểm tra boundary
 chịu ảnh hưởng bằng integration/contract tests phù hợp. Workflow hiện có kiểm tra
-API qua Prisma, lint, typecheck và build. Repo chưa có suite E2E xuyên toàn hệ
-thống. Paid evaluation chỉ chạy khi nhiệm vụ cần và có quyền phù hợp.
+Prisma, lint, typecheck, build, HTTP API, App browser, App–Audio và LLM offline.
+Luồng Browser → App → Audio → LLM vẫn thiếu suite xuyên suốt. Paid evaluation
+chỉ chạy khi nhiệm vụ cần và có quyền phù hợp.
 
 Với PR chỉ sửa tài liệu, kiểm tra link tương đối, headings, bảng, JSON và Mermaid
 nếu có. Đối chiếu với code và contracts, kiểm tra phép tính ngày khi liên quan

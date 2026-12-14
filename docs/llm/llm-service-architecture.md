@@ -1,6 +1,6 @@
 # Kiến trúc LLM Service
 
-**Phiên bản tài liệu:** 1.1 (Phase C) · **Trạng thái:** Nguồn tham chiếu kỹ thuật; runtime hiện tại hai modules, mục tiêu MVP bốn modules · **Public Contract:** v1 không đổi
+**Phiên bản tài liệu:** 1.1 (Phase C) · **Trạng thái:** Nguồn tham chiếu kỹ thuật; startup mặc định hai module, grouped composition bốn module cho development/test · **Public Contract:** v1 không đổi
 
 ## Mục lục
 
@@ -26,16 +26,16 @@ Kiến trúc mục tiêu của LLM Service nhận meeting context và normalized
 | Hạng mục | Trạng thái quan sát được ở repository | Trạng thái mục tiêu trong thiết kế |
 |---|---|---|
 | Web Application | Next.js App Router có pilot auth, lịch sử và tạo/đọc meeting metadata; `/demo` minh họa luồng biên bản. | UI, meeting và luồng biên bản theo phạm vi Application Pilot. |
-| Web Backend | NestJS có pilot auth, owned meetings, upload/processing và protected media. | Backend điều phối Audio/LLM và lưu artifacts theo [Meeting API](../api-contract.md). |
+| Web Backend | NestJS có pilot auth, owned meetings, upload/processing, protected media và transcript revisions. | Backend điều phối Audio/LLM và lưu artifacts theo [Meeting API](../api-contract.md). |
 | Database | Prisma/PostgreSQL quản lý dữ liệu App; Audio dùng schema riêng. | Backend sở hữu meeting, transcript revisions và artifacts của App; LLM Service không kết nối database. |
 | Audio Processing Service | Service độc lập có API nội bộ, job/storage, FFmpeg/FFprobe, transcription/diarization và transcript/media. | App dùng transcript và source offsets qua [Audio API](../audio-service-api.md). |
-| LLM Service | FastAPI, Contract v1, runtime extraction cho `meeting_summary` và `action_items`. | Mở rộng runtime lên bốn supported modules theo [thiết kế LLM-05](../llm-05/llm-05-overview.md) và [roadmap đã duyệt](../llm-05/llm-05-implementation-roadmap.md). |
+| LLM Service | FastAPI, Contract v1, startup TEMPORAL cho `meeting_summary` và `action_items`, explicit FOUR_MODULE cho test/development. | Mở rộng runtime lên bốn supported modules theo [thiết kế LLM-05](../llm-05/llm-05-overview.md) và [roadmap đã duyệt](../llm-05/llm-05-implementation-roadmap.md). |
 | Docker Compose | Hiện chỉ chạy PostgreSQL với volume và healthcheck. | LLM Service có thể build/deploy thành container riêng; thêm service vào Compose là thay đổi cấu hình khác và không thuộc task tài liệu này. |
 | API contracts | Meeting, Audio và LLM có contract riêng. | Backend giữ orchestration và quyền truy cập ở boundary của App. |
 
 Factory mặc định dùng `TEMPORAL_PROFILE` (`extract-v1.1 / candidate-v2 / evidence-v1.4 / v1.4 / v2`). Runtime kiểm tra source, xác minh evidence và dùng TemporalResolver deterministic cho Action Items. Contract v1 có sáu module slots. `LEGACY_PROFILE` (`extract-v1.0 / candidate-v1 / evidence-v1.3 / legacy / legacy`) được giữ cho regression và evaluation.
 
-Product scope PR #47 và [LLM-05 redesign PR #48](https://github.com/vietquang8071/se2026-t15/pull/48) đã merge vào develop (`412d8c9`). B2–B5 thiết kế hoàn thành; 05.1A document merge prerequisite đã đạt, implementation chưa được authorize. [Technical Contracts](../llm-05/llm-05-technical-contracts.md) §11.4 còn residual gaps theo boundary. Phase C kiểm tra profile/preflight/public response source tại `412d8c9`, không chạy runtime tests hay staging. Xem [runtime README](../../apps/llm-service/README.md), [App–Audio](../app-audio-integration.md). Các quan sát App/Audio là snapshot lịch sử, không xác nhận handoff.
+Product scope PR #47 và [LLM-05 redesign PR #48](https://github.com/vietquang8071/se2026-t15/pull/48) đã merge vào develop (`412d8c9`). B2–B5 thiết kế hoàn thành; 05.1A document merge prerequisite đã đạt, khi đó implementation còn chờ. [Technical Contracts](../llm-05/llm-05-technical-contracts.md) §11.4 còn residual gaps theo boundary. Phase C kiểm tra profile/preflight/public response source tại `412d8c9`, không chạy runtime tests hay staging. Xem [runtime README](../../apps/llm-service/README.md), [App–Audio](../app-audio-integration.md). PR #50–52 sau đó tích hợp grouped pipeline. Điều kiện kích hoạt default vẫn theo LLM-05. Xem [baseline App–Audio–LLM](../app-integration-reconciliation.md).
 
 ### 1.2 Service boundaries
 
@@ -43,7 +43,7 @@ Product scope PR #47 và [LLM-05 redesign PR #48](https://github.com/vietquang80
 |---|---|---|---|
 | Web Application / Backend | User input, meeting metadata, audio references, job state, transcript và artifacts lưu bền. | UI, meeting/anchor date, upload/recording, orchestration, persistence, export và API cho client. Gọi LLM Service trong background job. | Không giao database ownership cho service AI. |
 | Audio Processing Service | Audio input và metadata cần cho transcription. | File validation/preprocessing, speech-to-text, diarization, timestamp alignment, chunking/stitching; trả segment times tính trên audio gốc và speaker labels. | Không trích xuất business modules hoặc resolve deadline nghiệp vụ. |
-| LLM Service | JSON request có meeting context và normalized transcript revision. | Prompt orchestration, bốn module MVP (hiện hai), Action temporal resolution, structured parsing, evidence validation và evaluation support. | Không nhận raw audio, chạy ASR/diarization, ghi PostgreSQL hoặc tự quản lý job/queue. |
+| LLM Service | JSON request có meeting context và normalized transcript revision. | Prompt orchestration, bốn module MVP (startup mặc định phục vụ hai), Action temporal resolution, structured parsing, evidence validation và evaluation support. | Không nhận raw audio, chạy ASR/diarization, ghi PostgreSQL hoặc tự quản lý job/queue. |
 | LLM provider | Prompt và transcript text cần cho một lần generation/verification. | Trả structured candidate output theo capability đã cấu hình. | Không sở hữu contract với Web, meeting persistence hoặc source timestamps. |
 
 Transcript, participant mapping và meeting metadata có nguồn chuẩn ở Web Backend. Speaker ID là nhãn transcript, không phải identity. Chỉ mapping đã xác nhận trong request cho phép LLM dùng participant display name.

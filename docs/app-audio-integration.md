@@ -57,8 +57,9 @@ Audio progress is scaled to 0–59. Provider unavailability and local
 processing timeout permit retry while Audio has fewer than three attempts.
 Other worker failures are permanent in the App. Audio completion is
 persisted with the upstream ID, and App polling returns
-`running/transcription` at 59. APP-07 must persist a valid transcript
-revision before transitioning to extraction. APP-08 must persist valid
+`running/transcription` at 59. Transcript endpoints can import a revision on
+demand, independently of the job. APP-07 still needs the job handoff that
+pins a revision and prepares a valid extraction request. APP-08 must persist valid
 minutes for that revision before returning completion at 100.
 
 After an upstream transport error, GET may observe and persist an attempt
@@ -129,8 +130,9 @@ pnpm --filter @meeting-minutes/audio build
 pnpm --filter @meeting-minutes/audio test:app-integration
 ```
 
-App migrations are `20261209090000_meeting_audio` and
-`20261209091000_processing_job`. The cross-service suite creates an Audio
+Apply the complete App migration chain, including
+`20261209090000_meeting_audio`, `20261209091000_processing_job` and
+`20261212150000_transcript_revisions`. The cross-service suite creates an Audio
 database with its own migrations and temporary storage, builds production
 Next.js with the local API rewrite, and replaces the external ASR call
 through the Audio Service's injectable provider. The suite compares the
@@ -146,8 +148,9 @@ cross-service suite with synthetic credentials.
 ## Live and staging acceptance
 
 Start the independent Audio Service using its [local setup](../apps/audio/README.md#chạy-local-từ-root-repo)
-and a valid provider key. Configure the App server's Audio origin and
-internal key, apply both App migrations, and follow the [App setup](../README.md#run-locally).
+and a valid key for its selected provider. AssemblyAI STT 3.7 is the
+default. Configure the App server's Audio origin and matching internal
+key, apply the complete App migration chain, and follow the [App setup](../README.md#run-locally).
 Through the staging origin, use a disposable pilot account to upload a
 consented or synthetic speech file, start one job and poll it through
 the App API. Verify Audio finishes with valid transcript timestamps and
@@ -155,10 +158,11 @@ speaker segments, the App remains at the transcript handoff, and the
 source and range responses match the original bytes. Verify a different
 account cannot read the asset and that expiry denies playback.
 
-Live ASR, staging ingress and the AUD-01 handoff are pending. Transcript
-revision persistence and minutes completion depend on APP-07 and APP-08.
-Browser seek against transcript timestamps, including MP4 offsets, remains
-part of AUD-03 and APP-10.
+AUD-01 handed off Transcript v2 and offline fixtures in PR #53. PR #54
+added App revision persistence. Staging ingress, live App-to-Audio processing,
+revision-to-LLM mapping, and persisted minutes still need acceptance. Browser
+seek against transcript timestamps, including MP4 offsets, remains part of
+AUD-03 and APP-10. See the [audited baseline](app-integration-reconciliation.md).
 
 ## Recorded local results
 

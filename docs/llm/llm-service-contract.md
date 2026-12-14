@@ -20,9 +20,9 @@
 
 Tài liệu này định nghĩa request và response của LLM Service v1 để Web Backend, Audio Processing Service và LLM Service có thể phát triển độc lập. Request nhận transcript đã được chuẩn hóa; service không nhận audio, không chạy ASR/diarization và không truy cập PostgreSQL.
 
-Runtime tại `apps/llm-service` mặc định dùng `TEMPORAL_PROFILE`: Candidate-v2, Evidence Verification v1.4 và Temporal Policy v2 cho Action Items. `LEGACY_PROFILE` giữ explicit historical regression/evaluation. Contract v1 có sáu module slots; runtime tại `412d8c9` chỉ hỗ trợ `meeting_summary` và `action_items` và từ chối request chứa module khác trước generation. Product scope PR #47 và [redesign PR #48](https://github.com/vietquang8071/se2026-t15/pull/48) đã merge. [LLM-05](../llm-05/llm-05-overview.md) target `FOUR_MODULE_PROFILE` (chưa triển khai): bổ sung Decision/Open Issue; Follow-up/Timeline Post-MVP. Candidate-v3, V15, relationships/dispositions là internal contracts theo [TC/CR](../llm-05/llm-05-technical-contracts.md); §11.4 residual gaps còn mở. Public schema, error codes, endpoint và field definitions không đổi. Không có bằng chứng runtime bốn module hoặc activation từ các ví dụ tài liệu.
+Startup mặc định dùng `TEMPORAL_PROFILE` (Candidate-v2, Evidence Verification v1.4, Temporal Policy v2) và phục vụ Summary/Action Items. `LEGACY_PROFILE` giữ regression/evaluation lịch sử. PR #50–52 triển khai `FOUR_MODULE_PROFILE` với Decision Log và Open Issues trong composition test/development riêng. Startup chuẩn chưa chọn profile này. Xem [baseline và điều kiện activation](../app-integration-reconciliation.md#llm-contract-v1). Public Contract v1 giữ sáu slots. Follow-up Items và Timeline Events là Post-MVP.
 
-| Module | Public Contract v1 | Current runtime | LLM-05 target |
+| Module | Public Contract v1 | TEMPORAL default | FOUR_MODULE explicit composition |
 |---|---|---|---|
 | `meeting_summary` | Retained | Supported | Supported |
 | `action_items` | Retained | Supported | Supported |
@@ -122,7 +122,7 @@ Web Backend sở hữu lifecycle, retry và deduplication của job. LLM Service
 
 ### 3.1 Request mẫu đầy đủ
 
-> Historical six-module request shape for schema compatibility only. It is rejected by current runtime and by planned FOUR_MODULE capability validation. For a successful target example see §9.8.
+> Historical six-module request shape for schema compatibility only. It is rejected by current runtime and by FOUR_MODULE capability validation. For a successful target example see §9.8.
 
 ~~~json
 {
