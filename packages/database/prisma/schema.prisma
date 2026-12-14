@@ -72,9 +72,15 @@ model ProcessingJob {
   attempts       Int      @default(0)
   pending        String?  @default("new")
   audioCompleted Boolean  @default(false)
+  handoffFailures Int @default(0)
+  handoffRetryAt DateTime?
+  transcriptRevisionId String?
+  transcriptRevision TranscriptRevision? @relation(fields: [transcriptRevisionId], references: [id], onDelete: NoAction)
   version        Int      @default(0)
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
+
+  @@index([transcriptRevisionId])
 }
 
 model TranscriptRevision {
@@ -92,6 +98,8 @@ model TranscriptRevision {
   segments            Json
   warnings            String[] @default([])
   createdAt           DateTime @default(now())
+
+  processingJobs ProcessingJob[]
 
   @@unique([meetingId, revisionNumber])
   @@index([meetingId, createdAt])

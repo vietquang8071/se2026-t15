@@ -10,6 +10,7 @@ import { AuthController } from "./auth/auth.controller.js";
 import { AuthThrottleService } from "./auth/auth-throttle.service.js";
 import { AuthService } from "./auth/auth.service.js";
 import { SessionGuard } from "./auth/session.guard.js";
+import { ExtractionHandoffService } from "./extraction/extraction-handoff.service.js";
 import { MeetingsController } from "./meetings/meetings.controller.js";
 import { MeetingsService } from "./meetings/meetings.service.js";
 import { PrismaService } from "./prisma.service.js";
@@ -28,6 +29,7 @@ import { PrismaService } from "./prisma.service.js";
     MeetingMediaService,
     MeetingTranscriptService,
     ProcessingService,
+    ExtractionHandoffService,
   ],
 })
 export class AppModule {}

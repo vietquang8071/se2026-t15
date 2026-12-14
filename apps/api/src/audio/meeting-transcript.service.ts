@@ -31,7 +31,7 @@ function asSegments(value: unknown): UpstreamTranscriptSegment[] {
   return value as UpstreamTranscriptSegment[];
 }
 
-function serializeRevision(row: RevisionRow) {
+export function serializeRevision(row: RevisionRow) {
   return {
     revision_id: row.id,
     revision_number: row.revisionNumber,
@@ -55,7 +55,7 @@ export class MeetingTranscriptService {
     private readonly audio: AudioClient,
   ) {}
 
-  private async ensureBaseRevision(meetingId: string, audioId: string) {
+  async ensureBaseRevision(meetingId: string, audioId: string) {
     const table = this.prisma.client.transcriptRevision;
     const existing = await table.findUnique({
       where: {
@@ -156,25 +156,23 @@ export class MeetingTranscriptService {
         );
       }
 
-      if (input.baseRevisionId !== undefined) {
-        const target = await tx.transcriptRevision.findFirst({
-          where: { id: input.baseRevisionId, meetingId },
-          select: { id: true },
-        });
-        if (!target) {
-          throw new AppError(
-            404,
-            "TRANSCRIPT_NOT_FOUND",
-            "Không tìm thấy phiên bản bản chép lời gốc.",
-          );
-        }
-        if (input.baseRevisionId !== latest.id) {
-          throw new AppError(
-            409,
-            "REVISION_CONFLICT",
-            "Bản chép lời đã có phiên bản mới hơn; vui lòng tải lại trước khi lưu.",
-          );
-        }
+      const target = await tx.transcriptRevision.findFirst({
+        where: { id: input.baseRevisionId, meetingId },
+        select: { id: true },
+      });
+      if (!target) {
+        throw new AppError(
+          404,
+          "TRANSCRIPT_NOT_FOUND",
+          "Không tìm thấy phiên bản bản chép lời gốc.",
+        );
+      }
+      if (input.baseRevisionId !== latest.id) {
+        throw new AppError(
+          409,
+          "REVISION_CONFLICT",
+          "Bản chép lời đã có phiên bản mới hơn; vui lòng tải lại trước khi lưu.",
+        );
       }
 
       const next = applyTranscriptRevision(

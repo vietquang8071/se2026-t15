@@ -56,6 +56,7 @@ export function unavailable(response?: Response) {
 export async function audioJson(
   response: Response,
   maxBytes = 65536,
+  onReadError?: () => never,
 ): Promise<Record<string, unknown> | null> {
   if (!response.body) return null;
   const reader = response.body.getReader();
@@ -70,12 +71,16 @@ export async function audioJson(
       if (bytes > maxBytes) return null;
       json += decoder.decode(value, { stream: true });
     }
-    const value: unknown = JSON.parse(json + decoder.decode());
-    return value && typeof value === "object" && !Array.isArray(value)
-      ? (value as Record<string, unknown>)
-      : null;
+    try {
+      const value: unknown = JSON.parse(json + decoder.decode());
+      return value && typeof value === "object" && !Array.isArray(value)
+        ? (value as Record<string, unknown>)
+        : null;
+    } catch {
+      return null;
+    }
   } catch {
-    return null;
+    return onReadError ? onReadError() : null;
   } finally {
     await reader.cancel().catch(() => undefined);
     reader.releaseLock();
@@ -148,6 +153,14 @@ export interface UpstreamAudioTranscript {
   warnings: string[];
 }
 
+export function invalidAudioTranscript() {
+  return new AppError(
+    502,
+    "INVALID_AUDIO_TRANSCRIPT",
+    "Dữ liệu bản chép lời từ Audio không hợp lệ.",
+  );
+}
+
 export function validateUpstreamTranscript(
   audioId: string,
   data: Record<string, unknown> | null,
@@ -169,7 +182,7 @@ export function validateUpstreamTranscript(
     !Array.isArray(data.segments) ||
     !Array.isArray(data.warnings)
   ) {
-    throw unavailable();
+    throw invalidAudioTranscript();
   }
   const speakers: UpstreamTranscriptSpeaker[] = [];
   const speakerIds = new Set<string>();
@@ -181,11 +194,11 @@ export function validateUpstreamTranscript(
       typeof (item as Record<string, unknown>).id !== "string" ||
       typeof (item as Record<string, unknown>).name !== "string"
     ) {
-      throw unavailable();
+      throw invalidAudioTranscript();
     }
     const id = ((item as Record<string, unknown>).id as string).trim();
     const name = ((item as Record<string, unknown>).name as string).trim();
-    if (!id || !name || speakerIds.has(id)) throw unavailable();
+    if (!id || !name || speakerIds.has(id)) throw invalidAudioTranscript();
     speakerIds.add(id);
     speakers.push({ id, name });
   }
@@ -194,7 +207,7 @@ export function validateUpstreamTranscript(
   let previousStart = -1;
   for (const item of data.segments) {
     if (!item || typeof item !== "object" || Array.isArray(item)) {
-      throw unavailable();
+      throw invalidAudioTranscript();
     }
     const seg = item as Record<string, unknown>;
     if (
@@ -215,7 +228,7 @@ export function validateUpstreamTranscript(
       typeof seg.text !== "string" ||
       !seg.text.trim()
     ) {
-      throw unavailable();
+      throw invalidAudioTranscript();
     }
     previousStart = seg.start;
     segmentIds.add(seg.id.trim());
@@ -229,7 +242,7 @@ export function validateUpstreamTranscript(
   }
   const warnings: string[] = [];
   for (const warning of data.warnings) {
-    if (typeof warning !== "string") throw unavailable();
+    if (typeof warning !== "string") throw invalidAudioTranscript();
     warnings.push(warning);
   }
   return {
@@ -423,7 +436,9 @@ export class AudioClient {
     const response = await this.request(
       `/api/audio/${encodeURIComponent(audioId)}/transcript`,
     );
-    const data = await audioJson(response, 10_000_000);
+    const data = await audioJson(response, 10_000_000, () => {
+      throw unavailable(response);
+    });
     if (!response.ok) {
       throw audioAccessError(response, data);
     }

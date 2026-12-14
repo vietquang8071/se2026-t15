@@ -1,8 +1,12 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { once } from "node:events";
+import { readFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { test } from "node:test";
+import { MeetingAudioService } from "../dist/audio/meeting-audio.service.js";
+import { ExtractionHandoffService } from "../dist/extraction/extraction-handoff.service.js";
+import { MeetingsService } from "../dist/meetings/meetings.service.js";
 import {
   api,
   db,
@@ -28,6 +32,17 @@ test(
     let rejectDispatch = false;
     let dispatches = 0;
     let accessFailure;
+    let transcriptReads = 0;
+    let concurrentReads;
+    const fixture = JSON.parse(
+      readFileSync(
+        new URL(
+          "../../audio/test/fixtures/contract-v2/transcript-v2-standard.json",
+          import.meta.url,
+        ),
+      ),
+    );
+    let transcript = fixture;
     const upstream = createServer((req, res) => {
       requests++;
       const send = (status, data) => {
@@ -47,6 +62,20 @@ test(
       }
       if (req.url === `/api/audio/jobs/${upstreamId}` && remote) {
         return send(200, { audio_id: audioId, job_id: upstreamId, ...remote });
+      }
+      if (req.url === `/api/audio/${audioId}/transcript`) {
+        transcriptReads++;
+        const respond = () => send(200, { ...transcript, audio_id: audioId });
+        if (concurrentReads) {
+          concurrentReads.push(respond);
+          if (concurrentReads.length === 2) {
+            const both = concurrentReads;
+            concurrentReads = undefined;
+            both.forEach((reply) => reply());
+          }
+          return;
+        }
+        return respond();
       }
       if (req.url === `/api/audio/${audioId}/process`) {
         dispatches++;
@@ -207,13 +236,104 @@ test(
     );
     assert.equal(accepted, 2);
     remote = { status: "completed", progress: 100, attempts: 2, error: null };
-    assert.deepEqual(await (await request()).json(), {
+    for (const [status, code] of [
+      [410, "AUDIO_EXPIRED"],
+      [409, "TRANSCRIPT_NOT_READY"],
+    ]) {
+      accessFailure = {
+        path: `/api/audio/${audioId}/transcript`,
+        status,
+        code,
+      };
+      await expectError(await request(), status, code);
+    }
+    accessFailure = undefined;
+    await expectError(await request(), 503, "SERVICE_UNAVAILABLE");
+    assert.equal(
+      await db.transcriptRevision.count({ where: { meetingId } }),
+      0,
+    );
+    await db.processingJob.update({
+      where: { meetingId },
+      data: { handoffRetryAt: new Date(0) },
+    });
+    concurrentReads = [];
+    const polls = await Promise.all([request(), request()]);
+    assert.deepEqual(
+      polls.map(({ status }) => status),
+      [200, 200],
+    );
+    const ready = {
       job_id: queued.job_id,
       status: "running",
-      stage: "transcription",
-      progress: 59,
+      stage: "extraction",
+      progress: 60,
       error: null,
+    };
+    for (const poll of polls) assert.deepEqual(await poll.json(), ready);
+    const revision = await db.transcriptRevision.findFirstOrThrow({
+      where: { meetingId },
     });
+    const pinned = () =>
+      db.processingJob.findUniqueOrThrow({ where: { meetingId } });
+    assert.equal(
+      await db.transcriptRevision.count({ where: { meetingId } }),
+      1,
+    );
+    assert.equal((await pinned()).transcriptRevisionId, revision.id);
+    await expectError(
+      await request("GET", "", outsider.cookie),
+      404,
+      "MEETING_NOT_FOUND",
+    );
+    const edit = await fetch(
+      `${api}/api/meetings/${meetingId}/transcript/revisions`,
+      {
+        method: "POST",
+        headers: {
+          Cookie: cookie,
+          Origin: origin,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          base_revision_id: revision.id,
+          segment_edits: [
+            { segment_id: fixture.segments[0].id, text: "Nội dung chỉnh sửa" },
+          ],
+        }),
+      },
+    );
+    assert.equal(edit.status, 201);
+    const prisma = { client: db };
+    const prepared = new ExtractionHandoffService(
+      prisma,
+      new MeetingAudioService(new MeetingsService(prisma), prisma),
+    );
+    const payload = await prepared.getPreparedRequest(ownerId, meetingId);
+    assert.equal(payload.request_id, ready.job_id);
+    assert.equal(payload.transcript.revision_id, revision.id);
+    assert.equal(payload.transcript.segments[0].text, fixture.segments[0].text);
+    await assert.rejects(
+      () => prepared.getPreparedRequest(outsider.id, meetingId),
+      { status: 404 },
+    );
+    const readsAfterPin = transcriptReads;
+    await stopApi();
+    await startApi(env);
+    assert.deepEqual(await (await request()).json(), ready);
+    assert.deepEqual(await (await request("POST")).json(), ready);
+    await expectError(
+      await request("POST", "/retry"),
+      409,
+      "RETRY_NOT_ALLOWED",
+    );
+    assert.equal((await pinned()).transcriptRevisionId, revision.id);
+    assert.equal((await pinned()).id, ready.job_id);
+    assert.equal(transcriptReads, readsAfterPin);
+    assert.deepEqual(
+      await prepared.getPreparedRequest(ownerId, meetingId),
+      payload,
+    );
     await db.meetingAudio.update({
       where: { meetingId },
       data: { expiresAt: new Date(0) },
@@ -328,6 +448,78 @@ test(
     ]) {
       accessFailure = { path: `/api/audio/jobs/${upstreamId}`, status, code };
       await expectError(await request(), status, code);
+    }
+    accessFailure = undefined;
+    for (const empty of [false, true]) {
+      audioId = randomUUID();
+      upstreamId = randomUUID();
+      remote = { status: "completed", progress: 100, attempts: 1, error: null };
+      transcript = empty ? { ...fixture, speakers: [], segments: [] } : fixture;
+      ({ id: meetingId } = await db.meeting.create({
+        data: {
+          ownerId,
+          title: "Handoff regression",
+          anchorDate: new Date("2026-12-09"),
+          audio: {
+            create: {
+              audioId,
+              retentionDays: 30,
+              expiresAt: new Date(Date.now() + 600000),
+            },
+          },
+        },
+      }));
+      const url = `${api}/api/meetings/${meetingId}/transcript`;
+      let expectedId;
+      if (!empty) {
+        const base = await (
+          await fetch(url, { headers: { Cookie: cookie } })
+        ).json();
+        const edit = await fetch(`${url}/revisions`, {
+          method: "POST",
+          headers: {
+            Cookie: cookie,
+            Origin: origin,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            base_revision_id: base.revision_id,
+            segment_edits: [
+              {
+                segment_id: fixture.segments[0].id,
+                text: "Đã sửa trước handoff",
+              },
+            ],
+          }),
+        });
+        assert.equal(edit.status, 201);
+        expectedId = (await edit.json()).revision_id;
+      }
+      const reads = transcriptReads;
+      const start = await request("POST");
+      assert.equal(start.status, 202);
+      const job = await start.json();
+      if (empty) {
+        const original = await db.transcriptRevision.findFirstOrThrow({
+          where: { meetingId },
+        });
+        assert.deepEqual(original.segments, []);
+        expectedId = original.id;
+      }
+      assert.equal((await pinned()).transcriptRevisionId, expectedId);
+      assert.equal(job.status, empty ? "failed" : "running");
+      assert.equal(job.stage, empty ? "transcription" : "extraction");
+      assert.equal(job.progress, empty ? 59 : 60);
+      assert.equal(job.error?.code, empty ? "NO_SPEECH" : undefined);
+      if (empty) {
+        assert.equal(job.error.retryable, false);
+        assert.equal(
+          await prepared.getPreparedRequest(ownerId, meetingId),
+          null,
+        );
+      }
+      assert.deepEqual(await (await request()).json(), job);
+      assert.equal(transcriptReads, reads + Number(empty));
     }
   },
 );

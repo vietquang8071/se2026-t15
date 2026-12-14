@@ -37,7 +37,7 @@ export interface SegmentEditInput {
 }
 
 export interface TranscriptRevisionInput {
-  baseRevisionId?: string;
+  baseRevisionId: string;
   speakerRenames: SpeakerRenameInput[];
   segmentEdits: SegmentEditInput[];
 }
@@ -83,21 +83,20 @@ export function parseTranscriptRevisionInput(
   const record = requireObject(body);
   const errors: FieldError[] = unexpectedFields(record, ALLOWED_BODY_FIELDS);
 
-  let baseRevisionId: string | undefined;
-  if (record.base_revision_id !== undefined) {
-    if (
-      typeof record.base_revision_id !== "string" ||
-      !record.base_revision_id.trim() ||
-      record.base_revision_id.trim().length > 128 ||
-      CONTROL_CHARS.test(record.base_revision_id)
-    ) {
-      errors.push({
-        field: "base_revision_id",
-        message: "base_revision_id phải là chuỗi hợp lệ dài 1–128 ký tự.",
-      });
-    } else {
-      baseRevisionId = record.base_revision_id.trim();
-    }
+  const rawBaseRevisionId = record.base_revision_id;
+  const baseRevisionId =
+    typeof rawBaseRevisionId === "string" ? rawBaseRevisionId.trim() : "";
+  if (
+    !baseRevisionId ||
+    baseRevisionId.length > 128 ||
+    (typeof rawBaseRevisionId === "string" &&
+      CONTROL_CHARS.test(rawBaseRevisionId))
+  ) {
+    errors.push({
+      field: "base_revision_id",
+      message:
+        "base_revision_id là bắt buộc và phải là chuỗi hợp lệ dài 1–128 ký tự.",
+    });
   }
 
   const speakerRenames: SpeakerRenameInput[] = [];

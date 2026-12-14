@@ -142,7 +142,7 @@ test("transcript revision parser and immutable transform support per-segment spe
     { segment_edits: [{ segment_id: "SEG-0001", text: "line1\nline2" }] },
     { segment_edits: [{ segment_id: "SEG-0001", speaker: "unknown", speaker_name: "Bad" }] },
   ]) {
-    assert.throws(() => parseTranscriptRevisionInput(badBody));
+    assert.throws(() => parseTranscriptRevisionInput({ base_revision_id: "rev_1", ...badBody }));
   }
 
   const base = {
@@ -176,6 +176,7 @@ test("transcript revision parser and immutable transform support per-segment spe
   };
 
   const parsed = parseTranscriptRevisionInput({
+    base_revision_id: "rev_1",
     speaker_renames: [
       { speaker_id: "speaker_1", name: "Việt Anh" },
       { speaker_id: "speaker_2", name: "Chị Hiền" },
