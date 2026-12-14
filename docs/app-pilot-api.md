@@ -209,7 +209,11 @@ Start, poll và retry dùng chung object job. Khi Audio hoàn tất, APP-07
 lưu hoặc tái sử dụng transcript, cố định revision rồi trả
 `running/extraction` ở 60. Transcript rỗng trả
 `failed/transcription` ở 59 với `NO_SPEECH` và `retryable: false`.
-Worker APP-08 chạy nền sau transcript handoff. App chỉ trả 100 khi commit biên bản. Xem [APP-08](app-08-handoff.md).
+Worker APP-08 chạy nền sau transcript handoff. Cửa sổ retry 15 phút bắt
+đầu ở lần worker nhận job đầu tiên. Job đã pin nhưng nguồn hết hạn trước
+enqueue chuyển sang lỗi `EXTRACTION_SOURCE_EXPIRED`. App chỉ trả 100 khi
+commit biên bản. HTTP 410 từ processing hoặc transcript vẫn cho phép đọc
+biên bản đã lưu qua minutes endpoint. Xem [APP-08](app-08-handoff.md).
 Transcript sai cấu trúc trả HTTP `502 INVALID_AUDIO_TRANSCRIPT` ở request
 ghi nhận lỗi. Poll tiếp trả HTTP 200 với job `failed/transcription` ở 59 và
 `retryable: false`. Lỗi tạm thời hoặc chưa sẵn sàng được thử lại khi poll,
