@@ -123,6 +123,7 @@ model ExtractionExecution {
   attempts             Int           @default(0)
   eligibleAt           DateTime      @default(now())
   leaseUntil           DateTime?
+  firstClaimedAt       DateTime?
   errorCode            String?
   response             Json?
   createdAt            DateTime      @default(now())

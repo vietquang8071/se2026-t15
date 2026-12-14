@@ -27,22 +27,31 @@ export interface MinutesView extends ValidatedResponse {
   persisted_at: Date | null;
 }
 
+export function recoveryWindowClosed(firstClaimedAt: Date | null, at: number) {
+  return firstClaimedAt !== null && at >= +firstClaimedAt + recoveryWindowMs;
+}
+
 export function retryTime(
-  execution: { attempts: number; createdAt: Date },
+  execution: { attempts: number; firstClaimedAt: Date | null },
   failure: LlmFailure,
   now: Date,
   random = Math.random,
 ) {
-  if (!failure.retryable || execution.attempts >= maxAttempts) return null;
+  if (
+    !failure.retryable ||
+    execution.attempts >= maxAttempts ||
+    !execution.firstClaimedAt
+  )
+    return null;
   const backoff = Math.min(30_000, 1000 * 2 ** (execution.attempts - 1));
   const delay = Math.max(
     failure.retryAfterMs,
     Math.ceil(backoff * (0.5 + random() / 2)),
   );
   const next = now.getTime() + delay;
-  return next < execution.createdAt.getTime() + recoveryWindowMs
-    ? new Date(next)
-    : null;
+  return recoveryWindowClosed(execution.firstClaimedAt, next)
+    ? null
+    : new Date(next);
 }
 
 function ownership(execution: Execution, now: Date) {
@@ -54,6 +63,19 @@ function ownership(execution: Execution, now: Date) {
   };
 }
 
+async function lockSource(
+  tx: Pick<PrismaService["client"], "$queryRaw">,
+  meetingId: string,
+  revisionId: string,
+) {
+  const [audio] = await tx.$queryRaw<{ expiresAt: Date | null }[]>`
+    SELECT a."expiresAt" FROM "MeetingAudio" a
+    JOIN "TranscriptRevision" r ON r."meetingId" = a."meetingId" AND r."sourceAudioId" = a."audioId"
+    WHERE a."meetingId" = ${meetingId} AND r.id = ${revisionId}
+    FOR UPDATE OF a`;
+  return audio?.expiresAt;
+}
+
 @Injectable()
 export class ExtractionExecutionService {
   constructor(
@@ -63,103 +85,143 @@ export class ExtractionExecutionService {
   ) {}
 
   async enqueue(configuration: ExtractionConfiguration = temporalExtraction) {
-    const now = new Date();
+    const pending = {
+      status: "running",
+      audioCompleted: true,
+      transcriptRevisionId: { not: null },
+      extractionExecution: { is: null },
+    };
     const jobs = await this.prisma.client.processingJob.findMany({
-      where: {
-        status: "running",
-        audioCompleted: true,
-        transcriptRevisionId: { not: null },
-        extractionExecution: { is: null },
-        meeting: {
-          ownerId: { not: null },
-          audio: { expiresAt: { gt: now }, audioId: { not: null } },
-        },
-      },
-      select: { id: true, transcriptRevisionId: true, meetingId: true },
+      where: pending,
+      select: { id: true },
       orderBy: [{ updatedAt: "asc" }, { id: "asc" }],
       take: 20,
     });
-    if (!jobs.length) return;
     const modules = [...configuration.requested_modules];
     const configKey = JSON.stringify([
       "1.0",
       configuration.output_language,
       [...modules].sort(),
     ]);
-    await this.prisma.client.extractionExecution.createMany({
-      data: jobs.map((job) => ({
-        processingJobId: job.id,
-        meetingId: job.meetingId,
-        transcriptRevisionId: job.transcriptRevisionId!,
-        contractVersion: "1.0",
-        outputLanguage: configuration.output_language,
-        requestedModules: modules,
-        configKey,
-      })),
-      skipDuplicates: true,
-    });
+    for (const candidate of jobs) {
+      await this.prisma.client.$transaction(async (tx) => {
+        // Both enqueuing and rejecting an unqueued pin use this lock.
+        await tx.$queryRaw`SELECT id FROM "ProcessingJob" WHERE id = ${candidate.id} FOR UPDATE`;
+        const job = await tx.processingJob.findFirst({
+          where: { id: candidate.id, ...pending },
+          select: {
+            id: true,
+            transcriptRevisionId: true,
+            meetingId: true,
+            meeting: { select: { ownerId: true } },
+          },
+        });
+        if (!job?.transcriptRevisionId) return;
+        const sourceExpiresAt = await lockSource(
+          tx,
+          job.meetingId,
+          job.transcriptRevisionId,
+        );
+        const sourceExpired = !sourceExpiresAt || sourceExpiresAt <= new Date();
+        if (sourceExpired || !job.meeting.ownerId) {
+          await tx.processingJob.update({
+            where: { id: job.id },
+            data: {
+              status: "failed",
+              errorCode: sourceExpired
+                ? "EXTRACTION_SOURCE_EXPIRED"
+                : "EXTRACTION_INPUT_INVALID",
+            },
+          });
+          return;
+        }
+        await tx.extractionExecution.createMany({
+          data: {
+            processingJobId: job.id,
+            meetingId: job.meetingId,
+            transcriptRevisionId: job.transcriptRevisionId,
+            contractVersion: "1.0",
+            outputLanguage: configuration.output_language,
+            requestedModules: modules,
+            configKey,
+          },
+          skipDuplicates: true,
+        });
+      });
+    }
   }
 
-  async claim(now = new Date()) {
-    const eligible = {
+  async claim() {
+    const eligible = (now: Date) => ({
       OR: [
         { status: { in: ["ready", "waiting"] }, eligibleAt: { lte: now } },
         { status: "running", leaseUntil: { lte: now } },
       ],
-    };
-    const executions = this.prisma.client.extractionExecution;
-    const candidates = await executions.findMany({
-      where: eligible,
+    });
+    const candidates = await this.prisma.client.extractionExecution.findMany({
+      where: eligible(new Date()),
+      select: { id: true, attempts: true },
       orderBy: [{ eligibleAt: "asc" }, { id: "asc" }],
       take: 20,
     });
     for (const candidate of candidates) {
-      const guard = {
-        ...eligible,
-        id: candidate.id,
-        attempts: candidate.attempts,
-      };
-      if (
-        candidate.attempts >= maxAttempts ||
-        +now >= +candidate.createdAt + recoveryWindowMs
-      ) {
-        await this.prisma.client.$transaction(async (tx) => {
-          const { count } = await tx.extractionExecution.updateMany({
-            where: guard,
-            data: {
-              status: "failed",
-              leaseUntil: null,
-              errorCode: "LLM_RETRY_EXHAUSTED",
-            },
-          });
-          if (count)
-            await tx.processingJob.update({
-              where: { id: candidate.processingJobId },
-              data: { status: "failed", errorCode: "LLM_RETRY_EXHAUSTED" },
-            });
-        });
-        continue;
-      }
       const claimed = await this.prisma.client.$transaction(async (tx) => {
-        const [job] = await tx.extractionExecution.updateManyAndReturn({
-          where: guard,
+        await tx.$queryRaw`SELECT id FROM "ExtractionExecution" WHERE id = ${candidate.id} FOR UPDATE`;
+        const now = new Date();
+        const job = await tx.extractionExecution.findFirst({
+          where: { ...candidate, ...eligible(now) },
+        });
+        if (!job) return null;
+        const attemptsExhausted = job.attempts >= maxAttempts;
+        const windowExpired = recoveryWindowClosed(job.firstClaimedAt, +now);
+        if (attemptsExhausted || windowExpired) {
+          const errorCode =
+            job.status === "running"
+              ? "EXTRACTION_ABANDONED"
+              : attemptsExhausted
+                ? "LLM_RETRY_EXHAUSTED"
+                : "LLM_RETRY_WINDOW_EXCEEDED";
+          await tx.extractionExecution.update({
+            where: { id: job.id },
+            data: { status: "failed", leaseUntil: null, errorCode },
+          });
+          await tx.processingJob.update({
+            where: { id: job.processingJobId },
+            data: { status: "failed", errorCode },
+          });
+          return null;
+        }
+        const claimed = await tx.extractionExecution.update({
+          where: { id: job.id },
           data: {
             status: "running",
             attempts: { increment: 1 },
             errorCode: null,
+            firstClaimedAt: job.firstClaimedAt ?? now,
             leaseUntil: new Date(+now + this.config.timeoutMs + leaseMarginMs),
           },
         });
-        if (job)
-          await tx.processingJob.update({
-            where: { id: job.processingJobId },
-            data: { errorCode: null },
-          });
-        return job;
+        await tx.processingJob.update({
+          where: { id: job.processingJobId },
+          data: { errorCode: null },
+        });
+        return claimed;
       });
       if (claimed) return claimed;
     }
     return null;
+  }
+
+  async hasActiveSource(execution: Execution) {
+    // This single statement releases its row lock before the caller dispatches.
+    const expiresAt = await lockSource(
+      this.prisma.client,
+      execution.meetingId,
+      execution.transcriptRevisionId,
+    );
+    return (
+      expiresAt !== null && expiresAt !== undefined && expiresAt > new Date()
+    );
   }
 
   async fail(execution: Execution, failure: LlmFailure) {
@@ -199,18 +261,13 @@ export class ExtractionExecutionService {
     const payload = JSON.parse(JSON.stringify(response));
     return this.prisma.client.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT id FROM "ExtractionExecution" WHERE id = ${execution.id} FOR UPDATE`;
-      // Serialize against attachment expiry updates. No external calls in this transaction.
-      const [audio] = await tx.$queryRaw<
-        { audioId: string | null; expiresAt: Date | null }[]
-      >`
-        SELECT a."audioId", a."expiresAt" FROM "MeetingAudio" a
-        JOIN "TranscriptRevision" r ON r."meetingId" = a."meetingId" AND r."sourceAudioId" = a."audioId"
-        WHERE a."meetingId" = ${execution.meetingId} AND r.id = ${execution.transcriptRevisionId}
-        FOR UPDATE OF a`;
-      const now = new Date();
-      const eligible = Boolean(
-        audio?.audioId && audio.expiresAt && audio.expiresAt > now,
+      const sourceExpiresAt = await lockSource(
+        tx,
+        execution.meetingId,
+        execution.transcriptRevisionId,
       );
+      const now = new Date();
+      const eligible = Boolean(sourceExpiresAt && sourceExpiresAt > now);
       const { count } = await tx.extractionExecution.updateMany({
         where: ownership(execution, now),
         data: eligible

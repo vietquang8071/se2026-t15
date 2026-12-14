@@ -649,13 +649,406 @@ test(
       },
     );
 
+    await t.test(
+      "queue age leaves a full recovery window; concurrent claims establish one origin",
+      async () => {
+        const job = await meeting();
+        await job.request("processing");
+        await executions.enqueue();
+        const ready = await job.execution();
+        const oldCreation = new Date(Date.now() - 60 * 60_000);
+        await db.extractionExecution.update({
+          where: { id: ready.id },
+          data: { createdAt: oldCreation },
+        });
+        const bothRead = Promise.withResolvers();
+        let readers = 0;
+        const claimant = new ExtractionExecutionService(
+          {
+            client: {
+              extractionExecution: {
+                findMany: async (args) => {
+                  const rows = await db.extractionExecution.findMany(args);
+                  if (++readers === 2) bothRead.resolve();
+                  await bothRead.promise;
+                  return rows;
+                },
+              },
+              $transaction: db.$transaction.bind(db),
+            },
+          },
+          meetings,
+          config,
+        );
+        const before = Date.now();
+        const claims = (
+          await Promise.all([claimant.claim(), claimant.claim()])
+        ).filter(Boolean);
+        assert.equal(claims.length, 1);
+        const [first] = claims;
+        assert.equal(first.attempts, 1);
+        assert.ok(+first.firstClaimedAt >= before);
+        assert.deepEqual(
+          (await job.execution()).firstClaimedAt,
+          first.firstClaimedAt,
+        );
+        assert.deepEqual(first.createdAt, oldCreation);
+        assert.equal(
+          await executions.fail(first, new LlmFailure("LLM_TIMEOUT", true)),
+          true,
+        );
+        const waiting = await job.execution();
+        assert.equal(waiting.status, "waiting");
+        assert.ok(+waiting.eligibleAt > +first.firstClaimedAt);
+        assert.deepEqual(waiting.firstClaimedAt, first.firstClaimedAt);
+        await db.extractionExecution.update({
+          where: { id: ready.id },
+          data: { eligibleAt: new Date(0) },
+        });
+        const second = await executions.claim();
+        assert.equal(second.attempts, 2);
+        assert.deepEqual(second.firstClaimedAt, first.firstClaimedAt);
+        await db.extractionExecution.update({
+          where: { id: ready.id },
+          data: { leaseUntil: new Date(0) },
+        });
+        const restarted = new ExtractionExecutionService(
+          prisma,
+          meetings,
+          config,
+        );
+        const third = await restarted.claim();
+        assert.equal(third.attempts, 3);
+        assert.deepEqual(third.firstClaimedAt, first.firstClaimedAt);
+        assert.equal(
+          await restarted.fail(third, new LlmFailure("LLM_TIMEOUT", true)),
+          true,
+        );
+        assert.equal((await job.execution()).errorCode, "LLM_RETRY_EXHAUSTED");
+      },
+    );
+
+    await t.test(
+      "expired recovery window prevents redispatch but permits an active result",
+      async () => {
+        const requestsBefore = requests.length;
+        const job = await meeting();
+        await job.request("processing");
+        await executions.enqueue();
+        const first = await executions.claim();
+        assert.equal(
+          await executions.fail(first, new LlmFailure("LLM_TIMEOUT", true)),
+          true,
+        );
+        await db.extractionExecution.update({
+          where: { id: first.id },
+          data: { firstClaimedAt: new Date(0), eligibleAt: new Date(0) },
+        });
+        await worker.runOnce();
+        const terminal = await job.execution();
+        assert.equal(terminal.attempts, 1);
+        assert.equal(terminal.status, "failed");
+        assert.equal(terminal.errorCode, "LLM_RETRY_WINDOW_EXCEEDED");
+        assert.equal(
+          (await (await job.request("processing")).json()).error.code,
+          "LLM_RETRY_WINDOW_EXCEEDED",
+        );
+        assert.equal(requests.length, requestsBefore);
+
+        const active = await meeting();
+        await active.request("processing");
+        await executions.enqueue();
+        const claimed = await executions.claim();
+        await db.extractionExecution.update({
+          where: { id: claimed.id },
+          data: { firstClaimedAt: new Date(0) },
+        });
+        const input = await handoff.getPreparedRequest(owner.id, active.id);
+        assert.equal(
+          await executions.complete(
+            claimed,
+            validateExtractionResponse(input, responseFor(input)),
+          ),
+          true,
+        );
+        assert.equal((await active.execution()).status, "completed");
+        await active.expire();
+        await worker.runOnce();
+        assert.equal((await active.execution()).status, "completed");
+        assert.equal(
+          (
+            await db.processingJob.findUniqueOrThrow({
+              where: { id: active.requestId },
+            })
+          ).progress,
+          100,
+        );
+        assert.equal((await active.request("minutes")).status, 200);
+        assert.equal(requests.length, requestsBefore);
+      },
+    );
+
+    await t.test(
+      "expired and missing unqueued sources terminate while stale enqueue cannot resurrect them",
+      async () => {
+        const count = requests.length;
+        const expired = await meeting();
+        const missing = await meeting();
+        for (const job of [expired, missing]) {
+          const state = await (await job.request("processing")).json();
+          assert.equal(state.stage, "extraction");
+          assert.equal(await job.execution(), null);
+        }
+        const discovered = Promise.withResolvers();
+        const release = Promise.withResolvers();
+        const stale = new ExtractionExecutionService(
+          {
+            client: {
+              processingJob: {
+                findMany: async (args) => {
+                  const jobs = await db.processingJob.findMany(args);
+                  discovered.resolve(jobs);
+                  await release.promise;
+                  return jobs;
+                },
+              },
+              $transaction: db.$transaction.bind(db),
+            },
+          },
+          meetings,
+          config,
+        );
+        const enqueuing = stale.enqueue();
+        const candidates = await discovered.promise;
+        assert.ok(
+          candidates.some((candidate) => candidate.id === expired.requestId),
+        );
+        try {
+          await expired.expire();
+          await db.meetingAudio.delete({ where: { meetingId: missing.id } });
+          await worker.runOnce();
+        } finally {
+          release.resolve();
+          await enqueuing;
+        }
+        await worker.runOnce();
+        for (const job of [expired, missing]) {
+          const saved = await db.processingJob.findUniqueOrThrow({
+            where: { id: job.requestId },
+          });
+          assert.equal(saved.status, "failed");
+          assert.equal(saved.errorCode, "EXTRACTION_SOURCE_EXPIRED");
+          assert.equal(saved.progress, 60);
+          assert.ok(saved.transcriptRevisionId);
+          assert.equal(await job.execution(), null);
+          await expectError(
+            await job.request("minutes"),
+            409,
+            "MINUTES_NOT_READY",
+          );
+        }
+        assert.equal(requests.length, count);
+      },
+    );
+
+    await t.test(
+      "source expiration after request preparation prevents dispatch",
+      async () => {
+        const job = await meeting();
+        await job.request("processing");
+        const prepared = Promise.withResolvers();
+        const release = Promise.withResolvers();
+        const count = requests.length;
+        const pausedWorker = new ExtractionWorker(
+          config,
+          executions,
+          {
+            getPreparedRequest: async (...args) => {
+              const request = await handoff.getPreparedRequest(...args);
+              prepared.resolve();
+              await release.promise;
+              return request;
+            },
+          },
+          new LlmClient(config),
+          prisma,
+        );
+        const work = pausedWorker.runOnce();
+        await prepared.promise;
+        try {
+          await job.expire();
+        } finally {
+          release.resolve();
+          await work;
+        }
+        const terminal = await job.execution();
+        assert.equal(terminal.status, "failed");
+        assert.equal(terminal.errorCode, "EXTRACTION_SOURCE_EXPIRED");
+        assert.equal(terminal.attempts, 1);
+        assert.equal(terminal.response, null);
+        assert.equal(requests.length, count);
+      },
+    );
+
+    await t.test(
+      "unknown setup failures abandon the claim and exhaust without contacting LLM",
+      async () => {
+        const job = await meeting();
+        await job.request("processing");
+        const count = requests.length;
+        const failure = new Error("synthetic internal setup failure");
+        const broken = new ExtractionWorker(
+          config,
+          executions,
+          {
+            getPreparedRequest: async () => {
+              throw failure;
+            },
+          },
+          new LlmClient(config),
+          prisma,
+        );
+        let origin;
+        for (let attempt = 1; attempt <= 3; attempt++) {
+          await assert.rejects(broken.runOnce(), (error) => error === failure);
+          const saved = await job.execution();
+          origin ??= saved.firstClaimedAt;
+          assert.deepEqual(saved.firstClaimedAt, origin);
+          assert.equal(saved.processingJobId, job.requestId);
+          assert.equal(saved.status, "running");
+          assert.equal(saved.attempts, attempt);
+          assert.equal(saved.response, null);
+          await db.extractionExecution.update({
+            where: { id: saved.id },
+            data: { leaseUntil: new Date(0) },
+          });
+        }
+        await broken.runOnce();
+        assert.equal((await job.execution()).errorCode, "EXTRACTION_ABANDONED");
+        assert.equal(
+          (await (await job.request("processing")).json()).error.code,
+          "EXTRACTION_ABANDONED",
+        );
+        assert.equal(requests.length, count);
+      },
+    );
+
+    await t.test(
+      "publication exceptions roll back the artifact and abandoned claims recover the same request",
+      async () => {
+        const job = await meeting();
+        await job.request("processing");
+        const error = new Error("synthetic publication failure");
+        const client = {
+          $queryRaw: db.$queryRaw.bind(db),
+          processingJob: db.processingJob,
+          extractionExecution: db.extractionExecution,
+          $transaction: (fn) =>
+            db.$transaction((tx) =>
+              fn(
+                new Proxy(tx, {
+                  get(target, property) {
+                    // Force failure after the execution update, before committing ProcessingJob.
+                    if (property === "processingJob")
+                      return new Proxy(target.processingJob, {
+                        get(delegate, method) {
+                          if (method === "update")
+                            return async (args) => {
+                              if (args.data.status === "completed") throw error;
+                              return delegate.update(args);
+                            };
+                          return Reflect.get(delegate, method);
+                        },
+                      });
+                    const value = Reflect.get(target, property);
+                    return typeof value === "function"
+                      ? value.bind(target)
+                      : value;
+                  },
+                }),
+              ),
+            ),
+        };
+        const failing = new ExtractionExecutionService(
+          { client },
+          meetings,
+          config,
+        );
+        respond = (_request, res, result) => res.end(JSON.stringify(result));
+        for (const service of [
+          {
+            enqueue: executions.enqueue.bind(executions),
+            claim: executions.claim.bind(executions),
+            hasActiveSource: executions.hasActiveSource.bind(executions),
+            complete: async () => {
+              throw error;
+            },
+          },
+          failing,
+        ]) {
+          const broken = new ExtractionWorker(
+            config,
+            service,
+            handoff,
+            new LlmClient(config),
+            prisma,
+          );
+          await assert.rejects(broken.runOnce(), (reason) => reason === error);
+          const abandoned = await job.execution();
+          assert.equal(abandoned.status, "running");
+          assert.equal(abandoned.response, null);
+          assert.equal(abandoned.completedAt, null);
+          assert.equal(
+            (await (await job.request("processing")).json()).progress,
+            60,
+          );
+          await expectError(
+            await job.request("minutes"),
+            409,
+            "MINUTES_NOT_READY",
+          );
+          await db.extractionExecution.update({
+            where: { id: abandoned.id },
+            data: { leaseUntil: new Date(0) },
+          });
+        }
+        const abandoned = await job.execution();
+        await worker.runOnce();
+        const sent = requests.filter(
+          (request) => request.request_id === job.requestId,
+        );
+        assert.equal(sent.length, 3);
+        assert.deepEqual(sent[1], sent[0]);
+        assert.deepEqual(sent[2], sent[0]);
+        const completed = await job.execution();
+        assert.equal(completed.status, "completed");
+        assert.deepEqual(completed.firstClaimedAt, abandoned.firstClaimedAt);
+        assert.equal(completed.attempts, 3);
+        assert.equal(
+          await executions.complete(
+            abandoned,
+            validateExtractionResponse(sent[0], responseFor(sent[0])),
+          ),
+          false,
+        );
+        assert.equal(
+          await db.extractionExecution.count({ where: { meetingId: job.id } }),
+          1,
+        );
+        assert.equal(
+          (await (await job.request("processing")).json()).progress,
+          100,
+        );
+      },
+    );
+
     assert.equal(dispatches, 0);
   },
 );
 
 test("retry delay is bounded and respects upstream deadline", () => {
   const now = new Date(0);
-  const execution = { attempts: 2, createdAt: now };
+  const execution = { attempts: 2, firstClaimedAt: now };
   assert.equal(
     +retryTime(execution, new LlmFailure("LLM_TIMEOUT", true), now, () => 0.25),
     1250,

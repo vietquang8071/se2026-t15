@@ -7,6 +7,7 @@ import {
 import {
   ExtractionExecutionService,
   executionFailure,
+  recoveryWindowClosed,
 } from "./extraction-execution.service.js";
 import { ExtractionHandoffService } from "./extraction-handoff.service.js";
 import {
@@ -57,11 +58,11 @@ export class ExtractionWorker
     await this.executions.enqueue(configuration);
     const execution = await this.executions.claim();
     if (!execution || this.stopping.signal.aborted) return;
-    const meeting = await this.prisma.client.meeting.findUnique({
-      where: { id: execution.meetingId },
-      select: { ownerId: true },
-    });
     try {
+      const meeting = await this.prisma.client.meeting.findUnique({
+        where: { id: execution.meetingId },
+        select: { ownerId: true },
+      });
       if (!meeting?.ownerId) throw new LlmFailure("EXTRACTION_INPUT_INVALID");
       const request = await this.handoff.getPreparedRequest(
         meeting.ownerId,
@@ -79,12 +80,18 @@ export class ExtractionWorker
       ) {
         throw new LlmFailure("EXTRACTION_INPUT_INVALID");
       }
+      if (!(await this.executions.hasActiveSource(execution))) {
+        throw new LlmFailure("EXTRACTION_SOURCE_EXPIRED");
+      }
       if (
         this.stopping.signal.aborted ||
         !execution.leaseUntil ||
         +execution.leaseUntil - Date.now() < this.config.timeoutMs
       )
         return;
+      if (recoveryWindowClosed(execution.firstClaimedAt, Date.now())) {
+        throw new LlmFailure("LLM_RETRY_WINDOW_EXCEEDED");
+      }
       const payload = await this.llm.extract(request, this.stopping.signal);
       if (!this.stopping.signal.aborted) {
         await this.executions.complete(
@@ -99,6 +106,7 @@ export class ExtractionWorker
         error instanceof InvalidExtractionConfiguration
           ? new LlmFailure("EXTRACTION_INPUT_INVALID")
           : executionFailure(error);
+      // Unknown and persistence failures leave the claim for fenced lease recovery.
       if (!failure) throw error;
       await this.executions.fail(execution, failure);
     }
