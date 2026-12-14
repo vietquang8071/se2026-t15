@@ -95,6 +95,7 @@ class Script:
             raise Stopped()
         call = dict(stage=self.stages[index], stage_id=uuid4().hex, invocation_started=True,
                     input_sha256=fingerprint(request.model_dump(mode='json')), actual_cost_usd=None,
+                    reasoning_effort=self.settings.openrouter_reasoning_effort,
                     transport_completed=False, started_at=datetime.now(timezone.utc).isoformat())
         self.calls.append(call)
         self.ledger.calls.append(call)

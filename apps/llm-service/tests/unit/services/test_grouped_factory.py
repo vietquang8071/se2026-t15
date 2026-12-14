@@ -71,3 +71,10 @@ def test_openrouter_timeout_type_drift_is_detected_even_when_equal():
     engine._provider._settings.llm_service_provider_timeout_seconds = True
     with pytest.raises(ProviderConfigurationError):
         engine._check_provider_configuration()
+
+
+def test_openrouter_reasoning_configuration_drift_is_rejected():
+    engine = create_grouped_extraction_orchestrator(Settings(openrouter_model='model', openrouter_reasoning_effort='low'))
+    engine._provider._settings.openrouter_reasoning_effort = 'high'
+    with pytest.raises(ProviderConfigurationError):
+        engine._check_provider_configuration()

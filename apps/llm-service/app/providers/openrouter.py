@@ -240,6 +240,8 @@ class OpenRouterAdapter:
         }
         if mode == "json_object":
             payload["response_format"] = {"type": "json_object"}
+        if self._settings.openrouter_reasoning_effort is not None:
+            payload["reasoning"] = {"effort": self._settings.openrouter_reasoning_effort}
         timeout = self._settings.llm_service_provider_timeout_seconds
         context = None
         failure: ProviderFailureError | ProviderTimeoutError | None = None

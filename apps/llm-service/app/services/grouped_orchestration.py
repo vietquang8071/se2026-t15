@@ -178,6 +178,7 @@ class GroupedExtractionOrchestrator:
         self._provider = provider
         self._provider_name = provider_name
         self._model_id = model_id
+        self._reasoning_effort = settings.openrouter_reasoning_effort
         self._stage_settings = {'group_a': a, 'group_b': b}
         self._request_timeout = timeout
         self._renderer = renderer if renderer is not None else GroupedPromptRenderer(settings)
@@ -194,6 +195,7 @@ class GroupedExtractionOrchestrator:
                 config = self._provider._settings
                 expected = self._stage_settings['group_a']
                 if (type(config.openrouter_model) is not str or config.openrouter_model != self._model_id
+                        or config.openrouter_reasoning_effort != self._reasoning_effort
                         or type(config.llm_service_provider_timeout_seconds) not in (int, float)
                         or config.llm_service_provider_timeout_seconds != expected.provider_timeout_seconds
                         or type(config.openrouter_require_parameters) is not bool

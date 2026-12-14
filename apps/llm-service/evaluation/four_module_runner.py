@@ -103,7 +103,7 @@ class CapabilityAttestation(BaseModel):
 def _effective_configuration(mode, settings=None):
     if mode == 'scripted':
         return dict(provider='scripted', model=MODEL, caps=dict(CAPS), temperature=0,
-            mode='json_object', request_timeout_seconds=300, provider_timeout_seconds=90,
+            mode='json_object', reasoning_effort=None, request_timeout_seconds=300, provider_timeout_seconds=90,
             concurrency=1, allow_fallbacks=False, require_parameters=True,
             capability_attestation_sha256=None)
     settings = settings or Settings(_env_file=None)
@@ -113,6 +113,7 @@ def _effective_configuration(mode, settings=None):
             group_b=settings.openrouter_group_b_max_output_tokens,
             combined_extraction=CAPS['combined_extraction'], verification=settings.openrouter_verifier_max_output_tokens),
         temperature=settings.openrouter_temperature, mode=settings.openrouter_structured_output_mode,
+        reasoning_effort=settings.openrouter_reasoning_effort,
         request_timeout_seconds=settings.llm_service_request_timeout_seconds,
         provider_timeout_seconds=settings.llm_service_provider_timeout_seconds,
         concurrency=1, allow_fallbacks=False,
@@ -257,7 +258,10 @@ def _metadata_evidence(metadata_raw, phase, runtime):
         parameters = endpoint.get('supported_parameters')
         if not isinstance(parameters, list) or any(type(item) is not str for item in parameters):
             raise ValueError('Provider parameter support is unavailable.')
-        if {'response_format', 'temperature', 'max_tokens'} <= set(parameters):
+        required = {'response_format', 'temperature', 'max_tokens'}
+        if runtime['effective_configuration'].get('reasoning_effort') is not None:
+            required.add('reasoning')
+        if required <= set(parameters):
             advertised_compatible += 1
         allowed = {'prompt', 'completion', 'input_cache_read', 'discount', 'overrides'}
         if pricing.keys() - allowed or not isinstance(pricing.get('overrides', []), list):

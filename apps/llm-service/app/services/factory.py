@@ -102,6 +102,7 @@ def create_grouped_extraction_orchestrator(
     if isinstance(selected, OpenRouterAdapter):
         adapter_settings = _grouped_settings_snapshot(selected._settings)
         if (adapter_settings.openrouter_model != configured_model
+                or adapter_settings.openrouter_reasoning_effort != snapshot.openrouter_reasoning_effort
                 or adapter_settings.llm_service_provider_timeout_seconds != snapshot.llm_service_provider_timeout_seconds
                 or adapter_settings.openrouter_require_parameters is not True
                 or snapshot.openrouter_require_parameters is not True):

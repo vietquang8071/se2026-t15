@@ -431,6 +431,39 @@ def live_http_response(payload, *, cost=0.05, model=MODEL):
         usage=dict(prompt_tokens=11, completion_tokens=7, reasoning_tokens=2, cost=cost)))
 
 
+def test_low_reasoning_changes_fingerprints_and_is_used_for_each_stage(tmp_path, monkeypatch):
+    from evaluation.four_module_runner import _metadata_evidence
+    mark_live_test_revision_clean(monkeypatch)
+    default = live_settings()
+    settings = live_settings().model_copy(update={'openrouter_reasoning_effort': 'low'})
+    plain = runtime_identity('live', default)
+    low = runtime_identity('live', settings)
+    assert fingerprint(plain) != fingerprint(low)
+    raw = json.loads(capability_attestation()['metadata_raw'])
+    with pytest.raises(ValueError, match='required parameters'):
+        _metadata_evidence(json.dumps(raw), 'smoke', low)
+    raw['data']['endpoints'][0]['supported_parameters'].append('reasoning')
+    evidence = _metadata_evidence(json.dumps(raw), 'smoke', low)
+    freeze, jobs = plan('smoke', execution_mode='live', settings=settings,
+                        capability_sha256=fingerprint(evidence), evidence_version='metadata-v1')
+    old, _ = plan('smoke', execution_mode='live', settings=default,
+                  capability_sha256=fingerprint(evidence), evidence_version='metadata-v1')
+    assert freeze['entries']['EASY-01-grouped']['generation_fingerprint'] != old['entries']['EASY-01-grouped']['generation_fingerprint']
+    auth = live_authorization(freeze, evidence)
+    replies, requests = iter([A, B, V['content']]), []
+    def handler(request):
+        requests.append(json.loads(request.content))
+        return live_http_response(next(replies))
+    folder = asyncio.run(run(tmp_path/'results', freeze, jobs, auth, settings=settings,
+        capability_evidence=evidence, transport_factory=lambda: httpx.MockTransport(handler),
+        replay_dir=tmp_path/'replay'))
+    _, records = restore(folder)
+    row = records['EASY-01-grouped']
+    assert row['outcome'] == 'completed'
+    assert len(requests) == 3 and all(req['reasoning'] == {'effort': 'low'} for req in requests)
+    assert all(call['reasoning_effort'] == 'low' for call in row['calls'])
+
+
 def test_live_mocktransport_uses_openrouter_adapter_and_persists_telemetry(tmp_path, monkeypatch):
     mark_live_test_revision_clean(monkeypatch)
     settings = live_settings()

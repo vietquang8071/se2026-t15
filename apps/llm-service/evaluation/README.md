@@ -45,6 +45,8 @@ SP-01–06 replace mandatory tokenizer, framing and per-stage byte bounds with a
 
 Use a clean committed revision, a restricted evaluation account, and private paths outside the repository. Configure the approved model, JSON mode, temperature, caps and 90/300-second timeouts in an external environment file. Preflight does not generate content:
 
+For the next separately authorized smoke after the Group A reasoning truncation, set `OPENROUTER_REASONING_EFFORT=low` in that private environment. The optional setting defaults to unset, preserving provider behavior. When configured, the adapter sends `reasoning.effort`; the effective value is bound to runtime and generation identities and saved per invocation. Metadata must advertise reasoning support. A changed setting requires a new runtime, evidence, plan and authorization; do not reuse the consumed smoke authorization. `low` does not guarantee completion or quality.
+
 ```bash
 uv run --locked --extra test --env-file /private/eval.env python -m evaluation.four_module_runner preflight smoke --mode live --model-endpoints /private/model-endpoints.json
 ```
