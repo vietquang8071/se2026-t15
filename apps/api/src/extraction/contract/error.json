@@ -1,0 +1,125 @@
+{
+  "$defs": {
+    "ErrorDetail": {
+      "additionalProperties": false,
+      "properties": {
+        "path": {
+          "minLength": 1,
+          "title": "Path",
+          "type": "string"
+        },
+        "code": {
+          "maxLength": 128,
+          "minLength": 1,
+          "title": "Code",
+          "type": "string"
+        },
+        "message": {
+          "minLength": 1,
+          "title": "Message",
+          "type": "string"
+        }
+      },
+      "required": [
+        "path",
+        "code",
+        "message"
+      ],
+      "title": "ErrorDetail",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "statusCode": {
+      "enum": [
+        400,
+        401,
+        403,
+        413,
+        422,
+        429,
+        500,
+        502,
+        503,
+        504
+      ],
+      "title": "Statuscode",
+      "type": "integer"
+    },
+    "code": {
+      "enum": [
+        "VALIDATION_ERROR",
+        "UNSUPPORTED_CONTRACT_VERSION",
+        "AUTHENTICATION_REQUIRED",
+        "SERVICE_FORBIDDEN",
+        "PAYLOAD_TOO_LARGE",
+        "TRANSCRIPT_TOO_LONG",
+        "EMPTY_TRANSCRIPT",
+        "CAPACITY_LIMIT",
+        "PROVIDER_FAILURE",
+        "INVALID_STRUCTURED_OUTPUT",
+        "UNVERIFIED_EVIDENCE",
+        "PROVIDER_RATE_LIMIT",
+        "PROVIDER_CONFIGURATION_ERROR",
+        "PROVIDER_TIMEOUT",
+        "REQUEST_TIMEOUT",
+        "INTERNAL_ERROR"
+      ],
+      "title": "Code",
+      "type": "string"
+    },
+    "message": {
+      "minLength": 1,
+      "title": "Message",
+      "type": "string"
+    },
+    "request_id": {
+      "anyOf": [
+        {
+          "maxLength": 128,
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Request Id"
+    },
+    "retryable": {
+      "title": "Retryable",
+      "type": "boolean"
+    },
+    "retry_after_seconds": {
+      "anyOf": [
+        {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Retry After Seconds"
+    },
+    "errors": {
+      "items": {
+        "$ref": "#/$defs/ErrorDetail"
+      },
+      "title": "Errors",
+      "type": "array"
+    }
+  },
+  "required": [
+    "statusCode",
+    "code",
+    "message",
+    "request_id",
+    "retryable",
+    "retry_after_seconds",
+    "errors"
+  ],
+  "title": "ErrorEnvelope",
+  "type": "object"
+}

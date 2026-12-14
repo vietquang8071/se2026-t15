@@ -20,6 +20,7 @@ model Meeting {
   audio MeetingAudio?
   processingJob ProcessingJob?
   transcriptRevisions TranscriptRevision[]
+  extractionExecutions ExtractionExecution[]
 
   @@index([ownerId, anchorDate, id])
 }
@@ -80,6 +81,8 @@ model ProcessingJob {
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
 
+  extractionExecution ExtractionExecution?
+
   @@index([transcriptRevisionId])
 }
 
@@ -103,4 +106,29 @@ model TranscriptRevision {
 
   @@unique([meetingId, revisionNumber])
   @@index([meetingId, createdAt])
+}
+
+model ExtractionExecution {
+  id                   String        @id @default(cuid())
+  processingJobId      String        @unique
+  processingJob        ProcessingJob @relation(fields: [processingJobId], references: [id], onDelete: Cascade)
+  meetingId            String
+  meeting              Meeting       @relation(fields: [meetingId], references: [id], onDelete: Cascade)
+  transcriptRevisionId String
+  configKey            String
+  contractVersion      String
+  requestedModules     String[]
+  outputLanguage       String
+  status               String        @default("ready")
+  attempts             Int           @default(0)
+  eligibleAt           DateTime      @default(now())
+  leaseUntil           DateTime?
+  errorCode            String?
+  response             Json?
+  createdAt            DateTime      @default(now())
+  completedAt          DateTime?
+
+  @@unique([meetingId, transcriptRevisionId, configKey])
+  @@index([status, eligibleAt])
+  @@index([status, leaseUntil])
 }

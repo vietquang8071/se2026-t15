@@ -9,6 +9,7 @@ import { AppError } from "../http/app-error.js";
 import { PrismaService } from "../prisma.service.js";
 import {
   InvalidExtractionTranscript,
+  type ExtractionConfiguration,
   mapExtractionRequest,
   temporalExtraction,
 } from "./extraction-request.js";
@@ -17,13 +18,14 @@ function prepare(
   meeting: Parameters<typeof mapExtractionRequest>[0],
   revision: Parameters<typeof serializeRevision>[0],
   requestId: string,
+  configuration: ExtractionConfiguration = temporalExtraction,
 ) {
   try {
     return mapExtractionRequest(
       meeting,
       serializeRevision(revision),
       requestId,
-      temporalExtraction,
+      configuration,
     );
   } catch (error) {
     if (error instanceof InvalidExtractionTranscript)
@@ -95,7 +97,11 @@ export class ExtractionHandoffService {
   }
 
   // APP-08 can call this after readiness, including after a restart or retry.
-  async getPreparedRequest(ownerId: string, meetingId: string) {
+  async getPreparedRequest(
+    ownerId: string,
+    meetingId: string,
+    configuration: ExtractionConfiguration = temporalExtraction,
+  ) {
     const audioId = await this.attachments.activeAudio(ownerId, meetingId);
     const job = await this.prisma.client.processingJob.findUnique({
       where: { meetingId },
@@ -113,6 +119,6 @@ export class ExtractionHandoffService {
         "Dữ liệu trích xuất chưa sẵn sàng.",
       );
     }
-    return prepare(job.meeting, revision, job.id);
+    return prepare(job.meeting, revision, job.id, configuration);
   }
 }

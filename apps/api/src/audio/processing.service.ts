@@ -8,6 +8,7 @@ import { MeetingAudioService } from "./meeting-audio.service.js";
 const maxHandoffFailures = 3;
 const processingErrorMessage: Record<string, string> = {
   SERVICE_UNAVAILABLE: "Dịch vụ phiên âm tạm thời không khả dụng.",
+  EXTRACTION_RETRY_SCHEDULED: "Đang chờ thử lại lượt trích xuất.",
   NO_SPEECH: "Không phát hiện lời nói trong tệp audio.",
   INVALID_AUDIO_TRANSCRIPT: "Dữ liệu bản chép lời từ Audio không hợp lệ.",
   TRANSCRIPT_RECOVERY_EXHAUSTED: "Không thể lấy bản chép lời sau các lần thử.",
@@ -53,7 +54,7 @@ function view(job: Job) {
     job_id: job.id,
     status: job.status,
     stage:
-      job.transcriptRevisionId && !job.errorCode
+      job.transcriptRevisionId && job.errorCode !== "NO_SPEECH"
         ? "extraction"
         : "transcription",
     progress: job.progress,
@@ -61,7 +62,10 @@ function view(job: Job) {
       ? {
           code: job.errorCode,
           message:
-            processingErrorMessage[job.errorCode] ?? "Không thể xử lý audio.",
+            processingErrorMessage[job.errorCode] ??
+            (job.transcriptRevisionId
+              ? "Không thể tạo biên bản."
+              : "Không thể xử lý audio."),
           retryable: canRetry(job),
         }
       : null,
