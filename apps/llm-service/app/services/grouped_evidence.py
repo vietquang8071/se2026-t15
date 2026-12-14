@@ -6,6 +6,7 @@ from copy import deepcopy
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 
+from app.core.config import Settings
 from app.core.errors import ExtractionRequestTimeoutError, ExtractionServiceError
 from app.parsing.verification import parse_evidence_v15
 from app.prompts.grouped_evidence_renderer import GroupedEvidenceRenderer, RenderedGroupedEvidencePrompt, _binding as prompt_binding, _make_request
@@ -318,6 +319,7 @@ class GroupedEvidenceVerifier:
 class EvaluationVerified:
     validated_output: ValidatedV15Output
     verification_metadata: EvaluationStage
+    max_output_tokens: int = Settings.model_fields['openrouter_verifier_max_output_tokens'].default
 
     @property
     def extraction(self):
@@ -340,7 +342,7 @@ class EvaluationVerified:
         meta = self.verification_metadata
         meta.validate('verification')
         bundle = PromptRegistry().get_grouped_evidence('evidence-v1.5')
-        prompt = _make_request(self.extraction, bundle, 12288)
+        prompt = _make_request(self.extraction, bundle, self.max_output_tokens)
         if (meta.output_sha256 != self.validated_output._integrity.hex()
                 or meta.input_sha256 != evaluation_digest(prompt.model_dump(mode='json'))):
             raise ValueError()

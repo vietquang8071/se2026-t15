@@ -25,7 +25,7 @@ from app.services.response_builder import ResponseBuilder
 from evaluation.provenance import _git_provenance
 from evaluation.four_module_data import BASE, ROOT, PAIRS, RUBRIC, decode, digest, load_v4
 from evaluation.four_module_probes import probes, expected_claims
-from evaluation.four_module_runtime import CAPS, MODEL, STAGES, Script, execute, fingerprint
+from evaluation.four_module_runtime import MODEL, STAGES, Script, execute, fingerprint, output_caps
 
 SERVICE = BASE.parent
 REPO = SERVICE.parents[1]
@@ -102,16 +102,14 @@ class CapabilityAttestation(BaseModel):
 
 def _effective_configuration(mode, settings=None):
     if mode == 'scripted':
-        return dict(provider='scripted', model=MODEL, caps=dict(CAPS), temperature=0,
+        return dict(provider='scripted', model=MODEL, caps=output_caps(), temperature=0,
             mode='json_object', reasoning_effort=None, request_timeout_seconds=300, provider_timeout_seconds=90,
             concurrency=1, allow_fallbacks=False, require_parameters=True,
             capability_attestation_sha256=None)
     settings = settings or Settings(_env_file=None)
     key = settings.openrouter_api_key
     return dict(provider='openrouter', model=settings.openrouter_model,
-        base_url=settings.openrouter_base_url, caps=dict(group_a=settings.openrouter_group_a_max_output_tokens,
-            group_b=settings.openrouter_group_b_max_output_tokens,
-            combined_extraction=CAPS['combined_extraction'], verification=settings.openrouter_verifier_max_output_tokens),
+        base_url=settings.openrouter_base_url, caps=output_caps(settings),
         temperature=settings.openrouter_temperature, mode=settings.openrouter_structured_output_mode,
         reasoning_effort=settings.openrouter_reasoning_effort,
         request_timeout_seconds=settings.llm_service_request_timeout_seconds,
@@ -244,7 +242,10 @@ def _metadata_evidence(metadata_raw, phase, runtime):
         raise ValueError('Provider metadata has no matching model endpoints.')
     strategies = {'smoke': ('grouped',), 'grouped': ('grouped',), 'paired': ('grouped', 'combined'),
                   'combined': ('combined',), 'probes': ('probe',)}
-    cap = max(CAPS[s] for strategy in strategies[phase] for s in STAGES[strategy])
+    caps = runtime['effective_configuration']['caps']
+    if set(caps) != set(output_caps()) or any(type(value) is not int or value <= 0 for value in caps.values()):
+        raise ValueError('Invalid effective output caps.')
+    cap = max(caps[s] for strategy in strategies[phase] for s in STAGES[strategy])
     bounds, contexts, outputs = [], [], []
     advertised_compatible = 0
     for endpoint in data['endpoints']:
@@ -318,8 +319,6 @@ def live_preflight(settings, attestation, phase, planned_variant_ids=None, runti
     for key, value in expected.items():
         if actual.get(key) != value:
             blockers.append(f'Effective setting {key} must equal {value!r}.')
-    if actual['caps'] != CAPS:
-        blockers.append('Effective output caps must equal the approved 8192/8192/16384/12288 values.')
     if not attestation:
         blockers.append('Provider metadata evidence is missing.')
     elif isinstance(attestation, dict):

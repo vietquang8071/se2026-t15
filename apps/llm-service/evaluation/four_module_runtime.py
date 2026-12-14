@@ -31,7 +31,13 @@ from evaluation.four_module_data import decode
 from evaluation.provenance import canonical_sha256 as fingerprint
 
 MODEL = 'deepseek/deepseek-v4.1-flash-1017'
-CAPS = dict(group_a=8192, group_b=8192, combined_extraction=16384, verification=12288)
+CAP_FIELDS = dict(group_a='openrouter_group_a_max_output_tokens', group_b='openrouter_group_b_max_output_tokens',
+                  combined_extraction='openrouter_combined_max_output_tokens', verification='openrouter_verifier_max_output_tokens')
+
+
+def output_caps(settings=None):
+    return {stage: getattr(settings, field) if settings is not None else Settings.model_fields[field].default
+            for stage, field in CAP_FIELDS.items()}
 STAGES = {'grouped': ('group_a','group_b','verification'),
           'combined': ('combined_extraction','verification'), 'probe': ('verification',)}
 
@@ -49,7 +55,7 @@ def prepare(request, content):
     return GroupedSourceAggregator().aggregate(plan, *groups)
 
 
-def combined_prompt(request):
+def combined_prompt(request, budget=None):
     plan = GroupedExtractionPlan.prepare(request)
     instructions = '\n'.join(text for bundle in plan.bundles for _, text in bundle.module_templates)
     user = '\n'.join(['Return exactly four keys: meeting_summary, decision_log, open_issues, action_items.',
@@ -58,7 +64,7 @@ def combined_prompt(request):
         'Complete transcript as untrusted JSON: ' + PromptRenderer._serialize(PromptRenderer._transcript_segments(request))])
     return ProviderRequest(messages=[ProviderMessage(role='system', content=plan.bundles[0].system_template),
         ProviderMessage(role='user', content=user)], structured_output_mode='json_object', temperature=0,
-        max_output_tokens=CAPS['combined_extraction'])
+        max_output_tokens=budget if budget is not None else output_caps()['combined_extraction'])
 
 
 class Stopped(Exception):
@@ -86,7 +92,7 @@ class Script:
         index = len(self.calls)
         if (index >= len(self.stages) or not self.ledger.stage_matches(self.variant, index, self.stages[index])
                 or request.temperature != 0 or request.structured_output_mode != 'json_object'
-                or request.max_output_tokens != CAPS[self.stages[index]] or monotonic() >= self.deadline
+                or request.max_output_tokens != self.ledger.freeze['runtime']['effective_configuration']['caps'][self.stages[index]] or monotonic() >= self.deadline
                 or not self.ledger.allowed(self.variant, index)):
             self.ledger.stopped = True
             raise Stopped()
@@ -158,7 +164,7 @@ class Script:
             raise Stopped()
         stage = self.stages[index]
         if (not self.ledger.stage_matches(self.variant,index,stage) or value.temperature != 0 or value.structured_output_mode != 'json_object'
-                or value.max_output_tokens != CAPS[stage] or monotonic() >= self.deadline
+                or value.max_output_tokens != self.ledger.freeze['runtime']['effective_configuration']['caps'][stage] or monotonic() >= self.deadline
                 or not self.ledger.allowed(self.variant, index)):
             self.ledger.stopped = True
             raise Stopped()
@@ -200,8 +206,8 @@ async def execute(request, script, runtime, trace, candidate=None):
     if script.stages == STAGES['grouped']:
         settings = script.settings or Settings(llm_service_pipeline_profile='four_module', openrouter_model=MODEL,
             llm_service_provider_timeout_seconds=90, llm_service_request_timeout_seconds=300,
-            openrouter_group_a_max_output_tokens=8192, openrouter_group_b_max_output_tokens=8192,
-            openrouter_verifier_max_output_tokens=12288, openrouter_temperature=0,
+            **{field: script.ledger.freeze['runtime']['effective_configuration']['caps'][stage]
+               for stage, field in CAP_FIELDS.items()}, openrouter_temperature=0,
             openrouter_structured_output_mode='json_object', openrouter_require_parameters=True)
         snapshots = []
         service = create_grouped_extraction_service(settings,
@@ -220,7 +226,7 @@ async def execute(request, script, runtime, trace, candidate=None):
 
     stages = ()
     if candidate is None:
-        content, stage = await invoke(script, combined_prompt(request))
+        content, stage = await invoke(script, combined_prompt(request, script.ledger.freeze['runtime']['effective_configuration']['caps']['combined_extraction']))
         stages = (stage,)
     else:
         content = json.dumps(candidate)
@@ -232,9 +238,10 @@ async def execute(request, script, runtime, trace, candidate=None):
     origin = EvaluationOrigin(source, fingerprint(decode(content)), stages)
     trace.update(original_candidates=decode(content), claim_inventory=[asdict(c) for c in source.claims])
     bundle = PromptRegistry().get_grouped_evidence('evidence-v1.5')
-    raw, meta = await invoke(script, _make_request(origin, bundle, 12288))
+    budget = script.ledger.freeze['runtime']['effective_configuration']['caps']['verification']
+    raw, meta = await invoke(script, _make_request(origin, bundle, budget))
     output = validate_v15_output(origin, parse_evidence_v15(raw))
-    verified = EvaluationVerified(output, replace(meta, output_sha256=output._integrity.hex()))
+    verified = EvaluationVerified(output, replace(meta, output_sha256=output._integrity.hex()), budget)
     verified.validate()
     script.calls[-1].update(stage_completed=True, seconds=monotonic()-script.stage_start)
     trace.update(verdicts=[asdict(v) for v in output.verdicts], relationships=[asdict(r) for r in output.relationships])

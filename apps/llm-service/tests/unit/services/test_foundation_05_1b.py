@@ -28,7 +28,7 @@ def test_approved_tuples_and_mutations(values):
 
 @pytest.mark.parametrize('field', [
     'openrouter_group_a_max_output_tokens', 'openrouter_group_b_max_output_tokens',
-    'openrouter_verifier_max_output_tokens',
+    'openrouter_verifier_max_output_tokens', 'openrouter_combined_max_output_tokens',
 ])
 @pytest.mark.parametrize('value', [True, 0, -1, 1.5, 'abc'])
 def test_all_budgets_reject_invalid(field, value):

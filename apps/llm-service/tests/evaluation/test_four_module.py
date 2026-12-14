@@ -877,3 +877,67 @@ def test_live_cancellation_persists_partial_record_and_not_attempted_tail(tmp_pa
     assert list(records) == list(planned) and records[first_id]['outcome'] == 'cancelled'
     assert records[first_id]['error'] == 'cancelled' and len(records[first_id]['calls']) == 1
     assert all(row['outcome'] == 'not_attempted' for name, row in records.items() if name != first_id)
+
+
+def test_custom_caps_bind_capability_cost_and_generation_fingerprint():
+    from evaluation.four_module_runner import _metadata_evidence
+    default = live_settings()
+    custom = live_settings().model_copy(update={'openrouter_group_a_max_output_tokens': 16384,
+        'openrouter_combined_max_output_tokens': 19000, 'openrouter_verifier_max_output_tokens': 14000})
+    baseline, changed = runtime_identity('live', default), runtime_identity('live', custom)
+    assert fingerprint(baseline) != fingerprint(changed)
+    old, _ = plan('smoke', baseline, execution_mode='live')
+    new, _ = plan('smoke', changed, execution_mode='live')
+    assert old['entries']['EASY-01-grouped']['generation_fingerprint'] != new['entries']['EASY-01-grouped']['generation_fingerprint']
+    raw = capability_attestation()['metadata_raw']
+    before = _metadata_evidence(raw, 'smoke', baseline)
+    after = _metadata_evidence(raw, 'smoke', changed)
+    assert float(after['advertised']['max_generation_cost_bound_usd']) > float(before['advertised']['max_generation_cost_bound_usd'])
+    data = json.loads(raw)
+    data['data']['endpoints'][0]['max_completion_tokens'] = 15000
+    with pytest.raises(ValueError, match='capacity'):
+        _metadata_evidence(json.dumps(data), 'smoke', changed)
+
+
+def test_cap_drift_stops_before_next_live_generation(tmp_path, monkeypatch):
+    mark_live_test_revision_clean(monkeypatch)
+    settings = live_settings()
+    evidence = capability_attestation()
+    freeze, jobs = plan('smoke', execution_mode='live', settings=settings,
+        capability_sha256=fingerprint(evidence), evidence_version='metadata-v1')
+    calls = []
+    def handler(request):
+        calls.append(request)
+        settings.openrouter_group_b_max_output_tokens = 10000
+        return live_http_response(A)
+    folder = asyncio.run(run(tmp_path/'results', freeze, jobs, live_authorization(freeze, evidence),
+        settings=settings, capability_evidence=evidence, transport_factory=lambda: httpx.MockTransport(handler),
+        replay_dir=tmp_path/'replay'))
+    _, records = restore(folder)
+    assert len(calls) == 1
+    assert records['EASY-01-grouped']['outcome'] == 'authorization_stopped'
+
+
+@pytest.mark.parametrize(('phase', 'payloads', 'caps'), [
+    ('smoke', [A, B, V['content']], [16000, 9000, 14000]),
+    ('combined', [A | B, V['content']], [19000, 14000]),
+])
+def test_custom_caps_reach_live_requests(tmp_path, monkeypatch, phase, payloads, caps):
+    from evaluation.four_module_runner import _metadata_evidence
+    mark_live_test_revision_clean(monkeypatch)
+    settings = live_settings().model_copy(update={'openrouter_group_a_max_output_tokens': 16000,
+        'openrouter_group_b_max_output_tokens': 9000, 'openrouter_combined_max_output_tokens': 19000,
+        'openrouter_verifier_max_output_tokens': 14000})
+    evidence = _metadata_evidence(capability_attestation()['metadata_raw'], phase, runtime_identity('live', settings))
+    freeze, jobs = plan(phase, execution_mode='live', settings=settings,
+        capability_sha256=fingerprint(evidence), evidence_version='metadata-v1')
+    replies, requests = iter(payloads), []
+    def handler(request):
+        requests.append(json.loads(request.content))
+        return live_http_response(next(replies))
+    folder = asyncio.run(run(tmp_path/'results', freeze, jobs, live_authorization(freeze, evidence),
+        settings=settings, capability_evidence=evidence, transport_factory=lambda: httpx.MockTransport(handler),
+        replay_dir=tmp_path/'replay'))
+    _, records = restore(folder)
+    assert next(iter(records.values()))['outcome'] == 'completed'
+    assert [request['max_tokens'] for request in requests] == caps

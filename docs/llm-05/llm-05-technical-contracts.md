@@ -183,7 +183,7 @@ Original approval record (historical wording); active applicability is specified
 | TC-10.6 | Independent Summary fact coverage và frozen 1–5 faithfulness rubric. | Approved |
 | TC-10.7 | Response-bound complete human review, absence metrics, safety findings và error attribution. | Approved |
 | TC-10.8 | Historical-compatible regression trên 16 original requests, preserve overlays/scorer/thresholds và canonical temporal targets. | Approved |
-| TC-10.9 | Fixed stage settings, capability verification, 330s proposed evaluation deadline và existing error boundaries. | Approved |
+| TC-10.9 | Configurable stage caps, capability verification, 330s proposed evaluation deadline và existing error boundaries. | Approved |
 | TC-10.10 | Request-scoped evaluation diagnostics, partial failure traces, latency/token/cost measurement. | Approved |
 | TC-10.11 | Versioned runtime, pre-call generation và evaluation fingerprints; observed execution identity và reuse integrity. | Approved |
 | TC-10.12 | Explicit evaluation phases, freeze, authorization/case/generation/spend safeguards, no cherry-picking. | Approved |
@@ -3677,6 +3677,7 @@ Existing `ProviderRequest` already permits budget and temperature override; reus
 |---|---|---|
 | A max output | Global setting | 8192 |
 | B max output | Global setting | 8192 |
+| Combined extraction max output | Not applicable | 16384 |
 | Verifier max output | Global setting | 12288 |
 | Provider timeout | 60s | 90s |
 | Total service request timeout | 180s | 300s |
@@ -3691,6 +3692,7 @@ Initial model `deepseek/deepseek-v4.1-flash-1017`. Reasoning provider default, n
 ```dotenv
 OPENROUTER_GROUP_A_MAX_OUTPUT_TOKENS=8192
 OPENROUTER_GROUP_B_MAX_OUTPUT_TOKENS=8192
+OPENROUTER_COMBINED_MAX_OUTPUT_TOKENS=16384
 OPENROUTER_VERIFIER_MAX_OUTPUT_TOKENS=12288
 LLM_SERVICE_PROVIDER_TIMEOUT_SECONDS=90
 LLM_SERVICE_REQUEST_TIMEOUT_SECONDS=300
@@ -3700,9 +3702,9 @@ OPENROUTER_TEMPERATURE=0
 OPENROUTER_REQUIRE_PARAMETERS=true
 ```
 
-Positive integer output caps; invalid/incompatible settings rejected before provider call. One configured model/provider throughout request; same verified versions and no fallback. No request/response contract changes, no transcript truncation or claim/module omission to fit budget.
+Positive integer output caps; invalid/incompatible settings rejected before provider call. `Settings` supplies all four effective caps. Preflight checks each planned phase against advertised route capacity and recomputes the conservative per-generation spending bound from its largest planned cap. The frozen runtime and generation fingerprints bind those values; capability evidence and per-phase authorization bind the runtime. Before every generation, reject runtime drift or a request cap differing from its authorized stage cap. Changed caps require fresh evidence and authorization; historical frozen records remain unchanged. One configured model/provider throughout request; same verified versions and no fallback. No request/response contract changes, no transcript truncation or claim/module omission to fit budget.
 
-Reasoning effort is an optional OpenRouter setting, recorded in effective runtime and generation identities. An unset value preserves provider defaults; the next separately authorized development smoke uses `low` after the observed Group A reasoning truncation. Confirm advertised parameter support in provider metadata. The model, output caps, temperature, routing and timeout budgets above are unchanged; a low setting does not guarantee completion or quality.
+Reasoning effort is an optional OpenRouter setting, recorded in effective runtime and generation identities. An unset value preserves provider defaults; the next separately authorized development smoke uses `low` after the observed Group A reasoning truncation. Confirm advertised parameter support in provider metadata. The model, temperature, routing and timeout budgets remain as above; a low setting does not guarantee completion or quality. Stage caps are configurable; the next smoke sets Group A to 16384.
 
 **Timeout hierarchy:** three calls × 90s = 270s nominal, 30s service margin under 300s extraction deadline. Evaluation client wall-clock deadline = service deadline + 30s (initial 330s). Client HTTP timeouts compatible, no premature timeout before mapped service error. Do not reset total deadline between stages or start new generation with exhausted budget. Propagate cancellation; no background extraction after request timeout. Keep provider vs total request error distinct and existing notification isolation (completion only after success). Local cancellation/timeout does not guarantee upstream stops generation/billing. Verify actual Backend HTTP client/job/gateway deadlines before activation, no modifications to other services here. Budgets not latency targets or SLA.
 
