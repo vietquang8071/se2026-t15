@@ -236,17 +236,22 @@ test(
     assert.deepEqual(await poll.json(), {
       job_id: initial.job_id,
       status: "running",
-      stage: "transcription",
-      progress: 59,
+      stage: "extraction",
+      progress: 60,
       error: null,
     });
 
-    // APP-07: import immutable Revision 1 from real Audio Service and create
-    // Revision 2 with per-segment speaker split & text edit via Next.js rewrite.
+    // Polling pins Revision 1 before any transcript endpoint is called.
+    const pinned = await db.processingJob.findUniqueOrThrow({
+      where: { meetingId: id },
+    });
+    assert.ok(pinned.transcriptRevisionId);
+    // Create Revision 2 with per-segment speaker split and text edit via Next.js rewrite.
     const rev1Res = await fetch(`${meeting}/transcript`, { headers });
     assert.equal(rev1Res.status, 200, await rev1Res.clone().text());
     const rev1 = await rev1Res.json();
     assert.equal(rev1.revision_number, 1);
+    assert.equal(rev1.revision_id, pinned.transcriptRevisionId);
     assert.equal(rev1.segments.length, 1);
     assert.equal(rev1.segments[0].text, "Xin chào");
 

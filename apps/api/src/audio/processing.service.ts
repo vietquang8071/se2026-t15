@@ -1,4 +1,5 @@
 import { Injectable } from "@nestjs/common";
+import { ExtractionHandoffService } from "../extraction/extraction-handoff.service.js";
 import { AppError } from "../http/app-error.js";
 import { PrismaService } from "../prisma.service.js";
 import { AudioClient } from "./audio-client.js";
@@ -44,14 +45,19 @@ function view(job: Job) {
   return {
     job_id: job.id,
     status: job.status,
-    stage: "transcription",
+    stage:
+      job.transcriptRevisionId && !job.errorCode
+        ? "extraction"
+        : "transcription",
     progress: job.progress,
     error: job.errorCode
       ? {
           code: job.errorCode,
           message: temporary
             ? "Dịch vụ phiên âm tạm thời không khả dụng."
-            : "Không thể xử lý audio.",
+            : job.errorCode === "NO_SPEECH"
+              ? "Không phát hiện lời nói trong tệp audio."
+              : "Không thể xử lý audio.",
           retryable: canRetry(job),
         }
       : null,
@@ -64,6 +70,7 @@ export class ProcessingService {
     private readonly prisma: PrismaService,
     private readonly attachments: MeetingAudioService,
     private readonly audio: AudioClient,
+    private readonly handoff: ExtractionHandoffService,
   ) {}
 
   async start(ownerId: string, meetingId: string) {
@@ -74,7 +81,9 @@ export class ProcessingService {
       skipDuplicates: true,
     });
     const job = await jobs.findUniqueOrThrow({ where: { meetingId } });
-    return job.pending ? this.dispatch(job, audioId) : view(job);
+    return job.pending
+      ? this.dispatch(job, audioId)
+      : this.finish(job, audioId);
   }
 
   async poll(ownerId: string, meetingId: string) {
@@ -84,7 +93,8 @@ export class ProcessingService {
     });
     if (!job)
       throw new AppError(404, "JOB_NOT_FOUND", "Không tìm thấy lượt xử lý.");
-    if (job.status === "failed" || job.audioCompleted) return view(job);
+    if (job.status === "failed" || job.audioCompleted)
+      return this.finish(job, audioId);
     return this.observe(job, audioId);
   }
 
@@ -140,15 +150,20 @@ export class ProcessingService {
       await this.audio.process(audioId, job.pending);
       return this.observe(job, audioId);
     }
-    return this.persistObservation(job, snapshot);
+    return this.persistObservation(job, audioId, snapshot);
   }
 
   private async observe(job: Job, audioId: string) {
-    return this.persistObservation(job, await this.snapshot(job, audioId));
+    return this.persistObservation(
+      job,
+      audioId,
+      await this.snapshot(job, audioId),
+    );
   }
 
   private async persistObservation(
     job: Job,
+    audioId: string,
     snapshot: Awaited<ReturnType<ProcessingService["snapshot"]>>,
   ) {
     const jobs = this.prisma.client.processingJob;
@@ -163,6 +178,16 @@ export class ProcessingService {
         },
       });
     }
-    return view(await jobs.findUniqueOrThrow({ where: { id: job.id } }));
+    return this.finish(
+      await jobs.findUniqueOrThrow({ where: { id: job.id } }),
+      audioId,
+    );
+  }
+
+  private async finish(job: Job, audioId: string) {
+    if (job.audioCompleted && !job.transcriptRevisionId) {
+      return view(await this.handoff.establish(job.meetingId, audioId));
+    }
+    return view(job);
   }
 }

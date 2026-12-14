@@ -277,5 +277,18 @@ jobs:
       - name: Run tests
         run: uv run --locked --extra test pytest -q
 
+      - name: Set up Node.js 24 for App contract fixtures
+        uses: pnpm/setup@703c52620218391530e48b9e8870d5c0082e1b9b # v2.1.0
+        with:
+          version: 11.1.1
+          runtime: node@24
+          install: false
+
+      - name: Validate App extraction handoff against LLM Contract v1
+        shell: bash
+        run: |
+          node ../api/test/emit-extraction-requests.mjs |
+            uv run --locked --extra test python -m tests.contract.validate_app_handoff
+
       - name: Validate offline evaluation dataset
         run: uv run --locked --extra test python -m evaluation.runner validate-dataset

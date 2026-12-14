@@ -148,6 +148,14 @@ export interface UpstreamAudioTranscript {
   warnings: string[];
 }
 
+export function invalidAudioTranscript() {
+  return new AppError(
+    502,
+    "INVALID_AUDIO_TRANSCRIPT",
+    "Dữ liệu bản chép lời từ Audio không hợp lệ.",
+  );
+}
+
 export function validateUpstreamTranscript(
   audioId: string,
   data: Record<string, unknown> | null,
@@ -169,7 +177,7 @@ export function validateUpstreamTranscript(
     !Array.isArray(data.segments) ||
     !Array.isArray(data.warnings)
   ) {
-    throw unavailable();
+    throw invalidAudioTranscript();
   }
   const speakers: UpstreamTranscriptSpeaker[] = [];
   const speakerIds = new Set<string>();
@@ -181,11 +189,11 @@ export function validateUpstreamTranscript(
       typeof (item as Record<string, unknown>).id !== "string" ||
       typeof (item as Record<string, unknown>).name !== "string"
     ) {
-      throw unavailable();
+      throw invalidAudioTranscript();
     }
     const id = ((item as Record<string, unknown>).id as string).trim();
     const name = ((item as Record<string, unknown>).name as string).trim();
-    if (!id || !name || speakerIds.has(id)) throw unavailable();
+    if (!id || !name || speakerIds.has(id)) throw invalidAudioTranscript();
     speakerIds.add(id);
     speakers.push({ id, name });
   }
@@ -194,7 +202,7 @@ export function validateUpstreamTranscript(
   let previousStart = -1;
   for (const item of data.segments) {
     if (!item || typeof item !== "object" || Array.isArray(item)) {
-      throw unavailable();
+      throw invalidAudioTranscript();
     }
     const seg = item as Record<string, unknown>;
     if (
@@ -215,7 +223,7 @@ export function validateUpstreamTranscript(
       typeof seg.text !== "string" ||
       !seg.text.trim()
     ) {
-      throw unavailable();
+      throw invalidAudioTranscript();
     }
     previousStart = seg.start;
     segmentIds.add(seg.id.trim());
@@ -229,7 +237,7 @@ export function validateUpstreamTranscript(
   }
   const warnings: string[] = [];
   for (const warning of data.warnings) {
-    if (typeof warning !== "string") throw unavailable();
+    if (typeof warning !== "string") throw invalidAudioTranscript();
     warnings.push(warning);
   }
   return {

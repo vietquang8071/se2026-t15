@@ -28,7 +28,10 @@ test(
         res.writeHead(status, { "Content-Type": "application/json" });
         res.end(JSON.stringify(data));
       };
-      if (req.url === `/api/audio/${audioId}/transcript` && req.method === "GET") {
+      if (
+        req.url === `/api/audio/${audioId}/transcript` &&
+        req.method === "GET"
+      ) {
         transcriptFetches++;
         if (!upstreamReady) {
           return send(409, { error: { code: "TRANSCRIPT_NOT_READY" } });
@@ -203,6 +206,27 @@ test(
       "CSRF_ORIGIN_MISMATCH",
     );
 
+    const edit = {
+      segment_edits: [{ segment_id: "SEG-0001", text: "Conflict candidate" }],
+    };
+    for (const body of [
+      edit,
+      { ...edit, base_revision_id: 42 },
+      { ...edit, base_revision_id: " " },
+    ]) {
+      const errors = await expectError(
+        await postRevision(body),
+        400,
+        "VALIDATION_ERROR",
+      );
+      assert.ok(errors.some(({ field }) => field === "base_revision_id"));
+    }
+    await expectError(
+      await postRevision({ ...edit, base_revision_id: "unknown-revision" }),
+      404,
+      "TRANSCRIPT_NOT_FOUND",
+    );
+
     // Create Revision 2: split SEG-0003 into speaker_3 ("Chị Thu"), rename speakers, fix OOV text
     const rev2Res = await postRevision({
       base_revision_id: rev1.revision_id,
@@ -245,7 +269,9 @@ test(
 
     // Revision 1 remains completely immutable and readable by revision_id
     const original = await (
-      await getTranscript(`?revision_id=${encodeURIComponent(rev1.revision_id)}`)
+      await getTranscript(
+        `?revision_id=${encodeURIComponent(rev1.revision_id)}`,
+      )
     ).json();
     assert.equal(original.revision_id, rev1.revision_id);
     assert.equal(original.speakers.length, 2);
@@ -295,6 +321,34 @@ test(
     );
 
     // Expired audio blocks both GET and POST with 410 AUDIO_EXPIRED
+    const competing = await Promise.all([
+      postRevision({ ...edit, base_revision_id: rev2.revision_id }),
+      postRevision({
+        base_revision_id: rev2.revision_id,
+        segment_edits: [{ segment_id: "SEG-0001", text: "Other candidate" }],
+      }),
+    ]);
+    assert.deepEqual(competing.map(({ status }) => status).sort(), [201, 409]);
+    await expectError(
+      competing.find(({ status }) => status === 409),
+      409,
+      "REVISION_CONFLICT",
+    );
+    const rev3 = await competing.find(({ status }) => status === 201).json();
+    assert.equal(rev3.parent_revision_id, rev2.revision_id);
+    assert.deepEqual(
+      rev3.segments.map(({ id, start, end }) => [id, start, end]),
+      rev2.segments.map(({ id, start, end }) => [id, start, end]),
+    );
+    assert.deepEqual(
+      await (await getTranscript(`?revision_id=${rev2.revision_id}`)).json(),
+      rev2,
+    );
+    assert.equal(
+      (await (await getTranscript("/revisions")).json()).items.length,
+      3,
+    );
+
     await db.meetingAudio.update({
       where: { meetingId: meeting.id },
       data: { expiresAt: new Date(Date.now() - 1000) },
@@ -302,6 +356,7 @@ test(
     await expectError(await getTranscript(), 410, "AUDIO_EXPIRED");
     await expectError(
       await postRevision({
+        base_revision_id: rev3.revision_id,
         speaker_renames: [{ speaker_id: "speaker_1", name: "Expired" }],
       }),
       410,
