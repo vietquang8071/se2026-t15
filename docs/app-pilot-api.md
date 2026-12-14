@@ -210,7 +210,13 @@ lưu hoặc tái sử dụng transcript, cố định revision rồi trả
 `running/extraction` ở 60. Transcript rỗng trả
 `failed/transcription` ở 59 với `NO_SPEECH` và `retryable: false`.
 Ví dụ lỗi extraction dưới đây mô tả workflow APP-08 dự kiến.
-Xem [handoff và lỗi](app-07-handoff.md).
+Transcript sai cấu trúc trả HTTP `502 INVALID_AUDIO_TRANSCRIPT` ở request
+ghi nhận lỗi. Poll tiếp trả HTTP 200 với job `failed/transcription` ở 59 và
+`retryable: false`. Lỗi tạm thời hoặc chưa sẵn sàng được thử lại khi poll,
+tối đa ba lần lỗi được ghi nhận, với thời gian chờ ít nhất một giây hoặc
+`Retry-After` nếu dài hơn. Hết lượt trả job terminal
+`TRANSCRIPT_RECOVERY_EXHAUSTED`. Audio retry endpoint giữ quy tắc riêng
+cho lỗi phiên âm. Xem [handoff và lỗi](app-07-handoff.md).
 
 ```json
 {
