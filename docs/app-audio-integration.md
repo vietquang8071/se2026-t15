@@ -56,11 +56,12 @@ Queued, running and failed Audio jobs map to the equivalent App status.
 Audio progress is scaled to 0–59. Provider unavailability and local
 processing timeout permit retry while Audio has fewer than three attempts.
 Other worker failures are permanent in the App. Audio completion is
-persisted with the upstream ID, and App polling returns
-`running/transcription` at 59. Transcript endpoints can import a revision on
-demand, independently of the job. APP-07 still needs the job handoff that
-pins a revision and prepares a valid extraction request. APP-08 must persist valid
-minutes for that revision before returning completion at 100.
+persisted with the upstream ID. When Audio completes, App imports or reuses
+the transcript and pins the latest revision at the handoff. Speech moves
+processing to `running/extraction` at 60. An empty transcript moves to
+`failed/transcription` at 59 with non-retryable `NO_SPEECH`. APP-08 owns
+dispatch and persists valid minutes before completion at 100.
+See [APP-07 handoff](app-07-handoff.md).
 
 After an upstream transport error, GET may observe and persist an attempt
 that Audio already accepted. An authenticated POST to the start endpoint
@@ -83,14 +84,14 @@ the upstream Audio Service transcript immutable:
 - `GET /api/meetings/{id}/transcript/revisions` lists revision history metadata
   in ascending `revision_number` order.
 - `POST /api/meetings/{id}/transcript/revisions` (JSON body with
-  `speaker_renames`, `segment_edits`, and optional `base_revision_id`) creates
+  `speaker_renames`, `segment_edits`, and required `base_revision_id`) creates
   a new immutable revision under a `Meeting` row lock:
   - Supports splitting merged speakers by reassigning individual `segment_id`
     entries to an existing or newly introduced speaker ID (`speaker_name`) and
     making light text corrections before LLM extraction.
   - Preserves segment `id`, `start`, and `end` timestamps verbatim to protect
     source-timeline evidence grounding.
-  - Rejects stale `base_revision_id` with `409 REVISION_CONFLICT`, unknown
+  - Missing or malformed base IDs return `400 VALIDATION_ERROR`. Rejects stale `base_revision_id` with `409 REVISION_CONFLICT`, unknown
     revisions with `404 TRANSCRIPT_NOT_FOUND`, and expired attachments with
     `410 AUDIO_EXPIRED`.
 
@@ -132,7 +133,8 @@ pnpm --filter @meeting-minutes/audio test:app-integration
 
 Apply the complete App migration chain, including
 `20261209090000_meeting_audio`, `20261209091000_processing_job` and
-`20261212150000_transcript_revisions`. The cross-service suite creates an Audio
+`20261212150000_transcript_revisions` and
+`20261214120000_processing_transcript_handoff`. The cross-service suite creates an Audio
 database with its own migrations and temporary storage, builds production
 Next.js with the local API rewrite, and replaces the external ASR call
 through the Audio Service's injectable provider. The suite compares the

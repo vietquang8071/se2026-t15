@@ -200,14 +200,17 @@ dịch vụ nội bộ nào. Tiền tố `M` trong bảng là `/api/meetings/{id
 | APP-06 | GET `M/processing` | Trả `200` với `job_id`, `status`, `stage`, `progress` và `error` |
 | APP-06 | POST `M/processing/retry` | Body rỗng. Trả `202` với cùng cấu trúc job như GET khi retry được phép |
 | APP-07 | GET `M/transcript?revision_id=...` | Trả `200` với `revision_id`, `language`, `timeline`, `speakers`, `segments`. Bỏ revision để lấy bản hiện hành |
-| APP-07 | GET/POST `M/transcript/revisions` | GET `200` liệt kê metadata theo thứ tự revision. POST `201` tạo revision mới từ speaker/text edits. Chi tiết trong [App–Audio](app-audio-integration.md#app-07-immutable-transcript-revisions) |
+| APP-07 | GET/POST `M/transcript/revisions` | GET `200` liệt kê metadata theo thứ tự revision. POST `201` tạo revision mới từ speaker/text edits với `base_revision_id` bắt buộc. Chi tiết trong [App–Audio](app-audio-integration.md#app-07-immutable-transcript-revisions) |
 | APP-08 (dự kiến) | GET `M/minutes` | Trả `200` với `transcript_revision_id`, `request_id` và `modules` theo LLM v1 |
 | APP-09 | GET `M/media` | Stream media nguồn. Chuyển tiếp single `Range`, status `200` hoặc `206` và các header media. Khi Audio trả `416`, giữ `Content-Range: bytes */{size}` và body rỗng |
 | APP-14 (dự kiến) | GET `M/export?format=md` | Trả `200` với Markdown UTF-8 tiếng Việt, `Content-Type: text/markdown; charset=utf-8` và `Content-Disposition: attachment`. Web copy từ Summary đã lưu |
 
-Start, poll và retry dùng chung object job. App hiện trả stage `transcription`
-và dừng ở 59 khi Audio hoàn tất. Ví dụ và quy tắc stage extraction dưới đây
-mô tả workflow mục tiêu của APP-07/08.
+Start, poll và retry dùng chung object job. Khi Audio hoàn tất, APP-07
+lưu hoặc tái sử dụng transcript, cố định revision rồi trả
+`running/extraction` ở 60. Transcript rỗng trả
+`failed/transcription` ở 59 với `NO_SPEECH` và `retryable: false`.
+Ví dụ lỗi extraction dưới đây mô tả workflow APP-08 dự kiến.
+Xem [handoff và lỗi](app-07-handoff.md).
 
 ```json
 {
@@ -289,7 +292,7 @@ App proxy tới Audio với `X-API-Key`, dùng các route và validation trong
 [Audio API](audio-service-api.md). Giữ ID segment, speaker chưa xác định
 và số giây theo file nguồn, bao gồm offset MP4 đã được Audio tính.
 
-APP-07/08 sẽ gửi dữ liệu cần thiết cho `POST /v1/extractions` theo
+APP-07 chuẩn bị request và APP-08 sẽ gửi request đến `POST /v1/extractions` theo
 [LLM Contract v1](llm/llm-service-contract.md), với timezone mặc định
 `Asia/Ho_Chi_Minh` và đầu ra tiếng Việt. TEMPORAL phục vụ Summary và Action
 Items. MVP đầy đủ thêm Decision Log và Open Issues sau activation. Follow-up
