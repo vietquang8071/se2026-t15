@@ -23,7 +23,7 @@ LLM Service hiện đã triển khai:
 | LLM-02 | Hoàn thành triển khai | FastAPI runtime, auth, health, OpenAPI và runtime tests. |
 | LLM-03 | Hoàn thành triển khai; có evaluation ban đầu | Provider, pipeline Summary/Action Items, tests và [báo cáo LLM-03.7.2](../../docs/llm/report/llm-03/llm-03.7.2-deepseek-smoke-and-development-evaluation-report.md); còn lỗi `case-008`, `case-015`. |
 | LLM-04 | Quang xác nhận hoàn thành | TemporalResolver và pipeline đã merge (04.3 qua PR #40, 04.4 qua PR #41). [Benchmark v1](../../docs/llm-04/llm-04.5-temporal-evaluation-report.md) không đạt strict D19. [Remediation v2](../../docs/llm-04/llm-04.5D-acceptance-remediation-report.md) đạt tiêu chí D19 áp dụng sau adjudication đã duyệt và chấm lại responses đã quan sát. Không có live evaluation độc lập mới hoặc ca range live. N09 Action có historical pass evidence; N09 Follow-up/X13 deferred Post-MVP. Canonical 100 cases giữ nguyên; chưa rerun. |
-| LLM-05 | Four-module design/TC/roadmap merged via PR #48; runtime pending | [Overview](../../docs/llm-05/llm-05-overview.md), [Technical Contracts](../../docs/llm-05/llm-05-technical-contracts.md), [Roadmap](../../docs/llm-05/llm-05-implementation-roadmap.md). 05.1A document merge prerequisite met; 05.1B next after prerequisites and separate implementation approval. 05.3B/C deferred; §11.4 residuals open. |
+| LLM-05 | Four-module implementation available through explicit development/test composition | PR #50–52 implement the grouped pipeline and offline HTTP coverage. [LLM-05 gates](../../docs/llm-05/llm-05-overview.md) and separate activation approval still apply. |
 | LLM-06 | Có nền tảng cho hai module | LLM-05 dự kiến bàn giao V15, source/evidence validation, publication safeguards, relationships và dispositions cho bốn supported modules. LLM-06 xử lý các khoảng trống còn lại; bounded repair cần phê duyệt riêng. |
 | LLM-07 | Chưa triển khai | LLM-05 dự kiến dùng ngân sách theo stage và transcript đầy đủ trong pilot. Token budgeting theo model, windowing, cross-window merge/dedup và tổng hợp toàn cục thuộc LLM-07. |
 | LLM-08 | Có nền tảng | Có auth, timeout và error mapping. LLM-05 dự kiến bổ sung diagnostics theo request và processing metadata; còn production reliability, capacity/concurrency, privacy hardening và observability. |
@@ -33,7 +33,7 @@ Lịch mục tiêu LLM-04 đến LLM-09 nằm trong [Pilot Backlog](../../docs/p
 
 ### Pipeline trích xuất đã triển khai
 
-Factory mặc định dùng `TEMPORAL_PROFILE` (`extract-v1.1 / candidate-v2 / evidence-v1.4 / v1.4 / v2`). `LEGACY_PROFILE` (`extract-v1.0 / candidate-v1 / evidence-v1.3 / legacy / legacy`) giữ explicit historical regression/evaluation. Planned `FOUR_MODULE_PROFILE` (`extract-v1.2 / candidate-v3 / evidence-v1.5 / v1.5 / v2`) chưa đăng ký tại `develop` `412d8c9`; tuple reuse conditional on no incompatible external artifacts. Không đổi default trước G01–G11 và separate activation approval. Không có lệnh chạy profile mới cho đến implementation.
+Factory mặc định dùng `TEMPORAL_PROFILE` (`extract-v1.1 / candidate-v2 / evidence-v1.4 / v1.4 / v2`). `LEGACY_PROFILE` giữ regression/evaluation lịch sử. `FOUR_MODULE_PROFILE` (`extract-v1.2 / candidate-v3 / evidence-v1.5 / v1.5 / v2`) dùng grouped factory và injection tại composition root trong development/test. Startup thông thường từ chối composition này. Đổi default cần G01–G11 và phê duyệt activation riêng. Xem [factory](app/services/factory.py) và [test HTTP](tests/integration/test_grouped_http.py).
 
 ```text
 POST /v1/extractions
@@ -53,13 +53,13 @@ Mọi `source_segment_id` được phát hành phải trỏ tới segment của 
 
 ### Phạm vi module
 
-| Module | Current runtime | LLM-05 target |
+| Module | TEMPORAL default | FOUR_MODULE explicit composition |
 |---|---|---|
 | `meeting_summary`, `action_items` | Supported | Supported |
-| `decision_log`, `open_issues` | Unsupported | Planned |
+| `decision_log`, `open_issues` | Unsupported | Supported in offline composition |
 | `follow_up_items`, `timeline_events` | Unsupported | Deferred — Post-MVP |
 
-Public Contract v1 giữ sáu keys. Request có unsupported module bị từ chối toàn bộ trước generation (`400 VALIDATION_ERROR`); không giả success. FOUR_MODULE target có Group A Decision/Issue/Action và Group B Summary (3+1), fixed roots 3/1, Python aggregate 4, one shared V15 pass; 2 calls nếu chỉ một group, 3 nếu cả hai. Khi success deferred slots null. Current pipeline vẫn hai module/hai calls. Action Items dùng [Temporal Policy v2](../../docs/llm/spec/temporal-resolution-v1.md); exact/range/unresolved giữ own evidence, không thêm Follow-up/Timeline adapters.
+Public Contract v1 giữ sáu keys. Request có unsupported module bị từ chối toàn bộ trước generation (`400 VALIDATION_ERROR`); không giả success. FOUR_MODULE có Group A Decision/Issue/Action và Group B Summary (3+1), fixed roots 3/1, Python aggregate 4, one shared V15 pass; 2 calls nếu chỉ một group, 3 nếu cả hai. Khi success deferred slots null. Current pipeline vẫn hai module/hai calls. Action Items dùng [Temporal Policy v2](../../docs/llm/spec/temporal-resolution-v1.md); exact/range/unresolved giữ own evidence, không thêm Follow-up/Timeline adapters.
 
 ## 2. Yêu cầu môi trường
 

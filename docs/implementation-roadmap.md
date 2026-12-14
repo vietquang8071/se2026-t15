@@ -12,6 +12,8 @@
 
 ## 1. Cách dùng breakdown
 
+Trạng thái hiện hành và thứ tự phần App còn lại nằm trong [đối soát tích hợp](app-integration-reconciliation.md). Các ghi nhận ngày 25/10/2026 bên dưới mô tả baseline lịch sử.
+
 - Đây là **kế hoạch triển khai**; danh sách task không phải bằng chứng tính năng đã được triển khai. Tại lần rà soát 25/10/2026, repo có bộ khung App và service audio độc lập tại `apps/audio`: upload, normalization, job/checkpoint, OpenAI ASR/diarization, playback/export và cleanup. Kết quả thực tế và giới hạn tại [Audio validation](audio-validation.md); chưa nối App/LLM.
 - Có **12 phase, 72 task gợi ý**. Phase thể hiện thứ tự phụ thuộc, **không mặc định một phase bằng một tuần**. Nhóm chốt deadline và năng lực trước khi gán lịch.
 - Mỗi task hướng đến **một thay đổi có thể review và kiểm tra**, thường tương ứng một commit logic. Có thể gộp task nhỏ hoặc chia task lớn; không tạo commit chỉ để đủ số lượng.
@@ -27,7 +29,7 @@ Nguồn đối chiếu: [Product Description](product-description.md) v1.2, [Fea
 | Feature Card hiện có | Đầu ra cần có trong MVP | Phase chính |
 |---|---|---|
 | FC1 — Audio Ingestion | Tạo meeting với title, anchor date, participants; upload WAV/MP3/M4A/WebM; nghe lại audio; chia file lớn | P02, P04, P05 |
-| FC2 — Transcription & Speaker Attribution | Một model OpenAI; timestamp theo segment và nhãn người nói trên timeline nguồn | P03, P05, P06 |
+| FC2 — Transcription & Speaker Attribution | AssemblyAI STT 3.7 mặc định hoặc OpenAI theo cấu hình. Timestamp và speaker theo segment trên timeline nguồn | P03, P05, P06 |
 | FC3 — Business Extraction & Temporal Resolution | Đủ 4 module, JSON có validation, ngày tương đối dựa trên ngày họp, bằng chứng nguồn | P03, P07, P08 |
 | FC4 — Meeting Document UI & Export | Xem đủ 4 module; tìm transcript; click timestamp để nghe; export Markdown và copy summary | P09, P10 |
 
@@ -35,9 +37,8 @@ Nguồn đối chiếu: [Product Description](product-description.md) v1.2, [Fea
 
 **Các ràng buộc và lưu ý triển khai:**
 
-- **ASR:** `gpt-4o-transcribe-diarize` trả text, speaker và segment timestamp. Transcript v2 không có word timestamps.
-- **Vòng đời provider:** model được thông báo ngừng ngày 26/02/2027; cần chọn và kiểm thử provider thay thế trước thời điểm đó. [OpenAI](https://developers.openai.com/api/docs/guides/speech-to-text#speaker-diarization).
-- **Giới hạn audio:** nguồn tối đa 100 MB/60 phút; MP3 provider phải dưới 24 MB. Không tự chia nhiều request diarization.
+- **ASR:** PR #54 chuyển mặc định sang AssemblyAI STT 3.7. App dùng text, speaker và segment timestamps trong Transcript v2. OpenAI là lựa chọn cấu hình riêng.
+- **Giới hạn audio:** nguồn tối đa 100 MB/60 phút. Giới hạn media dẫn xuất tùy provider, theo [Audio setup](../apps/audio/README.md).
 - **Speaker:** phải có bước suy luận nhãn người nói từ audio hoặc phương án attribution được nhóm chấp thuận. `unknown` và sửa nhãn là fallback; chỉ gán tay không chứng minh tính năng tự động đã hoàn thành. Không dùng nội dung LLM suy đoán làm danh tính người nói đã xác thực.
 - **Export:** MVP đã chốt Markdown và copy summary; JSON là dữ liệu cấu trúc nội bộ. Download JSON/HTML/PDF và audit history đầy đủ là phần mở rộng; không chặn phần audio hiện tại.
 - **Ngày tháng:** với `anchor_date=2026-10-05`, “thứ Sáu này” là **2026-10-09**; `2026-10-08` là thứ Năm. “Tuần sau” chỉ xác định tuần nếu chưa có ngày cụ thể: giữ khoảng ngày/`needs_review`, không tự tạo deadline thứ Hai. P00 đồng bộ các ví dụ sai trong tài liệu gốc.
@@ -57,16 +58,16 @@ Nguồn đối chiếu: [Product Description](product-description.md) v1.2, [Fea
 | Nghiệp vụ           | Giữ đủ bốn module MVP; thiếu thông tin thì đánh dấu cần xác nhận                                                         |
 | Export/phần mở rộng | MVP: Markdown + copy summary. PDF, audit history đầy đủ và tải thêm định dạng khác để mở rộng                        |
 
-Chi tiết request/response, validation và mã lỗi nằm trong [Meeting API Contract](api-contract.md). Đây là contract để triển khai P02, chưa phải endpoint đã chạy. Contract meeting chưa được triển khai trong code.
+Chi tiết request/response, validation và mã lỗi nằm trong [Meeting API Contract](api-contract.md). Create/Detail hiện chạy qua App API theo quyền sở hữu. Xem [App pilot API](app-pilot-api.md) cho routes và quyền tương ứng.
 
 ### 2.2. Phạm vi audio đã cập nhật
 
 - **Nguồn vào chỉ là upload** WAV/MP3/M4A/WebM/MP4, tối đa 100 MB và 60 phút; không thu âm trực tiếp, không MediaRecorder/waveform recorder.
-- Sơn phát triển upload/preprocessing/audio API độc lập; Việt Quang làm LLM; App nối audio_id với meeting và làm thông báo gần hạn. Chưa nối các thành phần ngay.
+- Audio quản lý upload, preprocessing và API nội bộ. App đã nối audio ID với meeting và quản lý quyền đọc. Thông báo gần hạn thuộc App.
 - Metadata meeting vẫn thuộc App: title và anchor_date bắt buộc (YYYY-MM-DD), participants là danh sách tên có thể bỏ trống. Quyết định upload độc lập không thay đổi contract metadata đã chốt trước đó.
-- ASR và diarization dùng một model OpenAI ngoài, không chạy model local hoặc yêu cầu GPU.
+- ASR và diarization dùng provider ngoài. Xem [cấu hình Audio](../apps/audio/README.md) cho provider mặc định và lựa chọn thay thế.
 - Chọn retention_days **30 hoặc 60** khi upload; audio API trả expires_at UTC. Bản gốc và audio dẫn xuất cùng hạn, App quyết định thời điểm/cách thông báo. Service có cleanup media và transcript; notification vẫn thuộc App.
-- Kế hoạch endpoint độc lập và ranh giới trách nhiệm: [Audio service API plan](audio-service-api.md). Tài liệu này giữ các phase App/LLM làm ngữ cảnh tích hợp sau; hiện ưu tiên P02/P04 thuộc audio.
+- Kế hoạch endpoint độc lập và ranh giới trách nhiệm: [Audio service API plan](audio-service-api.md). Các phase bên dưới giữ mô tả kế hoạch. Xem baseline tích hợp để chọn việc tiếp theo.
 
 ## 3. Ghi chú triển khai tối thiểu
 

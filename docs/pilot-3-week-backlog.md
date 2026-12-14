@@ -75,7 +75,7 @@ Task ID và yêu cầu kỹ thuật lấy từ [LLM Architecture §10](llm/llm-s
 
 ## Web Application
 
-Nhóm này phụ trách Next.js, NestJS App API và PostgreSQL của ứng dụng. Audio và LLM tiếp tục chạy dưới dạng dịch vụ độc lập.
+Nhóm này phụ trách Next.js, NestJS App API và PostgreSQL của ứng dụng. Audio và LLM tiếp tục chạy dưới dạng dịch vụ độc lập. Xem [baseline APP-01–15 và điều kiện còn mở](app-integration-reconciliation.md#ma-trận-app-0115) để phân biệt kết quả offline và nghiệm thu staging.
 
 ### Tuần 1 — Tài khoản và dữ liệu phiên
 
@@ -87,13 +87,14 @@ Nhóm này phụ trách Next.js, NestJS App API và PostgreSQL của ứng dụn
 ### Tuần 2 — Từ file tới biên bản
 
 - [ ] **APP-05 · API — Gắn một file vào phiên.** Cần `APP-03`, `AUD-01`. Chuyển multipart và lựa chọn retention 30/60 ngày sang Audio, lưu `audio_id` và `expires_at`, ánh xạ lỗi upload. Key nội bộ chỉ nằm ở backend.
-  Đã triển khai và kiểm tra offline cả upload hơn 10 MiB qua Next.js, so SHA-256 tại Audio. Còn bàn giao AUD-01. [Bằng chứng và lệnh kiểm tra](app-audio-integration.md).
+  Đã triển khai và kiểm tra offline cả upload hơn 10 MiB qua Next.js, so SHA-256 tại Audio. AUD-01 đã bàn giao qua PR #53. Còn nghiệm thu staging. [Bằng chứng và lệnh kiểm tra](app-audio-integration.md).
 - [ ] **APP-06 · API — Điều phối job và retry.** Cần `APP-05`. Trả trạng thái sau reload, khôi phục sau restart, chặn job đồng thời của cùng lượt xử lý và chỉ cho retry lỗi phù hợp.
   Đã triển khai và kiểm tra offline start/retry đồng thời, restart và mất phản hồi upstream. [Bằng chứng và lệnh kiểm tra](app-audio-integration.md).
 - [ ] **APP-07 · API — Lưu và chuẩn hóa transcript.** Cần `APP-06`, `AUD-01`, checkpoint bàn giao LLM → App. Lưu revision ổn định, giữ ID/mốc segment, map speaker, `anchor_date` và timezone sang request LLM v1. Mặc định dùng `Asia/Ho_Chi_Minh` và đầu ra tiếng Việt.
-- [ ] **APP-08 · API — Gọi LLM và lưu biên bản.** Cần `APP-07`, checkpoint bàn giao LLM → App; cần checkpoint LLM Staging Readiness để nghiệm thu tích hợp thật trên staging. Có thể phát triển với fixture trước checkpoint staging, không chờ LLM-04 đến LLM-09. Giai đoạn đầu chỉ yêu cầu Summary và Action Items với LLM-04. Thiết kế request selection, validation và persistence cho cả bốn module bằng Contract v1 fixtures; sau LLM-05 acceptance/activation yêu cầu đủ bốn module, hai slots deferred phải `null` khi không yêu cầu. Nghiệm thu APP-08 đủ bốn module trên staging sau activation. Kiểm tra response theo revision, giữ `request_id` cho cùng logical job qua retry và chống ghi trùng. Transcript vẫn đọc được nếu extraction lỗi.
+  PR #54 đã lưu và phục vụ revision bất biến, cho phép sửa speaker/text, bảo toàn ID và timestamp. Còn pin revision khi xử lý, handling no-speech và mapping Contract v1. [Phạm vi còn lại](app-integration-reconciliation.md#app-07--chuẩn-hóa-transcript-và-handoff).
+- [ ] **APP-08 · API — Gọi LLM và lưu biên bản.** Cần `APP-07`, checkpoint bàn giao LLM → App; cần checkpoint LLM Staging Readiness để nghiệm thu tích hợp thật trên staging. Có thể phát triển với fixture trước checkpoint staging, không chờ LLM-04 đến LLM-09. Giai đoạn đầu yêu cầu Summary và Action Items với TEMPORAL mặc định. PR #50–52 có FOUR_MODULE qua explicit test/development composition, activation còn cần nghiệm thu riêng. Thiết kế request selection, validation và persistence cho cả bốn module bằng Contract v1 fixtures; sau LLM-05 acceptance/activation yêu cầu đủ bốn module, hai slots deferred phải `null` khi không yêu cầu. Nghiệm thu APP-08 đủ bốn module trên staging sau activation. Kiểm tra response theo revision, giữ `request_id` cho cùng logical job qua retry và chống ghi trùng. Transcript vẫn đọc được nếu extraction lỗi.
 - [ ] **APP-09 · API — Bảo vệ playback theo chủ sở hữu.** Cần `APP-05`, `AUD-01`. Proxy media nguồn và `Range`. Tài khoản khác nhận `404` ngay cả khi biết URL.
-  Đã triển khai và kiểm tra offline byte range, quyền sở hữu và hết hạn. Còn bàn giao AUD-01. [Bằng chứng và lệnh kiểm tra](app-audio-integration.md).
+  Đã triển khai và kiểm tra offline byte range, quyền sở hữu và hết hạn. AUD-01 đã bàn giao qua PR #53. Còn nghiệm thu staging. [Bằng chứng và lệnh kiểm tra](app-audio-integration.md).
 - [ ] **APP-10 · Web — Hiển thị tiến độ, transcript và biên bản.** Cần `APP-04`, `APP-06`, `APP-07`, `APP-08`, `APP-09`, `AUD-03`. Người dùng mở phiên từ workspace đã đăng nhập, tải file, theo dõi job, thử lại khi phù hợp, xem speaker và `needs_review`, hiển thị bốn business blocks (hai module thật trước, hai module fixture trong phát triển; không trình bày mock như kết quả thật), bấm dẫn nguồn để mở segment và tua audio. Có trạng thái rỗng, đang chạy và lỗi.
 
 ### Tuần 3 — Tìm xuyên phiên, responsive và bàn giao
