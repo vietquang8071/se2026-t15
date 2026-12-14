@@ -270,7 +270,7 @@
       "transcript_ref": "cases/MEDIUM-04/audio-transcript-v2.json",
       "transcript_sha256": "6d0ab60cc89f1490ca0072de6eb25425e9f004a53de2f52e03e96c35635f4533",
       "gold_ref": "cases/MEDIUM-04/gold.draft.json",
-      "gold_sha256": "6a6c4189b31279bc5e0174bfdd0b787871cc60bef1a3a27931196819c16d693a",
+      "gold_sha256": "0095c4592a9eefefdef003bfac1dda742a7e52153623e982589c229d1b65a682",
       "coverage_tags": [
         "all_four_modules",
         "language_vietnamese",
@@ -345,7 +345,7 @@
       "transcript_ref": "cases/HARD-02/audio-transcript-v2.json",
       "transcript_sha256": "2a5f456e33866cbec40fc81f94ae0e359670141c5082b3b187c956bbc6f78063",
       "gold_ref": "cases/HARD-02/gold.draft.json",
-      "gold_sha256": "0231c5f69b38206e9c534eb2be16217020f2894904303299dcf91c4592a8901e",
+      "gold_sha256": "ff0f46209d3e069f446a18b6874642e27cde1e0bd07101f4731781001173d6a4",
       "coverage_tags": [
         "all_four_modules",
         "dense_input",
@@ -730,7 +730,7 @@
       "request_ref": "cases/MEDIUM-04/llm-request.json",
       "request_sha256": "2423b4b958baf772b9c779986861da1f33ab6ac712d1820b5fad7e34392a6a05",
       "gold_ref": "cases/MEDIUM-04/gold.draft.json",
-      "gold_sha256": "6a6c4189b31279bc5e0174bfdd0b787871cc60bef1a3a27931196819c16d693a",
+      "gold_sha256": "0095c4592a9eefefdef003bfac1dda742a7e52153623e982589c229d1b65a682",
       "expected_outcome": {
         "http_status": 200,
         "error_code": null
@@ -790,7 +790,7 @@
       "request_ref": "cases/HARD-02/llm-request.json",
       "request_sha256": "9a1e0148d63ad2c13a0b95f38b34409c9fce63a34e184bed4939e9808063e316",
       "gold_ref": "cases/HARD-02/gold.draft.json",
-      "gold_sha256": "0231c5f69b38206e9c534eb2be16217020f2894904303299dcf91c4592a8901e",
+      "gold_sha256": "ff0f46209d3e069f446a18b6874642e27cde1e0bd07101f4731781001173d6a4",
       "expected_outcome": {
         "http_status": 200,
         "error_code": null
@@ -1018,7 +1018,7 @@
     },
     {
       "path": "cases/HARD-02/gold.draft.json",
-      "sha256": "0231c5f69b38206e9c534eb2be16217020f2894904303299dcf91c4592a8901e"
+      "sha256": "ff0f46209d3e069f446a18b6874642e27cde1e0bd07101f4731781001173d6a4"
     },
     {
       "path": "cases/HARD-02/llm-request.json",
@@ -1110,7 +1110,7 @@
     },
     {
       "path": "cases/MEDIUM-04/gold.draft.json",
-      "sha256": "6a6c4189b31279bc5e0174bfdd0b787871cc60bef1a3a27931196819c16d693a"
+      "sha256": "0095c4592a9eefefdef003bfac1dda742a7e52153623e982589c229d1b65a682"
     },
     {
       "path": "cases/MEDIUM-04/llm-request.json",

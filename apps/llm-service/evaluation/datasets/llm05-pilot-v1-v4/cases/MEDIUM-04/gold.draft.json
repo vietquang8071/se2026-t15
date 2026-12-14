@@ -5,7 +5,7 @@
   "transcript_sha256": "6d0ab60cc89f1490ca0072de6eb25425e9f004a53de2f52e03e96c35635f4533",
   "modules": {
     "meeting_summary": {
-      "reference_overview": "Chọn B thay quyết định chọn A cho lô thử nghiệm vì đáp ứng kết nối trực tiếp không cần bộ chuyển đổi. Chốt dùng serial và tình trạng thiết bị làm căn cứ kiểm tra khi bàn giao. Vy nhận hoàn thiện bảng so sánh báo giá, ưu tiên trung bình, hạn 2026-12-18. Trung nhận checklist kiểm tra kết nối trực tiếp; thứ Sáu hoặc thứ Hai vẫn chưa chọn. Hạnh nhận soạn biểu mẫu giao nhận, hạn 2026-12-21. Ngọc nhận rà soát hồ sơ ngân sách, hạn cuối tháng sau. Chưa xác định người đại diện B tham gia bàn giao. Chưa có tài liệu xác nhận firmware tương thích của B, blocker cao. Thiếu phí vận chuyển của báo giá A đã giải quyết. Chưa ký hợp đồng và chưa thanh toán.",
+      "reference_overview": "Chọn B thay quyết định chọn A cho lô thử nghiệm vì đáp ứng kết nối trực tiếp không cần bộ chuyển đổi. Chốt dùng serial và tình trạng thiết bị làm căn cứ kiểm tra khi bàn giao. Vy nhận hoàn thiện bảng so sánh báo giá, ưu tiên trung bình, hạn 2026-12-18. Trung nhận checklist kiểm tra kết nối trực tiếp; thứ Sáu hoặc thứ Hai vẫn chưa chọn. Hạnh nhận soạn biểu mẫu giao nhận, hạn 2026-12-21. Ngọc nhận rà soát hồ sơ ngân sách, hạn 2026-12-22. Chưa xác định người đại diện B tham gia bàn giao. Chưa có tài liệu xác nhận firmware tương thích của B, blocker cao. Thiếu phí vận chuyển của báo giá A đã giải quyết. Chưa ký hợp đồng và chưa thanh toán.",
       "required_facts": [
         {
           "fact_id": "FACT-01",
@@ -66,11 +66,11 @@
         },
         {
           "fact_id": "FACT-06",
-          "content": "Ngọc nhận rà soát hồ sơ ngân sách, hạn cuối tháng sau.",
+          "content": "Ngọc nhận rà soát hồ sơ ngân sách, hạn 2026-12-22.",
           "material_qualifiers": [],
           "evidence_alternatives": [
             [
-              "SEG-0014"
+              "SEG-0014", "SEG-0022"
             ]
           ]
         },
@@ -184,11 +184,11 @@
         },
         {
           "topic_id": "TOPIC-06",
-          "content": "Ngọc nhận rà soát hồ sơ ngân sách, hạn cuối tháng sau.",
+          "content": "Ngọc nhận rà soát hồ sơ ngân sách, hạn 2026-12-22.",
           "material_qualifiers": [],
           "evidence_alternatives": [
             [
-              "SEG-0014"
+              "SEG-0014", "SEG-0022"
             ]
           ]
         },
@@ -484,7 +484,7 @@
         },
         "evidence_alternatives": [
           [
-            "SEG-0014"
+            "SEG-0014", "SEG-0022"
           ]
         ],
         "temporal": {
@@ -493,20 +493,18 @@
           "alternatives": [
             {
               "raw_target": null,
-              "raw_expression": "cuối tháng sau",
+              "raw_expression": "2026-12-22",
               "raw_statement": null,
-              "state": "date_range",
-              "resolved_date": null,
-              "start_date": "2027-01-27",
-              "end_date": "2027-01-31",
+              "state": "exact_date",
+              "resolved_date": "2026-12-22",
+              "start_date": null,
+              "end_date": null,
               "parent_resolution_present": true,
-              "resolution_needs_review": true,
-              "required_review_reasons": [
-                "date_range_needs_confirmation"
-              ],
+              "resolution_needs_review": false,
+              "required_review_reasons": [],
               "evidence_alternatives": [
                 [
-                  "SEG-0014"
+                  "SEG-0022"
                 ]
               ]
             }

@@ -565,10 +565,10 @@
       },
       {
         "gold_id": "ACT-06",
-        "core": "Cập nhật dự trù số pin cho đợt hành lang",
+        "core": "Cập nhật dự trù số pin cho đợt hành lang; nếu chưa có kết quả thử thời lượng trước hạn thì ghi phần chưa biết, không dùng giả định cũ làm số liệu đo",
         "scope": null,
         "occurrence": null,
-        "material_conditions": [],
+        "material_conditions": ["Nếu chưa có kết quả thử thời lượng trước hạn thì ghi phần chưa biết, không dùng giả định cũ làm số liệu đo"],
         "qualification": "pending_commitment",
         "fields": {
           "owner": {
