@@ -5,6 +5,14 @@ import { PrismaService } from "../prisma.service.js";
 import { AudioClient } from "./audio-client.js";
 import { MeetingAudioService } from "./meeting-audio.service.js";
 
+const maxHandoffFailures = 3;
+const processingErrorMessage: Record<string, string> = {
+  SERVICE_UNAVAILABLE: "Dịch vụ phiên âm tạm thời không khả dụng.",
+  NO_SPEECH: "Không phát hiện lời nói trong tệp audio.",
+  INVALID_AUDIO_TRANSCRIPT: "Dữ liệu bản chép lời từ Audio không hợp lệ.",
+  TRANSCRIPT_RECOVERY_EXHAUSTED: "Không thể lấy bản chép lời sau các lần thử.",
+};
+
 const transient = new Set(["PROVIDER_UNAVAILABLE", "AUDIO_PROCESSING_TIMEOUT"]);
 
 type Job = Awaited<
@@ -41,7 +49,6 @@ export function canRetry(job: Pick<Job, "status" | "errorCode" | "attempts">) {
 }
 
 function view(job: Job) {
-  const temporary = job.errorCode === "SERVICE_UNAVAILABLE";
   return {
     job_id: job.id,
     status: job.status,
@@ -53,11 +60,8 @@ function view(job: Job) {
     error: job.errorCode
       ? {
           code: job.errorCode,
-          message: temporary
-            ? "Dịch vụ phiên âm tạm thời không khả dụng."
-            : job.errorCode === "NO_SPEECH"
-              ? "Không phát hiện lời nói trong tệp audio."
-              : "Không thể xử lý audio.",
+          message:
+            processingErrorMessage[job.errorCode] ?? "Không thể xử lý audio.",
           retryable: canRetry(job),
         }
       : null,
@@ -106,7 +110,7 @@ export class ProcessingService {
       throw new AppError(404, "JOB_NOT_FOUND", "Không tìm thấy lượt xử lý.");
     const denied = () =>
       new AppError(409, "RETRY_NOT_ALLOWED", "Không thể chạy lại lượt xử lý.");
-    if (!canRetry(job)) throw denied();
+    if (job.audioCompleted || !canRetry(job)) throw denied();
 
     const { count } = await jobs.updateMany({
       where: { id: job.id, version: job.version },
@@ -185,9 +189,69 @@ export class ProcessingService {
   }
 
   private async finish(job: Job, audioId: string) {
-    if (job.audioCompleted && !job.transcriptRevisionId) {
-      return view(await this.handoff.establish(job.meetingId, audioId));
+    if (
+      !job.audioCompleted ||
+      job.transcriptRevisionId ||
+      job.status !== "running"
+    ) {
+      return view(job);
     }
-    return view(job);
+
+    const retryAfter = job.handoffRetryAt
+      ? Math.ceil((job.handoffRetryAt.getTime() - Date.now()) / 1000)
+      : 0;
+    if (retryAfter > 0) {
+      throw new AppError(
+        503,
+        "SERVICE_UNAVAILABLE",
+        "Đang chờ tải lại bản chép lời.",
+        [],
+        retryAfter,
+      );
+    }
+
+    try {
+      return view(await this.handoff.establish(job.meetingId, audioId));
+    } catch (error) {
+      if (!(error instanceof AppError)) throw error;
+      const body = error.getResponse();
+      const code =
+        typeof body === "object" && "code" in body ? body.code : null;
+      const malformed =
+        error.getStatus() === 502 && code === "INVALID_AUDIO_TRANSCRIPT";
+      const recoverable =
+        (error.getStatus() === 503 && code === "SERVICE_UNAVAILABLE") ||
+        (error.getStatus() === 409 && code === "TRANSCRIPT_NOT_READY");
+      if (!malformed && !recoverable) throw error;
+
+      const failures = job.handoffFailures + Number(recoverable);
+      const exhausted = failures >= maxHandoffFailures;
+      const terminal = malformed || exhausted;
+      const delay = Math.max(1, error.retryAfter ?? 0);
+      const jobs = this.prisma.client.processingJob;
+      const { count } = await jobs.updateMany({
+        where: {
+          id: job.id,
+          audioCompleted: true,
+          status: "running",
+          transcriptRevisionId: null,
+          // Concurrent temporary failures from the same poll window consume one slot.
+          ...(recoverable && { version: job.version }),
+        },
+        data: {
+          status: terminal ? "failed" : "running",
+          errorCode: malformed
+            ? "INVALID_AUDIO_TRANSCRIPT"
+            : exhausted
+              ? "TRANSCRIPT_RECOVERY_EXHAUSTED"
+              : null,
+          ...(recoverable && { handoffFailures: failures }),
+          handoffRetryAt: terminal ? null : new Date(Date.now() + delay * 1000),
+          version: { increment: 1 },
+        },
+      });
+      if (count) throw error;
+      return view(await jobs.findUniqueOrThrow({ where: { id: job.id } }));
+    }
   }
 }

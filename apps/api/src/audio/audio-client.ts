@@ -56,6 +56,7 @@ export function unavailable(response?: Response) {
 export async function audioJson(
   response: Response,
   maxBytes = 65536,
+  onReadError?: () => never,
 ): Promise<Record<string, unknown> | null> {
   if (!response.body) return null;
   const reader = response.body.getReader();
@@ -70,12 +71,16 @@ export async function audioJson(
       if (bytes > maxBytes) return null;
       json += decoder.decode(value, { stream: true });
     }
-    const value: unknown = JSON.parse(json + decoder.decode());
-    return value && typeof value === "object" && !Array.isArray(value)
-      ? (value as Record<string, unknown>)
-      : null;
+    try {
+      const value: unknown = JSON.parse(json + decoder.decode());
+      return value && typeof value === "object" && !Array.isArray(value)
+        ? (value as Record<string, unknown>)
+        : null;
+    } catch {
+      return null;
+    }
   } catch {
-    return null;
+    return onReadError ? onReadError() : null;
   } finally {
     await reader.cancel().catch(() => undefined);
     reader.releaseLock();
@@ -431,7 +436,9 @@ export class AudioClient {
     const response = await this.request(
       `/api/audio/${encodeURIComponent(audioId)}/transcript`,
     );
-    const data = await audioJson(response, 10_000_000);
+    const data = await audioJson(response, 10_000_000, () => {
+      throw unavailable(response);
+    });
     if (!response.ok) {
       throw audioAccessError(response, data);
     }

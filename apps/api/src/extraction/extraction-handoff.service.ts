@@ -50,7 +50,12 @@ export class ExtractionHandoffService {
       const job = await tx.processingJob.findUniqueOrThrow({
         where: { meetingId },
       });
-      if (job.transcriptRevisionId) return job;
+      if (
+        job.transcriptRevisionId ||
+        !job.audioCompleted ||
+        job.status !== "running"
+      )
+        return job;
 
       const attachment = await tx.meetingAudio.findUnique({
         where: { meetingId },
@@ -73,16 +78,19 @@ export class ExtractionHandoffService {
         orderBy: { revisionNumber: "desc" },
       });
       const request = prepare(meeting, revision, job.id);
-      return tx.processingJob.update({
-        where: { id: job.id },
+      // A terminal failure can commit while this transaction is preparing the request.
+      await tx.processingJob.updateMany({
+        where: { id: job.id, status: "running", transcriptRevisionId: null },
         data: {
           transcriptRevisionId: revision.id,
           status: request ? "running" : "failed",
           progress: request ? 60 : 59,
           errorCode: request ? null : "NO_SPEECH",
+          handoffRetryAt: null,
           version: { increment: 1 },
         },
       });
+      return tx.processingJob.findUniqueOrThrow({ where: { id: job.id } });
     });
   }
 

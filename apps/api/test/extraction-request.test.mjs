@@ -3,6 +3,9 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import {
   mapExtractionRequest,
+  InvalidExtractionTranscript,
+  InvalidExtractionContext,
+  InvalidExtractionConfiguration,
   temporalExtraction,
 } from "../dist/extraction/extraction-request.js";
 
@@ -80,13 +83,143 @@ test("rejects invalid transcript input and returns no request for empty speech",
     { segments: [{ ...revision.segments[0], speaker: "missing" }] },
     { segments: [{ ...revision.segments[0], text: " " }] },
   ]) {
-    assert.throws(() =>
-      mapExtractionRequest(
-        meeting,
-        { ...revision, ...change },
-        "job-1",
-        temporalExtraction,
-      ),
+    assert.throws(
+      () =>
+        mapExtractionRequest(
+          meeting,
+          { ...revision, ...change },
+          "job-1",
+          temporalExtraction,
+        ),
+      InvalidExtractionTranscript,
     );
   }
+});
+
+test("rejects contract-invalid transcript boundaries with the transcript error", () => {
+  const first = revision.segments[0];
+  const later = { ...first, id: "later", start: 1, end: 2 };
+  const invalid = [
+    null,
+    { revision_id: "" },
+    { revision_id: "õ".repeat(129) },
+    { language: "vi_VN" },
+    { language: 12 },
+    ...[0, -1, NaN, Infinity].map((duration_sec) => ({ duration_sec })),
+    { speakers: [null] },
+    { speakers: [{ id: "" }] },
+    { speakers: [{ id: "x".repeat(129) }] },
+    { segments: [null] },
+    { segments: [first, first] },
+    { segments: [later, { ...first, start: 0, end: 1 }] },
+    ...[
+      { id: "" },
+      { id: "x".repeat(129) },
+      { speaker: "not-in-transcript" },
+      { start: -1 },
+      { start: NaN },
+      { end: Infinity },
+      { end: first.start },
+      { end: revision.duration_sec + 1 },
+      { text: "\u0085" },
+    ].map((change) => ({ segments: [{ ...first, ...change }] })),
+  ];
+  for (const change of invalid) {
+    assert.throws(
+      () =>
+        mapExtractionRequest(
+          meeting,
+          change === null ? null : { ...revision, ...change },
+          "job-1",
+          temporalExtraction,
+        ),
+      InvalidExtractionTranscript,
+    );
+  }
+});
+
+test("validates stored metadata, identity and backend configuration separately", () => {
+  for (const change of [
+    { id: "" },
+    { id: "x".repeat(129) },
+    { title: "" },
+    { title: " Title" },
+    { title: "𐐀".repeat(201) },
+    { anchorDate: new Date(NaN) },
+    { anchorDate: new Date("0000-01-01") },
+    { anchorDate: new Date("+010000-01-01") },
+    { participants: [""] },
+    { participants: ["x".repeat(201)] },
+  ]) {
+    assert.throws(
+      () =>
+        mapExtractionRequest(
+          { ...meeting, ...change },
+          revision,
+          "job-1",
+          temporalExtraction,
+        ),
+      InvalidExtractionContext,
+    );
+  }
+  for (const id of ["", "x".repeat(129)]) {
+    assert.throws(
+      () => mapExtractionRequest(meeting, revision, id, temporalExtraction),
+      InvalidExtractionContext,
+    );
+  }
+  for (const configuration of [
+    { requested_modules: [] },
+    { requested_modules: ["action_items", "action_items"] },
+    { requested_modules: ["follow_up_items"] },
+    { requested_modules: ["unsupported"] },
+    { output_language: "fr" },
+  ]) {
+    assert.throws(
+      () =>
+        mapExtractionRequest(meeting, revision, "job-1", {
+          ...temporalExtraction,
+          ...configuration,
+        }),
+      InvalidExtractionConfiguration,
+    );
+  }
+});
+
+test("accepts exact Unicode contract limits, overlapping source segments and long text", () => {
+  const maxId = "𐐀".repeat(128);
+  const name = "ắ".repeat(200);
+  const text = "Tiếng Việt ".repeat(750);
+  const request = mapExtractionRequest(
+    {
+      id: maxId,
+      title: "𐐀".repeat(200),
+      anchorDate: new Date("2024-02-29"),
+      participants: [name, name],
+    },
+    {
+      ...revision,
+      revision_id: maxId,
+      speakers: [{ id: maxId, name }],
+      segments: [
+        { id: maxId, start: 0.25, end: 1, speaker: maxId, text },
+        { id: "b", start: 0.5, end: 1.25, speaker: maxId, text },
+      ],
+    },
+    maxId,
+    temporalExtraction,
+  );
+  assert.equal(request.meeting.anchor_date, "2024-02-29");
+  assert.deepEqual(
+    request.meeting.participants.map(({ id }) => id),
+    ["participant-1", "participant-2"],
+  );
+  assert.deepEqual(request.transcript.segments[0], {
+    id: maxId,
+    start: 0.25,
+    end: 1,
+    speaker_id: maxId,
+    text,
+  });
+  assert.equal(request.transcript.segments[1].start, 0.5);
 });

@@ -72,6 +72,8 @@ model ProcessingJob {
   attempts       Int      @default(0)
   pending        String?  @default("new")
   audioCompleted Boolean  @default(false)
+  handoffFailures Int @default(0)
+  handoffRetryAt DateTime?
   transcriptRevisionId String?
   transcriptRevision TranscriptRevision? @relation(fields: [transcriptRevisionId], references: [id], onDelete: NoAction)
   version        Int      @default(0)

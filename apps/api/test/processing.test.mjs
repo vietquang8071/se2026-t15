@@ -237,9 +237,8 @@ test(
     assert.equal(accepted, 2);
     remote = { status: "completed", progress: 100, attempts: 2, error: null };
     for (const [status, code] of [
-      [409, "TRANSCRIPT_NOT_READY"],
       [410, "AUDIO_EXPIRED"],
-      [503, "SERVICE_UNAVAILABLE"],
+      [409, "TRANSCRIPT_NOT_READY"],
     ]) {
       accessFailure = {
         path: `/api/audio/${audioId}/transcript`,
@@ -249,13 +248,15 @@ test(
       await expectError(await request(), status, code);
     }
     accessFailure = undefined;
-    transcript = { ...fixture, schema_version: 99 };
-    await expectError(await request(), 502, "INVALID_AUDIO_TRANSCRIPT");
+    await expectError(await request(), 503, "SERVICE_UNAVAILABLE");
     assert.equal(
       await db.transcriptRevision.count({ where: { meetingId } }),
       0,
     );
-    transcript = fixture;
+    await db.processingJob.update({
+      where: { meetingId },
+      data: { handoffRetryAt: new Date(0) },
+    });
     concurrentReads = [];
     const polls = await Promise.all([request(), request()]);
     assert.deepEqual(

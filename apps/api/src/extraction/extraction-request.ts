@@ -27,11 +27,26 @@ export const temporalExtraction = {
 
 export class InvalidExtractionTranscript extends Error {}
 
-function opaqueId(value: string) {
+export class InvalidExtractionContext extends Error {}
+
+export class InvalidExtractionConfiguration extends Error {}
+
+const supportedModules = new Set<ExtractionModule>([
+  ...temporalExtraction.requested_modules,
+  "decision_log",
+  "open_issues",
+]);
+
+// Python str.strip() also treats these four information separators as whitespace.
+const contractWhitespace = /^[\p{White_Space}\u001c-\u001f]*$/u;
+const edgeWhitespace =
+  /^[\p{White_Space}\u001c-\u001f]|[\p{White_Space}\u001c-\u001f]$/u;
+
+function nonBlank(value: unknown, maxLength = Infinity): value is string {
   return (
     typeof value === "string" &&
-    value.trim().length > 0 &&
-    Array.from(value).length <= 128
+    !contractWhitespace.test(value) &&
+    (maxLength === Infinity || Array.from(value).length <= maxLength)
   );
 }
 
@@ -47,8 +62,10 @@ export function mapExtractionRequest(
   configuration: ExtractionConfiguration,
 ) {
   if (
-    !opaqueId(revision.revision_id) ||
+    !revision ||
+    !nonBlank(revision.revision_id, 128) ||
     revision.timeline !== "source" ||
+    typeof revision.language !== "string" ||
     !/^[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/.test(revision.language) ||
     !Number.isFinite(revision.duration_sec) ||
     revision.duration_sec <= 0 ||
@@ -58,38 +75,70 @@ export function mapExtractionRequest(
     throw new InvalidExtractionTranscript();
   }
 
-  const speakerIds = new Set(revision.speakers.map(({ id }) => id));
+  const speakerIds = new Set<string>();
+  for (const speaker of revision.speakers) {
+    if (!speaker || !nonBlank(speaker.id, 128))
+      throw new InvalidExtractionTranscript();
+    speakerIds.add(speaker.id);
+  }
   const segmentIds = new Set<string>();
   let previousStart = -1;
-  const segments = revision.segments.map(
-    ({ id, start, end, speaker, text }) => {
-      if (
-        !opaqueId(id) ||
-        segmentIds.has(id) ||
-        !Number.isFinite(start) ||
-        !Number.isFinite(end) ||
-        start < 0 ||
-        start >= end ||
-        end > revision.duration_sec ||
-        start < previousStart ||
-        !opaqueId(speaker) ||
-        !speakerIds.has(speaker) ||
-        typeof text !== "string" ||
-        !text.trim()
-      ) {
-        throw new InvalidExtractionTranscript();
-      }
-      segmentIds.add(id);
-      previousStart = start;
-      return {
-        id,
-        start,
-        end,
-        speaker_id: speaker === "unknown" ? null : speaker,
-        text,
-      };
-    },
-  );
+  const segments = revision.segments.map((segment) => {
+    if (!segment) throw new InvalidExtractionTranscript();
+    const { id, start, end, speaker, text } = segment;
+    if (
+      !nonBlank(id, 128) ||
+      segmentIds.has(id) ||
+      !Number.isFinite(start) ||
+      !Number.isFinite(end) ||
+      start < 0 ||
+      start >= end ||
+      end > revision.duration_sec ||
+      start < previousStart ||
+      !nonBlank(speaker, 128) ||
+      !speakerIds.has(speaker) ||
+      !nonBlank(text)
+    ) {
+      throw new InvalidExtractionTranscript();
+    }
+    segmentIds.add(id);
+    previousStart = start;
+    return {
+      id,
+      start,
+      end,
+      speaker_id: speaker === "unknown" ? null : speaker,
+      text,
+    };
+  });
+
+  const anchor = meeting.anchorDate;
+  if (
+    !nonBlank(meeting.id, 128) ||
+    !nonBlank(requestId, 128) ||
+    !nonBlank(meeting.title, 200) ||
+    edgeWhitespace.test(meeting.title) ||
+    !(anchor instanceof Date) ||
+    !Number.isFinite(anchor.getTime()) ||
+    anchor.getUTCFullYear() < 1 ||
+    anchor.getUTCFullYear() > 9999 ||
+    !Array.isArray(meeting.participants) ||
+    ![...meeting.participants].every((name) => nonBlank(name, 200))
+  ) {
+    throw new InvalidExtractionContext();
+  }
+
+  const modules = configuration?.requested_modules;
+  if (
+    (configuration?.output_language !== "vi" &&
+      configuration?.output_language !== "en") ||
+    !Array.isArray(modules) ||
+    modules.length === 0 ||
+    new Set(modules).size !== modules.length ||
+    [...modules].some((module) => !supportedModules.has(module))
+  ) {
+    throw new InvalidExtractionConfiguration();
+  }
 
   if (segments.length === 0) return null;
 
@@ -99,7 +148,7 @@ export function mapExtractionRequest(
     meeting: {
       id: meeting.id,
       title: meeting.title,
-      anchor_date: meeting.anchorDate.toISOString().slice(0, 10),
+      anchor_date: anchor.toISOString().slice(0, 10),
       timezone: "Asia/Ho_Chi_Minh",
       duration_seconds: revision.duration_sec,
       participants: meeting.participants.map((display_name, index) => ({

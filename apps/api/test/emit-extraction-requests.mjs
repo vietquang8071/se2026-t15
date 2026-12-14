@@ -41,4 +41,34 @@ const requests = cases.map(([name, configuration]) => {
     configuration,
   );
 });
+const maxId = "𐐀".repeat(128);
+requests.push(
+  mapExtractionRequest(
+    {
+      id: maxId,
+      title: "𐐀".repeat(200),
+      anchorDate: new Date("2024-02-29"),
+      participants: ["ắ".repeat(200), "ắ".repeat(200)],
+    },
+    {
+      revision_id: maxId,
+      language: "vi-VN",
+      timeline: "source",
+      duration_sec: 2,
+      speakers: [{ id: maxId, name: "Người nói" }],
+      segments: [
+        {
+          id: maxId,
+          start: 0,
+          end: 1.5,
+          speaker: maxId,
+          text: "Tiếng Việt ".repeat(750),
+        },
+        { id: "overlap", start: 1, end: 2, speaker: maxId, text: "Đồng ý." },
+      ],
+    },
+    maxId,
+    temporalExtraction,
+  ),
+);
 process.stdout.write(JSON.stringify(requests));
