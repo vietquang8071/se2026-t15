@@ -64,7 +64,7 @@ and browser tests.
 
 The signed-in workspace currently handles meeting metadata. Upload, processing,
 transcript revision, and playback endpoints are available through the App API.
-The App-to-LLM client, persisted minutes, and source-linked workspace are planned.
+The App API can generate and expose persisted minutes with the internal LLM worker configured. The source-linked workspace is planned. See [APP-08 setup and minutes API](docs/app-08-handoff.md).
 See the [integration baseline](docs/app-integration-reconciliation.md) and
 [App–Audio setup](docs/app-audio-integration.md) for current capabilities and test evidence.
 

@@ -6,7 +6,7 @@ import type {
 type ExtractionModule =
   "meeting_summary" | "action_items" | "decision_log" | "open_issues";
 
-interface ExtractionConfiguration {
+export interface ExtractionConfiguration {
   output_language: "vi" | "en";
   requested_modules: readonly ExtractionModule[];
 }
@@ -168,3 +168,7 @@ export function mapExtractionRequest(
     },
   };
 }
+
+export type ExtractionRequest = NonNullable<
+  ReturnType<typeof mapExtractionRequest>
+>;

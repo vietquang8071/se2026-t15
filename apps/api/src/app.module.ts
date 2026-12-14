@@ -10,6 +10,9 @@ import { AuthController } from "./auth/auth.controller.js";
 import { AuthThrottleService } from "./auth/auth-throttle.service.js";
 import { AuthService } from "./auth/auth.service.js";
 import { SessionGuard } from "./auth/session.guard.js";
+import { ExtractionExecutionService } from "./extraction/extraction-execution.service.js";
+import { ExtractionWorker } from "./extraction/extraction-worker.js";
+import { LlmClient, LlmConfig } from "./extraction/llm-client.js";
 import { ExtractionHandoffService } from "./extraction/extraction-handoff.service.js";
 import { MeetingsController } from "./meetings/meetings.controller.js";
 import { MeetingsService } from "./meetings/meetings.service.js";
@@ -30,6 +33,10 @@ import { PrismaService } from "./prisma.service.js";
     MeetingTranscriptService,
     ProcessingService,
     ExtractionHandoffService,
+    ExtractionExecutionService,
+    ExtractionWorker,
+    LlmClient,
+    LlmConfig,
   ],
 })
 export class AppModule {}

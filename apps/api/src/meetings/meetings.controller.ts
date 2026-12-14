@@ -20,6 +20,10 @@ import {
 } from "../audio/transcript-revision-input.js";
 import type { AuthUser } from "../auth/auth.service.js";
 import { CurrentUser, SessionGuard } from "../auth/session.guard.js";
+import {
+  ExtractionExecutionService,
+  type MinutesView,
+} from "../extraction/extraction-execution.service.js";
 import { requireJson } from "../http/app-http.js";
 import { parseMeeting, parseMeetingPage } from "./meeting-input.js";
 import { MeetingsService } from "./meetings.service.js";
@@ -33,6 +37,7 @@ export class MeetingsController {
     private readonly processing: ProcessingService,
     private readonly media: MeetingMediaService,
     private readonly transcript: MeetingTranscriptService,
+    private readonly extraction: ExtractionExecutionService,
   ) {}
 
   @Post(":id/audio")
@@ -68,6 +73,14 @@ export class MeetingsController {
   @HttpCode(202)
   retry(@CurrentUser() user: AuthUser, @Param("id") id: string) {
     return this.processing.retry(user.id, id);
+  }
+
+  @Get(":id/minutes")
+  getMinutes(
+    @CurrentUser() user: AuthUser,
+    @Param("id") id: string,
+  ): Promise<MinutesView> {
+    return this.extraction.getMinutes(user.id, id);
   }
 
   @Get(":id/media")

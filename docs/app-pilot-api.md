@@ -189,7 +189,7 @@ với file gửi và xác minh request quá giới hạn nhận 413.
 ## 5. Xử lý nội dung và tìm kiếm
 
 App API đã có audio upload, processing, transcript revisions và media.
-Minutes, tìm kiếm nội dung và export dưới đây là giao tiếp dự kiến. Tất cả dùng
+Minutes đã triển khai. Tìm kiếm nội dung và export dưới đây là giao tiếp dự kiến. Tất cả dùng
 session và kiểm tra chủ sở hữu như GET detail trước khi tra hoặc gọi bất kỳ
 dịch vụ nội bộ nào. Tiền tố `M` trong bảng là `/api/meetings/{id}`.
 
@@ -201,7 +201,7 @@ dịch vụ nội bộ nào. Tiền tố `M` trong bảng là `/api/meetings/{id
 | APP-06 | POST `M/processing/retry` | Body rỗng. Trả `202` với cùng cấu trúc job như GET khi retry được phép |
 | APP-07 | GET `M/transcript?revision_id=...` | Trả `200` với `revision_id`, `language`, `timeline`, `speakers`, `segments`. Bỏ revision để lấy bản hiện hành |
 | APP-07 | GET/POST `M/transcript/revisions` | GET `200` liệt kê metadata theo thứ tự revision. POST `201` tạo revision mới từ speaker/text edits với `base_revision_id` bắt buộc. Chi tiết trong [App–Audio](app-audio-integration.md#app-07-immutable-transcript-revisions) |
-| APP-08 (dự kiến) | GET `M/minutes` | Trả `200` với `transcript_revision_id`, `request_id` và `modules` theo LLM v1 |
+| APP-08 | GET `M/minutes` | Trả `200` với envelope LLM v1 đã lưu, `minutes_id` và `persisted_at`. Phiên thuộc caller chưa có biên bản trả `409 MINUTES_NOT_READY`. Biên bản vẫn đọc được sau khi nguồn hết hạn. |
 | APP-09 | GET `M/media` | Stream media nguồn. Chuyển tiếp single `Range`, status `200` hoặc `206` và các header media. Khi Audio trả `416`, giữ `Content-Range: bytes */{size}` và body rỗng |
 | APP-14 (dự kiến) | GET `M/export?format=md` | Trả `200` với Markdown UTF-8 tiếng Việt, `Content-Type: text/markdown; charset=utf-8` và `Content-Disposition: attachment`. Web copy từ Summary đã lưu |
 
@@ -209,7 +209,11 @@ Start, poll và retry dùng chung object job. Khi Audio hoàn tất, APP-07
 lưu hoặc tái sử dụng transcript, cố định revision rồi trả
 `running/extraction` ở 60. Transcript rỗng trả
 `failed/transcription` ở 59 với `NO_SPEECH` và `retryable: false`.
-Ví dụ lỗi extraction dưới đây mô tả workflow APP-08 dự kiến.
+Worker APP-08 chạy nền sau transcript handoff. Cửa sổ retry 15 phút bắt
+đầu ở lần worker nhận job đầu tiên. Job đã pin nhưng nguồn hết hạn trước
+enqueue chuyển sang lỗi `EXTRACTION_SOURCE_EXPIRED`. App chỉ trả 100 khi
+commit biên bản. HTTP 410 từ processing hoặc transcript vẫn cho phép đọc
+biên bản đã lưu qua minutes endpoint. Xem [APP-08](app-08-handoff.md).
 Transcript sai cấu trúc trả HTTP `502 INVALID_AUDIO_TRANSCRIPT` ở request
 ghi nhận lỗi. Poll tiếp trả HTTP 200 với job `failed/transcription` ở 59 và
 `retryable: false`. Lỗi tạm thời hoặc chưa sẵn sàng được thử lại khi poll,
@@ -225,9 +229,9 @@ cho lỗi phiên âm. Xem [handoff và lỗi](app-07-handoff.md).
   "stage": "extraction",
   "progress": 60,
   "error": {
-    "code": "SERVICE_UNAVAILABLE",
-    "message": "Dịch vụ trích xuất tạm thời không khả dụng.",
-    "retryable": true
+    "code": "LLM_RETRY_EXHAUSTED",
+    "message": "Không thể tạo biên bản.",
+    "retryable": false
   }
 }
 ```
@@ -238,7 +242,7 @@ cho lỗi phiên âm. Xem [handoff và lỗi](app-07-handoff.md).
 | `status` | `queued`, `running`, `completed` hoặc `failed` |
 | `stage` | `transcription` cho tới khi App lưu revision transcript hợp lệ. Sau đó là `extraction` cho tới khi lưu biên bản. Job lỗi giữ stage xảy ra lỗi |
 | `progress` | Số nguyên 0–100 biểu thị tiến độ toàn job. 100 chỉ khi hoàn thành |
-| `error` | `null` trong trạng thái queued/running/completed. Khi failed có code ổn định, message an toàn và retryable boolean |
+| `error` | `null` trừ khi có lỗi hoặc đang chờ retry extraction. `EXTRACTION_RETRY_SCHEDULED` đi cùng `running`, 60%, và `retryable: false` cho thao tác retry thủ công. Khi failed có code ổn định, message an toàn và retryable boolean |
 
 Job khởi tạo ở `queued/transcription`, vào `running/transcription` khi bắt
 đầu lượt xử lý Audio, và chỉ sang extraction khi revision transcript đã
@@ -247,12 +251,10 @@ Job khởi tạo ở `queued/transcription`, vào `running/transcription` khi b�
 lưu. App lưu trạng thái đủ để polling sau reload và khôi phục đúng stage
 sau restart.
 
-Retry chỉ áp dụng với job failed có lỗi tạm thời, còn ngân sách retry và
-audio còn hạn. App đưa job về queued tại stage bị lỗi, xóa error và giữ
-`job_id`. Retry transcription tiếp tục theo giới hạn retry của Audio. Retry
-extraction dùng revision transcript đã lưu và request ID của cùng logical
-extraction. App ghi chuyển trạng thái nguyên tử để request retry đồng thời
-không tạo thêm lượt chạy. GET chỉ đối soát trạng thái từ Audio. Nếu lần
+Endpoint retry chỉ áp dụng cho lỗi phiên âm còn ngân sách và audio còn hạn.
+Retry extraction do worker thực hiện theo mốc lưu trong PostgreSQL, giữ
+nguyên revision và request ID. GET processing đối soát Audio và trả snapshot
+job, với xử lý transcript theo APP-07. Nếu lần
 gửi bị gián đoạn, client có thể gọi lại POST processing với session và
 Origin hợp lệ để tiếp tục ý định start hoặc retry đã lưu. POST processing
 không tạo ý định retry mới cho job failed. Audio kiểm tra điều kiện attempt
@@ -298,7 +300,7 @@ App proxy tới Audio với `X-API-Key`, dùng các route và validation trong
 [Audio API](audio-service-api.md). Giữ ID segment, speaker chưa xác định
 và số giây theo file nguồn, bao gồm offset MP4 đã được Audio tính.
 
-APP-07 chuẩn bị request và APP-08 sẽ gửi request đến `POST /v1/extractions` theo
+APP-07 chuẩn bị request và APP-08 gửi request đến `POST /v1/extractions` theo
 [LLM Contract v1](llm/llm-service-contract.md), với timezone mặc định
 `Asia/Ho_Chi_Minh` và đầu ra tiếng Việt. TEMPORAL phục vụ Summary và Action
 Items. MVP đầy đủ thêm Decision Log và Open Issues sau activation. Follow-up

@@ -61,7 +61,7 @@ the transcript and pins the latest revision at the handoff. Speech moves
 processing to `running/extraction` at 60. An empty transcript moves to
 `failed/transcription` at 59 with non-retryable `NO_SPEECH`. APP-08 owns
 dispatch and persists valid minutes before completion at 100.
-See [APP-07 handoff](app-07-handoff.md).
+See [APP-07 handoff](app-07-handoff.md) and [APP-08 worker](app-08-handoff.md).
 
 After an upstream transport error, GET may observe and persist an attempt
 that Audio already accepted. An authenticated POST to the start endpoint
