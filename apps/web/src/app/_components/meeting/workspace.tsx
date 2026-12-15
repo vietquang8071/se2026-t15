@@ -92,12 +92,14 @@ function ProcessingPanel({
 function MinutesPanel({
   api,
   completed,
+  sourceUnavailable,
   latest,
   available,
   navigate,
 }: {
   api: Api;
   completed: boolean;
+  sourceUnavailable: boolean;
   latest?: string;
   available: boolean;
   navigate: (target: SourceTarget) => void;
@@ -105,7 +107,9 @@ function MinutesPanel({
   const [minutes, setMinutes] = useState<Minutes>();
   const [attempt, setAttempt] = useState(0);
   const [error, setError] = useState("");
-  const [canReload, setCanReload] = useState(false);
+  const trigger = `${attempt}:${completed}:${sourceUnavailable}`;
+  const [settled, setSettled] = useState<string>();
+  const loading = settled !== trigger;
   useEffect(() => {
     const request = new AbortController();
     api
@@ -114,7 +118,7 @@ function MinutesPanel({
         if (!request.signal.aborted) {
           setMinutes(data);
           setError("");
-          setCanReload(false);
+          setSettled(trigger);
         }
       })
       .catch((failure) => {
@@ -122,10 +126,10 @@ function MinutesPanel({
         setError(
           workflowMessage(errorCode(failure), "Không thể tải biên bản."),
         );
-        setCanReload(errorCode(failure) !== "MINUTES_NOT_READY" || completed);
+        setSettled(trigger);
       });
     return () => request.abort();
-  }, [api, attempt, completed]);
+  }, [api, trigger]);
   return (
     <section className="pilot-card">
       <h2>Biên bản</h2>
@@ -139,8 +143,12 @@ function MinutesPanel({
       ) : (
         <p role="status">{error || "Đang tải biên bản…"}</p>
       )}
-      {canReload && (
-        <button type="button" onClick={() => setAttempt((value) => value + 1)}>
+      {!minutes && error && (
+        <button
+          type="button"
+          disabled={loading}
+          onClick={() => setAttempt((value) => value + 1)}
+        >
           Tải lại biên bản
         </button>
       )}
@@ -154,6 +162,7 @@ function SourceWorkspace({
   onError,
   onLatest,
   onCompleted,
+  verifyingSource,
   target,
 }: {
   api: Api;
@@ -161,6 +170,7 @@ function SourceWorkspace({
   onError: (error: unknown) => boolean;
   onLatest: (id: string) => void;
   onCompleted: (completed: boolean) => void;
+  verifyingSource: boolean;
   target: SourceTarget | null;
 }) {
   const processing = useProcessing(api, onError);
@@ -177,6 +187,8 @@ function SourceWorkspace({
   const [sourceMessage, setSourceMessage] = useState("");
   const [reload, setReload] = useState(0);
   const [loading, setLoading] = useState(false);
+  const [historyRefresh, setHistoryRefresh] = useState(0);
+  const [latestUnconfirmed, setLatestUnconfirmed] = useState(false);
   const [navigation, setNavigation] = useState<{
     revision: string;
     target?: SourceTarget;
@@ -186,6 +198,14 @@ function SourceWorkspace({
   const stage = job?.stage;
   const status = job?.status;
   const noSpeech = job?.error?.code === "NO_SPEECH";
+
+  const observeLatest = useCallback((revision: Transcript) => {
+    setLatest((previous) =>
+      !previous || revision.revision_number > previous.revision_number
+        ? revision
+        : previous,
+    );
+  }, []);
 
   useEffect(() => {
     onCompleted(status === "completed");
@@ -199,11 +219,7 @@ function SourceWorkspace({
       .transcript(request.signal)
       .then((revision) => {
         if (request.signal.aborted) return;
-        setLatest((previous) =>
-          !previous || revision.revision_number >= previous.revision_number
-            ? revision
-            : previous,
-        );
+        observeLatest(revision);
         setMessage("");
       })
       .catch((error) => {
@@ -217,7 +233,16 @@ function SourceWorkspace({
           );
       });
     return () => request.abort();
-  }, [api, noSpeech, onError, processing.ready, reload, stage, status]);
+  }, [
+    api,
+    noSpeech,
+    observeLatest,
+    onError,
+    processing.ready,
+    reload,
+    stage,
+    status,
+  ]);
 
   useEffect(() => {
     if (!latest) return;
@@ -237,7 +262,7 @@ function SourceWorkspace({
           setSourceMessage("Không thể tải danh sách phiên bản.");
       });
     return () => request.abort();
-  }, [api, latest, onError, onLatest]);
+  }, [api, historyRefresh, latest, onError, onLatest]);
 
   const jump = useCallback((segment: Segment) => {
     setSegmentId(segment.id);
@@ -259,13 +284,19 @@ function SourceWorkspace({
       setSourceMessage("");
       setLoading(true);
       try {
-        const revision = navigation.revision
-          ? await api.transcript(request.signal, navigation.revision)
-          : undefined;
+        const revision = await api.transcript(
+          request.signal,
+          navigation.revision || undefined,
+        );
         if (request.signal.aborted) return;
         // An explicit revision remains read-only even if it also happens to be latest.
         setSelection(navigation.revision);
-        setHistorical(revision);
+        setHistorical(navigation.revision ? revision : undefined);
+        if (!navigation.revision) {
+          observeLatest(revision);
+          setLatestUnconfirmed(false);
+          setHistoryRefresh((value) => value + 1);
+        }
         setSegmentId(undefined);
         setActive(undefined);
         if (navigation.target && revision) {
@@ -277,13 +308,20 @@ function SourceWorkspace({
             );
         }
       } catch (error) {
+        if (!request.signal.aborted && !navigation.revision)
+          setLatestUnconfirmed(true);
         if (
           !request.signal.aborted &&
           !redirectIfSignedOut(error) &&
           !onError(error)
         )
           setSourceMessage(
-            workflowMessage(errorCode(error), "Không thể mở phiên bản nguồn."),
+            workflowMessage(
+              errorCode(error),
+              navigation.revision
+                ? "Không thể mở phiên bản nguồn."
+                : "Không thể xác nhận phiên bản mới nhất.",
+            ),
           );
       } finally {
         if (!request.signal.aborted) setLoading(false);
@@ -294,7 +332,7 @@ function SourceWorkspace({
       clearTimeout(timer);
       request.abort();
     };
-  }, [api, jump, navigation, onError]);
+  }, [api, jump, navigation, observeLatest, onError]);
 
   const onTime = useCallback(
     (time: number) => {
@@ -307,16 +345,21 @@ function SourceWorkspace({
   );
 
   return (
-    <>
-      <section className="pilot-card">
-        <SourceMediaPlayer
-          api={api}
-          target={seek}
-          onTime={onTime}
-          onError={onError}
-        />
-        <ProcessingPanel state={processing} />
-      </section>
+    <div
+      hidden={verifyingSource}
+      style={verifyingSource ? undefined : { display: "contents" }}
+    >
+      {!verifyingSource && (
+        <section className="pilot-card">
+          <SourceMediaPlayer
+            api={api}
+            target={seek}
+            onTime={onTime}
+            onError={onError}
+          />
+          <ProcessingPanel state={processing} />
+        </section>
+      )}
       <section className="pilot-card">
         <h2>Bản chép lời</h2>
         {sourceMessage && <p role="alert">{sourceMessage}</p>}
@@ -369,7 +412,11 @@ function SourceWorkspace({
           <>
             <p>
               Phiên bản {transcript.revision_number}{" "}
-              {historical ? "· Chỉ đọc" : "· Mới nhất"}{" "}
+              {historical
+                ? "· Chỉ đọc"
+                : loading || latestUnconfirmed
+                  ? "· Chưa xác nhận mới nhất"
+                  : "· Mới nhất"}{" "}
               <code>{transcript.revision_id}</code>
             </p>
             <TranscriptViewer
@@ -380,12 +427,21 @@ function SourceWorkspace({
               seek={jump}
               clearSelection={() => setSegmentId(undefined)}
             />
-            {!historical && !editing && transcript.segments.length > 0 && (
-              <button type="button" onClick={() => setEditing(transcript)}>
-                Chỉnh sửa bản chép lời
-              </button>
-            )}
+            {!historical &&
+              !editing &&
+              !loading &&
+              !latestUnconfirmed &&
+              transcript.segments.length > 0 && (
+                <button type="button" onClick={() => setEditing(transcript)}>
+                  Chỉnh sửa bản chép lời
+                </button>
+              )}
           </>
+        )}
+        {latestUnconfirmed && !historical && (
+          <button type="button" onClick={() => setNavigation({ revision: "" })}>
+            Kiểm tra phiên bản mới nhất
+          </button>
         )}
         {editing && (
           <div hidden={!!historical}>
@@ -393,10 +449,10 @@ function SourceWorkspace({
               api={api}
               initial={editing}
               onClose={() => setEditing(undefined)}
-              onLatest={setLatest}
+              onLatest={observeLatest}
               onError={onError}
               onSaved={(next) => {
-                setLatest(next);
+                observeLatest(next);
                 setEditing(undefined);
                 setNavigation({ revision: "" });
               }}
@@ -404,73 +460,147 @@ function SourceWorkspace({
           </div>
         )}
       </section>
-    </>
+    </div>
   );
 }
 
 export default function MeetingWorkspace({ id }: { id: string }) {
   const api = useMemo(() => meetingApi(id), [id]);
   const [attachment, setAttachment] = useState<Attachment>();
-  const [attempt, setAttempt] = useState(0);
   const [message, setMessage] = useState("");
   const [lost, setLost] = useState("");
   const [latest, setLatest] = useState<string>();
   const [completed, setCompleted] = useState(false);
   const [target, setTarget] = useState<SourceTarget | null>(null);
-  const refresh = useCallback(() => setAttempt((value) => value + 1), []);
+  const [verifyingSource, setVerifyingSource] = useState(false);
+  const knownAttachment = useRef<Attachment>(undefined);
+  const sourceUnavailable = useRef(false);
+  const pending = useRef<{
+    controller: AbortController;
+    read: Promise<Attachment | undefined>;
+  }>(null);
 
-  useEffect(() => {
+  const loseSource = useCallback((reason: string) => {
+    sourceUnavailable.current = true;
+    pending.current?.controller.abort();
+    pending.current = null;
+    setVerifyingSource(false);
+    setLost(reason);
+    setTarget(null);
+  }, []);
+
+  const refresh = useCallback(() => {
+    if (sourceUnavailable.current) return Promise.resolve(undefined);
+    if (pending.current) return pending.current.read;
+
     const controller = new AbortController();
-    api
+    const started = performance.now();
+    const read = api
       .attachment(controller.signal)
       .then((data) => {
-        if (!controller.signal.aborted) {
-          setAttachment(data);
-          if (data.status === "expired") setTarget(null);
-          setMessage("");
-        }
+        if (controller.signal.aborted || sourceUnavailable.current) return;
+        const wasAttached = knownAttachment.current?.status === "attached";
+        const snapshot =
+          data.status === "attached" && data.expires_in_ms !== undefined
+            ? {
+                ...data,
+                expires_in_ms: Math.max(
+                  0,
+                  data.expires_in_ms - (performance.now() - started),
+                ),
+              }
+            : data;
+        knownAttachment.current = snapshot;
+        setAttachment(snapshot);
+        setMessage("");
+        setVerifyingSource(false);
+        if (data.status === "expired")
+          loseSource(workflowMessage("AUDIO_EXPIRED", ""));
+        else if (wasAttached && data.status !== "attached")
+          loseSource(workflowMessage("AUDIO_NOT_FOUND", ""));
+        return data;
       })
       .catch((error) => {
         if (!controller.signal.aborted && !redirectIfSignedOut(error))
           setMessage("Không thể kiểm tra tệp đính kèm.");
+        return undefined;
+      })
+      .finally(() => {
+        if (pending.current?.controller === controller) pending.current = null;
       });
-    return () => controller.abort();
-  }, [api, attempt]);
+    pending.current = { controller, read };
+    return read;
+  }, [api, loseSource]);
 
-  const onError = useCallback((error: unknown) => {
-    if (!sourceGone(error)) return false;
-    setLost(workflowMessage(errorCode(error), ""));
-    setTarget(null);
-    return true;
-  }, []);
+  const attach = useCallback(
+    (data: Attachment) => {
+      if (sourceUnavailable.current) return;
+      pending.current?.controller.abort();
+      pending.current = null;
+      knownAttachment.current = data;
+      setAttachment(data);
+      setMessage("");
+      void refresh();
+    },
+    [refresh],
+  );
 
   useEffect(() => {
-    if (attachment?.status !== "attached") return;
-    const expires = Date.parse(attachment.expires_at);
+    void refresh();
+    return () => {
+      pending.current?.controller.abort();
+      pending.current = null;
+    };
+  }, [refresh]);
+
+  const onError = useCallback(
+    (error: unknown) => {
+      if (!sourceGone(error)) return false;
+      loseSource(workflowMessage(errorCode(error), ""));
+      return true;
+    },
+    [loseSource],
+  );
+
+  useEffect(() => {
+    if (attachment?.status !== "attached" || lost) return;
+    const remaining = attachment.expires_in_ms;
     let timer: ReturnType<typeof setTimeout>;
-    function check() {
-      const remaining = expires - Date.now();
-      if (remaining <= 0) {
-        setLost("Bản ghi và bản chép lời đã hết hạn.");
-        setTarget(null);
-      } else {
-        timer = setTimeout(check, Math.min(remaining, 2_147_483_647));
+    if (remaining !== undefined) {
+      const deadline = performance.now() + remaining;
+      function revalidateAtDeadline() {
+        const delay = deadline - performance.now();
+        if (delay > 0) {
+          timer = setTimeout(
+            revalidateAtDeadline,
+            Math.min(delay, 2_147_483_647),
+          );
+          return;
+        }
+        setVerifyingSource(true);
+        void refresh();
       }
+      timer = setTimeout(
+        revalidateAtDeadline,
+        Math.min(Math.max(remaining, 1000), 2_147_483_647),
+      );
     }
-    timer = setTimeout(check, 0);
-    window.addEventListener("focus", checkFocus);
-    function checkFocus() {
-      clearTimeout(timer);
-      check();
-      if (expires > Date.now()) refresh();
+    function resume() {
+      if (document.visibilityState === "visible") void refresh();
     }
+    window.addEventListener("focus", resume);
+    window.addEventListener("pageshow", resume);
+    document.addEventListener("visibilitychange", resume);
     return () => {
       clearTimeout(timer);
-      window.removeEventListener("focus", checkFocus);
+      window.removeEventListener("focus", resume);
+      window.removeEventListener("pageshow", resume);
+      document.removeEventListener("visibilitychange", resume);
     };
-  }, [attachment, refresh]);
+  }, [attachment, lost, refresh]);
 
-  const available = attachment?.status === "attached" && !lost;
+  const attached = attachment?.status === "attached" && !lost;
+  const available = attached && !verifyingSource;
   return (
     <div className="meeting-workspace">
       {!attachment && !message && <p role="status">Đang kiểm tra bản ghi…</p>}
@@ -484,14 +614,7 @@ export default function MeetingWorkspace({ id }: { id: string }) {
       )}
       {attachment?.status === "absent" && (
         <div className="pilot-card">
-          <MediaUpload
-            api={api}
-            refresh={refresh}
-            attached={(data) => {
-              setAttachment(data);
-              setMessage("");
-            }}
-          />
+          <MediaUpload api={api} refresh={refresh} attached={attach} />
         </div>
       )}
       {attachment?.status === "reserved" && (
@@ -505,7 +628,10 @@ export default function MeetingWorkspace({ id }: { id: string }) {
       {(lost || attachment?.status === "expired") && (
         <p role="status">{lost || "Bản ghi và bản chép lời đã hết hạn."}</p>
       )}
-      {available && (
+      {verifyingSource && (
+        <p role="status">Đang xác minh bản ghi còn khả dụng.</p>
+      )}
+      {attached && (
         <SourceWorkspace
           api={api}
           meetingId={id}
@@ -513,11 +639,13 @@ export default function MeetingWorkspace({ id }: { id: string }) {
           onError={onError}
           onLatest={setLatest}
           onCompleted={setCompleted}
+          verifyingSource={verifyingSource}
         />
       )}
       <MinutesPanel
         api={api}
         completed={completed}
+        sourceUnavailable={!!lost || attachment?.status === "expired"}
         latest={latest}
         available={!!available}
         navigate={setTarget}

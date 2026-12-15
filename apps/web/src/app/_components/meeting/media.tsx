@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { AppApiError } from "@/lib/app-api";
 import type { Attachment, meetingApi } from "@/lib/meeting-api";
 import {
   confirmedUploadRejection,
@@ -17,19 +18,42 @@ export function MediaUpload({
   attached,
 }: {
   api: Api;
-  refresh: () => void;
+  refresh: () => Promise<Attachment | undefined>;
   attached: (value: Attachment) => void;
 }) {
   const [file, setFile] = useState<File>();
   const [days, setDays] = useState<30 | 60>(30);
   const [busy, setBusy] = useState(false);
-  const [unknown, setUnknown] = useState(false);
+  const [recovery, setRecovery] = useState<"rejected" | "unknown">();
+  const [retryAt, setRetryAt] = useState(0);
   const [message, setMessage] = useState("");
   const active = useRef<AbortController | null>(null);
   useEffect(() => () => active.current?.abort(), []);
 
+  useEffect(() => {
+    if (!retryAt) return;
+    let timer: ReturnType<typeof setTimeout>;
+    function wait() {
+      const remaining = retryAt - performance.now();
+      if (remaining <= 0) setRetryAt(0);
+      else timer = setTimeout(wait, Math.min(remaining, 2_147_483_647));
+    }
+    timer = setTimeout(wait, 0);
+    return () => clearTimeout(timer);
+  }, [retryAt]);
+
+  async function reconcile(outcome: "rejected" | "unknown") {
+    const attachment = await refresh();
+    if (attachment?.status !== "absent") return;
+    if (outcome === "rejected") setRecovery(undefined);
+    else
+      setMessage(
+        "Chưa xác nhận được kết quả tải lên. Kiểm tra lại trạng thái tệp đính kèm.",
+      );
+  }
+
   async function upload() {
-    if (!file || active.current || unknown) return;
+    if (!file || active.current || recovery || retryAt) return;
     if (
       !/\.(wav|mp3|m4a|webm|mp4)$/i.test(file.name) ||
       file.size > 100_000_000 ||
@@ -49,22 +73,22 @@ export function MediaUpload({
       if (!request.signal.aborted) attached({ ...result, status: "attached" });
     } catch (error) {
       if (request.signal.aborted || redirectIfSignedOut(error)) return;
-      if (confirmedUploadRejection(error)) {
-        setMessage(
-          workflowMessage(
-            errorCode(error),
-            "Máy chủ đã từ chối tệp. Kiểm tra tệp và thử lại.",
-          ),
-        );
-      } else {
-        setUnknown(true);
-        setMessage(
-          errorCode(error) === "AUDIO_ALREADY_ATTACHED"
+      const rejected = confirmedUploadRejection(error);
+      const outcome = rejected ? "rejected" : "unknown";
+      setRecovery(outcome);
+      if (error instanceof AppApiError && error.retryAfterMs)
+        setRetryAt(performance.now() + error.retryAfterMs);
+      setMessage(
+        rejected
+          ? workflowMessage(
+              errorCode(error),
+              "Máy chủ đã từ chối tệp. Kiểm tra tệp và thử lại.",
+            )
+          : errorCode(error) === "AUDIO_ALREADY_ATTACHED"
             ? "Cuộc họp đã có tệp đính kèm hoặc đang chờ xác nhận lần tải trước."
-            : "Chưa xác nhận được kết quả tải lên. Kiểm tra trạng thái trước khi gửi lại.",
-        );
-        refresh();
-      }
+            : "Chưa xác nhận được kết quả tải lên. Kiểm tra lại trạng thái tệp đính kèm.",
+      );
+      await reconcile(outcome);
     } finally {
       active.current = null;
       if (!request.signal.aborted) setBusy(false);
@@ -80,7 +104,7 @@ export function MediaUpload({
         <input
           type="file"
           accept=".wav,.mp3,.m4a,.webm,.mp4"
-          disabled={busy || unknown}
+          disabled={busy || !!recovery}
           onChange={(event) => {
             setFile(event.target.files?.[0]);
             setMessage("");
@@ -96,7 +120,7 @@ export function MediaUpload({
         Thời gian lưu{" "}
         <select
           value={days}
-          disabled={busy || unknown}
+          disabled={busy || !!recovery}
           onChange={(event) => setDays(event.target.value === "60" ? 60 : 30)}
         >
           <option value={30}>30 ngày</option>
@@ -106,14 +130,21 @@ export function MediaUpload({
       <button
         type="button"
         onClick={upload}
-        disabled={!file || busy || unknown}
+        disabled={!file || busy || !!recovery || !!retryAt}
       >
         Tải lên
       </button>
       {busy && <p role="status">Đang tải bản ghi…</p>}
       {message && <p role="alert">{message}</p>}
-      {unknown && (
-        <button type="button" onClick={refresh}>
+      {!!retryAt && (
+        <p role="status">Đang chờ hết thời gian tạm nghỉ của dịch vụ.</p>
+      )}
+      {recovery && (
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => void reconcile(recovery)}
+        >
           Kiểm tra tệp đính kèm
         </button>
       )}

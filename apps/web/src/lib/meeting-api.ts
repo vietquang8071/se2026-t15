@@ -5,6 +5,7 @@ export type Attachment =
   | {
       status: "attached" | "expired";
       expires_at: string;
+      expires_in_ms?: number;
       retention_days: number;
     };
 

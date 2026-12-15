@@ -26,18 +26,21 @@ export class AppApiError extends Error {
   readonly code: string;
   readonly fields: readonly string[];
   readonly retryAfterMs?: number;
+  readonly uploadRejected: boolean;
 
   constructor(
     status: number,
     code: string,
     fields: readonly string[] = [],
     retryAfterMs?: number,
+    uploadRejected = false,
   ) {
     super(code);
     this.status = status;
     this.code = code;
     this.fields = fields;
     this.retryAfterMs = retryAfterMs;
+    this.uploadRejected = uploadRejected;
   }
 }
 
@@ -90,6 +93,7 @@ export async function requestApp<T>(
       typeof envelope?.code === "string" ? envelope.code : "",
       fields,
       parseRetryAfter(response.headers.get("Retry-After")),
+      envelope?.upload_rejected === true,
     );
   }
   return response.status === 204 ? (undefined as T) : response.json();

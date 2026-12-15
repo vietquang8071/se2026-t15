@@ -246,3 +246,26 @@ test("null module slots differ from valid empty and populated lists", () => {
   assert.equal(moduleState([]), "empty");
   assert.equal(moduleState([{ id: "ACT-001" }]), "populated");
 });
+
+test("only an explicit rejection marker makes an upload 503 retryable after reconciliation", async (t) => {
+  const serviceUnavailable = { code: "SERVICE_UNAVAILABLE" };
+  const fetchMock = t.mock.method(globalThis, "fetch", async () =>
+    Response.json(
+      { ...serviceUnavailable, upload_rejected: true },
+      { status: 503 },
+    ),
+  );
+  const api = meetingApi("owned");
+  const file = new File(["recording"], "test.wav");
+  const signal = new AbortController().signal;
+  await assert.rejects(api.upload(file, 30, signal), (error: unknown) =>
+    confirmedUploadRejection(error),
+  );
+  fetchMock.mock.mockImplementation(async () =>
+    Response.json(serviceUnavailable, { status: 503 }),
+  );
+  await assert.rejects(
+    api.upload(file, 30, signal),
+    (error: unknown) => !confirmedUploadRejection(error),
+  );
+});

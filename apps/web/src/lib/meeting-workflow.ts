@@ -27,10 +27,11 @@ export const sourceGone = (error: unknown) =>
 export function confirmedUploadRejection(error: unknown) {
   return (
     error instanceof AppApiError &&
-    error.status >= 400 &&
-    error.status < 500 &&
-    ![408, 409].includes(error.status) &&
-    !!error.code
+    (error.uploadRejected ||
+      (error.status >= 400 &&
+        error.status < 500 &&
+        ![408, 409].includes(error.status) &&
+        !!error.code))
   );
 }
 
