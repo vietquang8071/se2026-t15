@@ -341,6 +341,34 @@ def test_fabricated_state_with_matching_digest_still_fails_recomputation(final_d
     assert error.value.code == 'INTERNAL_ERROR'
 
 
+@pytest.mark.parametrize('mutation', ['none', 'plan_digest', 'strict_type'])
+def test_distinct_equal_verified_state_is_independently_validated(final_duplicate_state, mutation):
+    from copy import copy, deepcopy
+    from app.services.grouped_final_publication import _digest
+    state = final_duplicate_state
+    verified = deepcopy(state.verified)
+    assert verified is not state.verified and verified == state.verified
+    if mutation == 'plan_digest':
+        object.__setattr__(verified.extraction.source_validated.plan, '_integrity', b'x' * 32)
+    elif mutation == 'strict_type':
+        settings = verified.extraction.executed_groups[0].metadata.effective_settings
+        assert settings.temperature == 0
+        object.__setattr__(settings, 'temperature', False)
+    assert verified == state.verified
+    forged = copy(state)
+    object.__setattr__(forged, 'verified', verified)
+    values = (state.original_target_ids, state.retained_target_ids, state.summary, state.topics,
+              state.actions, state.decisions, state.issues, state.dispositions, state.verified_empty_actions,
+              state.verified_empty_decisions, state.verified_empty_issues)
+    object.__setattr__(forged, '_integrity', _digest(verified, state.selection, values, state._resolver_identity))
+    if mutation == 'none':
+        forged.validate()
+    else:
+        with pytest.raises(EvidenceVerificationFailure) as error:
+            forged.validate()
+        assert error.value.code == 'INTERNAL_ERROR'
+
+
 def test_final_downgrade_preserves_independent_context_and_own_sources():
     from test_grouped_safeguards import dated
     first = dated('Ngày 15')

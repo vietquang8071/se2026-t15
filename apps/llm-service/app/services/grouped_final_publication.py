@@ -215,8 +215,11 @@ class GroupedValidatedExtraction:
             _check_resolver(self._resolver)
             # Selection validation recursively recomputes the preceding publication stages.
             self.selection.validate()
-            if self.selection.conflict_processed.safeguarded.mandatory.verified != self.verified:
-                raise ValueError()
+            selection_verified = self.selection.conflict_processed.safeguarded.mandatory.verified
+            if selection_verified is not self.verified:
+                self.verified.validate()
+                if selection_verified != self.verified:
+                    raise ValueError()
             values = _materialize_validated(self.selection)
             actual = (self.original_target_ids, self.retained_target_ids, self.summary, self.topics,
                       self.actions, self.decisions, self.issues, self.dispositions, self.verified_empty_actions,

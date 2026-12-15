@@ -17,3 +17,11 @@ Offline validation from `apps/llm-service` with `UV_CACHE_DIR=/tmp/llm05-uv-cach
 - The matching-digest test now constructs the complete current final-state tuple before recomputing the digest, so it exercises business recomputation instead of failing solely on an outdated digest shape.
 
 The one-off replay harness is `/tmp/llm05_b058_profile.py` in the working environment and is not part of the repository. Benchmark reproducibility outside this environment requires reconstructing the same harness from the method above and retaining the referenced private record.
+
+## P1 integrity correction
+
+The optimized final validator previously compared the separately supplied `verified` object with the selection's validated `verified` object using equality alone. Equality can ignore the plan integrity field and treats values such as `False` and `0` as equal. A distinct invalid state could therefore pass after its outer digest was recomputed. The validator now reuses the selection's validated state only when both references are identical; otherwise it independently validates `self.verified` before comparing them. Final materialization and deterministic recomputation are retained without rebuilding the complete publication pipeline.
+
+Three regression cases use distinct equality-equivalent verified states and recomputed outer digests: a valid copy is accepted; a corrupted plan integrity digest and an invalid Boolean temperature are rejected. Against `dc86e03` the two invalid cases failed to raise; with the correction all three passed. The repeat HARD-02 offline replay took **31.113s** for publication and response construction, excluding setup (1.698s), with the same business digest `8c637b6e530f4a2b46ba409ee7998566a46caa098930b642cf388e0678dfedbf`. Relative to the original 295.782s baseline this single run is **89.48% faster**; it remains a local measurement and does not establish end-to-end service latency.
+
+The targeted final-publication, response-builder and temporal-eligibility suites passed **57 tests**, including tampering and resolver mutation checks (`uv run --locked --extra test pytest -x -q tests/integration/test_grouped_final_publication.py tests/integration/test_grouped_response_builder.py tests/unit/services/test_grouped_temporal_eligibility.py`). No inference or fresh holdout access was performed.
