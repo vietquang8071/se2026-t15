@@ -96,7 +96,7 @@ Nhóm này phụ trách Next.js, NestJS App API và PostgreSQL của ứng dụn
   Đã triển khai worker PostgreSQL, retry, xác minh Contract v1 và lưu biên bản theo revision. Đã xác minh offline TEMPORAL và fixture bốn module. Nghiệm thu staging còn mở. [Handoff APP-08](app-08-handoff.md).
 - [ ] **APP-09 · API — Bảo vệ playback theo chủ sở hữu.** Cần `APP-05`, `AUD-01`. Proxy media nguồn và `Range`. Tài khoản khác nhận `404` ngay cả khi biết URL.
   Đã triển khai và kiểm tra offline byte range, quyền sở hữu và hết hạn. AUD-01 đã bàn giao qua PR #53. Còn nghiệm thu staging. [Bằng chứng và lệnh kiểm tra](app-audio-integration.md).
-- [ ] **APP-10 · Web — Hiển thị tiến độ, transcript và biên bản.** Cần `APP-04`, `APP-06`, `APP-07`, `APP-08`, `APP-09`, `AUD-03`. Người dùng mở phiên từ workspace đã đăng nhập, tải file, theo dõi job, thử lại khi phù hợp, xem speaker và `needs_review`, hiển thị bốn business blocks (hai module thật trước, hai module fixture trong phát triển; không trình bày mock như kết quả thật), bấm dẫn nguồn để mở segment và tua audio. Có trạng thái rỗng, đang chạy và lỗi.
+- [x] **APP-10 · Web — Hiển thị tiến độ, transcript và biên bản.** Workspace xác thực hỗ trợ tải bản ghi, theo dõi và khôi phục lượt xử lý, chỉnh sửa transcript theo revision và mở đoạn nguồn từ biên bản đã lưu. Đã kiểm thử offline với hai module TEMPORAL, fixture Contract v1 bốn module và tua WAV/MP4. Nghiệm thu staging theo APP-15. [Bàn giao APP-10](app-10-handoff.md).
 
 ### Tuần 3 — Tìm xuyên phiên, responsive và bàn giao
 

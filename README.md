@@ -57,16 +57,14 @@ or CIDRs. The ingress must sanitize forwarding
 headers. See the [App pilot API contract](docs/app-pilot-api.md#4-cấu-hình-local-và-staging).
 
 Open `/sign-up` to register with the pilot code or `/sign-in` to start a session.
-The workspace lists meetings for the signed-in account and links to saved
-metadata at `/meetings/{id}`. The sample audio and minutes screens are at
-`/demo`. See the [frontend README](apps/web/README.md) for build configuration
-and browser tests.
+The workspace lists the signed-in account’s meetings. Open `/meetings/{id}`
+to upload a recording, track processing, review and edit the transcript, and
+read persisted minutes with links to the original recording. The standalone
+sample remains available at `/demo`.
 
-The signed-in workspace currently handles meeting metadata. Upload, processing,
-transcript revision, and playback endpoints are available through the App API.
-The App API can generate and expose persisted minutes with the internal LLM worker configured. The source-linked workspace is planned. See [APP-08 setup and minutes API](docs/app-08-handoff.md).
-See the [integration baseline](docs/app-integration-reconciliation.md) and
-[App–Audio setup](docs/app-audio-integration.md) for current capabilities and test evidence.
+Configure the separate Audio and LLM services through the App API environment.
+See the [frontend README](apps/web/README.md), [App–Audio setup](docs/app-audio-integration.md),
+[APP-08 worker setup](docs/app-08-handoff.md), and [APP-10 handoff](docs/app-10-handoff.md).
 
 ## Common commands
 
@@ -101,6 +99,7 @@ pnpm --filter @meeting-minutes/api test:http
 ```
 
 Run browser tests with the same disposable database after the HTTP suite.
+Install FFmpeg and FFprobe to generate the browser’s playable test fixtures.
 Use `pnpm --filter @meeting-minutes/web test` for Web unit tests.
 
 ```sh
