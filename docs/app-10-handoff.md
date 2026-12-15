@@ -128,6 +128,53 @@ Earlier iterations encountered these setup and fixture failures:
 - One `pnpm typecheck` run exited 2 with TS7006 on the mocked fetch path.
   The test fixture now types that parameter.
 
+## Corrective review
+
+Reviewed commit `d9a05a8e2162cd607cfae7fcec02deb691b4e424`. The four initial
+Playwright regressions ran against the reviewed implementation with the real App
+API, disposable PostgreSQL and controlled fake upstreams.
+`pnpm --filter @meeting-minutes/web test:e2e --grep corrective` exited 1
+with four failures.
+
+| Finding | Reproduction on the reviewed commit | Correction and coverage |
+| --- | --- | --- |
+| P2 · Upload recovery | Audio returned `UPLOAD_BUSY`. The App returned 503 and the attachment read was `absent`, but the browser upload button remained disabled after the cooldown. | An additive rejection marker distinguishes a confirmed pre-creation 503. The browser reads the attachment, preserves the chosen file and retention, and enables an explicit retry after a confirmed rejection, `absent` and any cooldown. Regression tests cover temporary rejection, preserved selections, one asset after explicit retry, a retained ambiguous reservation, an ambiguous absent read, and a committed upload with a lost response. |
+| P2 · Latest revision | After opening R1 as historical and creating R2 through the API, selecting **Mới nhất** displayed cached R1. | Explicit latest navigation fetches through App and refreshes history. The cache accepts only newer observations. Tests cover a delayed R1 after R2, a failed latest read, preservation of an open R1 editor draft, and pinned evidence that still opens R1. |
+| P2 · Retained minutes | After an initial `MINUTES_NOT_READY`, the test let the worker persist minutes then expired the source before the browser saw processing completion. Minutes remained unavailable in the page. | Manual refresh is available after a not-ready response. Completion and confirmed source loss independently trigger a minutes read, and an existing result stays visible during revalidation. The test verifies automatic recovery after expiry, disabled evidence controls, visible metadata, one extraction call and one processing mutation. |
+| P3 · Client clock | The fixture advanced browser time by 48 hours. The App still reported `attached`, but the browser removed playback. | The App projects the remaining source lifetime in `expires_in_ms`. The browser uses a monotonic deadline to schedule a single revalidation and also checks on focus or resume. If the deadline passes while App is unavailable, the source view is temporarily hidden. Server-confirmed loss clears source state and aborts any outstanding attachment read. Tests cover skew, temporary unavailability, bounded revalidation, and an older successful response delivered after confirmation. |
+
+`POST /api/meetings/{id}/audio` keeps its error status and code. A confirmed
+pre-creation 503 includes `upload_rejected: true`. If Audio supplies a valid
+`Retry-After` in seconds or as an HTTP date, App forwards the delay in seconds.
+`GET /api/meetings/{id}/audio` now includes `expires_in_ms` for attached and
+expired sources. Both changes are additive. The database, reservation checks,
+and public minutes and transcript contracts retain their existing shapes.
+See the [App pilot API contract](app-pilot-api.md).
+
+Corrective validation used the existing disposable `meeting_minutes_app10_test`
+database and browser fixtures. Existing CI jobs discover the new cases.
+
+| Command | Exit | Result |
+| --- | --- | --- |
+| `pnpm build` | 0 | Four workspace packages |
+| `pnpm lint` | 0 | Four workspace packages |
+| `pnpm typecheck` | 0 | Four workspace packages |
+| `pnpm --filter @meeting-minutes/web test` | 0 | 20 passed |
+| `pnpm --filter @meeting-minutes/api test:http` | 0 | 59 passed |
+| `pnpm --filter @meeting-minutes/audio test:app-integration` | 0 | 1 passed |
+| `pnpm --filter @meeting-minutes/web test:e2e` | 0 | 19 passed, including 8 corrective scenarios |
+| `git diff --check` | 0 | Clean |
+
+The first development typecheck exited 2 because the attachment refresh promise
+inferred `void` in its error branch. The branch now explicitly returns
+`undefined`. The first corrected browser run passed its seven scenarios.
+
+An unresolved upload reservation can still require operator reconciliation.
+When a lost response leaves the outcome ambiguous, the status-check action
+remains available even if the App has yet to see a reservation. If the source
+cannot be verified at the server-derived deadline, source access resumes on a
+successful status check. Persisted minutes and metadata remain readable.
+
 ## Remaining staging acceptance
 
 Verify real Audio and LLM credentials and ingress configuration, a representative
