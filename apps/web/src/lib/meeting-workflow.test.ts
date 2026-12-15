@@ -19,26 +19,30 @@ import {
 
 test("multipart upload uses browser boundary and propagates cancellation and error metadata", async (t) => {
   const signal = new AbortController();
-  t.mock.method(globalThis, "fetch", async (path, init: RequestInit) => {
-    assert.equal(path, "/api/meetings/owned/audio");
-    const request = new Request(`http://localhost${path}`, init);
-    assert.match(
-      request.headers.get("Content-Type") ?? "",
-      /^multipart\/form-data; boundary=/,
-    );
-    const body = await request.formData();
-    assert.equal(body.get("retention_days"), "60");
-    assert.equal(await (body.get("file") as File).text(), "test");
-    assert.equal(init.credentials, "same-origin");
-    assert.equal(init.redirect, "error");
-    assert.equal(init.cache, "no-store");
-    signal.abort();
-    assert.equal(request.signal.aborted, true);
-    return Response.json(
-      { code: "SERVICE_UNAVAILABLE" },
-      { status: 503, headers: { "Retry-After": "2" } },
-    );
-  });
+  t.mock.method(
+    globalThis,
+    "fetch",
+    async (path: string, init: RequestInit) => {
+      assert.equal(path, "/api/meetings/owned/audio");
+      const request = new Request(`http://localhost${path}`, init);
+      assert.match(
+        request.headers.get("Content-Type") ?? "",
+        /^multipart\/form-data; boundary=/,
+      );
+      const body = await request.formData();
+      assert.equal(body.get("retention_days"), "60");
+      assert.equal(await (body.get("file") as File).text(), "test");
+      assert.equal(init.credentials, "same-origin");
+      assert.equal(init.redirect, "error");
+      assert.equal(init.cache, "no-store");
+      signal.abort();
+      assert.equal(request.signal.aborted, true);
+      return Response.json(
+        { code: "SERVICE_UNAVAILABLE" },
+        { status: 503, headers: { "Retry-After": "2" } },
+      );
+    },
+  );
   await assert.rejects(
     meetingApi("owned").upload(
       new File(["test"], "audio.wav"),
