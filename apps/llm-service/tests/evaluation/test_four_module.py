@@ -819,6 +819,216 @@ def test_live_failed_stage_is_persisted_without_retry(tmp_path, monkeypatch):
     assert call['actual_cost_usd'] == 0.05 and not call['stage_completed']
 
 
+@pytest.mark.parametrize(('phase', 'prefix', 'failed_stage'), [
+    ('grouped', [], 'group_a'),
+    ('grouped', [A], 'group_b'),
+    ('grouped', [A, B], 'verification'),
+    ('combined', [], 'combined_extraction'),
+    ('combined', [A | B], 'verification'),
+    ('probes', [], 'verification'),
+])
+def test_live_truncation_isolated_to_case(tmp_path, monkeypatch, phase, prefix, failed_stage):
+    mark_live_test_revision_clean(monkeypatch)
+    settings = live_settings()
+    evidence = capability_attestation(phase)
+    freeze, jobs = plan(phase, execution_mode='live', settings=settings,
+        capability_sha256=fingerprint(evidence), evidence_version='metadata-v1')
+    auth = live_authorization(freeze, evidence, max_cases=2, max_generations=6)
+    calls = []
+    def handler(request):
+        calls.append(request)
+        index = len(calls) - 1
+        if index < len(prefix):
+            return live_http_response(prefix[index])
+        if index == len(prefix):
+            response = json.loads(live_http_response('ignored', cost=0.05).content)
+            response['choices'][0]['finish_reason'] = 'length'
+            return httpx.Response(200, json=response)
+        return live_http_response('not-json')
+    folder = asyncio.run(run(tmp_path/'results', freeze, jobs, auth, settings=settings,
+        capability_evidence=evidence, transport_factory=lambda: httpx.MockTransport(handler),
+        replay_dir=tmp_path/'replay'))
+    _, records = restore(folder)
+    first, second = list(records.values())[:2]
+    assert first['outcome'] == 'failed' and first['error'] == 'PROVIDER_FAILURE' and first['response'] is None
+    assert first['calls'][-1]['stage'] == failed_stage
+    assert first['calls'][-1]['actual_cost_usd'] == 0.05
+    assert first['calls'][-1]['finish_category'] == 'length'
+    assert second['outcome'] == 'failed' and len(second['calls']) == 1
+    assert len(calls) == len(prefix) + 2
+
+
+@pytest.mark.parametrize(('cost', 'model', 'spend_limit', 'max_generations'), [
+    (None, MODEL, 10, 6), (0.30, MODEL, 10, 6), (0.05, 'other/model', 10, 6),
+    (0.05, MODEL, 0.27, 6), (0.05, MODEL, 10, 3),
+])
+def test_truncation_does_not_bypass_live_guards(tmp_path, monkeypatch, cost, model, spend_limit, max_generations):
+    mark_live_test_revision_clean(monkeypatch)
+    settings = live_settings()
+    evidence = capability_attestation('grouped')
+    freeze, jobs = plan('grouped', execution_mode='live', settings=settings,
+        capability_sha256=fingerprint(evidence), evidence_version='metadata-v1')
+    auth = live_authorization(freeze, evidence, max_cases=2, max_generations=max_generations,
+                              spend_limit_usd=spend_limit)
+    calls = []
+    def handler(request):
+        calls.append(request)
+        response = json.loads(live_http_response('ignored', cost=cost, model=model).content)
+        response['choices'][0]['finish_reason'] = 'length'
+        return httpx.Response(200, json=response)
+    folder = asyncio.run(run(tmp_path/'results', freeze, jobs, auth, settings=settings,
+        capability_evidence=evidence, transport_factory=lambda: httpx.MockTransport(handler),
+        replay_dir=tmp_path/'replay'))
+    _, records = restore(folder)
+    first, second = list(records.values())[:2]
+    assert first['response'] is None and first['outcome'] in ('failed', 'authorization_stopped')
+    if model == MODEL:
+        assert first['outcome'] == 'failed'
+    assert len(first['calls']) == 1 and first['calls'][0]['actual_cost_usd'] == cost
+    assert second['outcome'] == 'not_attempted' and len(calls) == 1
+
+
+@pytest.mark.parametrize('phase', ['grouped', 'combined', 'probes'])
+def test_scripted_truncation_continues_without_retry(tmp_path, phase):
+    freeze, jobs = plan(phase)
+    names = list(jobs)
+    scripts = {name: [] for name in names}
+    scripts[names[0]] = [result({}) | {'finish_reason': 'length'}]
+    scripts[names[1]] = [result({}) | {'content': 'not-json'}]
+    folder = asyncio.run(run(tmp_path, freeze, jobs,
+        authorization(freeze, max_cases=2, max_generations=6), scripts))
+    _, records = restore(folder)
+    assert records[names[0]]['outcome'] == 'failed' and records[names[0]]['response'] is None
+    assert records[names[0]]['calls'][0]['provider_truncated'] is True
+    assert records[names[1]]['outcome'] == 'failed' and len(records[names[1]]['calls']) == 1
+
+
+def test_length_in_provider_error_envelope_does_not_enable_continuation(tmp_path, monkeypatch):
+    mark_live_test_revision_clean(monkeypatch)
+    settings = live_settings()
+    evidence = capability_attestation('probes')
+    freeze, jobs = plan('probes', execution_mode='live', settings=settings,
+        capability_sha256=fingerprint(evidence), evidence_version='metadata-v1')
+    calls = []
+    def handler(request):
+        calls.append(request)
+        response = json.loads(live_http_response('ignored').content)
+        response['choices'][0]['finish_reason'] = 'length'
+        response['error'] = {'message': 'failure'}
+        return httpx.Response(200, json=response)
+    folder = asyncio.run(run(tmp_path/'results', freeze, jobs,
+        live_authorization(freeze, evidence, max_cases=2, max_generations=2), settings=settings,
+        capability_evidence=evidence, transport_factory=lambda: httpx.MockTransport(handler),
+        replay_dir=tmp_path/'replay'))
+    _, records = restore(folder)
+    first, second = list(records.values())[:2]
+    assert first['outcome'] == 'failed' and first['error'] == 'PROVIDER_FAILURE'
+    assert first['calls'][0].get('provider_truncated') is not True
+    assert second['outcome'] == 'not_attempted' and len(calls) == 1
+
+
+def test_truncation_without_http_completion_stops_phase(tmp_path, monkeypatch):
+    from app.providers.errors import ProviderTruncatedResponseError
+    from app.providers.models import ProviderObservations
+    mark_live_test_revision_clean(monkeypatch)
+    settings = live_settings()
+    evidence = capability_attestation('probes')
+    freeze, jobs = plan('probes', execution_mode='live', settings=settings,
+        capability_sha256=fingerprint(evidence), evidence_version='metadata-v1')
+    calls = []
+    def handler(request):
+        calls.append(request)
+        raise ProviderTruncatedResponseError(observations=ProviderObservations(
+            returned_model_id=MODEL, actual_cost_usd=0.05, finish_category='length'))
+    folder = asyncio.run(run(tmp_path/'results', freeze, jobs,
+        live_authorization(freeze, evidence, max_cases=2, max_generations=2), settings=settings,
+        capability_evidence=evidence, transport_factory=lambda: httpx.MockTransport(handler),
+        replay_dir=tmp_path/'replay'))
+    _, records = restore(folder)
+    first, second = list(records.values())[:2]
+    assert first['outcome'] == 'failed' and first['calls'][0]['http_status'] is None
+    assert second['outcome'] == 'not_attempted' and len(calls) == 1
+
+
+def test_configuration_drift_after_truncation_stops_phase(tmp_path, monkeypatch):
+    mark_live_test_revision_clean(monkeypatch)
+    settings = live_settings()
+    evidence = capability_attestation('probes')
+    freeze, jobs = plan('probes', execution_mode='live', settings=settings,
+        capability_sha256=fingerprint(evidence), evidence_version='metadata-v1')
+    calls = []
+    def handler(request):
+        calls.append(request)
+        settings.openrouter_verifier_max_output_tokens = 10000
+        response = json.loads(live_http_response('ignored').content)
+        response['choices'][0]['finish_reason'] = 'length'
+        return httpx.Response(200, json=response)
+    folder = asyncio.run(run(tmp_path/'results', freeze, jobs,
+        live_authorization(freeze, evidence, max_cases=2, max_generations=2), settings=settings,
+        capability_evidence=evidence, transport_factory=lambda: httpx.MockTransport(handler),
+        replay_dir=tmp_path/'replay'))
+    _, records = restore(folder)
+    first, second = list(records.values())[:2]
+    assert first['outcome'] == 'failed' and first['error'] == 'PROVIDER_FAILURE'
+    assert second['outcome'] == 'not_attempted' and len(calls) == 1
+
+
+def test_unexpected_execution_error_stops_phase(tmp_path, monkeypatch):
+    mark_live_test_revision_clean(monkeypatch)
+    settings = live_settings()
+    evidence = capability_attestation('combined')
+    freeze, jobs = plan('combined', execution_mode='live', settings=settings,
+        capability_sha256=fingerprint(evidence), evidence_version='metadata-v1')
+    calls = []
+    def handler(request):
+        calls.append(request)
+        return live_http_response(A | B)
+    def fail(*_args):
+        raise RuntimeError('internal failure')
+    monkeypatch.setattr('evaluation.four_module_runtime.prepare', fail)
+    folder = asyncio.run(run(tmp_path/'results', freeze, jobs,
+        live_authorization(freeze, evidence, max_cases=2, max_generations=4), settings=settings,
+        capability_evidence=evidence, transport_factory=lambda: httpx.MockTransport(handler),
+        replay_dir=tmp_path/'replay'))
+    _, records = restore(folder)
+    first, second = list(records.values())[:2]
+    assert first['outcome'] == 'failed' and first['error'] == 'RuntimeError'
+    assert second['outcome'] == 'not_attempted' and len(calls) == 1
+
+
+def test_truncated_probe_can_be_followed_by_completed_probe(tmp_path, monkeypatch):
+    from evaluation.four_module_probes import expected_claims
+    mark_live_test_revision_clean(monkeypatch)
+    settings = live_settings()
+    evidence = capability_attestation('probes')
+    freeze, jobs = plan('probes', execution_mode='live', settings=settings,
+        capability_sha256=fingerprint(evidence), evidence_version='metadata-v1')
+    names = list(jobs)
+    labels, relations = jobs[names[1]][2]
+    claims = expected_claims(names[1], labels)
+    checks = [dict(claim_id=key, status=value['expected_status'],
+                   reason=(value['accepted_reasons'] or [None])[0],
+                   reference_kind=value['reference_kind'], temporal_orientation=value['temporal_orientation'])
+              for key, value in claims.items()]
+    edges = [dict(kind=kind, left_claim_id=left, right_claim_id=right)
+             for kind, left, right, present in relations if present]
+    calls = []
+    def handler(request):
+        calls.append(request)
+        if len(calls) == 1:
+            response = json.loads(live_http_response('ignored').content)
+            response['choices'][0]['finish_reason'] = 'length'
+            return httpx.Response(200, json=response)
+        return live_http_response(dict(checks=checks, relationships=edges))
+    folder = asyncio.run(run(tmp_path/'results', freeze, jobs,
+        live_authorization(freeze, evidence, max_cases=2, max_generations=2), settings=settings,
+        capability_evidence=evidence, transport_factory=lambda: httpx.MockTransport(handler),
+        replay_dir=tmp_path/'replay'))
+    _, records = restore(folder)
+    assert records[names[0]]['outcome'] == 'failed' and records[names[0]]['response'] is None
+    assert records[names[1]]['outcome'] == 'completed' and len(calls) == 2
+
+
 @pytest.mark.parametrize('violation_stage', [1, 3])
 def test_live_cost_bound_violation_stops_future_calls_and_is_recorded(tmp_path, monkeypatch, violation_stage):
     mark_live_test_revision_clean(monkeypatch)

@@ -43,6 +43,8 @@ Both score and report recompute the same deterministic JSON from stored evidence
 
 SP-01–06 replace mandatory tokenizer, framing and per-stage byte bounds with automatically persisted provider metadata and operational evidence. Advertised metadata is not proof of endpoint behavior. Live evaluation remains sequential, explicitly authorized, without retry or fallback, and keeps complete inputs. Unknown incurred cost, exceeded cost bound or insufficient budget stops further calls. The runner cannot impose a provider billing hard cap.
 
+Explicit provider truncation fails the current request without retry or partial publication. Grouped, Combined and probe phases may continue to the next authorized case only after a completed transport with known cost and the expected model; runtime, capability, cost-bound, spending and invocation guards remain in force. Unknown failures and incomplete transport stop the phase.
+
 Use a clean committed revision, a restricted evaluation account, and private paths outside the repository. Configure the approved model, JSON mode, temperature, caps and 90/300-second timeouts in an external environment file. Preflight does not generate content:
 
 For the next separately authorized smoke after the Group A reasoning truncation, set `OPENROUTER_REASONING_EFFORT=low` in that private environment. The optional setting defaults to unset, preserving provider behavior. When configured, the adapter sends `reasoning.effort`; the effective value is bound to runtime and generation identities and saved per invocation. Metadata must advertise reasoning support. A changed setting requires a new runtime, evidence, plan and authorization; do not reuse the consumed smoke authorization. `low` does not guarantee completion or quality.

@@ -3973,9 +3973,12 @@ Proposed flags: `--authorize-phase`, `--max-cases`, `--max-generations`, `--spen
 | Missing/invalid authorization, invalid dataset/freeze | Stop before calls |
 | Runtime/profile mismatch or credential/configuration failure | Stop |
 | Terminal infrastructure failure | Stop, remaining `not_attempted` |
+| Explicit provider truncation in evaluation | Record the request as failed, retain cost and telemetry; continue to the next authorized case only when transport completed, the returned model matches, cost is known and all runtime, capability, budget and authorization guards permit it. No retry or partial publication. |
 | Individual semantic/structured-output failure | Record failed; may continue authorized cases if infrastructure valid |
 | Spend/call limit reached | Stop, retain partial run |
 | Holdout quality failure | Preserve frozen report; no tuning/relabeling as unseen |
+
+This evaluation-only truncation policy applies to Grouped, Combined and verifier probes. Unknown provider failures, incomplete transport, unavailable cost or model identity, exceeded attested bounds, runtime drift and exhausted limits stop further calls. Production fail-fast behavior and public error mappings remain unchanged.
 
 Attempted failures distinct from not-attempted. Reruns separately authorized with exact provenance, never overwrite original failure. Exclusive writes outside repository, e.g.:
 

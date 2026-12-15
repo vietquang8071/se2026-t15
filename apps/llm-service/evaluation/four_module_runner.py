@@ -18,6 +18,7 @@ from uuid import uuid4
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, PositiveInt, model_validator
 
 from app.core.config import Settings
+from app.parsing.candidates import CandidateParseError
 from app.providers.openrouter import _endpoint_and_key
 from app.schemas.response import ExtractionResponse, validate_response_for_request
 from app.services.grouped_planning import GROUPED_DEVELOPMENT_MODULES, FOUR_MODULE_PROFILE
@@ -481,12 +482,20 @@ async def run(root, freeze, jobs, auth, scripts=None, *, settings=None,
                 ledger.stopped = True
             except Exception as exc:
                 error = getattr(exc, 'code', type(exc).__name__)
-                outcome = 'authorization_stopped' if ledger.stopped else 'failed'
+                last = script.calls[-1] if script.calls else {}
+                identified_truncation = error == 'PROVIDER_FAILURE' and last.get('provider_truncated') is True
+                outcome = 'failed' if identified_truncation or not ledger.stopped else 'authorization_stopped'
+                truncation = (identified_truncation
+                              and last.get('finish_category') == 'length' and last.get('transport_completed') is True
+                              and last.get('actual_cost_usd') is not None
+                              and (last.get('returned_model_id') if mode == 'live' else last.get('model_id')) == MODEL
+                              and (mode != 'live' or last.get('http_status') == 200))
                 if ledger.incompatible or (script.calls and not script.calls[-1]['transport_completed']):
                     ledger.stopped = True
-                if error in ('PROVIDER_CONFIGURATION_ERROR','PROVIDER_RATE_LIMIT','PROVIDER_TIMEOUT',
-                             'PROVIDER_FAILURE','PROVIDER_UNAVAILABLE','INTERNAL_ERROR',
-                             'REQUEST_TIMEOUT','TimeoutError') or not script.calls:
+                candidate_failure = (isinstance(exc, CandidateParseError) and exc.category in
+                                     ('invalid_json', 'duplicate_keys', 'invalid_root', 'schema_violation', 'request_mask_mismatch'))
+                if (not script.calls or (not truncation and not candidate_failure
+                        and error not in ('INVALID_STRUCTURED_OUTPUT', 'UNVERIFIED_EVIDENCE'))):
                     ledger.stopped = True
         metadata = trace.get('executed_stages') or ()
         for i, call in enumerate(script.calls):

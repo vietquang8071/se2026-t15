@@ -14,6 +14,7 @@ from app.prompts.registry import PromptRegistry
 from app.prompts.renderer import PromptRenderer
 from app.providers.models import ProviderMessage, ProviderRequest, ProviderResult
 from app.providers.openrouter import OpenRouterAdapter
+from app.providers.errors import ProviderError, ProviderTruncatedResponseError
 from app.schemas.candidates import GROUP_MODULES
 from app.services.factory import create_grouped_extraction_service
 from app.services.grouped_aggregation import GroupedSourceAggregator
@@ -144,6 +145,8 @@ class Script:
                     transport_completed=getattr(error, 'http_status', None) is not None or observations is not None,
                     provider_seconds=monotonic() - self.stage_start,
                     completed_at=datetime.now(timezone.utc).isoformat())
+        if isinstance(error, ProviderTruncatedResponseError):
+            call['provider_truncated'] = True
         self._check_cost_bound(call)
 
     def _check_cost_bound(self, call):
@@ -184,6 +187,13 @@ class Script:
             if result.model_id != MODEL:
                 self.ledger.incompatible = True
                 raise ValueError('Unexpected scripted model.')
+            try:
+                model, usage, finish, *_ = _observe_result(result)
+                _validate_result(result, model, usage, finish)
+            except ProviderTruncatedResponseError:
+                call['provider_truncated'] = True
+            except ProviderError:
+                pass
             return result
         finally:
             call.update(provider_seconds=monotonic()-start, completed_at=datetime.now(timezone.utc).isoformat())
