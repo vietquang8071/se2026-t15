@@ -175,6 +175,43 @@ remains available even if the App has yet to see a reservation. If the source
 cannot be verified at the server-derived deadline, source access resumes on a
 successful status check. Persisted minutes and metadata remain readable.
 
+## Corrective review round 2
+
+Reviewed commit `b3cc3d304d7caf15bb3638268f414139fa97eac3`. The baseline
+command `pnpm --filter @meeting-minutes/web test:e2e --grep 'round 2'` exited 1
+with two failures against the real App API, disposable PostgreSQL and the
+existing fake upstreams.
+
+| Scenario | Baseline evidence | Correction and regression coverage |
+| --- | --- | --- |
+| A · Delayed active response | A Playwright DOM observer recorded visible transcript content and enabled evidence controls after an attached response crossed its adjusted deadline. | A missing or exhausted lifetime keeps source access provisional. The browser test advances the monotonic clock, releases the delayed response, and checks DOM changes through the verification interval for playback, transcript and evidence exposure. A fresh active read restores access and preserves the editor draft. An authoritative expired read clears the transcript and draft and keeps minutes and meeting metadata available. |
+| B · Verification fails after upload | App returned 201 and persisted one active asset. A subsequent attachment read returned 503, and the browser rendered one audio element with no verified lifetime. | A successful upload switches to attachment verification. Source access begins only after the attachment read supplies a positive remaining lifetime. The browser test restores the real endpoint through the verification retry and asserts a single upload request and a single asset. |
+
+Positive server-derived lifetimes schedule the next deadline check. If a
+response arrives with an exhausted lifetime, an explicit status check or the
+existing resume events can initiate a fresh read. This keeps verification
+from looping on zero-lifetime responses. Authoritative source loss still
+aborts any outstanding attachment read and removes source content. The
+upload and attachment response contracts are unchanged.
+
+The two focused regressions passed after the fix. The full checks use
+`meeting_minutes_app10_test`. Existing CI jobs discover both browser cases.
+
+| Command | Exit | Result |
+| --- | --- | --- |
+| `pnpm build` | 0 | Four workspace packages |
+| `pnpm lint` | 0 | Four workspace packages |
+| `pnpm typecheck` | 0 | Four workspace packages |
+| `pnpm --filter @meeting-minutes/web test` | 0 | 20 passed |
+| `pnpm --filter @meeting-minutes/api test:http` | 0 | 59 passed |
+| `pnpm --filter @meeting-minutes/audio test:app-integration` | 0 | 1 passed |
+| `pnpm --filter @meeting-minutes/web test:e2e` | 0 | 21 passed, including both round 2 scenarios |
+| `git diff --check` | 0 | Clean |
+
+If attachment verification stays unavailable, a committed recording stays
+provisional until a successful read. Meeting metadata and saved minutes remain
+available during that period.
+
 ## Remaining staging acceptance
 
 Verify real Audio and LLM credentials and ingress configuration, a representative
