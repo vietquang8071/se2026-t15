@@ -714,3 +714,172 @@ test("corrective upload does not unlock an ambiguous absent observation", async 
   await expect(page.getByLabel("Bản ghi", { exact: true })).toBeDisabled();
   expect(attempts).toBe(1);
 });
+
+test("round 2 delayed active responses never reopen a provisionally hidden source", async ({
+  page,
+}) => {
+  await page.clock.install();
+  const id = await openMeeting(page);
+  await complete(page);
+  const summary = page.getByRole("heading", { name: "Tóm tắt cuộc họp" });
+  const transcript = page.getByRole("heading", { name: "Bản chép lời" });
+  const evidence = page.getByRole("button", { name: "Nguồn seg-a1" }).first();
+  const draft = page.getByLabel("Lời thoại");
+  await expect(summary).toBeVisible();
+  await page.getByRole("button", { name: "Chỉnh sửa bản chép lời" }).click();
+  await draft.fill("Bản nháp trong lúc xác minh");
+
+  const endpoint = `/api/meetings/${id}/audio`;
+  const path = `**${endpoint}`;
+  const focus = () =>
+    page.evaluate(() => window.dispatchEvent(new Event("focus")));
+
+  for (const next of ["fresh", "expired"]) {
+    const shortLifetime = page.waitForResponse((response) =>
+      response.url().endsWith(endpoint),
+    );
+    await page.route(
+      path,
+      async (route) => {
+        const response = await route.fetch();
+        await route.fulfill({
+          response,
+          json: { ...(await response.json()), expires_in_ms: 1000 },
+        });
+      },
+      { times: 1 },
+    );
+    await focus();
+    await shortLifetime;
+
+    const held = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    await page.route(
+      path,
+      async (route) => {
+        const response = await route.fetch();
+        const attachment = await response.json();
+        held.resolve();
+        await release.promise;
+        await route
+          .fulfill({
+            response,
+            json: { ...attachment, expires_in_ms: 1000 },
+          })
+          .catch(() => {});
+      },
+      { times: 1 },
+    );
+    const delayed = page.waitForResponse((response) =>
+      response.url().endsWith(endpoint),
+    );
+    await focus();
+    await held.promise;
+    await page.clock.runFor(1500);
+    await expect(transcript).toBeHidden();
+    await expect(page.locator("audio")).toHaveCount(0);
+    await expect(evidence).toBeDisabled();
+    // Record every DOM commit so an intermediate remount cannot escape a final-state assertion.
+    const observation = await page.evaluateHandle(() => {
+      const root = document.querySelector(".meeting-workspace")!;
+      const exposures: string[] = [];
+      const inspect = () => {
+        if (root.querySelector("audio, video")) exposures.push("playback");
+        const segment = root.querySelector('[data-segment-id="seg-a1"]');
+        if (segment?.getClientRects().length) exposures.push("transcript");
+        const source = [...root.querySelectorAll("button")].find(
+          (button) => button.textContent?.trim() === "Nguồn seg-a1",
+        );
+        if (source && !source.disabled) exposures.push("evidence");
+      };
+      const observer = new MutationObserver(inspect);
+      observer.observe(root, {
+        subtree: true,
+        childList: true,
+        attributes: true,
+      });
+      return { observer, exposures };
+    });
+    release.resolve();
+    await delayed;
+    await page.clock.runFor(1250);
+    expect(
+      await observation.evaluate(({ observer, exposures }) => {
+        observer.disconnect();
+        return exposures;
+      }),
+    ).toEqual([]);
+    await observation.dispose();
+    await expect(transcript).toBeHidden();
+    await expect(evidence).toBeDisabled();
+    await expect(summary).toBeVisible();
+
+    if (next === "expired") runFixture("expire-source", id);
+    await page.getByRole("button", { name: "Kiểm tra tệp đính kèm" }).click();
+    if (next === "fresh") {
+      await expect(page.locator("audio")).toBeVisible();
+      await expect(evidence).toBeEnabled();
+      await expect(draft).toHaveValue("Bản nháp trong lúc xác minh");
+    } else {
+      await expect(
+        page.getByText("Bản ghi và bản chép lời đã hết hạn."),
+      ).toBeVisible();
+      await expect(page.locator('[data-segment-id="seg-a1"]')).toHaveCount(0);
+      await expect(draft).toHaveCount(0);
+      await expect(page.locator("audio")).toHaveCount(0);
+      await expect(evidence).toBeDisabled();
+      await expect(summary).toBeVisible();
+      await expect(
+        page.getByRole("heading", { name: "Planning" }),
+      ).toBeVisible();
+    }
+  }
+});
+
+test("round 2 committed upload stays provisional until its lifetime is verified", async ({
+  page,
+}) => {
+  const id = await openMeeting(page);
+  const file = `lifetime-${id}.wav`;
+  const endpoint = `/api/meetings/${id}/audio`;
+  await expect(
+    page.getByRole("button", { name: "Tải lên", exact: true }),
+  ).toBeVisible();
+  let posts = 0;
+  await page.route(`**${endpoint}`, (route) => {
+    if (route.request().method() === "POST") {
+      posts++;
+      return route.continue();
+    }
+    return route.fulfill({
+      status: 503,
+      json: { code: "SERVICE_UNAVAILABLE" },
+    });
+  });
+  await upload(page, "wav", file);
+  expect((await stats({ file })).assets).toBe(1);
+  const attachment = await (await page.request.get(endpoint)).json();
+  expect(attachment.status).toBe("attached");
+  expect(attachment.expires_in_ms).toBeGreaterThan(0);
+  await expect(
+    page.getByText("Không thể kiểm tra tệp đính kèm."),
+  ).toBeVisible();
+  await expect(page.locator("audio")).toHaveCount(0);
+  const processing = page.getByRole("button", { name: "Bắt đầu xử lý" });
+  await expect(processing).toBeHidden();
+  await expect(
+    page.getByRole("button", { name: "Tải lên", exact: true }),
+  ).toHaveCount(0);
+  await page.unroute(`**${endpoint}`);
+  const verified = page.waitForResponse(
+    (response) =>
+      response.url().endsWith(endpoint) &&
+      response.request().method() === "GET",
+  );
+  await page.getByRole("button", { name: "Kiểm tra lại" }).click();
+  expect((await (await verified).json()).expires_in_ms).toBeGreaterThan(0);
+  await expect(page.locator("audio")).toBeVisible();
+  await expect(processing).toBeEnabled();
+  expect(posts).toBe(1);
+  expect((await stats({ file })).assets).toBe(1);
+});

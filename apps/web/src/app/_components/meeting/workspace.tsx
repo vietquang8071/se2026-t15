@@ -500,20 +500,20 @@ export default function MeetingWorkspace({ id }: { id: string }) {
       .then((data) => {
         if (controller.signal.aborted || sourceUnavailable.current) return;
         const wasAttached = knownAttachment.current?.status === "attached";
+        const lifetime =
+          data.status === "attached" ? data.expires_in_ms : undefined;
+        const remaining =
+          typeof lifetime === "number" && Number.isFinite(lifetime)
+            ? Math.max(0, lifetime - (performance.now() - started))
+            : 0;
         const snapshot =
-          data.status === "attached" && data.expires_in_ms !== undefined
-            ? {
-                ...data,
-                expires_in_ms: Math.max(
-                  0,
-                  data.expires_in_ms - (performance.now() - started),
-                ),
-              }
+          data.status === "attached"
+            ? { ...data, expires_in_ms: remaining }
             : data;
         knownAttachment.current = snapshot;
         setAttachment(snapshot);
         setMessage("");
-        setVerifyingSource(false);
+        setVerifyingSource(data.status === "attached" && remaining === 0);
         if (data.status === "expired")
           loseSource(workflowMessage("AUDIO_EXPIRED", ""));
         else if (wasAttached && data.status !== "attached")
@@ -538,6 +538,7 @@ export default function MeetingWorkspace({ id }: { id: string }) {
       pending.current?.controller.abort();
       pending.current = null;
       knownAttachment.current = data;
+      setVerifyingSource(true);
       setAttachment(data);
       setMessage("");
       void refresh();
@@ -566,7 +567,7 @@ export default function MeetingWorkspace({ id }: { id: string }) {
     if (attachment?.status !== "attached" || lost) return;
     const remaining = attachment.expires_in_ms;
     let timer: ReturnType<typeof setTimeout>;
-    if (remaining !== undefined) {
+    if (remaining !== undefined && remaining > 0) {
       const deadline = performance.now() + remaining;
       function revalidateAtDeadline() {
         const delay = deadline - performance.now();
@@ -582,7 +583,7 @@ export default function MeetingWorkspace({ id }: { id: string }) {
       }
       timer = setTimeout(
         revalidateAtDeadline,
-        Math.min(Math.max(remaining, 1000), 2_147_483_647),
+        Math.min(remaining, 2_147_483_647),
       );
     }
     function resume() {
@@ -600,7 +601,8 @@ export default function MeetingWorkspace({ id }: { id: string }) {
   }, [attachment, lost, refresh]);
 
   const attached = attachment?.status === "attached" && !lost;
-  const available = attached && !verifyingSource;
+  const available =
+    attached && !verifyingSource && (attachment.expires_in_ms ?? 0) > 0;
   return (
     <div className="meeting-workspace">
       {!attachment && !message && <p role="status">Đang kiểm tra bản ghi…</p>}
@@ -629,7 +631,14 @@ export default function MeetingWorkspace({ id }: { id: string }) {
         <p role="status">{lost || "Bản ghi và bản chép lời đã hết hạn."}</p>
       )}
       {verifyingSource && (
-        <p role="status">Đang xác minh bản ghi còn khả dụng.</p>
+        <div>
+          <p role="status">Đang xác minh bản ghi còn khả dụng.</p>
+          {!message && (
+            <button type="button" onClick={refresh}>
+              Kiểm tra tệp đính kèm
+            </button>
+          )}
+        </div>
       )}
       {attached && (
         <SourceWorkspace
@@ -639,7 +648,7 @@ export default function MeetingWorkspace({ id }: { id: string }) {
           onError={onError}
           onLatest={setLatest}
           onCompleted={setCompleted}
-          verifyingSource={verifyingSource}
+          verifyingSource={!available}
         />
       )}
       <MinutesPanel
