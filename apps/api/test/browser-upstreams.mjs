@@ -71,7 +71,9 @@ const offset = Number(
 );
 assert.ok(offset > 0);
 const assets = new Map();
+const busyUploads = new Set();
 const extractionAttempts = new Set();
+const extractionCounts = new Map();
 
 function send(res, status, body, headers = {}) {
   res
@@ -108,6 +110,8 @@ async function handle(req, res) {
   if (url.pathname === "/v1/extractions") {
     assert.equal(req.headers.authorization, "Bearer synthetic-browser-llm");
     const request = JSON.parse(await bytes(req));
+    const meetingId = request.meeting.id;
+    extractionCounts.set(meetingId, (extractionCounts.get(meetingId) ?? 0) + 1);
     if (
       request.meeting.title === "Lịch thử lại" &&
       !extractionAttempts.has(request.request_id)
@@ -145,6 +149,14 @@ async function handle(req, res) {
   }
 
   // Test-only control on an ephemeral loopback port, accessed by the test runner.
+  if (url.pathname === "/stats" && req.method === "GET") {
+    return send(res, 200, {
+      assets: [...assets.values()].filter(
+        ({ name }) => name === url.searchParams.get("file"),
+      ).length,
+      extractions: extractionCounts.get(url.searchParams.get("meeting")) ?? 0,
+    });
+  }
   if (url.pathname === "/control" && req.method === "POST") {
     const item = assets.get(url.searchParams.get("asset"));
     if (!item) return send(res, 404, {});
@@ -173,6 +185,19 @@ async function handle(req, res) {
     const retention_days = Number(form.get("retention_days"));
     const uploaded = Buffer.from(await file.arrayBuffer());
     assert.deepEqual(uploaded, video ? mp4 : wav);
+    if (file.name.startsWith("busy-") && !busyUploads.has(file.name)) {
+      busyUploads.add(file.name);
+      return send(
+        res,
+        429,
+        { error: { code: "UPLOAD_BUSY" } },
+        { "Retry-After": "3" },
+      );
+    }
+    if (file.name === "ambiguous.wav") {
+      req.socket.destroy();
+      return;
+    }
     assets.set(asset, {
       video,
       bytes: uploaded,

@@ -24,19 +24,38 @@ async function openMeeting(page: Page, title = "Planning") {
   return new URL(page.url()).pathname.split("/").at(-1)!;
 }
 
-async function upload(
+function browserFixture() {
+  return JSON.parse(readFileSync(process.env.APP_E2E_FIXTURES!, "utf8"));
+}
+
+async function stats(query: Record<string, string>) {
+  const response = await fetch(
+    `${browserFixture().origin}/stats?${new URLSearchParams(query)}`,
+  );
+  expect(response.ok).toBe(true);
+  return response.json() as Promise<{ assets: number; extractions: number }>;
+}
+
+async function selectMedia(
   page: Page,
   kind: "wav" | "mp4",
   name = `sample.${kind}`,
 ) {
-  const fixture = JSON.parse(
-    readFileSync(process.env.APP_E2E_FIXTURES!, "utf8"),
-  );
+  const fixture = browserFixture();
   await page.getByLabel("Bản ghi", { exact: true }).setInputFiles({
     name,
     mimeType: kind === "wav" ? "audio/wav" : "video/mp4",
     buffer: readFileSync(join(fixture.directory, `sample.${kind}`)),
   });
+  return fixture;
+}
+
+async function upload(
+  page: Page,
+  kind: "wav" | "mp4",
+  name = `sample.${kind}`,
+) {
+  const fixture = await selectMedia(page, kind, name);
   const uploaded = page.waitForResponse(
     (response) =>
       response.url().endsWith("/audio") &&
@@ -303,4 +322,395 @@ test("restores an unsent authorization and observes scheduled extraction without
   await expect(
     page.getByRole("heading", { name: "Tóm tắt cuộc họp" }),
   ).toBeVisible();
+});
+
+test("corrective upload recovers from confirmed busy rejection after cooldown", async ({
+  page,
+}) => {
+  const id = await openMeeting(page);
+  const endpoint = `/api/meetings/${id}/audio`;
+  await page.clock.install();
+  const file = `busy-${id}.wav`;
+  await selectMedia(page, "wav", file);
+  await page
+    .getByRole("combobox", { name: "Thời gian lưu" })
+    .selectOption("60");
+  let posts = 0;
+  page.on("request", (request) => {
+    if (request.url().endsWith(endpoint) && request.method() === "POST")
+      posts++;
+  });
+  const button = page.getByRole("button", { name: "Tải lên", exact: true });
+  const rejected = page.waitForResponse(
+    (response) =>
+      response.url().endsWith(endpoint) &&
+      response.request().method() === "POST",
+  );
+  await button.click();
+  expect((await rejected).status()).toBe(503);
+  await expect(button).toBeDisabled();
+  expect((await (await page.request.get(endpoint)).json()).status).toBe(
+    "absent",
+  );
+  expect(posts).toBe(1);
+  expect((await stats({ file })).assets).toBe(0);
+  await expect(
+    page.getByText("Đang chờ hết thời gian tạm nghỉ của dịch vụ."),
+  ).toBeVisible();
+  await page.clock.runFor(3100);
+  await expect(button).toBeEnabled();
+  await expect(
+    page.getByRole("combobox", { name: "Thời gian lưu" }),
+  ).toHaveValue("60");
+  expect(posts).toBe(1);
+  const accepted = page.waitForResponse(
+    (response) =>
+      response.url().endsWith(endpoint) &&
+      response.request().method() === "POST",
+  );
+  await button.click();
+  expect((await accepted).status()).toBe(201);
+  expect(posts).toBe(2);
+  expect((await stats({ file })).assets).toBe(1);
+  await expect(
+    page.getByRole("button", { name: "Bắt đầu xử lý" }),
+  ).toBeVisible();
+});
+
+async function complete(page: Page) {
+  const control = await upload(page, "wav");
+  await page.getByRole("button", { name: "Bắt đầu xử lý" }).click();
+  await expect(page.getByText("Phiên âm · Đang xử lý · 29%")).toBeVisible();
+  await control("completed");
+}
+
+test("corrective latest navigation revalidates while evidence stays pinned", async ({
+  page,
+}) => {
+  const id = await openMeeting(page);
+  await complete(page);
+  const evidence = page.getByRole("button", { name: "Nguồn seg-a1" }).first();
+  await page.getByRole("button", { name: "Chỉnh sửa bản chép lời" }).click();
+  await page.getByLabel("Lời thoại").fill("Giữ bản nháp R1");
+  await evidence.click();
+  await expect(
+    page.getByText("Phiên bản 1 · Chỉ đọc", { exact: false }),
+  ).toBeVisible();
+  const endpoint = `/api/meetings/${id}/transcript`;
+  const current = await (await page.request.get(endpoint)).json();
+  const edited = await page.request.post(`${endpoint}/revisions`, {
+    headers: { Origin: new URL(page.url()).origin },
+    data: {
+      base_revision_id: current.revision_id,
+      segment_edits: [{ segment_id: "seg-a1", text: "Sửa từ máy khác" }],
+    },
+  });
+  expect(edited.status()).toBe(201);
+  const selector = page.getByRole("combobox", {
+    name: "Phiên bản",
+    exact: true,
+  });
+  await selector.selectOption("");
+  await expect(
+    page.getByText("Phiên bản 2 · Mới nhất", { exact: false }),
+  ).toBeVisible();
+  await expect(page.getByText("Sửa từ máy khác")).toBeVisible();
+  await expect(page.getByLabel("Lời thoại")).toHaveValue("Giữ bản nháp R1");
+  await expect(page.getByText("Đang sửa phiên bản 1.")).toBeVisible();
+  await expect(
+    selector.locator("option").filter({ hasText: "Phiên bản 2" }),
+  ).toHaveCount(1);
+  await evidence.click();
+  await expect(
+    page.getByText("Phiên bản 1 · Chỉ đọc", { exact: false }),
+  ).toBeVisible();
+  await page.route(
+    `**${endpoint}`,
+    (route) =>
+      route.fulfill({ status: 503, json: { code: "SERVICE_UNAVAILABLE" } }),
+    { times: 1 },
+  );
+  await selector.selectOption("");
+  await expect(
+    page.getByText("Dịch vụ tạm thời không khả dụng."),
+  ).toBeVisible();
+  await expect(
+    page.getByText("Phiên bản 1 · Chỉ đọc", { exact: false }),
+  ).toBeVisible();
+  const oldRequest = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  await page.route(
+    `**${endpoint}`,
+    async (route) => {
+      oldRequest.resolve();
+      await release.promise;
+      await route.fulfill({ json: current });
+    },
+    { times: 1 },
+  );
+  await selector.selectOption("");
+  await oldRequest.promise;
+  await expect(page.getByText("Đang mở phiên bản nguồn…")).toBeVisible();
+  release.resolve();
+  await expect(
+    page.getByText("Phiên bản 2 · Mới nhất", { exact: false }),
+  ).toBeVisible();
+  await expect(page.getByText("Sửa từ máy khác")).toBeVisible();
+
+  await evidence.click();
+  await expect(
+    page.getByText("Phiên bản 1 · Chỉ đọc", { exact: false }),
+  ).toBeVisible();
+});
+
+test("corrective minutes recover when source expires before a completion observation", async ({
+  page,
+}) => {
+  const id = await openMeeting(page);
+  const endpoint = `/api/meetings/${id}`;
+  await expect(page.getByText("Biên bản chưa sẵn sàng.")).toBeVisible();
+  const stillPending = page.waitForResponse((response) =>
+    response.url().endsWith("/minutes"),
+  );
+  await page.getByRole("button", { name: "Tải lại biên bản" }).click();
+  expect((await stillPending).status()).toBe(409);
+  await expect(page.getByText("Biên bản chưa sẵn sàng.")).toBeVisible();
+  let mutations = 0;
+  page.on("request", (request) => {
+    if (request.method() === "POST" && request.url().includes("/processing"))
+      mutations++;
+  });
+  const control = await upload(page, "wav");
+  await page.getByRole("button", { name: "Bắt đầu xử lý" }).click();
+  await expect(page.getByText("Phiên âm · Đang xử lý · 29%")).toBeVisible();
+  await page.route(`**${endpoint}/processing`, (route) => route.abort());
+  await control("completed");
+  expect((await page.request.get(`${endpoint}/processing`)).ok()).toBe(true);
+  await expect
+    .poll(async () => (await page.request.get(`${endpoint}/minutes`)).status())
+    .toBe(200);
+  runFixture("expire-source", id);
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await expect(
+    page.getByText("Bản ghi và bản chép lời đã hết hạn."),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Tóm tắt cuộc họp" }),
+  ).toBeVisible();
+  await expect(page.locator("audio")).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Bản chép lời" })).toHaveCount(
+    0,
+  );
+  await expect(page.getByRole("heading", { name: "Planning" })).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Nguồn seg-a1" }).first(),
+  ).toBeDisabled();
+  expect(mutations).toBe(1);
+  expect((await stats({ meeting: id })).extractions).toBe(1);
+});
+
+test("corrective source stays active when the client clock is ahead", async ({
+  page,
+}) => {
+  const id = await openMeeting(page);
+  await page.clock.setSystemTime(Date.now() + 48 * 60 * 60 * 1000);
+  await upload(page, "wav");
+  expect(
+    (await (await page.request.get(`/api/meetings/${id}/audio`)).json()).status,
+  ).toBe("attached");
+  await expect(page.locator("audio")).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Bắt đầu xử lý" }),
+  ).toBeVisible();
+});
+
+test("corrective upload reconciles an ambiguous reservation without replay", async ({
+  page,
+}) => {
+  const id = await openMeeting(page);
+  const endpoint = `/api/meetings/${id}/audio`;
+  await selectMedia(page, "wav", "ambiguous.wav");
+  let uploads = 0;
+  page.on("request", (request) => {
+    if (request.url().endsWith(endpoint) && request.method() === "POST")
+      uploads++;
+  });
+  await page.getByRole("button", { name: "Tải lên", exact: true }).click();
+  await expect(page.getByText("Đang chờ xác nhận tệp tải lên.")).toBeVisible();
+  const checked = page.waitForResponse((response) =>
+    response.url().endsWith(endpoint),
+  );
+  await page.getByRole("button", { name: "Kiểm tra tệp đính kèm" }).click();
+  expect(await (await checked).json()).toEqual({ status: "reserved" });
+  await expect(
+    page.getByRole("button", { name: "Tải lên", exact: true }),
+  ).toHaveCount(0);
+  expect(uploads).toBe(1);
+  const duplicate = await page.request.post(endpoint, {
+    headers: { Origin: new URL(page.url()).origin },
+    multipart: {
+      retention_days: "30",
+      file: {
+        name: "duplicate.wav",
+        mimeType: "audio/wav",
+        buffer: Buffer.from("duplicate"),
+      },
+    },
+  });
+  expect(duplicate.status()).toBe(409);
+  expect((await duplicate.json()).code).toBe("AUDIO_ALREADY_ATTACHED");
+});
+
+test("corrective upload restores an attachment even when its response is lost", async ({
+  page,
+}) => {
+  const id = await openMeeting(page);
+  const endpoint = `/api/meetings/${id}/audio`;
+  const committed = Promise.withResolvers<number>();
+  await page.route(`**${endpoint}`, async (route) => {
+    if (route.request().method() !== "POST") return route.continue();
+    const result = await route.fetch();
+    await route.abort();
+    committed.resolve(result.status());
+  });
+  const file = `lost-${id}.wav`;
+  await selectMedia(page, "wav", file);
+  await page.getByRole("button", { name: "Tải lên", exact: true }).click();
+  expect(await committed.promise).toBe(201);
+  expect((await stats({ file })).assets).toBe(1);
+  await expect(
+    page.getByRole("button", { name: "Bắt đầu xử lý" }),
+  ).toBeVisible();
+  expect((await (await page.request.get(endpoint)).json()).status).toBe(
+    "attached",
+  );
+});
+
+test("corrective provisional expiry hides source and stale success cannot restore confirmed expiry", async ({
+  page,
+}) => {
+  await page.clock.install();
+  const id = await openMeeting(page);
+  await complete(page);
+  const summary = page.getByRole("heading", { name: "Tóm tắt cuộc họp" });
+  await expect(summary).toBeVisible();
+  await expect(
+    page.getByText("Phiên bản 1 · Mới nhất", { exact: false }),
+  ).toBeVisible();
+  await page.clock.setSystemTime(Date.now() + 48 * 60 * 60 * 1000);
+  const path = `**/api/meetings/${id}/audio`;
+  const focus = () =>
+    page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  const shortLifetime = page.waitForResponse((response) =>
+    response.url().endsWith("/audio"),
+  );
+  await page.route(
+    path,
+    async (route) => {
+      const response = await route.fetch();
+      await route.fulfill({
+        response,
+        json: { ...(await response.json()), expires_in_ms: 1000 },
+      });
+    },
+    { times: 1 },
+  );
+  await focus();
+  await shortLifetime;
+  const unavailable = page.waitForResponse(
+    (response) =>
+      response.url().endsWith("/audio") && response.status() === 503,
+  );
+  let checks = 0;
+  page.on("request", (request) => {
+    if (request.url().endsWith("/audio") && request.method() === "GET")
+      checks++;
+  });
+  await page.route(
+    path,
+    (route) =>
+      route.fulfill({ status: 503, json: { code: "SERVICE_UNAVAILABLE" } }),
+    { times: 1 },
+  );
+  await page.clock.runFor(1200);
+  await unavailable;
+  await expect(
+    page.getByText("Không thể kiểm tra tệp đính kèm."),
+  ).toBeVisible();
+  await expect(page.locator("audio")).toHaveCount(0);
+  await expect(
+    page.getByRole("heading", { name: "Bản chép lời" }),
+  ).toBeHidden();
+  await expect(summary).toBeVisible();
+  await page.clock.runFor(3000);
+  expect(checks).toBe(1);
+  await focus();
+  await expect(page.locator("audio")).toBeVisible();
+
+  const snapshot = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  const delivered = Promise.withResolvers<void>();
+  await page.route(
+    path,
+    async (route) => {
+      const response = await route.fetch();
+      snapshot.resolve();
+      await release.promise;
+      await route.fulfill({ response }).catch(() => {});
+      delivered.resolve();
+    },
+    { times: 1 },
+  );
+  try {
+    await focus();
+    await snapshot.promise;
+    runFixture("expire-source", id);
+    const retained = page.waitForResponse(
+      (response) =>
+        response.url().endsWith("/minutes") && response.status() === 200,
+    );
+    await page.getByRole("button", { name: "Nguồn seg-a1" }).first().click();
+    await expect(
+      page.getByText("Bản ghi và bản chép lời đã hết hạn."),
+    ).toBeVisible();
+    await retained;
+  } finally {
+    release.resolve();
+  }
+  await delivered.promise;
+  await expect(page.locator("audio")).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Bản chép lời" })).toHaveCount(
+    0,
+  );
+  await expect(
+    page.getByRole("button", { name: "Nguồn seg-a1" }).first(),
+  ).toBeDisabled();
+  await expect(summary).toBeVisible();
+});
+
+test("corrective upload does not unlock an ambiguous absent observation", async ({
+  page,
+}) => {
+  const id = await openMeeting(page);
+  const path = `**/api/meetings/${id}/audio`;
+  let attempts = 0;
+  await page.route(path, (route) => {
+    if (route.request().method() !== "POST") return route.continue();
+    attempts++;
+    return route.abort();
+  });
+  await selectMedia(page, "wav");
+  await page.getByRole("button", { name: "Tải lên", exact: true }).click();
+  const check = page.getByRole("button", { name: "Kiểm tra tệp đính kèm" });
+  await expect(check).toBeEnabled();
+  const absent = page.waitForResponse((response) =>
+    response.url().endsWith("/audio"),
+  );
+  await check.click();
+  expect(await (await absent).json()).toEqual({ status: "absent" });
+  await expect(
+    page.getByRole("button", { name: "Tải lên", exact: true }),
+  ).toBeDisabled();
+  await expect(page.getByLabel("Bản ghi", { exact: true })).toBeDisabled();
+  expect(attempts).toBe(1);
 });
