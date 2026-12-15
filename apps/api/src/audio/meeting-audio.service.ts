@@ -9,6 +9,7 @@ import { PrismaService } from "../prisma.service.js";
 import {
   AmbiguousUploadError,
   AudioClient,
+  ConfirmedUploadRejection,
   unavailable,
 } from "./audio-client.js";
 import { receiveUpload } from "./upload-input.js";
@@ -33,12 +34,11 @@ export class MeetingAudioService {
     if (!asset) return { status: "absent" as const };
     if (!asset.audioId || !asset.expiresAt)
       return { status: "reserved" as const };
+    const expiresIn = Math.max(0, asset.expiresAt.getTime() - Date.now());
     return {
-      status:
-        asset.expiresAt <= new Date()
-          ? ("expired" as const)
-          : ("attached" as const),
+      status: expiresIn === 0 ? ("expired" as const) : ("attached" as const),
       expires_at: asset.expiresAt.toISOString(),
+      expires_in_ms: expiresIn,
       retention_days: asset.retentionDays,
     };
   }
@@ -69,7 +69,7 @@ export class MeetingAudioService {
       new AppError(409, "AUDIO_ALREADY_ATTACHED", "Meeting đã có tệp audio.");
     if (await table.findUnique({ where: { meetingId } })) throw duplicate();
 
-    if (this.staging >= 2) throw unavailable();
+    if (this.staging >= 2) throw new ConfirmedUploadRejection();
     this.staging++;
     let directory: string | undefined;
     try {

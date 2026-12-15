@@ -27,6 +27,7 @@ test(
     const expiry = "2027-01-08T00:00:00.000Z";
     const received = [];
     let rejection;
+    let retryAfter = "2";
     let failPersistenceFor;
     let deletions = 0;
     const temporary = await mkdtemp(join(tmpdir(), "app-upload-fixture-"));
@@ -65,7 +66,7 @@ test(
       if (rejection === "UPLOAD_BUSY") {
         res.writeHead(429, {
           "Content-Type": "application/json",
-          "Retry-After": "2",
+          "Retry-After": retryAfter,
         });
         res.end(JSON.stringify({ error: { code: rejection } }));
         return;
@@ -246,11 +247,9 @@ test(
     for (const code of ["TIMEOUT", "CONNECTION", "MALFORMED"]) {
       rejection = code;
       const meetingId = await newMeeting();
-      await expectError(
-        await upload(cookie, "60", { meetingId }),
-        503,
-        "SERVICE_UNAVAILABLE",
-      );
+      const ambiguous = await upload(cookie, "60", { meetingId });
+      assert.equal((await ambiguous.clone().json()).upload_rejected, undefined);
+      await expectError(ambiguous, 503, "SERVICE_UNAVAILABLE");
       assert.deepEqual(await (await attachment(cookie, meetingId)).json(), {
         status: "reserved",
       });
@@ -317,11 +316,18 @@ test(
     rejection = "UPLOAD_BUSY";
     const busy = await upload(cookie);
     assert.equal(busy.headers.get("Retry-After"), "2");
+    assert.equal((await busy.clone().json()).upload_rejected, true);
     await expectError(busy, 503, "SERVICE_UNAVAILABLE");
     assert.equal(
       await db.meetingAudio.findUnique({ where: { meetingId: id } }),
       null,
     );
+    retryAfter = new Date(Date.now() + 10_000).toUTCString();
+    const busyWithDate = await upload(cookie);
+    const seconds = Number(busyWithDate.headers.get("Retry-After"));
+    assert.ok(seconds > 0 && seconds <= 10);
+    assert.equal((await busyWithDate.clone().json()).upload_rejected, true);
+    await expectError(busyWithDate, 503, "SERVICE_UNAVAILABLE");
     rejection = undefined;
     received.length = 0;
     const responses = await Promise.all([upload(cookie), upload(cookie)]);
@@ -350,10 +356,15 @@ test(
     assert.equal(saved.expiresAt.toISOString(), expiry);
     assert.equal(received.length, 1);
     const projection = { expires_at: expiry, retention_days: 60 };
-    assert.deepEqual(await (await attachment(cookie)).json(), {
+    const active = await (await attachment(cookie)).json();
+    assert.deepEqual(active, {
       status: "attached",
       ...projection,
+      expires_in_ms: active.expires_in_ms,
     });
+    assert.ok(
+      Math.abs(active.expires_in_ms - (Date.parse(expiry) - Date.now())) < 2000,
+    );
     await db.meetingAudio.update({
       where: { meetingId: id },
       data: { expiresAt: new Date(0) },
@@ -362,6 +373,7 @@ test(
       ...projection,
       status: "expired",
       expires_at: new Date(0).toISOString(),
+      expires_in_ms: 0,
     });
     await expectError(await attachment(outsider), 404, "MEETING_NOT_FOUND");
   },
