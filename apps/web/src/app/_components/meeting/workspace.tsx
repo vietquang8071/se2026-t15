@@ -1,0 +1,527 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  meetingApi,
+  type Attachment,
+  type Minutes,
+  type RevisionInfo,
+  type Segment,
+  type Transcript,
+} from "@/lib/meeting-api";
+import {
+  errorCode,
+  resolveSegment,
+  retryAllowed,
+  sourceGone,
+  workflowMessage,
+  type SourceTarget,
+} from "@/lib/meeting-workflow";
+import { redirectIfSignedOut } from "../account-workspace";
+import { MediaUpload, SourceMediaPlayer, type Seek } from "./media";
+import { MinutesViewer } from "./minutes";
+import { TranscriptEditor, TranscriptViewer } from "./transcript";
+import { useProcessing } from "./use-processing";
+
+type Api = ReturnType<typeof meetingApi>;
+
+function ProcessingPanel({
+  state,
+}: {
+  state: ReturnType<typeof useProcessing>;
+}) {
+  const { job, ready, message, busy, paused, cooling } = state;
+  return (
+    <section>
+      <h2>Tiến độ xử lý</h2>
+      {job && (
+        <div role="status">
+          <p>
+            {job.stage === "transcription" ? "Phiên âm" : "Tạo biên bản"} ·{" "}
+            {
+              {
+                queued: "Đang chờ",
+                running: "Đang xử lý",
+                completed: "Hoàn tất",
+                failed: "Thất bại",
+              }[job.status]
+            }{" "}
+            · {job.progress}%
+          </p>
+          <progress aria-label="Tiến độ xử lý" max={100} value={job.progress} />
+          {job.error && (
+            <p>
+              {workflowMessage(
+                job.error.code,
+                job.stage === "extraction"
+                  ? "Không thể tạo biên bản."
+                  : "Không thể phiên âm bản ghi.",
+              )}
+            </p>
+          )}
+        </div>
+      )}
+      {message && <p role="alert">{message}</p>}
+      {cooling && (
+        <p role="status">Đang chờ hết thời gian tạm nghỉ của dịch vụ.</p>
+      )}
+      {busy && <p role="status">Đang gửi yêu cầu xử lý…</p>}
+      {!ready && !message && !busy && (
+        <p role="status">Đang kiểm tra tiến độ…</p>
+      )}
+      {ready && (!job || job.recovery_available || retryAllowed(job)) && (
+        <button
+          type="button"
+          disabled={busy || cooling}
+          onClick={() => state.dispatch(retryAllowed(job))}
+        >
+          {job?.recovery_available
+            ? "Khôi phục yêu cầu xử lý"
+            : job
+              ? "Thử phiên âm lại"
+              : "Bắt đầu xử lý"}
+        </button>
+      )}
+      {paused && (
+        <button type="button" disabled={cooling} onClick={state.refresh}>
+          Kiểm tra lại tiến độ
+        </button>
+      )}
+    </section>
+  );
+}
+
+function MinutesPanel({
+  api,
+  completed,
+  latest,
+  available,
+  navigate,
+}: {
+  api: Api;
+  completed: boolean;
+  latest?: string;
+  available: boolean;
+  navigate: (target: SourceTarget) => void;
+}) {
+  const [minutes, setMinutes] = useState<Minutes>();
+  const [attempt, setAttempt] = useState(0);
+  const [error, setError] = useState("");
+  const [canReload, setCanReload] = useState(false);
+  useEffect(() => {
+    const request = new AbortController();
+    api
+      .minutes(request.signal)
+      .then((data) => {
+        if (!request.signal.aborted) {
+          setMinutes(data);
+          setError("");
+          setCanReload(false);
+        }
+      })
+      .catch((failure) => {
+        if (request.signal.aborted || redirectIfSignedOut(failure)) return;
+        setError(
+          workflowMessage(errorCode(failure), "Không thể tải biên bản."),
+        );
+        setCanReload(errorCode(failure) !== "MINUTES_NOT_READY" || completed);
+      });
+    return () => request.abort();
+  }, [api, attempt, completed]);
+  return (
+    <section className="pilot-card">
+      <h2>Biên bản</h2>
+      {minutes ? (
+        <MinutesViewer
+          minutes={minutes}
+          latest={latest}
+          available={available}
+          navigate={navigate}
+        />
+      ) : (
+        <p role="status">{error || "Đang tải biên bản…"}</p>
+      )}
+      {canReload && (
+        <button type="button" onClick={() => setAttempt((value) => value + 1)}>
+          Tải lại biên bản
+        </button>
+      )}
+    </section>
+  );
+}
+
+function SourceWorkspace({
+  api,
+  meetingId,
+  onError,
+  onLatest,
+  onCompleted,
+  target,
+}: {
+  api: Api;
+  meetingId: string;
+  onError: (error: unknown) => boolean;
+  onLatest: (id: string) => void;
+  onCompleted: (completed: boolean) => void;
+  target: SourceTarget | null;
+}) {
+  const processing = useProcessing(api, onError);
+  const job = processing.job;
+  const [latest, setLatest] = useState<Transcript>();
+  const [historical, setHistorical] = useState<Transcript>();
+  const [revisions, setRevisions] = useState<RevisionInfo[]>([]);
+  const [selection, setSelection] = useState("");
+  const [segmentId, setSegmentId] = useState<string>();
+  const [active, setActive] = useState<string>();
+  const [seek, setSeek] = useState<Seek | null>(null);
+  const [editing, setEditing] = useState<Transcript>();
+  const [message, setMessage] = useState("");
+  const [sourceMessage, setSourceMessage] = useState("");
+  const [reload, setReload] = useState(0);
+  const [loading, setLoading] = useState(false);
+  const [navigation, setNavigation] = useState<{
+    revision: string;
+    target?: SourceTarget;
+  }>();
+  const handled = useRef<SourceTarget | null>(null);
+  const transcript = historical ?? latest;
+  const stage = job?.stage;
+  const status = job?.status;
+  const noSpeech = job?.error?.code === "NO_SPEECH";
+
+  useEffect(() => {
+    onCompleted(status === "completed");
+  }, [status, onCompleted]);
+
+  useEffect(() => {
+    if (!processing.ready || !status || (stage !== "extraction" && !noSpeech))
+      return;
+    const request = new AbortController();
+    api
+      .transcript(request.signal)
+      .then((revision) => {
+        if (request.signal.aborted) return;
+        setLatest((previous) =>
+          !previous || revision.revision_number >= previous.revision_number
+            ? revision
+            : previous,
+        );
+        setMessage("");
+      })
+      .catch((error) => {
+        if (
+          !request.signal.aborted &&
+          !redirectIfSignedOut(error) &&
+          !onError(error)
+        )
+          setMessage(
+            workflowMessage(errorCode(error), "Không thể tải bản chép lời."),
+          );
+      });
+    return () => request.abort();
+  }, [api, noSpeech, onError, processing.ready, reload, stage, status]);
+
+  useEffect(() => {
+    if (!latest) return;
+    onLatest(latest.revision_id);
+    const request = new AbortController();
+    api
+      .revisions(request.signal)
+      .then(({ items }) => {
+        if (!request.signal.aborted) setRevisions(items);
+      })
+      .catch((error) => {
+        if (
+          !request.signal.aborted &&
+          !redirectIfSignedOut(error) &&
+          !onError(error)
+        )
+          setSourceMessage("Không thể tải danh sách phiên bản.");
+      });
+    return () => request.abort();
+  }, [api, latest, onError, onLatest]);
+
+  const jump = useCallback((segment: Segment) => {
+    setSegmentId(segment.id);
+    setSeek({ seconds: segment.start });
+  }, []);
+
+  useEffect(() => {
+    if (!target || target.meetingId !== meetingId || handled.current === target)
+      return;
+    handled.current = target;
+    setNavigation({ revision: target.revisionId, target });
+  }, [meetingId, target]);
+
+  useEffect(() => {
+    if (!navigation) return;
+    const request = new AbortController();
+    async function open() {
+      if (!navigation) return;
+      setSourceMessage("");
+      setLoading(true);
+      try {
+        const revision = navigation.revision
+          ? await api.transcript(request.signal, navigation.revision)
+          : undefined;
+        if (request.signal.aborted) return;
+        // An explicit revision remains read-only even if it also happens to be latest.
+        setSelection(navigation.revision);
+        setHistorical(revision);
+        setSegmentId(undefined);
+        setActive(undefined);
+        if (navigation.target && revision) {
+          const segment = resolveSegment(revision, navigation.target);
+          if (segment) jump(segment);
+          else
+            setSourceMessage(
+              "Không tìm thấy đoạn dẫn nguồn trong phiên bản này.",
+            );
+        }
+      } catch (error) {
+        if (
+          !request.signal.aborted &&
+          !redirectIfSignedOut(error) &&
+          !onError(error)
+        )
+          setSourceMessage(
+            workflowMessage(errorCode(error), "Không thể mở phiên bản nguồn."),
+          );
+      } finally {
+        if (!request.signal.aborted) setLoading(false);
+      }
+    }
+    const timer = setTimeout(open, 0);
+    return () => {
+      clearTimeout(timer);
+      request.abort();
+    };
+  }, [api, jump, navigation, onError]);
+
+  const onTime = useCallback(
+    (time: number) => {
+      const segment = transcript?.segments.find(
+        ({ start, end }) => start <= time && time < end,
+      );
+      setActive(segment?.id);
+    },
+    [transcript],
+  );
+
+  return (
+    <>
+      <section className="pilot-card">
+        <SourceMediaPlayer
+          api={api}
+          target={seek}
+          onTime={onTime}
+          onError={onError}
+        />
+        <ProcessingPanel state={processing} />
+      </section>
+      <section className="pilot-card">
+        <h2>Bản chép lời</h2>
+        {sourceMessage && <p role="alert">{sourceMessage}</p>}
+        {loading && <p role="status">Đang mở phiên bản nguồn…</p>}
+        {message && (
+          <>
+            <p role="alert">{message}</p>
+            <button
+              type="button"
+              onClick={() => setReload((value) => value + 1)}
+            >
+              Tải lại bản chép lời
+            </button>
+          </>
+        )}
+        {!transcript && !message && (
+          <p role="status">
+            {noSpeech
+              ? "Không phát hiện lời nói trong bản ghi."
+              : "Bản chép lời chưa sẵn sàng."}
+          </p>
+        )}
+        {(revisions.length > 0 || selection) && (
+          <label>
+            Phiên bản{" "}
+            <select
+              value={selection}
+              onChange={(event) =>
+                setNavigation({ revision: event.target.value })
+              }
+            >
+              <option value="">Mới nhất</option>
+              {revisions.map((revision) => (
+                <option key={revision.revision_id} value={revision.revision_id}>
+                  Phiên bản {revision.revision_number}
+                </option>
+              ))}
+              {historical &&
+                !revisions.some(
+                  ({ revision_id }) => revision_id === historical.revision_id,
+                ) && (
+                  <option value={historical.revision_id}>
+                    Phiên bản {historical.revision_number}
+                  </option>
+                )}
+            </select>
+          </label>
+        )}
+        {transcript && (
+          <>
+            <p>
+              Phiên bản {transcript.revision_number}{" "}
+              {historical ? "· Chỉ đọc" : "· Mới nhất"}{" "}
+              <code>{transcript.revision_id}</code>
+            </p>
+            <TranscriptViewer
+              key={transcript.revision_id}
+              transcript={transcript}
+              active={active}
+              selected={segmentId}
+              seek={jump}
+              clearSelection={() => setSegmentId(undefined)}
+            />
+            {!historical && !editing && transcript.segments.length > 0 && (
+              <button type="button" onClick={() => setEditing(transcript)}>
+                Chỉnh sửa bản chép lời
+              </button>
+            )}
+          </>
+        )}
+        {editing && (
+          <div hidden={!!historical}>
+            <TranscriptEditor
+              api={api}
+              initial={editing}
+              onClose={() => setEditing(undefined)}
+              onLatest={setLatest}
+              onError={onError}
+              onSaved={(next) => {
+                setLatest(next);
+                setEditing(undefined);
+                setNavigation({ revision: "" });
+              }}
+            />
+          </div>
+        )}
+      </section>
+    </>
+  );
+}
+
+export default function MeetingWorkspace({ id }: { id: string }) {
+  const api = useMemo(() => meetingApi(id), [id]);
+  const [attachment, setAttachment] = useState<Attachment>();
+  const [attempt, setAttempt] = useState(0);
+  const [message, setMessage] = useState("");
+  const [lost, setLost] = useState("");
+  const [latest, setLatest] = useState<string>();
+  const [completed, setCompleted] = useState(false);
+  const [target, setTarget] = useState<SourceTarget | null>(null);
+  const refresh = useCallback(() => setAttempt((value) => value + 1), []);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    api
+      .attachment(controller.signal)
+      .then((data) => {
+        if (!controller.signal.aborted) {
+          setAttachment(data);
+          if (data.status === "expired") setTarget(null);
+          setMessage("");
+        }
+      })
+      .catch((error) => {
+        if (!controller.signal.aborted && !redirectIfSignedOut(error))
+          setMessage("Không thể kiểm tra tệp đính kèm.");
+      });
+    return () => controller.abort();
+  }, [api, attempt]);
+
+  const onError = useCallback((error: unknown) => {
+    if (!sourceGone(error)) return false;
+    setLost(workflowMessage(errorCode(error), ""));
+    setTarget(null);
+    return true;
+  }, []);
+
+  useEffect(() => {
+    if (attachment?.status !== "attached") return;
+    const expires = Date.parse(attachment.expires_at);
+    let timer: ReturnType<typeof setTimeout>;
+    function check() {
+      const remaining = expires - Date.now();
+      if (remaining <= 0) {
+        setLost("Bản ghi và bản chép lời đã hết hạn.");
+        setTarget(null);
+      } else {
+        timer = setTimeout(check, Math.min(remaining, 2_147_483_647));
+      }
+    }
+    timer = setTimeout(check, 0);
+    window.addEventListener("focus", checkFocus);
+    function checkFocus() {
+      clearTimeout(timer);
+      check();
+      if (expires > Date.now()) refresh();
+    }
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener("focus", checkFocus);
+    };
+  }, [attachment, refresh]);
+
+  const available = attachment?.status === "attached" && !lost;
+  return (
+    <div className="meeting-workspace">
+      {!attachment && !message && <p role="status">Đang kiểm tra bản ghi…</p>}
+      {message && (
+        <div className="pilot-card">
+          <p role="alert">{message}</p>
+          <button type="button" onClick={refresh}>
+            Kiểm tra lại
+          </button>
+        </div>
+      )}
+      {attachment?.status === "absent" && (
+        <div className="pilot-card">
+          <MediaUpload
+            api={api}
+            refresh={refresh}
+            attached={(data) => {
+              setAttachment(data);
+              setMessage("");
+            }}
+          />
+        </div>
+      )}
+      {attachment?.status === "reserved" && (
+        <section className="pilot-card">
+          <p role="status">Đang chờ xác nhận tệp tải lên.</p>
+          <button type="button" onClick={refresh}>
+            Kiểm tra tệp đính kèm
+          </button>
+        </section>
+      )}
+      {(lost || attachment?.status === "expired") && (
+        <p role="status">{lost || "Bản ghi và bản chép lời đã hết hạn."}</p>
+      )}
+      {available && (
+        <SourceWorkspace
+          api={api}
+          meetingId={id}
+          target={target}
+          onError={onError}
+          onLatest={setLatest}
+          onCompleted={setCompleted}
+        />
+      )}
+      <MinutesPanel
+        api={api}
+        completed={completed}
+        latest={latest}
+        available={!!available}
+        navigate={setTarget}
+      />
+    </div>
+  );
+}

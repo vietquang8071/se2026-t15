@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { AppApiError, connectionMessage, requestApp } from "@/lib/app-api";
 import type { Meeting } from "@/lib/app-api";
 import { redirectIfSignedOut } from "./account-workspace";
+import MeetingWorkspace from "./meeting/workspace";
 import { Button } from "./ui";
 
 type DetailState =
@@ -73,30 +74,33 @@ export default function MeetingDetail({ id }: { id: string }) {
           </Button>
         </div>
       )}
-      {state.type === "ready" && (
-        <article className="pilot-card pilot-detail">
-          <h1 className="page-title">{state.meeting.title}</h1>
-          <dl>
-            <dt>Ngày họp</dt>
-            <dd>
-              <time dateTime={state.meeting.anchor_date}>
-                {state.meeting.anchor_date}
-              </time>
-            </dd>
-            <dt>Người tham gia</dt>
-            <dd>
-              {state.meeting.participants.length ? (
-                <ul>
-                  {state.meeting.participants.map((name, index) => (
-                    <li key={index}>{name}</li>
-                  ))}
-                </ul>
-              ) : (
-                "Chưa có người tham gia."
-              )}
-            </dd>
-          </dl>
-        </article>
+      {state.type === "ready" && state.meeting.id === id && (
+        <>
+          <article className="pilot-card pilot-detail">
+            <h1 className="page-title">{state.meeting.title}</h1>
+            <dl>
+              <dt>Ngày họp</dt>
+              <dd>
+                <time dateTime={state.meeting.anchor_date}>
+                  {state.meeting.anchor_date}
+                </time>
+              </dd>
+              <dt>Người tham gia</dt>
+              <dd>
+                {state.meeting.participants.length ? (
+                  <ul>
+                    {state.meeting.participants.map((name, index) => (
+                      <li key={index}>{name}</li>
+                    ))}
+                  </ul>
+                ) : (
+                  "Chưa có người tham gia."
+                )}
+              </dd>
+            </dl>
+          </article>
+          <MeetingWorkspace key={id} id={id} />
+        </>
       )}
     </>
   );
