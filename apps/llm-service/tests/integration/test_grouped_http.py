@@ -546,6 +546,11 @@ def test_invalid_candidate_output_records_failed_stage_without_candidate_snapsho
     stage = trace.executed_stages[0]
     assert (stage.outcome, stage.error_code, stage.failure_category, stage.finish_category) == (
         'failed', 'INVALID_STRUCTURED_OUTPUT', 'candidate_schema_invalid', 'stop')
+    assert stage.candidate_parse_diagnostic[0] == 'schema_violation'
+    assert stage.candidate_parse_diagnostic[1]
+    from dataclasses import replace
+    with pytest.raises(ValueError):
+        replace(stage, candidate_parse_diagnostic=('invalid_json', ()))
     assert trace.original_candidates is None and trace.claim_inventory is None
     assert trace.terminal_outcome.failure_category == 'candidate_schema_invalid'
 

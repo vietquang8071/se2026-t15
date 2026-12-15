@@ -117,7 +117,7 @@ def _observations(values):
                 values['outcome'], values['error_code'], values.get('finish_category'), values.get('failure_category'),
                 values.get('actual_cost_usd'), values.get('upstream_route'), values.get('artifact_count'),
                 values.get('source_valid_count'), values.get('claim_count'), values.get('relationship_count'),
-                values.get('prompt_input_sha256'))
+                values.get('prompt_input_sha256'), values.get('candidate_parse_diagnostic'))
     return sha256(repr(material).encode('utf-8')).digest()
 
 
@@ -182,6 +182,7 @@ class GenerationStageMetadata:
     claim_count: int | None = None
     relationship_count: int | None = None
     prompt_input_sha256: str | None = None
+    candidate_parse_diagnostic: tuple | None = None
     candidate_binding: bytes | None = field(default=None, repr=False)
     candidate_observation_binding: bytes | None = field(default=None, repr=False)
     plan_binding: bytes = field(default=b'', repr=False)
@@ -275,6 +276,20 @@ class GenerationStageMetadata:
                         or self.upstream_route != observed.upstream_route
                         or self.finish_category != observed.finish_category):
                     raise ValueError()
+            diagnostic = self.candidate_parse_diagnostic
+            if diagnostic is not None:
+                if (self.failure_category != 'candidate_schema_invalid' or type(diagnostic) is not tuple
+                        or len(diagnostic) != 2 or diagnostic[0] not in
+                        ('invalid_json', 'duplicate_keys', 'invalid_root', 'schema_violation', 'request_mask_mismatch', 'other')
+                        or type(diagnostic[1]) is not tuple or len(diagnostic[1]) > 10):
+                    raise ValueError()
+                from app.parsing.candidates import _schema_fields
+                from app.schemas.candidates import GroupACandidate, GroupBCandidate
+                allowed = _schema_fields(GroupACandidate if self.stage == 'group_a' else GroupBCandidate)
+                for path, kind in diagnostic[1]:
+                    if (type(path) is not tuple or len(path) > 8 or any(type(p) is not str or (p != '*' and p not in allowed) for p in path)
+                            or kind not in {'missing', 'extra_forbidden', 'string_type', 'string_too_short', 'list_type', 'model_type', 'literal_error', 'int_type', 'greater_than_equal', 'less_than_equal', 'value_error', 'too_short', 'too_long', 'other'}):
+                        raise ValueError()
             if (type(self.observation_binding) is not bytes or self.observation_binding !=
                     _observations({name: getattr(self, name) for name in self.__dataclass_fields__})):
                 raise ValueError()

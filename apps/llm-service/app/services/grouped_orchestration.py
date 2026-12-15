@@ -308,6 +308,7 @@ class GroupedExtractionOrchestrator:
         source = None
         candidate = None
         observed_candidate = None
+        parse_diagnostic = None
         caught = None
         try:
             result = await ProviderTimeoutBound(self._provider, timeout_seconds=settings.provider_timeout_seconds).generate(provider_request)
@@ -318,7 +319,8 @@ class GroupedExtractionOrchestrator:
             _check_deadline(deadline)
             try:
                 candidate = parse_group_candidate(result.content, plan.request, schema_version=plan.profile.candidate, stage=stage)
-            except CandidateParseError:
+            except CandidateParseError as error:
+                parse_diagnostic = (error.category, error.fields)
                 category, code = 'candidate_schema_invalid', 'INVALID_STRUCTURED_OUTPUT'
                 raise ExtractionServiceError(code=code) from None
             original_json = candidate.model_dump_json()
@@ -387,7 +389,7 @@ class GroupedExtractionOrchestrator:
                 provider_observations=provider_observations,
                 actual_cost_usd=actual_cost, upstream_route=upstream_route,
                 artifact_count=artifact_count, source_valid_count=source_valid_count,
-                prompt_input_sha256=_prompt_input_digest(provider_request))
+                prompt_input_sha256=_prompt_input_digest(provider_request), candidate_parse_diagnostic=parse_diagnostic)
             executed = ExecutedExtractionGroup(source, metadata) if caught is None else None
             if caught is None and asyncio.get_running_loop().time() >= deadline:
                 caught = ExtractionRequestTimeoutError('Request deadline exceeded.')

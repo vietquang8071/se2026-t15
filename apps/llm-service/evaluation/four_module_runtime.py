@@ -7,7 +7,7 @@ from hashlib import sha256
 from time import monotonic
 
 from app.core.config import Settings
-from app.parsing.candidates import parse_group_candidate
+from app.parsing.candidates import CandidateFormatError, CandidateParseError, parse_candidate_object, parse_group_candidate
 from app.parsing.verification import parse_evidence_v15
 from app.prompts.grouped_evidence_renderer import _make_request
 from app.prompts.registry import PromptRegistry
@@ -43,9 +43,9 @@ STAGES = {'grouped': ('group_a','group_b','verification'),
 
 
 def prepare(request, content):
-    data = decode(content)
+    data = parse_candidate_object(content)
     if type(data) is not dict or set(data) != set().union(*GROUP_MODULES.values()):
-        raise ValueError('Expected exactly four candidate keys.')
+        raise CandidateFormatError('Expected exactly four candidate keys.', category='schema_violation')
     plan = GroupedExtractionPlan.prepare(request)
     groups = []
     for stage, keys in GROUP_MODULES.items():
@@ -189,7 +189,7 @@ class Script:
             call.update(provider_seconds=monotonic()-start, completed_at=datetime.now(timezone.utc).isoformat())
 
 
-async def invoke(script, prompt):
+async def invoke(script, prompt, *, candidate=False):
     result = await script.generate(prompt)
     model, usage, finish, *_ = _observe_result(result)
     _validate_result(result, model, usage, finish)
@@ -199,7 +199,7 @@ async def invoke(script, prompt):
     call = script.calls[-1]
     return result.content, EvaluationStage(call['stage'], script.provider_name, model,
         datetime.fromisoformat(call['started_at']), datetime.fromisoformat(call['completed_at']),
-        usage, call['input_sha256'], fingerprint(decode(result.content)))
+        usage, call['input_sha256'], fingerprint(parse_candidate_object(result.content) if candidate else decode(result.content)))
 
 
 async def execute(request, script, runtime, trace, candidate=None):
@@ -225,12 +225,20 @@ async def execute(request, script, runtime, trace, candidate=None):
         return response.model_dump(mode='json')
 
     stages = ()
-    if candidate is None:
-        content, stage = await invoke(script, combined_prompt(request, script.ledger.freeze['runtime']['effective_configuration']['caps']['combined_extraction']))
-        stages = (stage,)
-    else:
-        content = json.dumps(candidate)
-    source = prepare(request, content)
+    try:
+        if candidate is None:
+            content, stage = await invoke(script, combined_prompt(request, script.ledger.freeze['runtime']['effective_configuration']['caps']['combined_extraction']), candidate=True)
+            stages = (stage,)
+        else:
+            content = json.dumps(candidate)
+        source = prepare(request, content)
+    except CandidateParseError as error:
+        diagnostic = {'stage': 'combined_extraction' if candidate is None else 'probe_input',
+                      'category': error.category, 'fields': error.fields}
+        trace['candidate_parse_diagnostic'] = diagnostic
+        if candidate is None and script.calls:
+            script.calls[-1]['candidate_parse_diagnostic'] = diagnostic
+        raise
     if not stages and source.dispositions:
         raise ValueError('Source-invalid probe.')
     if stages:

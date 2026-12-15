@@ -55,6 +55,19 @@ def test_both_groups_require_explicit_hints_and_respect_budgets():
     assert '"actions": []' in result.provider_request.messages[1].content
 
 
+def test_action_temporal_span_instruction_reaches_grouped_and_combined():
+    from evaluation.four_module_runtime import combined_prompt
+    req = request_for(['action_items', 'meeting_summary', 'decision_log', 'open_issues'])
+    plan = GroupedExtractionPlan.prepare(req)
+    bundle = PromptRegistry().get_grouped('extract-v1.2', 'group_a', plan.stages[0][1])
+    grouped = GroupedPromptRenderer(Settings()).render(plan, bundle).provider_request
+    combined = combined_prompt(req)
+    for prompt in (grouped, combined):
+        text = '\n'.join(message.content for message in prompt.messages)
+        assert 'one contiguous verbatim span' in text
+        assert 'rewrite punctuation' in text and 'non-contiguous phrases' in text
+
+
 @pytest.mark.parametrize('modules,stage', [(['action_items'], 'group_a'), (['decision_log'], 'group_a'), (['meeting_summary'], 'group_b')])
 def test_single_group_rendering(modules, stage):
     plan = GroupedExtractionPlan.prepare(request_for(modules))

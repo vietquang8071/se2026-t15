@@ -69,6 +69,32 @@ def test_incorrect_mask_rejected():
         parse_group_candidate(json.dumps(payload_for(A, [])), request_for(['decision_log']), schema_version='candidate-v3', stage='group_a')
 
 
+@pytest.mark.parametrize(('content', 'category'), [
+    ('{', 'invalid_json'), ('[]', 'invalid_root'), ('{"x":1,"x":2}', 'duplicate_keys'),
+    ('{}', 'schema_violation'),
+])
+def test_parse_failure_categories(content, category):
+    with pytest.raises(CandidateFormatError) as error:
+        parse_group_candidate(content, request_for(['decision_log']), schema_version='candidate-v3', stage='group_a')
+    assert error.value.category == category
+
+
+def test_diagnostic_does_not_include_arbitrary_keys_or_values():
+    raw = payload_for(A, ['decision_log'])
+    raw['decision_log'] = [{'decision': 123, 'secret-key': 'private-value'}]
+    with pytest.raises(CandidateFormatError) as error:
+        parse_group_candidate(json.dumps(raw), request_for(['decision_log']), schema_version='candidate-v3', stage='group_a')
+    diagnostic = repr((error.value.category, error.value.fields))
+    assert 'decision' in diagnostic and 'secret-key' not in diagnostic and 'private-value' not in diagnostic
+    assert len(error.value.fields) <= 10
+
+
+def test_mask_failure_category():
+    with pytest.raises(CandidateRequestMismatchError) as error:
+        parse_group_candidate(json.dumps(payload_for(A, [])), request_for(['decision_log']), schema_version='candidate-v3', stage='group_a')
+    assert error.value.category == 'request_mask_mismatch'
+
+
 def test_aggregation_revalidates_and_copies_mutable_data():
     request = request_for(['decision_log'])
     raw = {'decision_log': [{'decision': 'Keep', 'rationale': None, 'alternatives_considered': None, 'source_segment_ids': ['a']}], 'open_issues': None, 'action_items': None}

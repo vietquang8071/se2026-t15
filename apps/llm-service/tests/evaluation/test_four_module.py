@@ -57,6 +57,18 @@ def test_execute(tmp_path, phase, script):
         restore(folder)
 
 
+def test_combined_invalid_json_has_sanitized_trace(tmp_path):
+    freeze, jobs = plan('combined')
+    name = next(iter(jobs))
+    scripts = {key: [result({}) | {'content': '{"private-key":'}] for key in jobs}
+    folder = asyncio.run(run(tmp_path, freeze, jobs, authorization(freeze, max_cases=1), scripts))
+    _, records = restore(folder)
+    diagnostic = records[name]['trace']['candidate_parse_diagnostic']
+    assert diagnostic == {'stage': 'combined_extraction', 'category': 'invalid_json', 'fields': []}
+    assert records[name]['calls'][0]['candidate_parse_diagnostic'] == diagnostic
+    assert 'private-key' not in json.dumps(records[name]['trace'])
+
+
 @pytest.mark.parametrize('limit,cost,calls', [(2,0,0),(3,None,1),(3,1,1)])
 def test_stop(tmp_path,limit,cost,calls):
     freeze,jobs = plan('smoke')
