@@ -6,7 +6,6 @@ import pickle
 
 from app.services.grouped_publication_models import ArtifactDisposition, GroupedMandatoryValidatedExtraction
 from app.services.grouped_temporal import (
-    _action,
     conflicting_deadline_retention_authorized,
     dependency_retention_authorized,
     resolve_verified_temporal,
@@ -52,14 +51,14 @@ class SafeguardedIssue:
     original_candidate_json: str = field(repr=False)
 
 
-def _unsafe_decision_removals(mandatory, source, verdicts, relationships):
+def _unsafe_decision_removals(mandatory, source, source_valid, verdicts, relationships):
     candidates, removals = {}, set()
     for target in mandatory.eligible_target_ids:
         if not target.startswith('decisions['):
             continue
         index = int(target.removeprefix('decisions[').removesuffix(']'))
         position = source.group_a.decision_indexes.index(index)
-        candidate = source.source_valid_candidate.decision_log[position]
+        candidate = source_valid.decision_log[position]
         candidates[target] = candidate
         removals.update(
             f'{target}.{name}'
@@ -95,14 +94,14 @@ def _unsafe_decision_removals(mandatory, source, verdicts, relationships):
     return unsafe
 
 
-def _unsafe_issue_removals(mandatory, source, verdicts, relationships):
+def _unsafe_issue_removals(mandatory, source, source_valid, verdicts, relationships):
     candidates, removals = {}, set()
     for target in mandatory.eligible_target_ids:
         if not target.startswith('issues['):
             continue
         index = int(target.removeprefix('issues[').removesuffix(']'))
         position = source.group_a.issue_indexes.index(index)
-        candidate = source.source_valid_candidate.open_issues[position]
+        candidate = source_valid.open_issues[position]
         candidates[target] = candidate
         removals.update(
             f'{target}.{name}' for name in ('raised_by', 'blocker_severity')
@@ -141,14 +140,16 @@ def _derive(mandatory, resolver):
         raise ValueError()
     mandatory.validate()
     verified = mandatory.verified
-    request = verified.extraction.plan.request
     source = verified.extraction.source_validated
-    all_verdicts = deepcopy(verified.verdicts)
+    request = source.plan.request
+    source_valid = source.source_valid_candidate
+    original = source.original_candidate
+    all_verdicts = deepcopy(verified.validated_output.verdicts)
     verdicts = {v.claim.claim_id: v for v in all_verdicts}
-    relationships = verified.relationships
+    relationships = verified.validated_output.relationships
     decided = {d.target_id: d for d in mandatory.dispositions}
-    unsafe_decisions = _unsafe_decision_removals(mandatory, source, verdicts, relationships)
-    unsafe_issues = _unsafe_issue_removals(mandatory, source, verdicts, relationships)
+    unsafe_decisions = _unsafe_decision_removals(mandatory, source, source_valid, verdicts, relationships)
+    unsafe_issues = _unsafe_issue_removals(mandatory, source, source_valid, verdicts, relationships)
     eligible, actions, decisions, issues = [], [], [], []
     for target in mandatory.eligible_target_ids:
         if target.startswith('decisions['):
@@ -159,7 +160,7 @@ def _derive(mandatory, resolver):
                 continue
             index = int(target.removeprefix('decisions[').removesuffix(']'))
             position = source.group_a.decision_indexes.index(index)
-            candidate = source.source_valid_candidate.decision_log[position]
+            candidate = source_valid.decision_log[position]
             values = {name: getattr(candidate, name) for name in ('rationale', 'alternatives_considered')}
             reasons = set()
             for name, value in values.items():
@@ -182,7 +183,7 @@ def _derive(mandatory, resolver):
                 continue
             index = int(target.removeprefix('issues[').removesuffix(']'))
             position = source.group_a.issue_indexes.index(index)
-            candidate = source.source_valid_candidate.open_issues[position]
+            candidate = source_valid.open_issues[position]
             values = {name: getattr(candidate, name) for name in ('raised_by', 'blocker_severity')}
             reasons = set()
             for name, value in values.items():
@@ -202,7 +203,8 @@ def _derive(mandatory, resolver):
         if not target.startswith('actions['):
             eligible.append(target)
             continue
-        candidate = _action(mandatory, target)
+        index = int(target.removeprefix('actions[').removesuffix(']'))
+        candidate = source_valid.action_items[source.group_a.action_indexes.index(index)]
         reasons = set()
         values = {name: getattr(candidate, name) for name in ('owner', 'priority', 'context', 'raw_due_expression')}
         removed = []
@@ -278,9 +280,9 @@ def _derive(mandatory, resolver):
                        values['context'], values['raw_due_expression'], temporal, optional_reasons,
                        temporal_reasons, review, candidate.model_dump_json(), pending))
         eligible.append(target)
-    if source.original_candidate.action_items and not any(t.startswith('actions[') for t in eligible):
+    if original.action_items and not any(t.startswith('actions[') for t in eligible):
         raise EvidenceVerificationFailure('UNVERIFIED_EVIDENCE', 'Mandatory evidence was not verified.')
-    if source.original_candidate.decision_log and not any(t.startswith('decisions[') for t in eligible):
+    if original.decision_log and not any(t.startswith('decisions[') for t in eligible):
         raise EvidenceVerificationFailure('UNVERIFIED_EVIDENCE', 'Mandatory evidence was not verified.')
     dispositions = tuple(decided[t] for t in source.original_targets if t in decided)
     if set(eligible) & set(decided) or set(eligible) | set(decided) != set(source.original_targets):

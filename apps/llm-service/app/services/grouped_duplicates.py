@@ -33,14 +33,14 @@ def _derive(processed):
     source_valid = source.source_valid_candidate
     targets = source.original_targets
     eligible = set(processed.eligible_target_ids)
-    verdicts = {v.claim.claim_id: v for v in verified.verdicts}
+    verdicts = {v.claim.claim_id: v for v in verified.validated_output.verdicts}
     actions = {item.target_id: item for item in processed.actions}
     decisions = {item.target_id: item for item in processed.decisions}
     issues = {item.target_id: item for item in processed.issues}
     starts = {item.segment_id: item.start for item in source.source_segments}
     conflict_neighbors = {}
     temporal_neighbors = {}
-    relationships = verified.relationships
+    relationships = verified.validated_output.relationships
     for relation in relationships:
         if (verdicts[relation.left_claim_id].claim.target_id not in eligible
                 or verdicts[relation.right_claim_id].claim.target_id not in eligible):
@@ -79,7 +79,7 @@ def _derive(processed):
             topic = group.source_valid_candidate.meeting_summary.key_topics[position]
             verdict = verdicts[target]
             claim = verdict.claim
-            request = verified.extraction.plan.request
+            request = source.plan.request
             return (verdict.status == 'supported' and claim.module == 'meeting_summary'
                     and claim.claim_type == 'key_topic' and claim.target_id == target
                     and claim.request_id == request.request_id
@@ -100,7 +100,7 @@ def _derive(processed):
             candidate = source_valid.decision_log[position]
             verdict = verdicts[f'{target}.decision']
             claim = verdict.claim
-            request = verified.extraction.plan.request
+            request = source.plan.request
             return (verdict.status == 'supported' and claim.module == 'decision_log'
                     and claim.claim_type == 'decision' and claim.target_id == target
                     and claim.request_id == request.request_id
@@ -117,7 +117,7 @@ def _derive(processed):
             candidate = source_valid.open_issues[position]
             verdict = verdicts[f'{target}.issue_or_question']
             claim = verdict.claim
-            request = verified.extraction.plan.request
+            request = source.plan.request
             return (verdict.status == 'supported' and claim.module == 'open_issues'
                     and claim.claim_type == 'issue_or_question' and claim.target_id == target
                     and claim.request_id == request.request_id

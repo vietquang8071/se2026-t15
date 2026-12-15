@@ -13,45 +13,49 @@ def grouped_temporal_eligible(mandatory, target_id, *, anchor_date, verified_con
         if type(mandatory) is not GroupedMandatoryValidatedExtraction or type(target_id) is not str:
             raise ValueError()
         mandatory.validate()
-        verified = mandatory.verified
-        request = verified.extraction.plan.request
-        if type(anchor_date) is not date or anchor_date != request.meeting.anchor_date or target_id not in mandatory.eligible_target_ids:
-            raise ValueError()
-        verdicts = {v.claim.claim_id: v for v in verified.verdicts}
-        task = verdicts[f'{target_id}.task']
-        verdict = verdicts[f'{target_id}.raw_due_expression']
-        claim = verdict.claim
-        if (task.status != 'supported' or claim.module != 'action_items' or claim.claim_type != 'raw_due_expression'
-                or claim.target_id != target_id or claim.request_id != request.request_id
-                or claim.transcript_revision_id != request.transcript.revision_id):
-            raise ValueError()
-        if verified_context is not None:
-            if type(verified_context) is not VerifiedTemporalContext:
-                raise ValueError()
-            verified_context.__post_init__()
-            source = verified.extraction.source_validated
-            group = source.group_a
-            index = int(target_id.removeprefix('actions[').removesuffix(']'))
-            position = group.action_indexes.index(index)
-            action = source.source_valid_candidate.action_items[position]
-            context = action.temporal_context_candidate
-            context_verdict = verdicts[f'{target_id}.temporal_context']
-            context_claim = context_verdict.claim
-            if (context is None or verdict.status != 'supported' or context_verdict.status != 'supported'
-                    or context_claim.target_id != target_id or context_claim.content != temporal_context_content(context)
-                    or verified_context.request_id != claim.request_id
-                    or verified_context.transcript_revision_id != claim.transcript_revision_id
-                    or verified_context.target_id != target_id
-                    or verified_context.temporal_claim_id != claim.claim_id
-                    or verified_context.context_claim_id != context_claim.claim_id
-                    or verified_context.source_segment_ids != context_claim.source_segment_ids
-                    or (verified_context.day, verified_context.month, verified_context.year) != (context.day, context.month, context.year)):
-                raise ValueError()
-        return _eligible(recognize_temporal_expression(claim.content), verdict.status, verdict.reference_kind,
-                         verdict.temporal_orientation, claim.request_id, claim.transcript_revision_id,
-                         claim.claim_id, anchor_date, verified_context)
+        return _grouped_temporal_eligible(mandatory, target_id, anchor_date=anchor_date, verified_context=verified_context)
     except Exception:
         raise ValueError('Invalid grouped temporal eligibility state.') from None
+
+
+def _grouped_temporal_eligible(mandatory, target_id, *, anchor_date, verified_context=None):
+    verified = mandatory.verified
+    request = verified.extraction.source_validated.plan.request
+    if type(anchor_date) is not date or anchor_date != request.meeting.anchor_date or target_id not in mandatory.eligible_target_ids:
+        raise ValueError()
+    verdicts = {v.claim.claim_id: v for v in verified.validated_output.verdicts}
+    task = verdicts[f'{target_id}.task']
+    verdict = verdicts[f'{target_id}.raw_due_expression']
+    claim = verdict.claim
+    if (task.status != 'supported' or claim.module != 'action_items' or claim.claim_type != 'raw_due_expression'
+            or claim.target_id != target_id or claim.request_id != request.request_id
+            or claim.transcript_revision_id != request.transcript.revision_id):
+        raise ValueError()
+    if verified_context is not None:
+        if type(verified_context) is not VerifiedTemporalContext:
+            raise ValueError()
+        verified_context.__post_init__()
+        source = verified.extraction.source_validated
+        group = source.group_a
+        index = int(target_id.removeprefix('actions[').removesuffix(']'))
+        position = group.action_indexes.index(index)
+        action = source.source_valid_candidate.action_items[position]
+        context = action.temporal_context_candidate
+        context_verdict = verdicts[f'{target_id}.temporal_context']
+        context_claim = context_verdict.claim
+        if (context is None or verdict.status != 'supported' or context_verdict.status != 'supported'
+                or context_claim.target_id != target_id or context_claim.content != temporal_context_content(context)
+                or verified_context.request_id != claim.request_id
+                or verified_context.transcript_revision_id != claim.transcript_revision_id
+                or verified_context.target_id != target_id
+                or verified_context.temporal_claim_id != claim.claim_id
+                or verified_context.context_claim_id != context_claim.claim_id
+                or verified_context.source_segment_ids != context_claim.source_segment_ids
+                or (verified_context.day, verified_context.month, verified_context.year) != (context.day, context.month, context.year)):
+            raise ValueError()
+    return _eligible(recognize_temporal_expression(claim.content), verdict.status, verdict.reference_kind,
+                     verdict.temporal_orientation, claim.request_id, claim.transcript_revision_id,
+                     claim.claim_id, anchor_date, verified_context)
 
 
 from dataclasses import dataclass, field
@@ -98,7 +102,7 @@ def dependency_retention_authorized(mandatory, target_id):
     verified = mandatory.verified
     if target_id not in mandatory.eligible_target_ids or not target_id.startswith('actions['):
         raise ValueError('Invalid grouped temporal state.')
-    verdicts = {v.claim.claim_id: v for v in verified.verdicts}
+    verdicts = {v.claim.claim_id: v for v in verified.validated_output.verdicts}
     task = verdicts[f'{target_id}.task']
     verdict = verdicts[f'{target_id}.raw_due_expression']
     action = _action(mandatory, target_id)
@@ -112,9 +116,9 @@ def dependency_retention_authorized(mandatory, target_id):
     if verified.bundle._integrity not in _FC_D01_AUTHORIZED_BUNDLE_INTEGRITIES:
         return False
     if any(r.kind == 'conflict' and claim.claim_id in (r.left_claim_id, r.right_claim_id)
-           for r in verified.relationships):
+           for r in verified.validated_output.relationships):
         return False
-    request = verified.extraction.plan.request
+    request = verified.extraction.source_validated.plan.request
     return raw_span_matches(action.raw_due_expression, claim.source_segment_ids, tuple(request.transcript.segments))
 
 
@@ -125,12 +129,12 @@ def conflicting_deadline_retention_authorized(mandatory, target_id):
     verified = mandatory.verified
     if target_id not in mandatory.eligible_target_ids or not target_id.startswith('actions['):
         raise ValueError('Invalid grouped temporal state.')
-    verdicts = {v.claim.claim_id: v for v in verified.verdicts}
+    verdicts = {v.claim.claim_id: v for v in verified.validated_output.verdicts}
     task = verdicts[f'{target_id}.task']
     verdict = verdicts[f'{target_id}.raw_due_expression']
     action = _action(mandatory, target_id)
     claim = verdict.claim
-    request = verified.extraction.plan.request
+    request = verified.extraction.source_validated.plan.request
     if (task.claim.target_id != target_id or task.claim.request_id != request.request_id
             or task.claim.transcript_revision_id != request.transcript.revision_id
             or claim.module != 'action_items' or claim.claim_type != 'raw_due_expression'
@@ -145,7 +149,7 @@ def conflicting_deadline_retention_authorized(mandatory, target_id):
     if task.status != 'supported':
         return False
     if any(r.kind == 'conflict' and claim.claim_id in (r.left_claim_id, r.right_claim_id)
-           for r in verified.relationships):
+           for r in verified.validated_output.relationships):
         return False
     return raw_span_matches(action.raw_due_expression, claim.source_segment_ids, tuple(request.transcript.segments))
 
@@ -166,7 +170,7 @@ def resolve_verified_temporal(mandatory, target_id, resolver):
     action = _action(mandatory, target_id)
     if action.raw_due_expression is None:
         return None
-    verdicts = {v.claim.claim_id: v for v in mandatory.verified.verdicts}
+    verdicts = {v.claim.claim_id: v for v in mandatory.verified.validated_output.verdicts}
     verdict = verdicts[f'{target_id}.raw_due_expression']
     claim = verdict.claim
     if claim.content != action.raw_due_expression:
@@ -192,7 +196,7 @@ def resolve_verified_temporal(mandatory, target_id, resolver):
         )
     if verdict.status != 'supported':
         raise ValueError('Expression is not supported.')
-    request = mandatory.verified.extraction.plan.request
+    request = mandatory.verified.extraction.source_validated.plan.request
     if not raw_span_matches(action.raw_due_expression, claim.source_segment_ids, tuple(request.transcript.segments)):
         raise ValueError('Invalid raw evidence.')
     match = recognize_temporal_expression(action.raw_due_expression)
@@ -216,7 +220,7 @@ def resolve_verified_temporal(mandatory, target_id, resolver):
     order = tuple(sorted(set(claim.source_segment_ids) | (set(ctx.source_segment_ids) if ctx else set()),
                          key=lambda item: (by_id[item].start, by_id[item].transcript_order)))
     prepared = PreparedTemporalContext(claim.source_segment_ids, ctx, order)
-    eligible = grouped_temporal_eligible(mandatory, target_id, anchor_date=request.meeting.anchor_date, verified_context=ctx)
+    eligible = _grouped_temporal_eligible(mandatory, target_id, anchor_date=request.meeting.anchor_date, verified_context=ctx)
     if eligible:
         value = resolver.resolve(TemporalInput(raw_expression=action.raw_due_expression,
             anchor_date=request.meeting.anchor_date, timezone=request.meeting.timezone,

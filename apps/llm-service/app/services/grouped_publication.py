@@ -19,14 +19,14 @@ def _derive(verified):
     verified.validate()
     extraction = verified.extraction
     source = extraction.source_validated
-    plan = extraction.plan
+    plan = source.plan
     if type(plan.profile) is not PipelineProfile or plan.profile != FOUR_MODULE_PROFILE:
         raise ValueError()
     source.validate()
     original = source.original_candidate
     source.source_valid_candidate
     targets = source.original_targets
-    all_verdicts = verified.verdicts
+    all_verdicts = verified.validated_output.verdicts
     verdicts = {item.claim.claim_id: item for item in all_verdicts}
     if len(verdicts) != len(all_verdicts) or len(set(targets)) != len(targets):
         raise ValueError()

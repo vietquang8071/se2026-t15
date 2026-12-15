@@ -44,12 +44,16 @@ def _materialize(selected):
     if type(selected) is not GroupedDuplicateSelectedExtraction:
         raise ValueError()
     selected.validate()
+    return _materialize_validated(selected)
+
+
+def _materialize_validated(selected):
     conflict = selected.conflict_processed
     verified = conflict.safeguarded.mandatory.verified
     source = verified.extraction.source_validated
     targets = source.original_targets
     claims = source.claims
-    relationships = verified.relationships
+    relationships = verified.validated_output.relationships
     verified_empty_actions = conflict.safeguarded.mandatory.verified_empty_actions
     verified_empty_decisions = conflict.safeguarded.mandatory.verified_empty_decisions
     verified_empty_issues = conflict.safeguarded.mandatory.verified_empty_issues
@@ -209,12 +213,15 @@ class GroupedValidatedExtraction:
                     or type(self._resolver_identity) is not int or self._resolver_identity != id(self._resolver)):
                 raise ValueError()
             _check_resolver(self._resolver)
+            # Selection validation recursively recomputes the preceding publication stages.
             self.selection.validate()
-            selected, values = _pipeline(self.verified, self._resolver)
+            if self.selection.conflict_processed.safeguarded.mandatory.verified != self.verified:
+                raise ValueError()
+            values = _materialize_validated(self.selection)
             actual = (self.original_target_ids, self.retained_target_ids, self.summary, self.topics,
                       self.actions, self.decisions, self.issues, self.dispositions, self.verified_empty_actions,
                       self.verified_empty_decisions, self.verified_empty_issues)
-            if (self.selection != selected or actual != values
+            if (actual != values
                     or self._integrity != _digest(self.verified, self.selection, actual, self._resolver_identity)):
                 raise ValueError()
         except Exception:

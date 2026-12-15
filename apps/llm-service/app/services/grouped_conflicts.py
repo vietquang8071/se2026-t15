@@ -67,12 +67,12 @@ def _derive(state):
         raise ValueError()
     state.validate()
     verified = state.mandatory.verified
-    claims = {v.claim.claim_id: v.claim for v in verified.verdicts}
+    claims = {v.claim.claim_id: v.claim for v in verified.validated_output.verdicts}
     by_target = {a.target_id: a for a in state.actions}
     decisions_by_target = {item.target_id: item for item in state.decisions}
     issues_by_target = {item.target_id: item for item in state.issues}
     eligible = set(state.eligible_target_ids)
-    relationships = verified.relationships
+    relationships = verified.validated_output.relationships
     clears, downgrades = set(), set()
     same_pairs = {frozenset((r.left_claim_id, r.right_claim_id)) for r in relationships if r.kind == 'same_temporal_target'}
 
@@ -228,7 +228,7 @@ def _derive(state):
                 optional.add('conflicting_statements')
                 if name == 'owner':
                     optional.add('owner_unconfirmed')
-                    request = verified.extraction.plan.request
+                    request = verified.extraction.source_validated.plan.request
                     candidate = verified.extraction.source_validated.original_candidate.action_items[int(target[8:-1])]
                     mapped = {speaker for participant in request.meeting.participants for speaker in participant.speaker_ids}
                     if not any(s.id in candidate.source_segment_ids and s.speaker_id in mapped for s in request.transcript.segments):

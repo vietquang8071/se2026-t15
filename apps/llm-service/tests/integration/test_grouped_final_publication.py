@@ -332,8 +332,8 @@ def test_fabricated_state_with_matching_digest_still_fails_recomputation(final_d
     forged = copy(state)
     altered = (replace(state.actions[0], owner='fabricated'),)
     values = (state.original_target_ids, state.retained_target_ids, state.summary, state.topics,
-              altered, state.decisions, state.dispositions, state.verified_empty_actions,
-              state.verified_empty_decisions)
+              altered, state.decisions, state.issues, state.dispositions, state.verified_empty_actions,
+              state.verified_empty_decisions, state.verified_empty_issues)
     object.__setattr__(forged, 'actions', altered)
     object.__setattr__(forged, '_integrity', _digest(state.verified, state.selection, values, state._resolver_identity))
     with pytest.raises(EvidenceVerificationFailure) as error:

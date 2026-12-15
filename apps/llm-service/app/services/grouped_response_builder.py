@@ -18,10 +18,11 @@ class GroupedResponseBuilder:
                 raise ValueError()
             extraction.validate()
             verified = extraction.verified
-            request = verified.extraction.plan.request
-            stages = verified.extraction.stage_metadata + (verified.verification_metadata,)
+            request = verified.extraction.source_validated.plan.request
+            extraction_stages = verified.extraction.stage_metadata
+            stages = extraction_stages + (verified.verification_metadata,)
             first = stages[0]
-            if len(verified.extraction.stage_metadata) == 0:
+            if len(extraction_stages) == 0:
                 raise ValueError('Probe cannot publish a public response.')
             summary = None
             if extraction.summary is not None:

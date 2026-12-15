@@ -1,0 +1,19 @@
+# B05.8 deterministic publication performance
+
+Round 3 HARD-02 completed its three provider generations in 150.27s but reached the 300s request deadline. This batch profiles the saved candidate and verifier data offline; it makes no live calls and does not change the deadline.
+
+The input was `HARD-02-grouped.json` from `b05-r3-paired-1a706fe9dd64404680bf9a3830bfe4c3`, SHA-256 `7b39d2f7d206be10a3c6b917b4cfa1f69b2b5a28a5c73be5027aae14f1b4cd49`. The replay reconstructs the two candidate payloads and 72 verifier verdicts and recorded relationships, then uses a scripted in-process provider to construct verified state. A 20-second `cProfile` sample of the original publication path showed 349 `GroupedExecutionResult.validate` calls, 41 verified-state validations, 12 mandatory-state validations and 17,208 Pydantic JSON validations. Five temporal resolutions accounted for 13.994 cumulative profiled seconds in that partial sample. These cumulative values overlap and profiling adds overhead; they are diagnostic counts, not additive timings.
+
+The changes reuse already validated values and one request-local candidate snapshot within a derivation, remove repeated property-triggered verification after the enclosing state has been validated, and separate validated materialization from its public validation entry. Final validation still checks the resolver, validates the selected state recursively, recomputes materialized business results and compares the verified state and integrity digest. Resolver mutation checks and standalone public validation remain; there is no cross-request cache. The response builder reuses the already read stage list.
+
+For a single unprofiled run on the same machine and Python environment, with identical saved inputs and sequential runs, publication plus response construction took **295.782s before** (source revision `7998452`) and **32.049s after**, a **89.16% reduction**. Reconstructed setup took 1.560s and 1.762s respectively and is excluded from those figures, as are provider latency, evaluation trace collection and HTTP orchestration. The SHA-256 of canonical business response, retained targets, dispositions and temporal results was identical in both runs: `8c637b6e530f4a2b46ba409ee7998566a46caa098930b642cf388e0678dfedbf`. The response portion includes source references and excludes processing metadata such as timestamps. This is one local measurement, not a latency guarantee or proof the complete service request will fit 300 seconds under all loads.
+
+All six historical B05 paired/probe folders from rounds 1–3 restored using the updated runner (27 paired and 4 probe records per round) without modifying the records. Test results are recorded below. A future live evaluation needs a clean committed runtime, fresh provenance and the applicable phase authorization and capability/spending checks; this optimization does not activate production or authorize inference.
+
+Offline validation from `apps/llm-service` with `UV_CACHE_DIR=/tmp/llm05-uv-cache`:
+
+- The grouped safeguards, conflicts, duplicates, final publication, mandatory publication, response builder, temporal eligibility and publication-model tests passed **290 tests**. The revised matching-digest forgery test and the resolver-mutation test passed separately (**2 tests**).
+- Evaluation execution, probes, pairing and historical selections passed **8 tests**; the evaluation trace and tampering selection passed **7 tests**. `git diff --check` passed.
+- The matching-digest test now constructs the complete current final-state tuple before recomputing the digest, so it exercises business recomputation instead of failing solely on an outdated digest shape.
+
+The one-off replay harness is `/tmp/llm05_b058_profile.py` in the working environment and is not part of the repository. Benchmark reproducibility outside this environment requires reconstructing the same harness from the method above and retaining the referenced private record.
