@@ -1,3 +1,5 @@
+import { join } from "node:path";
+import { tmpdir } from "node:os";
 import { defineConfig } from "@playwright/test";
 
 const database = process.env.APP_E2E_DATABASE_URL;
@@ -18,6 +20,10 @@ function port(value: string | undefined, fallback: number) {
 const apiPort = port(process.env.APP_E2E_API_PORT, 3101);
 const webPort = port(process.env.APP_E2E_WEB_PORT, 3100);
 const apiOrigin = `http://127.0.0.1:${apiPort}`;
+process.env.APP_E2E_FIXTURES ??= join(
+  tmpdir(),
+  `meeting-browser-${process.pid}.json`,
+);
 const webOrigin = `http://127.0.0.1:${webPort}`;
 
 export default defineConfig({
@@ -28,7 +34,7 @@ export default defineConfig({
   webServer: [
     {
       command:
-        "node ../api/test/browser-fixtures.mjs reset && node ../api/dist/main.js",
+        "node ../api/test/browser-fixtures.mjs reset && node ../api/test/browser-upstreams.mjs",
       url: `${apiOrigin}/health`,
       env: {
         NODE_ENV: "test",
