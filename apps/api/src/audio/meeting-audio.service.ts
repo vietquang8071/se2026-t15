@@ -24,6 +24,25 @@ export class MeetingAudioService {
     private readonly audio: AudioClient,
   ) {}
 
+  async attachment(ownerId: string, meetingId: string) {
+    await this.meetings.detail(ownerId, meetingId);
+    const asset = await this.prisma.client.meetingAudio.findUnique({
+      where: { meetingId },
+      select: { audioId: true, expiresAt: true, retentionDays: true },
+    });
+    if (!asset) return { status: "absent" as const };
+    if (!asset.audioId || !asset.expiresAt)
+      return { status: "reserved" as const };
+    return {
+      status:
+        asset.expiresAt <= new Date()
+          ? ("expired" as const)
+          : ("attached" as const),
+      expires_at: asset.expiresAt.toISOString(),
+      retention_days: asset.retentionDays,
+    };
+  }
+
   async activeAudio(ownerId: string, meetingId: string) {
     await this.meetings.detail(ownerId, meetingId);
     const asset = await this.prisma.client.meetingAudio.findUnique({

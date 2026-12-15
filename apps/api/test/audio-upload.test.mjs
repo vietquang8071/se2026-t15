@@ -171,6 +171,15 @@ test(
         body,
       });
     }
+    const attachment = (auth, meetingId = id) =>
+      fetch(`${api}/api/meetings/${meetingId}/audio`, {
+        headers: auth ? { Cookie: auth } : {},
+      });
+    await expectError(await attachment(), 401, "AUTH_REQUIRED");
+    await expectError(await attachment(outsider), 404, "MEETING_NOT_FOUND");
+    assert.deepEqual(await (await attachment(cookie)).json(), {
+      status: "absent",
+    });
     assert.equal((await upload()).status, 401);
     await expectError(
       await upload(cookie, "31"),
@@ -242,6 +251,9 @@ test(
         503,
         "SERVICE_UNAVAILABLE",
       );
+      assert.deepEqual(await (await attachment(cookie, meetingId)).json(), {
+        status: "reserved",
+      });
       const requestCount = received.length;
       await expectError(
         await upload(cookie, "60", { meetingId }),
@@ -337,5 +349,20 @@ test(
     assert.equal(saved.audioId, uploadId);
     assert.equal(saved.expiresAt.toISOString(), expiry);
     assert.equal(received.length, 1);
+    const projection = { expires_at: expiry, retention_days: 60 };
+    assert.deepEqual(await (await attachment(cookie)).json(), {
+      status: "attached",
+      ...projection,
+    });
+    await db.meetingAudio.update({
+      where: { meetingId: id },
+      data: { expiresAt: new Date(0) },
+    });
+    assert.deepEqual(await (await attachment(cookie)).json(), {
+      ...projection,
+      status: "expired",
+      expires_at: new Date(0).toISOString(),
+    });
+    await expectError(await attachment(outsider), 404, "MEETING_NOT_FOUND");
   },
 );
