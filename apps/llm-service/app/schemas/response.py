@@ -219,7 +219,7 @@ class ProcessingMetadata(ContractModel):
     provider: NonBlankString
     model_id: NonBlankString
     prompt_version: NonBlankString
-    evidence_prompt_version: NonBlankString
+    evidence_prompt_version: NonBlankString | None
     started_at: RFC3339UTC
     completed_at: RFC3339UTC
     token_usage: TokenUsage | None
