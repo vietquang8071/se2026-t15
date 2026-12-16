@@ -1,4 +1,4 @@
-"""Lexical raw evidence matching; semantic support remains a separate gate."""
+"""Lexical raw evidence matching in cited, contiguous transcript text."""
 import unicodedata
 
 
@@ -27,19 +27,16 @@ def raw_span_matches(raw: str, source_ids: tuple[str, ...], segments: tuple) -> 
     if not normalized:
         return False
     cited = set(source_ids)
-    for index, first in enumerate(segments):
-        if first.id not in cited:
-            continue
-        text = first.text
-        if _contains(_normalize(text), normalized):
-            return True
-        previous = first
-        for current in segments[index + 1:]:
-            if (current.id not in cited or previous.speaker_id is None
+    run = []
+    previous = None
+    for current in segments:
+        selected = current.id in cited
+        if run and (not selected or previous.speaker_id is None
                     or current.speaker_id != previous.speaker_id or previous.end > current.start):
-                break
-            text += ' ' + current.text
-            if _contains(_normalize(text), normalized):
+            if _contains(_normalize(" ".join(run)), normalized):
                 return True
-            previous = current
-    return False
+            run.clear()
+        if selected:
+            run.append(current.text)
+        previous = current
+    return bool(run) and _contains(_normalize(" ".join(run)), normalized)

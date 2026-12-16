@@ -1,6 +1,6 @@
 # Hợp đồng API của LLM Service
 
-**Phiên bản hợp đồng:** 1.0 (không đổi) · **Trạng thái:** Models/API đã triển khai; runtime hiện tại Summary/Actions; bản sửa đổi LLM-06 là đặc tả mục tiêu · **Phạm vi:** REST/JSON giữa Web Backend và LLM Service
+**Phiên bản hợp đồng:** 1.0 (không đổi) · **Trạng thái:** LLM-06.2 triển khai trên nhánh, chờ nghiệm thu và phê duyệt kích hoạt · **Phạm vi:** REST/JSON giữa Web Backend và LLM Service
 
 ## Mục lục
 
@@ -20,16 +20,16 @@
 
 Tài liệu này định nghĩa request và response của LLM Service v1 để Web Backend, Audio Processing Service và LLM Service có thể phát triển độc lập. Request nhận transcript đã được chuẩn hóa; service không nhận audio, không chạy ASR/diarization và không truy cập PostgreSQL.
 
-Đây là **Contract v1 mục tiêu của LLM-06**, theo [D01–D07](../llm-06/llm-06-overview.md). Bản sửa đổi có kiểm soát giữ endpoint, `contract_version: "1.0"`, request schema, auth, error envelope và sáu module slots. Semantics của success và danh sách rỗng thay đổi, và `processing.evidence_prompt_version` nhận thêm `null`. Đồng bộ producer, Backend validators và fixtures trước khi kích hoạt. Các schema thực thi và OpenAPI trên nhánh hiện tại vẫn mô tả runtime hiện hành.
+Đây là **Contract v1 của LLM-06**, theo [D01–D07](../llm-06/llm-06-overview.md). Bản sửa đổi có kiểm soát giữ endpoint, `contract_version: "1.0"`, request schema, auth, error envelope và sáu module slots. Semantics của success và danh sách rỗng thay đổi, và `processing.evidence_prompt_version` nhận thêm `null`. Producer, Backend validators và fixtures đã đồng bộ trên nhánh.
 
-Startup mặc định hiện dùng `TEMPORAL_PROFILE` với evidence verifier cho Summary/Actions. `FOUR_MODULE_PROFILE` và grouped pipeline của LLM-05 thuộc baseline thử nghiệm với composition riêng. LLM-06.2 mới triển khai Grouped 1+3 và sửa schema. Xem [kiến trúc và trạng thái](llm-service-architecture.md) và [baseline tích hợp](../app-integration-reconciliation.md#llm-contract-v1).
+Startup dùng Grouped 1+3. Backend tiếp tục yêu cầu Summary/Actions theo cấu hình mặc định. Xem [kiến trúc và trạng thái](llm-service-architecture.md) và [baseline tích hợp](../app-integration-reconciliation.md#llm-contract-v1).
 
 | Module | Runtime mặc định hiện tại | Mục tiêu LLM-06 |
 |---|---|---|
 | `meeting_summary` | Có | Có |
 | `action_items` | Có | Có |
-| `decision_log` | Không | Có |
-| `open_issues` | Không | Có |
+| `decision_log` | Có | Có |
+| `open_issues` | Có | Có |
 | `follow_up_items` | Không | Post-MVP |
 | `timeline_events` | Không | Post-MVP |
 

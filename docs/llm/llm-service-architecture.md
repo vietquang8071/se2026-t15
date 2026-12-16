@@ -8,7 +8,7 @@
 |---|---|---|
 | Audio Service | Quản lý ingestion, transcription/diarization, transcript và audio nguồn. | App dùng transcript và offsets theo [Audio API](../audio-service-api.md). |
 | App Backend | NestJS quản lý quyền theo meeting, transcript revisions, extraction job, validation và lưu response. Request mặc định là Summary + Actions. | Đồng bộ [Contract v1](llm-service-contract.md), cấu hình bốn module sau acceptance và phê duyệt riêng. |
-| LLM Service | FastAPI startup mặc định dùng `TEMPORAL_PROFILE` cho Summary + Actions, có evidence verifier và TemporalResolver cho Actions. LLM-05 có grouped composition riêng. | Một runtime Grouped 1+3, bốn module MVP, trả AI-generated draft. |
+| LLM Service | FastAPI khởi động với Grouped 1+3 và trả AI-generated draft trên nhánh LLM-06.2. | Một runtime Grouped 1+3, bốn module MVP, trả AI-generated draft. |
 | App Web | Lịch sử, meeting metadata và luồng transcript hiện hữu. | Hoàn thiện Human Review Level 2 và export; cần nghiệm thu xuyên service. |
 
 Xem [startup](../../apps/llm-service/app/application.py), [cấu hình request của Backend](../../apps/api/src/extraction/extraction-request.ts) và [APP-08 handoff](../app-08-handoff.md). LLM Service nhận JSON nội bộ qua HTTP, không nhận audio, xử lý ASR, truy cập database hoặc sở hữu job. Contract giữ sáu module slots. Follow-up Items và Timeline Events là Post-MVP; timeline của transcript và audio nguồn vẫn thuộc MVP.
@@ -28,7 +28,7 @@ flowchart TD
     O --> H["App hiển thị AI draft để người dùng review, sửa, lưu và export"]
 ```
 
-- Chạy mỗi group khi ít nhất một module của group được yêu cầu. Group B chỉ sinh subset được yêu cầu. Cả hai nhận đầy đủ transcript và meeting context, độc lập và không trao đổi hints. LLM-06.2 chốt scheduling tương thích với concurrency, deadline và cancellation.
+- Chạy mỗi group khi ít nhất một module của group được yêu cầu. Group B chỉ sinh subset được yêu cầu. Cả hai nhận đầy đủ transcript và meeting context, độc lập và không trao đổi hints. LLM-06.2 chạy groups tuần tự để giữ giới hạn provider và cancellation đơn giản. Một group lỗi sẽ kết thúc request trước lượt gọi tiếp theo.
 - Hỗ trợ cả 15 nonempty subsets. Request thành công dùng hai generation calls nếu cần cả hai group, một call nếu chỉ cần một group. Unsupported mask hoặc preflight failure dùng zero generation calls.
 - Tái sử dụng OpenRouter adapter, prompt registry/renderer, typed parser và error mapping. Version prompt, candidate schema và runtime identity theo hành vi thực tế.
 - Prompts giữ quy tắc nghiệp vụ và ngôn ngữ `vi`/`en`. LLM xác định facts, commitment còn hiệu lực, lifecycle, điều kiện trọng yếu, source IDs, owner, priority và temporal expression/context. Nó báo `uncertain` hoặc `conflict` trong cùng extraction call khi phù hợp.
@@ -75,4 +75,4 @@ Mỗi group xử lý toàn bộ transcript trong giới hạn hỗ trợ. Kiểm
 
 ## 8. Implementation roadmap cho LLM Service
 
-[Roadmap LLM-06](../llm-06/llm-06-implementation-roadmap.md) quy định ba task từ documentation, implementation đến acceptance. LLM-01–04 cung cấp nền tảng contract, runtime, provider và temporal. [LLM-05](../llm-05/llm-05-overview.md) và tag `llm-05-experimental-baseline` lưu kiến trúc verifier, evaluation và bằng chứng lịch sử. LLM-06.2 kiểm tra replacement offline trước khi gỡ các paths, selectors, verifier và safeguards phụ thuộc verifier. LLM-06.3 giữ acceptance và các release safeguards thiết yếu trong MVP.
+[Roadmap LLM-06](../llm-06/llm-06-implementation-roadmap.md) quy định ba task từ documentation, implementation đến acceptance. LLM-01–04 cung cấp nền tảng contract, runtime, provider và temporal. [LLM-05](../llm-05/llm-05-overview.md) và tag `llm-05-experimental-baseline` lưu kiến trúc verifier, evaluation và bằng chứng lịch sử. LLM-06.2 đã kiểm tra replacement offline và gỡ các paths, selectors, verifier và safeguards phụ thuộc verifier. LLM-06.3 giữ acceptance và các release safeguards thiết yếu trong MVP.

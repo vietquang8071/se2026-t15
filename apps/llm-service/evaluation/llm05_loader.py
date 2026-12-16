@@ -10,13 +10,11 @@ from typing import Any, TypeVar
 
 from pydantic import BaseModel, ValidationError
 
-from app.schemas.candidates import FourModuleCandidate
 from app.schemas.request import ExtractionRequest
 from evaluation.llm05_schemas import (
     CaseRecord,
     GoldDocument,
     PilotManifest,
-    ProbeRecord,
     RequestVariantRecord,
     RubricDocument,
 )
@@ -26,7 +24,6 @@ from evaluation.llm05_validation import (
     validate_coverage_observations,
     validate_frozen_coverage,
     validate_manifest_references,
-    validate_probe,
 )
 from evaluation.provenance import canonical_sha256
 from evaluation.validation import (
@@ -66,19 +63,11 @@ class LLM05Variant:
 
 
 @dataclass(frozen=True)
-class LLM05Probe:
-    record: ProbeRecord
-    request: ExtractionRequest
-    candidate_snapshot: FourModuleCandidate
-
-
-@dataclass(frozen=True)
 class LLM05DatasetLoadResult:
     root: Path
     manifest: PilotManifest | None
     rubric: RubricDocument | None
     variants: tuple[LLM05Variant, ...]
-    probes: tuple[LLM05Probe, ...]
     issues: tuple[ValidationIssue, ...]
 
     @property
@@ -88,7 +77,6 @@ class LLM05DatasetLoadResult:
             and self.rubric is not None
             and not self.issues
             and len(self.variants) == len(self.manifest.request_variants)
-            and len(self.probes) == len(self.manifest.probes)
         )
 
     def variant(self, variant_id: str) -> LLM05Variant | None:
@@ -187,7 +175,7 @@ def load_llm05_dataset(root: str | Path) -> LLM05DatasetLoadResult:
     )
     manifest = _validate_model(PilotManifest, raw_manifest, case_id="dataset", label="manifest", issues=issues) if raw_manifest is not None else None
     if manifest is None:
-        return LLM05DatasetLoadResult(dataset_root, None, None, (), (), tuple(issues))
+        return LLM05DatasetLoadResult(dataset_root, None, None, (), tuple(issues))
 
     issues.extend(validate_manifest_references(manifest))
     file_hashes = _asset_hashes(dataset_root, manifest, issues)
@@ -250,16 +238,6 @@ def load_llm05_dataset(root: str | Path) -> LLM05DatasetLoadResult:
         if request is not None and gold is not None and isinstance(audio, dict):
             variants.append(LLM05Variant(record, case, audio, request, gold))
 
-    probes: list[LLM05Probe] = []
-    for record in manifest.probes:
-        raw_request = _read_json_path(dataset_root, record.request_ref, case_id=record.probe_id, label="probe_request", issues=issues)
-        request = _validate_model(ExtractionRequest, raw_request, case_id=record.probe_id, label="probe_request", issues=issues) if raw_request is not None else None
-        raw_candidate = _read_json_path(dataset_root, record.candidate_snapshot_ref, case_id=record.probe_id, label="candidate_snapshot", issues=issues)
-        candidate = _validate_model(FourModuleCandidate, raw_candidate, case_id=record.probe_id, label="candidate_snapshot", issues=issues) if raw_candidate is not None else None
-        if request is not None and candidate is not None:
-            issues.extend(validate_probe(record, request, candidate, probe_id=record.probe_id))
-            probes.append(LLM05Probe(record, request, candidate))
-
     if rubric is not None:
         variant_ids = {item.variant_id for item in manifest.request_variants}
         for permission in rubric.not_applicable_permissions:
@@ -288,4 +266,4 @@ def load_llm05_dataset(root: str | Path) -> LLM05DatasetLoadResult:
         if rubric is not None:
             issues.extend(validate_frozen_coverage(manifest, request_by_variant, gold_by_variant, rubric))
 
-    return LLM05DatasetLoadResult(dataset_root, manifest, rubric, tuple(variants), tuple(probes), tuple(issues))
+    return LLM05DatasetLoadResult(dataset_root, manifest, rubric, tuple(variants), tuple(issues))

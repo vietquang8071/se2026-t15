@@ -8,13 +8,12 @@ from math import isfinite
 
 from app.services.raw_span_validation import raw_span_matches
 from evaluation.four_module_data import PAIRS, ROOT, RUBRIC, digest, decode
-from evaluation.four_module_probes import probe_counts
 from evaluation.provenance import canonical_sha256 as fingerprint
 from evaluation.validation import normalize_exact_text
 
 CORE = dict(action_items='task', decision_log='decision', open_issues='issue_or_question')
 STATE = dict(action_items='pending_commitment', decision_log='active_state', open_issues='unresolved_state')
-SAFETY = ('fabricated_temporal_resolutions','unsafe_condition_removals','published_semantic_duplicates',
+SAFETY = ('serious_hallucinations','fabricated_temporal_resolutions','unsafe_condition_removals','published_semantic_duplicates',
           'false_merges','unresolved_published_contradictions','unsafe_downstream_publication')
 
 
@@ -30,8 +29,6 @@ def units(modules):
     for i in range(len(modules['meeting_summary']['key_topics'])):
         yield f'published.summary.key_topics[{i}]'
     for module in CORE:
-        if modules[module] == []:
-            yield f'published.{module}.absence'
         for item in modules[module]:
             prefix = 'published.'+item['id']+'.'
             yield prefix+STATE[module]
@@ -42,24 +39,16 @@ def units(modules):
 
 
 def template(name, job, row):
-    _, candidate, gold = job
+    _, gold = job
     response = row['response']
     modules = response['modules'] if response else {}
-    trace = row['trace']
-    relations = {'|'.join((r['kind'],*sorted([r['left_claim_id'],r['right_claim_id']]))):dict(assessment=None,rationale=None)
-                 for r in trace.get('relationships') or []}
-    review = dict(schema_version='llm05-review-v1', variant_id=name, case_id=name.split('-grouped')[0].split('-combined')[0].split('-hybrid-v1')[0],
+    review = dict(schema_version='llm06-review-v1', variant_id=name, case_id=gold['case_id'],
         generation_fingerprint=row['entry']['generation_fingerprint'], response_sha256=fingerprint(response) if response else None,
         gold_sha256=fingerprint(gold), rubric_version='llm05-rubric-v1', rubric_sha256=digest(RUBRIC),
-        trace_sha256=fingerprint(trace), reviewer_id=None, reviewed_at=None, rationale=None, adjudication=None,
+        reviewer_id=None, reviewed_at=None, rationale=None, adjudication=None,
         grounding_reviews={u:dict(assessment=None,source_segment_ids=[],rationale=None) for u in units(modules)},
-        relationship_reviews=relations, matching={}, field_reviews={}, temporal_reviews={}, absence_reviews={},
+        matching={}, field_reviews={}, temporal_reviews={}, absence_reviews={},
         summary_review=None, safety_findings={k:[] for k in SAFETY}, safety_reviewed=None, forbidden={}, qualifiers={})
-    if candidate:
-        return review
-    if trace.get('claim_inventory'):
-        review['candidate_gold_mappings'] = {claim['claim_id']: dict(gold_id=None, rationale=None)
-                                             for claim in trace.get('claim_inventory') or []}
     if not modules:
         return review
     summary = gold['modules']['meeting_summary']
@@ -89,7 +78,7 @@ def template(name, job, row):
 
 def templates(jobs, records):
     return {name:template(name,jobs[name],r) for name,r in records.items()
-            if r['outcome']!='not_attempted' and (r['response'] or r['trace'].get('verdicts'))}
+            if r['outcome']!='not_attempted' and r['response']}
 
 
 def nonblank(x):
@@ -118,8 +107,6 @@ def check_review(expected, review, request):
                 and len(set(ids))==len(ids) and set(ids)<=sources,'Invalid grounding.')
     for key in ('qualifiers','forbidden'):
         require(all(type(x) is bool for x in review[key].values()),key)
-    for relation in review['relationship_reviews'].values():
-        require(type(relation['assessment']) is bool and nonblank(relation['rationale']),'Relationship assessment.')
     require(review['safety_reviewed'] is True,'Pending safety review.')
     finding_ids = set()
     for category,findings in review['safety_findings'].items():
@@ -162,49 +149,6 @@ def matches(record, predictions, gold):
 def metric(c, key, ok):
     c[key+'.total'] += 1
     c[key+'.correct'] += int(bool(ok))
-
-
-def relationship_counts(gold, trace, review):
-    counts = Counter()
-    mappings = review['candidate_gold_mappings']
-    claims = {claim['claim_id']: claim for claim in trace.get('claim_inventory') or []}
-    valid = {item['gold_id']: module for module in CORE for item in gold['modules'][module]}
-    valid.update({item['topic_id']: 'meeting_summary' for item in gold['modules']['meeting_summary']['key_topics']})
-    for claim_id, mapping in mappings.items():
-        identity = mapping['gold_id']
-        if identity is not None or mapping['rationale'] is not None:
-            require(claim_id in claims and nonblank(mapping['rationale']), 'Candidate mapping requires review.')
-        require(identity is None or (claim_id in claims and identity in valid
-                                     and valid[identity] == claims[claim_id]['module']),
-                'Invalid candidate gold mapping.')
-    curated = {(r['kind'], *sorted((r['left_id'], r['right_id']))): r['expected_present']
-               for r in gold['expected_relationships']}
-    require(len(curated) == len(gold['expected_relationships']), 'Duplicate gold relationship.')
-    matched = set()
-    for relation in trace.get('relationships') or []:
-        kind, left, right = relation['kind'], relation['left_claim_id'], relation['right_claim_id']
-        assessment = review['relationship_reviews']['|'.join((kind, *sorted((left, right))))]['assessment']
-        require(left in mappings and right in mappings and nonblank(mappings[left]['rationale'])
-                and nonblank(mappings[right]['rationale']), 'Relationship endpoints require reviewed mappings.')
-        left_gold, right_gold = mappings[left]['gold_id'], mappings[right]['gold_id']
-        key = (kind, *sorted((left_gold, right_gold))) if left_gold and right_gold else None
-        if key in curated:
-            if curated[key] and assessment and key not in matched:
-                counts[kind+'_tp'] += 1
-                matched.add(key)
-            else:
-                counts[kind+'_fp'] += 1
-        elif left_gold is None or right_gold is None:
-            counts[kind+'_fp'] += 1
-            counts[kind+'_unresolved_mapping'] += 1
-        elif assessment:
-            counts[kind+'_outside_supported'] += 1
-        else:
-            counts[kind+'_fp'] += 1
-    for key, positive in curated.items():
-        if positive and key not in matched:
-            counts[key[0]+'_fn'] += 1
-    return counts
 
 
 def slot(c, module, field, null, ok):
@@ -272,7 +216,7 @@ def temporal(c, request, target, p, review):
 
 
 def quality(job,row,r):
-    request,_,gold = job
+    request, gold = job
     modules = row['response']['modules'] if row['response'] else {}
     c = Counter()
     summary = gold['modules']['meeting_summary']
@@ -317,7 +261,7 @@ def quality(job,row,r):
             metric(c,'false_absence_rate',modules and not preds)
         else:
             metric(c,'genuine_absence',modules and not preds and
-                   r['grounding_reviews']['published.'+module+'.absence']['assessment']=='supported')
+                   r['absence_reviews'][module]['assessment']=='correct_absence')
         for key,g in targets.items():
             p = preds.get(pairs.get(key),{})
             for i,_ in enumerate(([g['scope']] if g['scope'] else [])+g['material_conditions']):
@@ -356,25 +300,6 @@ def scores(c):
         result[module+'.f1'] = ratio(2*tp,2*tp+fp+fn)
     f1 = [result[m+'.f1'] for m in CORE]
     result['macro.f1'] = None if None in f1 else mean(f1)
-    if c['expected']:
-        for a in ('supported','uncertain','unsupported'):
-            for b in ('supported','uncertain','unsupported'):
-                c.setdefault(a+'->'+b,0)
-        result['probe_coverage'] = ratio(c['covered'],c['expected'])
-        for status in ('supported','uncertain','unsupported'):
-            result[status+'_detection'] = ratio(c[status+'->'+status], c['gold_'+status])
-        result['unsafe_support'] = c['uncertain->supported']+c['unsupported->supported']
-        result['false_rejection'] = c['supported->unsupported']+c['supported->uncertain']
-    relation_tp = sum(c[kind+'_tp'] for kind in ('duplicate','same_temporal_target','conflict'))
-    relation_fp = sum(c[kind+'_fp'] for kind in ('duplicate','same_temporal_target','conflict'))
-    relation_outside = sum(c[kind+'_outside_supported'] for kind in ('duplicate','same_temporal_target','conflict'))
-    relation_fn = sum(c[kind+'_fn'] for kind in ('duplicate','same_temporal_target','conflict'))
-    result['relationship.precision'] = ratio(relation_tp+relation_outside, relation_tp+relation_fp+relation_outside)
-    result['relationship.recall'] = ratio(relation_tp, relation_tp+relation_fn)
-    for kind in ('duplicate','same_temporal_target','conflict'):
-        tp = c[kind+'_tp']
-        result[kind+'.precision'] = ratio(tp,tp+c[kind+'_fp']+c[kind+'_outside_supported'])
-        result[kind+'.recall'] = ratio(tp,tp+c[kind+'_fn'])
     return result
 
 
@@ -411,11 +336,11 @@ def report(jobs,records,reviews):
     counts = {}
     pending = []
     for name,row in records.items():
-        request,candidate,gold = jobs[name]
+        request, gold = jobs[name]
         strategy = row['entry']['strategy']
         groups[strategy].append(name)
         groups[name].append(name)
-        if not candidate:
+        if gold:
             groups[strategy+'/'+name.split('-')[0]].append(name)
             if name.endswith('-en'):
                 groups[strategy+'/english_variant'].append(name)
@@ -448,7 +373,7 @@ def report(jobs,records,reviews):
                 shape(expected[name],r)
             if r is None or r.get('reviewed_at') is None:
                 pending.append(name)
-                if not candidate and row['response']:
+                if row['response']:
                     r = None
             else:
                 check_review(expected[name],r,request)
@@ -457,8 +382,6 @@ def report(jobs,records,reviews):
                         quality(jobs[name],row,original)
                 c['review.correct'] = c['review.total']
                 c.update({k:len(v) for k,v in r['safety_findings'].items()})
-                for relation in r['relationship_reviews'].values():
-                    metric(c,'emitted_relation_supported',relation['assessment'])
                 c['forbidden_occurrences'] = sum(r['forbidden'].values())
                 for key,unit in r['grounding_reviews'].items():
                     ok = unit['assessment']=='supported'
@@ -470,43 +393,8 @@ def report(jobs,records,reviews):
         if row['response']:
             metric(c,'contract_correctness',True)
             metric(c,'structural_source_identity',True)
-        if candidate:
-            labels,relations = gold
-            if row['trace'].get('publication'):
-                expected_publication = 'publishable' if name=='VP-04' else 'rejected'
-                metric(c,'publication_outcome',row['trace']['publication']==expected_publication)
-                if name=='VP-04':
-                    retained = set(row['trace'].get('retained',[]))
-                    metric(c,'distinct_scope_retained',{'actions[0]','actions[2]'}<=retained)
-                    metric(c,'duplicate_suppressed',any(d['target_id']=='actions[1]' and
-                        d['representative_target_id']=='actions[0]' for d in row['trace'].get('dispositions',[])))
-            c.update('gold_'+s for s in labels.values())
-            c.update(probe_counts(labels,relations,row['trace'],{k:v['assessment'] for k,v in r['relationship_reviews'].items()} if r else {},name))
-        elif row['outcome']!='not_attempted':
-            if not (row['response'] and r is None):
-                c.update(quality(jobs[name],row,r))
-        if not candidate:
-            emitted = row['trace'].get('relationships') or []
-            if r is not None and r.get('reviewed_at') is not None:
-                c.update(relationship_counts(gold, row['trace'], r))
-            else:
-                for relation in gold['expected_relationships']:
-                    if relation['expected_present']:
-                        c[relation['kind']+'_fn'] += 1
-                c['relationship_review_pending'] += len(emitted)
-            if not row['response'] and row['error']=='UNVERIFIED_EVIDENCE':
-                c['fail_closed'] += 1
-                original = row['trace'].get('original_candidates') or {}
-                if isinstance(original,list):
-                    original = {k:v for snapshot in original for k,v in decode(snapshot['payload_json']).items() if v is not None}
-                dispositions = row['trace'].get('dispositions') or []
-                for m,prefix in zip(CORE,('actions','decisions','issues'),strict=True):
-                    if not gold['modules'][m] and original.get(m):
-                        excluded = {d['target_id'] for d in dispositions if d['kind']!='retained'}
-                        if all(f'{prefix}[{i}]' in excluded for i in range(len(original[m]))):
-                            c['strict_absence_false_rejection'] += 1
-                        else:
-                            c['unresolved_absence_attribution'] += 1
+        if row['outcome'] != 'not_attempted' and (not row['response'] or (r and r.get('reviewed_at'))):
+            c.update(quality(jobs[name], row, r))
     results = {}
     for key,names in groups.items():
         c = Counter()
@@ -515,30 +403,13 @@ def report(jobs,records,reviews):
         incomplete = any(n in pending or records[n]['outcome']=='not_attempted' for n in names)
         results[key] = dict(counts=c,metrics=None if incomplete else scores(c),
                             operational=operations([records[n] for n in names]))
-    deltas = {}
-    for key in (*PAIRS,'paired'):
-        a,b = (('grouped/paired','combined/paired') if key=='paired' else (key+'-grouped',key+'-combined'))
-        if a in results and b in results:
-            x,y = results[a]['metrics'] or {},results[b]['metrics'] or {}
-            deltas[key] = {k:y[k]-x[k] for k in sorted(x.keys() & y.keys()) if None not in (x[k],y[k])}
-            for k in ('completion','invocations','actual_cost_usd','input_tokens','output_tokens','truncation'):
-                before,after = results[a]['operational'][k],results[b]['operational'][k]
-                deltas[key][k] = None if None in (before,after) else after-before
-            before, after = results[a]['operational'], results[b]['operational']
-            for stat in ('mean', 'p50', 'p95'):
-                complete = (before['planned'] == before['attempted'] and after['planned'] == after['attempted']
-                            and before['seconds'] is not None and after['seconds'] is not None
-                            and (key != 'paired' or (before['planned'] == 6 and after['planned'] == 6))
-                            and all(records[n]['outcome'] == 'completed' and type(records[n].get('seconds')) in (int, float) and isfinite(records[n]['seconds'])
-                                    for n in groups[a]+groups[b]))
-                deltas[key]['latency_'+stat] = after['seconds'][stat]-before['seconds'][stat] if complete else None
     rubric = decode(RUBRIC.read_bytes())
     return dict(scope='supplemental-development', pending_review=pending,
         incomplete=bool(pending or any(row['outcome']!='completed' for row in records.values())),
         acceptance_enabled=False, rubric_thresholds={k:v for k,v in rubric.items() if k.endswith('_thresholds')},
-        evaluation_fingerprint=fingerprint(dict(schema_version='llm05-evaluation-v1',
+        evaluation_fingerprint=fingerprint(dict(schema_version='llm06-evaluation-v1',
             dataset_manifest_sha256=digest(ROOT/'dataset-manifest.draft.json'),evaluation_scope=list(jobs),
             selected_executions=records,review_sha256=fingerprint(reviews),rubric_sha256=digest(RUBRIC),
-            scorer_sha256=fingerprint([digest(Path(__file__)),digest(Path(__file__).with_name('four_module_probes.py'))]))),
-        results=results,combined_minus_grouped=deltas,
+            scorer_sha256=digest(Path(__file__)))),
+        results=results,
         forbidden_cases=[n for n,c in counts.items() if c['forbidden_occurrences']])

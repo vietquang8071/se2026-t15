@@ -8,8 +8,6 @@ import subprocess
 from pathlib import Path
 from typing import Any, Mapping
 
-from app.core.config import Settings
-from app.services.pipeline_profile import PipelineProfile, TEMPORAL_PROFILE
 
 PACKAGE_DIR = Path(__file__).resolve().parent.parent
 GENERATION_FINGERPRINT_VERSION = "llm-04.5a-generation-v1"
@@ -17,7 +15,6 @@ EVALUATION_FINGERPRINT_VERSION = "llm-04.5a-evaluation-v2"
 # Preserve the live-run approval configuration used by historical provenance.
 SCORER_VERSION = "llm-04-temporal-scorer-v2"
 RUNTIME_IDENTITY_PATH = "/_internal/evaluation/runtime-identity"
-_EXPECTED_SERVICE = object()
 
 
 class ProvenanceError(ValueError):
@@ -87,55 +84,14 @@ def _git_provenance(*, require_clean: bool) -> tuple[str, bool]:
     return revision, not dirty
 
 
-def runtime_configuration(settings: Settings) -> dict[str, Any]:
-    return {
-        "provider": "openrouter",
-        "provider_base_url": settings.openrouter_base_url,
-        "model_id": settings.openrouter_model,
-        "structured_output_mode": settings.openrouter_structured_output_mode,
-        "max_output_tokens": settings.openrouter_max_output_tokens,
-        "temperature": settings.openrouter_temperature,
-        "require_parameters": settings.openrouter_require_parameters,
-        "provider_timeout_seconds": settings.llm_service_provider_timeout_seconds,
-        "request_timeout_seconds": settings.llm_service_request_timeout_seconds,
-        "service_port": settings.llm_service_port,
-        "service_token_configured": settings.llm_service_token is not None,
-        "provider_key_configured": settings.openrouter_api_key is not None,
-    }
-
-
-def profile_document(profile: PipelineProfile) -> dict[str, str]:
-    return {
-        "extraction": profile.extraction,
-        "candidate": profile.candidate,
-        "evidence": profile.evidence,
-        "verdict": profile.verdict,
-        "temporal_policy": profile.temporal_policy,
-    }
-
-
-def build_runtime_identity(
-    settings: Settings,
-    *,
-    service: Any = _EXPECTED_SERVICE,
-    require_clean: bool = False,
-) -> dict[str, Any]:
-    profile = TEMPORAL_PROFILE if service is _EXPECTED_SERVICE else getattr(service, "_profile", None)
-    if not isinstance(profile, PipelineProfile):
-        raise ProvenanceError("Actual runtime pipeline profile is unavailable.")
-    expected_profile = profile_document(TEMPORAL_PROFILE)
-    actual_profile = profile_document(profile)
-    if actual_profile != expected_profile:
-        raise ProvenanceError("Evaluation runtime does not serve the required temporal profile.")
-    revision, clean = _git_provenance(require_clean=require_clean)
-    return {
-        "schema_version": "llm-04.5a-runtime-v1",
-        "git_sha": revision,
-        "worktree_clean": clean,
-        "source_sha256": _runtime_source_sha256(),
-        "profile": actual_profile,
-        "runtime_configuration": runtime_configuration(settings),
-    }
+# This identity describes saved LLM-04 results only.
+HISTORICAL_TEMPORAL_PROFILE = {
+    "extraction": "extract-v1.1",
+    "candidate": "candidate-v2",
+    "evidence": "evidence-v1.4",
+    "verdict": "v1.4",
+    "temporal_policy": "v2",
+}
 
 
 def validate_runtime_identity(actual: Any, expected: Mapping[str, Any]) -> None:

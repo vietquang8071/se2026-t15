@@ -103,7 +103,11 @@ export interface ValidatedResponse {
   transcript_revision_id: string;
   requested_modules: string[];
   modules: Modules;
-  processing: { started_at: string; completed_at: string };
+  processing: {
+    started_at: string;
+    completed_at: string;
+    evidence_prompt_version: string | null;
+  };
 }
 
 // Pydantic's nonblank and date validators include constraints outside JSON Schema.

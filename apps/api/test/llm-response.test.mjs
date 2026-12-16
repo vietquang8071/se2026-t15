@@ -19,8 +19,11 @@ function fixture(kind, name) {
 const request = fixture("requests", "summary_actions_request");
 const result = fixture("responses", "summary_actions_response");
 
-test("validates authoritative TEMPORAL fixture and a genuine empty list", () => {
+test("validates historical verifier metadata and a draft with an empty list", () => {
   assert.deepEqual(validateExtractionResponse(request, result), result);
+  const historical = structuredClone(result);
+  historical.processing.evidence_prompt_version = "evidence-v1.4";
+  assert.deepEqual(validateExtractionResponse(request, historical), historical);
   const empty = structuredClone(result);
   empty.modules.action_items = [];
   assert.deepEqual(validateExtractionResponse(request, empty), empty);
@@ -34,6 +37,7 @@ test("rejects wrong identities, masks, artifact schema and evidence", () => {
     (r) => (r.transcript_revision_id = "another"),
     (r) => r.requested_modules.reverse(),
     (r) => delete r.modules.follow_up_items,
+    (r) => delete r.processing.evidence_prompt_version,
     (r) => (r.modules.action_items = null),
     (r) => (r.modules.open_issues = []),
     (r) => (r.modules.action_items[0].extra = "unexpected"),

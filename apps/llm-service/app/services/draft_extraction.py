@@ -5,8 +5,8 @@ from datetime import datetime, timezone
 from math import isfinite
 
 from app.core.errors import ExtractionRequestTimeoutError, ExtractionServiceError, SAFE_EXTRACTION_ERROR_MESSAGES
-from app.parsing.candidates import CandidateParseError, parse_candidate_object
-from app.prompts.registry import PromptRegistry
+from app.parsing.candidates import parse_candidate_object
+from app.prompts.registry import PROMPT_VERSION, PromptRegistry
 from app.prompts.renderer import PromptRenderer
 from app.providers.errors import ProviderError, ProviderMalformedResponseError, ProviderTruncatedResponseError
 from app.providers.timeout import ProviderTimeoutBound
@@ -15,7 +15,6 @@ from app.schemas.response import ExtractionResponse, validate_response_for_reque
 from app.services.draft import DraftBuilder
 
 RUNTIME_VERSION = "grouped-1+3-v1"
-PROMPT_VERSION = "extract-v1.4"
 
 
 class DraftExtractionService:
@@ -51,7 +50,7 @@ class DraftExtractionService:
             raise ExtractionServiceError(
                 code=code, retryable=error.retryable is True, retry_after_seconds=retry,
             ) from None
-        except (ValueError, CandidateParseError):
+        except ValueError:
             raise ExtractionServiceError(code="INVALID_STRUCTURED_OUTPUT") from None
 
     async def _extract(self, request):

@@ -1,13 +1,21 @@
 """Deterministic cleanup and construction of the public meeting draft."""
 
 import json
+from datetime import date
 
 from app.schemas.draft_candidates import ActionCandidate, SummaryCandidate
 from app.schemas.temporal import TemporalResolution
 from app.services.raw_span_validation import raw_span_matches
-from app.services.response_builder import ResponseBuilder
-from app.services.temporal_grammar import recognize_temporal_expression
-from app.services.temporal_resolver import TemporalInput, TemporalResolver
+from app.services.temporal_grammar import MONTHS, recognize_temporal_expression
+from app.services.temporal_resolver import CalendarContext, TemporalInput, TemporalResolver
+
+def format_timestamp(seconds):
+    milliseconds = round(seconds * 1000)
+    hours, remainder = divmod(milliseconds, 3_600_000)
+    minutes, remainder = divmod(remainder, 60_000)
+    whole_seconds, millis = divmod(remainder, 1000)
+    return f"{hours:02d}:{minutes:02d}:{whole_seconds:02d}.{millis:03d}"
+
 
 ARTIFACT_FIELDS = {
     "action_items": ("ACT", "task"),
@@ -88,11 +96,24 @@ class DraftBuilder:
         grammar = recognize_temporal_expression(raw)
         context = deadline["context_expression"]
         context_sources = deadline["context_source_segment_ids"]
-        cited_date = None
+        context_date = None
         if grammar.family in ("partial_date", "context_range") and context:
             if raw_span_matches(context, tuple(context_sources), self.segments):
-                if recognize_temporal_expression(context).family == "absolute_date":
-                    cited_date = self.resolver.resolve(self.temporal_input(context, context_sources)).resolved_date
+                context_grammar = recognize_temporal_expression(context)
+                if context_grammar.family == "absolute_date":
+                    resolved = self.resolver.resolve(self.temporal_input(context, context_sources)).resolved_date
+                    if resolved:
+                        context_date = CalendarContext(resolved.day, resolved.month, resolved.year)
+                elif context_grammar.kind in ("partial_month_year", "partial_en_month_year"):
+                    match = context_grammar.groups
+                    month = int(match[1]) if context_grammar.kind == "partial_month_year" else MONTHS[match[1]]
+                    year = int(match[2])
+                    try:
+                        date(year, month, 1)
+                    except ValueError:
+                        pass
+                    else:
+                        context_date = CalendarContext(None, month, year)
         relative = grammar.family not in (
             "absolute_date", "absolute_range", "partial_date", "context_range", "unknown",
         )
@@ -102,15 +123,22 @@ class DraftBuilder:
         )
         result = None
         if eligible and not ambiguous:
-            if cited_date is not None:
-                sources = self.sources(sources + context_sources)
-            result = self.resolver.resolve(self.temporal_input(raw, sources), cited_date=cited_date)
+            combined = self.sources(sources + context_sources) if context_date else sources
+            result = self.resolver.resolve(self.temporal_input(raw, combined), context=context_date)
+            if result.status == "unresolved" and combined != sources:
+                result = result.model_copy(update={"source_segment_ids": sources})
             if relative and result.status != "unresolved":
                 anchor = self.request.meeting.anchor_date
                 start = result.resolved_date or result.start_date
                 end = result.resolved_date or result.end_date
                 orientation = "past" if end < anchor else "future" if start > anchor else "present"
-                if deadline["orientation"] != orientation:
+                compatible = {orientation}
+                if orientation == "present" and (
+                    grammar.kind == "week_range" or grammar.kind == "month_end"
+                    or grammar.family in ("weekday", "within_days", "relative_day")
+                ):
+                    compatible.add("future")
+                if deadline["orientation"] not in compatible:
                     result = None
         if result is None:
             result = TemporalResolution(
@@ -160,7 +188,7 @@ class DraftBuilder:
             if name == "open_issues":
                 fields["status"] = "Unresolved"
             first = self.segments[self.order[fields["source_segment_ids"][0]]]
-            fields.update(id=f"{prefix}-{index:03d}", source_timestamp=ResponseBuilder._format_timestamp(first.start))
+            fields.update(id=f"{prefix}-{index:03d}", source_timestamp=format_timestamp(first.start))
             output.append(self.review(fields, reasons))
         return output
 

@@ -21,16 +21,12 @@ from app.schemas.errors import ErrorEnvelope
 from app.schemas.request import ExtractionRequest
 from app.schemas.response import ExtractionResponse
 from app.services.extraction import ExtractionService
-from app.services.draft_extraction import DraftExtractionService
-from app.schemas.draft_candidates import SUPPORTED_MODULES as DRAFT_MODULES
-from app.services.grouped_extraction_service import GroupedExtractionService
+from app.schemas.draft_candidates import SUPPORTED_MODULES
 from app.services.notification import (
     CompletionEvent,
     CompletionNotifier,
     dispatch_completion_safely,
 )
-from app.services.preflight import SUPPORTED_MODULES
-from app.services.pipeline_profile import GROUPED_PROFILES
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
@@ -83,12 +79,7 @@ async def create_extraction(
     """Validate and delegate an extraction request to the application service."""
 
     http_request.state.request_id = request.request_id
-    supported_modules = SUPPORTED_MODULES
-    if isinstance(service, DraftExtractionService):
-        supported_modules = DRAFT_MODULES
-    if isinstance(service, GroupedExtractionService) and service._profile in GROUPED_PROFILES:
-        supported_modules = supported_modules | {'decision_log', 'open_issues'}
-    if not set(request.extraction.requested_modules) <= supported_modules:
+    if not set(request.extraction.requested_modules) <= SUPPORTED_MODULES:
         raise ExtractionServiceError(code="VALIDATION_ERROR")
     try:
         async with asyncio.timeout(settings.llm_service_request_timeout_seconds):

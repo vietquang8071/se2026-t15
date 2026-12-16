@@ -40,12 +40,12 @@ def test_v2_rejects_corrupt_or_missing_v1_baseline(dataset, monkeypatch, tmp_pat
     with pytest.raises(ExpectationError): load_temporal_expectations(dataset, overlay=v2)
 
 
-def test_live_configuration_rejects_changed_frozen_baseline(monkeypatch, tmp_path):
-    from evaluation.deepseek_runner import RunnerError, _evaluation_config_sha256
+def test_historical_configuration_rejects_changed_frozen_baseline(monkeypatch, tmp_path):
+    from evaluation.runner import _evaluation_config_sha256
     path = tmp_path / "modified.json"
     path.write_text(expectations.DEFAULT_EXPECTATIONS_PATH.read_text() + " ")
     monkeypatch.setattr(expectations, "DEFAULT_EXPECTATIONS_PATH", path)
-    with pytest.raises(RunnerError, match="digest mismatch"):
+    with pytest.raises(ExpectationError, match="digest mismatch"):
         _evaluation_config_sha256()
 
 
