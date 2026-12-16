@@ -123,8 +123,6 @@ def _effective_configuration(mode, settings=None):
 
 
 def runtime_identity(execution_mode='scripted', settings=None, *, hybrid=False):
-    if hybrid and execution_mode != 'scripted':
-        raise ValueError('Hybrid evaluation is offline only.')
     sources = [SERVICE/'pyproject.toml', SERVICE/'uv.lock', BASE/'provenance.py',
                BASE/'four_module_runtime.py', BASE/'four_module_runner.py', BASE/'four_module_data.py',
                BASE/'four_module_probes.py', BASE/'llm05_loader.py', BASE/'llm05_schemas.py',
@@ -132,6 +130,8 @@ def runtime_identity(execution_mode='scripted', settings=None, *, hybrid=False):
     sources += [p for p in (SERVICE/'app').rglob('*') if p.is_file() and '__pycache__' not in p.parts]
     git_sha, clean = _git_provenance(require_clean=False)
     inventory = {str(p.relative_to(SERVICE)):digest(p) for p in sources}
+    if execution_mode == 'live' and settings is None:
+        settings = Settings(_env_file=None)
     config = _effective_configuration(execution_mode, settings)
     if hybrid:
         config['caps'] = {stage: getattr(settings, field) if settings is not None else Settings.model_fields[field].default
@@ -149,8 +149,8 @@ def runtime_identity(execution_mode='scripted', settings=None, *, hybrid=False):
 def plan(phase, saved_runtime=None, *, execution_mode='scripted', settings=None,
          capability_sha256=None, evidence_version=None, resume_from=None, _previous=None, _seen=None):
     hybrid = phase == 'hybrid'
-    if hybrid and (execution_mode != 'scripted' or capability_sha256 is not None or evidence_version is not None):
-        raise ValueError('Hybrid evaluation is offline only.')
+    if hybrid and execution_mode == 'scripted' and (capability_sha256 is not None or evidence_version is not None):
+        raise ValueError('Scripted Hybrid plans cannot include live capability evidence.')
     variants = load_v4()
     fixtures = probes() if phase=='probes' else {}
     runtime = (runtime_identity(execution_mode, settings, hybrid=hybrid)
@@ -159,7 +159,8 @@ def plan(phase, saved_runtime=None, *, execution_mode='scripted', settings=None,
     if hybrid:
         config = runtime['effective_configuration']
         caps = config['caps']
-        if (runtime['profile'] != asdict(HYBRID_PROFILE) or config['provider'] != 'scripted'
+        expected_provider = 'openrouter' if execution_mode == 'live' else 'scripted'
+        if (runtime['profile'] != asdict(HYBRID_PROFILE) or config['provider'] != expected_provider
                 or set(caps) != set(HYBRID_CAP_FIELDS)
                 or any(type(value) is not int or value <= 0 for value in caps.values())):
             raise ValueError('Hybrid runtime identity mismatch.')
@@ -286,9 +287,10 @@ def _metadata_evidence(metadata_raw, phase, runtime):
     if not isinstance(data, dict) or data.get('id') != MODEL or not isinstance(data.get('endpoints'), list) or not data['endpoints']:
         raise ValueError('Provider metadata has no matching model endpoints.')
     strategies = {'smoke': ('grouped',), 'grouped': ('grouped',), 'paired': ('grouped', 'combined'),
-                  'combined': ('combined',), 'probes': ('probe',)}
+                  'combined': ('combined',), 'probes': ('probe',), 'hybrid': (HYBRID_STRATEGY,)}
     caps = runtime['effective_configuration']['caps']
-    if set(caps) != set(output_caps()) or any(type(value) is not int or value <= 0 for value in caps.values()):
+    expected_caps = HYBRID_CAP_FIELDS if phase == 'hybrid' else output_caps()
+    if set(caps) != set(expected_caps) or any(type(value) is not int or value <= 0 for value in caps.values()):
         raise ValueError('Invalid effective output caps.')
     cap = max(caps[s] for strategy in strategies[phase] for s in STAGES[strategy])
     bounds, contexts, outputs = [], [], []
@@ -386,12 +388,15 @@ class Ledger:
                     if freeze.get('evidence_version') == 'metadata-v1' else 'capability_attestation_sha256')
                 or not auth.account_limit_confirmed or auth.authorized_at > datetime.now(timezone.utc)):
             raise ValueError('Authorization mismatch.')
-        if auth.execution_mode == 'live' and (auth.phase == 'hybrid' or any(
-                entry['strategy'] == HYBRID_STRATEGY for entry in freeze['entries'].values())):
-            raise ValueError('Hybrid evaluation is offline only.')
         if auth.execution_mode == 'live' and (not auth.live_policy_approval_ref or not
                 (auth.capability_attestation_sha256 or auth.capability_evidence_sha256)):
             raise ValueError('Live authorization is blocked pending approved policy and capability evidence.')
+        if auth.execution_mode == 'live' and auth.phase == 'hybrid':
+            if freeze.get('evidence_version') != 'metadata-v1' or auth.capability_evidence_sha256 is None:
+                raise ValueError('Hybrid live authorization requires runtime-bound provider metadata.')
+            if (auth.max_cases < len(freeze['planned_variant_ids'])
+                    or auth.max_generations < freeze['planned_generations']):
+                raise ValueError('Hybrid live authorization must cover every planned variant and generation.')
         self.incompatible = False
         self.attested_cost_bound = None
         self.frozen_hash = fingerprint(freeze)
@@ -474,8 +479,6 @@ async def run(root, freeze, jobs, auth, scripts=None, *, settings=None,
     mode = auth.execution_mode
     capability_sha256 = auth.capability_evidence_sha256
     if mode == 'live':
-        if auth.phase == 'hybrid' or freeze['phase'] == 'hybrid':
-            raise ValueError('Hybrid evaluation is offline only.')
         if type(settings) is not Settings or type(capability_evidence) is not dict or capability_attestation is not None:
             raise ValueError('Live execution requires effective settings and capability evidence.')
         if not freeze['runtime']['worktree_clean']:
@@ -715,8 +718,6 @@ def main():
     if args.command == 'validate-dataset':
         print(len(load_v4()), 'draft V4 requests,', len(probes()), 'synthetic probes')
     elif args.command in ('preflight','run'):
-        if args.phase == 'hybrid' and args.mode != 'scripted':
-            parser.error('Hybrid evaluation is offline only.')
         if args.command == 'preflight':
             settings = Settings(_env_file=None) if args.mode == 'live' else None
             evidence = None

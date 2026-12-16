@@ -377,16 +377,39 @@ When migrating an already approved review, copy the original to a new file, pres
 
 The detailed implementation, offline validation results, limitations and exact runbook are recorded in [LLM-04.5A evaluation infrastructure report](../../../docs/llm-04/llm-04.5A-evaluation-infrastructure-report.md). The older LLM-03.7.2 evaluation report remains a historical record; its spending-limit instructions and output locations are not the LLM-04.5B procedure.
 
-### B07.2 Hybrid offline preflight
+### Hybrid 1+2+1 evaluation
 
 Run `uv run --locked --extra test python -m evaluation.four_module_runner preflight hybrid`
 from the LLM service directory. The plan reuses the 21 V4 request and gold pairs
 under `hybrid-1-2-1-v1` and budgets 84 generations. It binds the ordered stage identities,
 profile, stage caps and input hashes. A scripted run requires authorization for the
 Hybrid freeze and uses the same per-stage allowance and replay checks as the other phases.
-The Hybrid evaluation phase accepts scripted execution only. Historical Grouped and
-Combined plans and scoring remain available under their existing identities.
+Historical Grouped and Combined plans and scoring remain available under their existing identities.
+
+For live readiness, use the same OpenRouter configuration and external evidence described
+above. Run preflight against the Hybrid phase from the LLM service directory.
+
+```bash
+uv run --locked --extra test --env-file /private/eval.env python -m evaluation.four_module_runner preflight hybrid --mode live --model-endpoints /private/model-endpoints.json
+```
+
+The initial live authorization must cover all 21 ordered Hybrid variants and all 84
+planned generations. Use the Hybrid preflight hashes and variant IDs, set `phase` to
+`hybrid`, and use a fresh authorization ID and the live policy, privacy, and account
+evidence fields described above. Use `max_cases` of 21 and `max_generations` of 84
+to authorize exactly this plan. The metadata must cover the largest Hybrid stage budget.
+The same cost and replay checks apply to each generation. A continuation requires a
+fresh authorization covering its entire remaining plan.
+
+Recheck readiness by adding `--authorization /private/hybrid-auth.json` to preflight.
+Once the preflight is ready and live execution is separately authorized, the live command
+uses the existing evaluation runner.
+
+```bash
+uv run --locked --extra test --env-file /private/eval.env python -m evaluation.four_module_runner run hybrid /private/results /private/hybrid-auth.json --mode live --model-endpoints /private/model-endpoints.json
+```
 
 The explicit development service accepts `profile=HYBRID_PROFILE` and the four
 `OPENROUTER_HYBRID_*_MAX_OUTPUT_TOKENS` settings in [the environment example](../.env.example).
 Each defaults to 32,768. The offline CLI uses those default caps for its scripted plan.
+The live CLI fingerprints the Hybrid caps from its effective environment settings.

@@ -1328,8 +1328,6 @@ def test_hybrid_offline_plan_and_scripted_execution(tmp_path):
     assert set(historical['entries']).isdisjoint(freeze['entries'])
     historical_inputs = {entry['canonical_request_sha256'] for entry in historical['entries'].values()}
     assert historical_inputs == {entry['canonical_request_sha256'] for entry in freeze['entries'].values()}
-    with pytest.raises(ValueError, match='offline only'):
-        plan('hybrid', execution_mode='live')
 
     script = [result(A | dict(decision_log=None, open_issues=None)),
               result(A | dict(action_items=None)), result(B), V]
@@ -1342,3 +1340,91 @@ def test_hybrid_offline_plan_and_scripted_execution(tmp_path):
     assert tuple(call['stage'] for call in first['calls']) == STAGES[HYBRID_STRATEGY]
     assert first['trace']['claim_inventory']
     assert all(row['outcome'] == 'not_attempted' and not row['calls'] for row in remaining)
+
+
+def test_hybrid_live_full_plan_authorization_transport_and_restore(tmp_path, monkeypatch, capsys):
+    from evaluation.four_module_runner import main, metadata_evidence
+    from app.services.grouped_planning import HYBRID_STRATEGY
+
+    mark_live_test_revision_clean(monkeypatch)
+    settings = live_settings().model_copy(update=dict(
+        openrouter_hybrid_action_max_output_tokens=32000,
+        openrouter_hybrid_decision_issue_max_output_tokens=31000,
+        openrouter_hybrid_summary_max_output_tokens=30000,
+    ))
+    runtime = runtime_identity('live', settings, hybrid=True)
+    raw = json.loads(capability_attestation()['metadata_raw'])
+    snapshot = tmp_path/'endpoints.json'
+    snapshot.write_text(json.dumps(raw))
+    with pytest.raises(ValueError, match='advertised capacity'):
+        metadata_evidence(snapshot, 'hybrid', runtime)
+    raw['data']['endpoints'][0]['max_completion_tokens'] = 32768
+    snapshot.write_text(json.dumps(raw))
+    evidence = metadata_evidence(snapshot, 'hybrid', runtime)
+    assert float(evidence['advertised']['max_generation_cost_bound_usd']) == pytest.approx(0.132768)
+
+    freeze, jobs = plan('hybrid', execution_mode='live', settings=settings,
+                        capability_sha256=fingerprint(evidence), evidence_version='metadata-v1')
+    assert len(jobs) == 21 and freeze['planned_generations'] == 84
+    assert {entry['strategy'] for entry in freeze['entries'].values()} == {HYBRID_STRATEGY}
+    auth = live_authorization(freeze, evidence, max_cases=21, max_generations=84)
+    auth_file = tmp_path/'authorization.json'
+    auth_file.write_text(auth.model_dump_json())
+    monkeypatch.setattr('evaluation.four_module_runner.Settings', lambda **kwargs: settings)
+    monkeypatch.setattr('sys.argv', ['runner', 'preflight', 'hybrid', '--mode', 'live',
+                                    '--model-endpoints', str(snapshot), '--authorization', str(auth_file)])
+    main()
+    preflight = json.loads(capsys.readouterr().out)
+    assert preflight['prerequisites']['ready'], preflight['prerequisites']
+    assert preflight['freeze'] == freeze
+    monkeypatch.undo()
+    mark_live_test_revision_clean(monkeypatch)
+
+    stages = STAGES[HYBRID_STRATEGY]
+    requests = []
+    payloads = iter([
+        payload
+        for req, _, _ in jobs.values()
+        for payload in (
+            A | dict(decision_log=None, open_issues=None),
+            A | dict(action_items=None),
+            dict(meeting_summary=B['meeting_summary'] | {'source_segment_ids': [req.transcript.segments[0].id]}),
+            V['content'],
+        )
+    ])
+
+    def handler(request):
+        body = json.loads(request.content)
+        assert body['provider'] == {'require_parameters': True, 'allow_fallbacks': False}
+        requests.append(body)
+        return live_http_response(next(payloads))
+
+    def execute(root, authorization):
+        return asyncio.run(run(root, freeze, jobs, authorization, settings=settings,
+            capability_evidence=evidence, transport_factory=lambda: httpx.MockTransport(handler),
+            replay_dir=tmp_path/'replay'))
+
+    for changes, message in (
+        (dict(max_cases=20), 'every planned variant'),
+        (dict(max_generations=83), 'every planned variant'),
+        (dict(stage_bound_usd=0.13), 'below the conservative metadata cost bound'),
+        (dict(planned_variant_ids=list(reversed(jobs))), 'Authorization mismatch'),
+        (dict(phase='grouped'), 'metadata evidence does not match'),
+    ):
+        with pytest.raises(ValueError, match=message):
+            execute(tmp_path/'results', live_authorization(freeze, evidence,
+                    **(dict(max_cases=21, max_generations=84) | changes)))
+    assert requests == []
+
+    folder = execute(tmp_path/'results', auth)
+    restored_jobs, records = restore(folder)
+    assert restored_jobs == jobs
+    assert [body['max_tokens'] for body in requests] == [32000, 31000, 30000, 32768] * 21
+    for row in records.values():
+        assert row['outcome'] == 'completed', (row['entry']['variant_id'], row['error'])
+        assert tuple(call['stage'] for call in row['calls']) == stages
+        assert all(call['actual_cost_usd'] == 0.05 for call in row['calls'])
+        assert row['response']['processing']['provider'] == 'openrouter'
+    with pytest.raises(FileExistsError):
+        execute(tmp_path/'different-output-root', auth)
+    assert len(requests) == 84
