@@ -190,18 +190,18 @@ Luồng chính: **Meeting + audio → kiểm tra/chuẩn hóa → transcription 
 
 ### P07 — Hoàn thiện trích xuất bốn module
 
-**Phụ thuộc:** P03; chạy lại với speaker sau P06. **Nhóm công việc A:** schema/nội dung (01–03). **Nhóm công việc B:** validation/bằng chứng (04–06). Đây là cách chia việc của P07. [Roadmap LLM-05](llm-05/llm-05-implementation-roadmap.md) định nghĩa riêng Group A/B của runtime.
+**Phụ thuộc:** P03; chạy lại với speaker sau P06. **Nhóm công việc A:** schema/nội dung (01–03). **Nhóm công việc B:** validation/bằng chứng (04–06). LLM-06.2 phụ thuộc bản sửa đổi kiến trúc và Contract v1 ở LLM-06.1. [Roadmap LLM-06](llm-06/llm-06-implementation-roadmap.md)
 
 | Task   | Vai trò | Phần việc / đầu ra                                                                            | Commit gợi ý                                              |
 | ------ | ------- | --------------------------------------------------------------------------------------------- | --------------------------------------------------------- |
 | P07-01 | BE      | Hoàn thiện schema/persistence Backend cho bốn module và API đọc artifacts theo Contract v1 | `feat(minutes): complete four module schemas`              |
-| P07-02 | AI      | LLM-05.1: nền tảng chung và vertical slice Summary/Action Items | `feat(extraction): refine summary and action items`       |
-| P07-03 | AI      | LLM-05.2: Decision Log và Open Issues, gồm kiểm chứng trạng thái đã chốt hoặc còn tồn đọng | `feat(extraction): add decisions and open issues`         |
+| P07-02 | AI      | LLM-06.2 thực hiện Grouped 1+3. Group A trích Action Items. Group B trích subset được yêu cầu của Summary, Decision Log và Open Issues. | `feat(extraction): implement grouped extraction` |
+| P07-03 | AI      | LLM-06.2 chuẩn hóa nguồn, bỏ mục thiếu nội dung hoặc nguồn hợp lệ, loại bản trùng chính xác, gắn cảnh báo review và dựng draft theo Contract v1. | `feat(extraction): build draft from cleaned candidates` |
 | P07-04 | AI      | Deferred — Post-MVP: Follow-ups và Timeline, giữ raw temporal expression và nguồn | `feat(extraction): add followups and timeline events`     |
-| P07-05 | BE      | Backend validate response Contract v1, ràng buộc meeting/revision và evidence refs trước khi lưu, và thực hiện bounded job retry theo error/retryability policy của Contract v1. Semantic verification thuộc LLM Service. Backend không tự sửa artifact hoặc tạo dữ liệu thiếu căn cứ. | `feat(minutes): validate extracted artifacts and sources` |
-| P07-06 | AI      | LLM-05.4: gold evaluation và nghiệm thu nghiệp vụ bốn module theo D14/D15 đã cập nhật ở Phase B | `test(extraction): verify four module business outputs`    |
+| P07-05 | BE      | Backend validate response Contract v1, ràng buộc meeting/revision và evidence refs trước khi lưu, và thực hiện bounded job retry theo error/retryability policy của Contract v1. Backend không tự sửa artifact hoặc tạo dữ liệu thiếu căn cứ. | `feat(minutes): validate extracted artifacts and sources` |
+| P07-06 | AI      | LLM-06.3 nghiệm thu bốn module theo các tiêu chí kỹ thuật và chất lượng D06. Kích hoạt bốn module sau nghiệm thu và phê duyệt riêng. | `test(extraction): verify four module business outputs` |
 
-**Hoàn thành khi — M2:** API hỗ trợ đủ bốn module MVP sau các gate LLM-05 đã cập nhật; hai slots Post-MVP giữ `null` khi không được yêu cầu, yêu cầu capability chưa hỗ trợ bị từ chối. Claim bắt buộc phải có evidence hỗ trợ trước khi phát hành. `needs_review` chỉ áp dụng cho uncertainty an toàn. Module được yêu cầu mà không có kết quả hợp lệ làm cả request thất bại. Với Strict Absence, chỉ danh sách candidate rỗng từ đầu và có xác minh absence mới được trả `[]`.
+**Hoàn thành khi — M2.** API hỗ trợ đủ bốn module MVP theo Contract v1 đã sửa đổi. Slot không được yêu cầu giữ `null`, gồm hai slot Post-MVP. Preflight từ chối capability chưa hỗ trợ. List đã chạy thành công có thể trả `[]` sau cleanup. LLM trích xuất, Python hậu xử lý xác định và dựng bản nháp có nguồn, con người review và hoàn thiện biên bản. Cảnh báo review đi cùng mục còn hợp lệ. Chỉ từ chối request khi lỗi kỹ thuật ngăn dựng response hợp lệ, gồm lỗi group bắt buộc hoặc không dựng được Summary đã yêu cầu. Nghiệm thu LLM-06.3 và phê duyệt riêng là điều kiện kích hoạt bốn module. [Contract v1](llm/llm-service-contract.md)
 
 ### P08 — Chuẩn hóa deadline Action Items
 
@@ -347,7 +347,7 @@ Squash merge có thể gộp nhiều commit thành một commit trên `develop`;
 | Milestone | Kết quả kiểm chứng                                           | Phase |
 | --------- | ------------------------------------------------------------ | ----- |
 | M1        | Audio ngắn → transcript + summary/actions bằng provider thật | P03   |
-| M2        | Đủ bốn module MVP trên API, có validation và nguồn               | P07   |
+| M2        | API trả bản nháp bốn module theo Contract v1, có validation, nguồn và review flags. Kích hoạt sau LLM-06.3 và phê duyệt riêng. | P07 |
 | M3        | Biên bản đủ bốn block, speaker, ngày và click-to-play        | P09   |
 | M4        | Export đủ phạm vi; review cơ bản nếu nhóm nhận triển khai    | P10   |
 | M5        | Setup lại được, kiểm thử tổng thể và demo có bằng chứng      | P11   |
