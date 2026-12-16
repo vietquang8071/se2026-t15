@@ -22,19 +22,18 @@ Mỗi checkbox task chỉ được đánh dấu sau khi đạt tiêu chí nghi�
 
 ## LLM Service
 
-Task ID và yêu cầu kỹ thuật lấy từ [LLM Architecture §10](llm/llm-service-architecture.md#10-implementation-roadmap-cho-llm-service); các dòng dưới đây là lịch và checkpoint, không thay acceptance criteria của roadmap. Bốn module bắt buộc là Meeting Summary, Action Items, Decision Log và Open Issues / Questions. Follow-up Items và Timeline / Event Extraction chuyển Post-MVP. Contract v1 giữ nguyên sáu slots. Các tham chiếu thiết kế sáu module là lịch sử/chờ Phase B; không dùng làm đặc tả triển khai mới.
+[Roadmap LLM-06](llm-06/llm-06-implementation-roadmap.md) và [D01–D07](llm-06/llm-06-overview.md) là căn cứ hiện hành cho kế hoạch và nghiệm thu LLM Service. Các mốc activation LLM-05 trong kế hoạch pilot cũ được thay bằng LLM-06.3 và phê duyệt kích hoạt riêng. Startup mặc định hiện phục vụ Summary và Action Items qua `TEMPORAL_PROFILE`. Mục tiêu LLM-06 là bản nháp AI gồm Meeting Summary, Action Items, Decision Log và Open Issues. Follow-up Items và Timeline Events chuyển Post-MVP. Contract v1 giữ sáu slots.
 
-| Milestone | Thời gian mục tiêu | Đầu ra |
+| Milestone | Trạng thái hoặc phụ thuộc | Đầu ra |
 |---|---|---|
 | LLM-01 | Đã hoàn thành | Contract Models & Fixtures |
 | LLM-02 | Đã hoàn thành | FastAPI Runtime |
 | LLM-03 | Đã hoàn thành, có evaluation ban đầu | Provider Integration, Meeting Summary và Action Items |
-| LLM-04 | Tuần 1 | Temporal Resolution |
-| LLM-05 | Tuần 2 | Bốn module nghiệp vụ (sau Phase B redesign/review) |
-| LLM-06 | Tuần 2 | Evidence Verification và Output Validation đầy đủ |
-| LLM-07 | Tuần 3 | Token Budget và Long Transcript Processing |
-| LLM-08 | Tuần 1–3 | Reliability, Privacy & Observability |
-| LLM-09 | Tuần 1–3 | Gold Evaluation & Acceptance |
+| LLM-04 | Baseline đã nghiệm thu theo phạm vi áp dụng | Temporal Resolution |
+| LLM-05 | Baseline thử nghiệm | Giữ framework evaluation, báo cáo và tag `llm-05-experimental-baseline` |
+| LLM-06.1 | Bản sửa đổi tài liệu | Architecture & Contract Revision |
+| LLM-06.2 | Sau LLM-06.1 | Simplified Pipeline Implementation |
+| LLM-06.3 | Sau LLM-06.2 | Evaluation & Final Acceptance |
 
 ### Tuần 1 — LLM-04 và bàn giao tích hợp
 
@@ -43,25 +42,22 @@ Task ID và yêu cầu kỹ thuật lấy từ [LLM Architecture §10](llm/llm-s
 - [x] **LLM-04.3 — Pipeline Integration.** Đã merge vào develop qua PR #40. Resolver dùng shared processor trong pipeline và temporal safeguards, không dùng system clock.
 - [x] **LLM-04.4 — Automated Tests.** Acceptance đã merge qua PR #41: 98 Passed, N09/X13 có phần Follow-up deferred từ LLM-04.4; theo scope mới chuyển Post-MVP, không tính là đã đạt; E12 fake-provider pass. Live evaluation thuộc LLM-04.5.
 - [x] **LLM-04.5 — Evaluation (Quang xác nhận hoàn thành LLM-04).** [Benchmark v1](llm-04/llm-04.5-temporal-evaluation-report.md) không đạt strict D19. [Remediation 04.5D v2](llm-04/llm-04.5D-acceptance-remediation-report.md) đạt các tiêu chí D19 áp dụng sau adjudication đã duyệt và chấm lại offline các responses đã quan sát. Không có lần live evaluation độc lập mới hoặc ca `date_range` live. Phần Follow-up của N09/X13 chuyển Post-MVP theo quyết định scope mới; giữ nguyên kết quả nghiệm thu lịch sử. Checkbox ghi nhận quyết định của chủ dự án; thủ tục đóng riêng của nhóm, nếu áp dụng, cần bằng chứng riêng.
-- [ ] **Checkpoint bàn giao LLM → App · Tuần 1.** Cần `AUD-01` để chốt mapping Audio Transcript v2 → `ExtractionRequest` v1; có thể bàn giao fixtures trước. Nghiệm thu khi `ExtractionRequest`/`ExtractionResponse` v1, fixture tiếng Việt Summary/Action Items, Action Items rỗng, `needs_review`, source IDs/timestamps, transcript revision, lỗi retryable/non-retryable, model, prompt version và cấu hình staging đủ cho `APP-07`/`APP-08`. Không cần chờ LLM-05 xong để Backend bắt đầu. Bổ sung fixtures Decision/Open Issues và ca rỗng/lỗi/review trước tích hợp bốn module.
+- [ ] **Checkpoint bàn giao LLM → App · Tuần 1.** Cần `AUD-01` để chốt mapping Audio Transcript v2 → `ExtractionRequest` v1; có thể bàn giao fixtures trước. Nghiệm thu khi `ExtractionRequest`/`ExtractionResponse` v1, fixture tiếng Việt Summary/Action Items, Action Items rỗng, `needs_review`, source IDs/timestamps, transcript revision, lỗi retryable/non-retryable, model, prompt version và cấu hình staging đủ cho `APP-07`/`APP-08`. Backend có thể bắt đầu với fixture hai module. Fixtures cho bản sửa đổi Contract v1 và cấu hình bốn module được bàn giao theo LLM-06.2–06.3.
 
-### Tuần 2 — LLM-05 và LLM-06
+### LLM-06 — MVP của LLM Service
 
-- [ ] **LLM-05 — Bốn module.** Cần LLM-01–04. Kiến trúc Grouped Extraction chỉ chạy module được yêu cầu. Group A (Decision Log, Open Issues, Action Items) chạy trước Group B (Meeting Summary) nếu cần cả hai. Cả hai nhận toàn bộ transcript; B chỉ nhận thêm hints gọn đã qua source validation và còn unverified. Một pass evidence chung cho tổng 2 calls nếu chạy một group, 3 nếu chạy cả hai. Combined chỉ dùng trong evaluation. Giữ Contract v1, Strict Absence và fail-closed; không tự retry, repair hoặc fallback.
-  - [ ] [LLM-05.1](llm-05/llm-05-implementation-roadmap.md#5-llm-051--shared-foundation--vertical-slice) — Redesign/review technical contracts (05.1A) theo phạm vi bốn module trước triển khai, nền tảng chung và vertical slice Summary/Action Items.
-  - [ ] [LLM-05.2](llm-05/llm-05-implementation-roadmap.md#6-llm-052--complete-group-a) — Hoàn thiện Group A.
-  - [ ] [LLM-05.3](llm-05/llm-05-implementation-roadmap.md#7-llm-053--complete-group-b--shared-temporal-integration) — Four-module integration, relationships, diagnostics và Action temporal integration; Follow-up/Timeline deferred Post-MVP (heading/link roadmap cũ sẽ đồng bộ ở Phase B).
-  - [ ] [LLM-05.4](llm-05/llm-05-implementation-roadmap.md#8-llm-054--evaluation-acceptance--activation) — Evaluation, acceptance và chỉ kích hoạt sau G01–G11 cùng phê duyệt.
-- [ ] **LLM-06 — Evidence Verifier & Output Validation.** LLM-05 dự kiến bàn giao shared V15, source/evidence validation bốn module, publication safeguards, relationships và dispositions. LLM-06 xử lý các khoảng trống verification/validation còn lại; bounded repair chỉ khi được duyệt riêng. Nghiệm thu bằng regression cho hallucination, citation sai và sai revision, bảo toàn fail-closed.
-- [ ] **Checkpoint LLM Staging Readiness · Tuần 2.** Cần API hai module LLM-03 và checkpoint bàn giao LLM → App; không phụ thuộc hoàn thành LLM-04 đến LLM-09. Nghiệm thu khi LLM Service chạy trên staging và Backend truy cập được `POST /v1/extractions`; Bearer Token, OpenRouter API Key, model và prompt version được cấu hình đúng; extraction thật thành công với Summary và Action Items; `ExtractionResponse` tuân thủ Contract v1, source references thuộc đúng transcript revision và timestamps khớp segment; timeout, error mapping và cờ `retryable` hoạt động đúng. Lưu bằng chứng kiểm tra và bàn giao cấu hình tích hợp cho Backend, không ghi secrets vào repository. Chỉ đánh dấu sau khi có bằng chứng thực tế.
+- [ ] **LLM-06.1 — Architecture & Contract Revision.** Đồng bộ kiến trúc Grouped 1+3 và [Contract v1](llm/llm-service-contract.md) theo D01–D07. Ghi rõ semantics của bản nháp, `[]` và `null`, review flags, temporal eligibility và key bắt buộc `processing.evidence_prompt_version` có thể null.
+- [ ] **LLM-06.2 — Simplified Pipeline Implementation.** Group A trích Action Items, Group B trích các module được yêu cầu trong Summary, Decisions và Open Issues. Hai group độc lập, mỗi group chạy tối đa một generation. Python chuẩn hóa nguồn, bỏ artifact không còn nội dung hoặc nguồn hợp lệ, loại bản trùng chính xác, tính deadline đủ điều kiện và dựng response. Danh sách rỗng sau cleanup vẫn hợp lệ. Lỗi kỹ thuật khiến service không thể dựng response hợp lệ trả error envelope. Kiểm tra offline và bàn giao fixtures bốn module cho Backend, gồm draft, danh sách rỗng, review, metadata nullable và lỗi.
+- [ ] **LLM-06.3 — Evaluation & Final Acceptance.** Dùng framework LLM-05 để chạy offline regression và đánh giá theo D06. Live evaluation cần phê duyệt riêng. Bàn giao cấu hình và bằng chứng về contract, source/revision, temporal, chất lượng và tích hợp. Kích hoạt bốn module sau khi đạt các tiêu chí nghiệm thu và có phê duyệt riêng.
+- [ ] **Checkpoint LLM Staging Readiness · Tuần 2.** Cần API hai module LLM-03 và checkpoint bàn giao LLM → App; đây là checkpoint hai module, có thể thực hiện trước LLM-06.3. Nghiệm thu khi LLM Service chạy trên staging và Backend truy cập được `POST /v1/extractions`; Bearer Token, OpenRouter API Key, model và prompt version được cấu hình đúng; extraction thật thành công với Summary và Action Items; `ExtractionResponse` tuân thủ Contract v1, source references thuộc đúng transcript revision và timestamps khớp segment; timeout, error mapping và cờ `retryable` hoạt động đúng. Lưu bằng chứng kiểm tra và bàn giao cấu hình tích hợp cho Backend, không ghi secrets vào repository. Chỉ đánh dấu sau khi có bằng chứng thực tế.
 
-### Tuần 3 — LLM-07; tiếp tục LLM-08/09
+### Post-MVP — LLM-07–09
 
-- [ ] **LLM-07 — Token Budget & Long Transcript Processing.** Cần LLM-03/05/06. LLM-05 dự kiến bàn giao ngân sách output theo stage và xử lý transcript đầy đủ trong pilot. LLM-07 còn budget theo model và windowing. Nghiệm thu khi có ước lượng token và context limit, chia text theo segment boundaries với overlap có giới hạn, aggregate/deduplicate artifacts, global summary synthesis, xử lý mâu thuẫn xuyên windows, giữ IDs/timestamps; vượt hard limit trả `TRANSCRIPT_TOO_LONG`, không âm thầm cắt transcript. Có tests transcript dài và ca biên. Đây là text windowing của LLM, không phải audio chunking của Audio Service.
-- [ ] **LLM-08 — Reliability, Privacy & Observability · Tuần 1–3.** Cần LLM-02/03; LLM-05 dự kiến bàn giao diagnostics theo request, metadata và tái sử dụng timeout, cancellation, error boundaries. LLM-08 còn production reliability, capacity/concurrency, privacy hardening và production observability. Trước dữ liệu người dùng thật trên staging, phải có kiểm soát concurrency, request/provider timeout, per-request token budget/cost, secrets và bảo vệ transcript. Nghiệm thu cuối kỳ khi quá tải trả `429`, provider error mapping, structured logs không lộ dữ liệu, latency/token metrics, kiểm tra tải đồng thời và cấu hình staging/deployment tái lập có tests/báo cáo. Không dồn các biện pháp staging, chi phí, privacy đến cuối tuần 3.
-- [ ] **LLM-09 — Gold Evaluation & Acceptance · Tuần 1–3.** Cần framework/benchmark LLM-03.7; LLM-05 dự kiến bàn giao dataset synthetic bốn module, gold/rubric, scorer/provenance và pilot acceptance có kiểm soát. LLM-09 chuẩn bị benchmark thực lớn hơn, split và consent/anonymization từ tuần 1, rồi đánh giá vận hành, hồi quy và ASR–LLM–Web end-to-end khi các phần phụ thuộc sẵn sàng. Nghiệm thu khi có metrics theo bốn module, temporal accuracy, evidence grounding/hallucination, owner/deadline, empty modules, ASR lỗi, transcript dài và phát biểu mâu thuẫn; báo cáo regression theo dataset version, model/prompt/config, số lần retry, latency/token usage và giới hạn thực tế. Đánh giá transcript thực chỉ khi có quyền sử dụng; có bằng chứng test API độc lập và chỉ ghi end-to-end khi các service liên quan đã sẵn sàng. Không tự đặt ngưỡng chất lượng hay bịa benchmark.
+- **LLM-07:** Token budgeting nâng cao, long-transcript windowing và tổng hợp xuyên cửa sổ.
+- **LLM-08:** Reliability, capacity và nền tảng observability nâng cao.
+- **LLM-09:** Benchmark real/gold mở rộng và evaluation trên phạm vi rộng hơn.
 
-**Nghiệm thu LLM Service:** API bốn module, Temporal Resolution cho Action Items, Evidence Verification/Output Validation, long transcript, Reliability/Privacy/Observability, Gold Evaluation và kiểm thử độc lập. **Nghiệm thu Application Pilot/MVP cuối:** tích hợp thật đủ bốn module sau LLM-05 acceptance/activation; hai module LLM-04 là checkpoint trung gian. Hoàn thành API bốn module không chứng minh Backend/Frontend đã tích hợp bốn module; cần bằng chứng App riêng. Không mở rộng phạm vi Audio.
+**Nghiệm thu LLM Service:** Đạt các tiêu chí kỹ thuật và chất lượng của D06. Phát hành vẫn yêu cầu xử lý toàn bộ transcript trong phạm vi hỗ trợ hoặc từ chối rõ ràng, giới hạn deadline và capacity, auth và privacy, cancellation, error handling, notification isolation, kiểm tra tích hợp contract và bằng chứng end-to-end đại diện. Human Review Level 2 thuộc Application và là điều kiện của Product MVP, cùng nghiệm thu xuyên suốt từ audio đến export biên bản đã chỉnh.
 
 ## Audio
 
