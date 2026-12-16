@@ -11,11 +11,10 @@ from app.core.errors import ExtractionRequestTimeoutError, ExtractionServiceErro
 from app.providers.errors import ProviderTimeoutError
 from app.providers.models import ProviderResult
 from app.schemas.draft_candidates import CANDIDATE_VERSION, GROUPS
-from app.schemas.response import ExtractionResponse, validate_response_for_request
 from app.services.draft_extraction import PROMPT_VERSION, RUNTIME_VERSION
 from app.services.factory import create_draft_extraction_service
 from evaluation.four_module_data import ROOT, decode, digest, load_v4
-from evaluation.four_module_scoring import report, templates
+from evaluation.four_module_scoring import report, templates, validate_record
 from evaluation.provenance import _git_provenance, _runtime_source_sha256, canonical_sha256
 
 
@@ -61,6 +60,7 @@ async def execute(selected, scripts):
         "dataset_sha256": digest(ROOT / "dataset-manifest.draft.json"),
         "mode": "scripted",
         "budgets": [settings.openrouter_group_a_max_output_tokens, settings.openrouter_group_b_max_output_tokens],
+        "context_capacity_tokens": settings.openrouter_context_capacity_tokens,
         "provider_timeout_seconds": settings.llm_service_provider_timeout_seconds,
         "request_timeout_seconds": settings.llm_service_request_timeout_seconds,
     }
@@ -101,10 +101,7 @@ def load_records(path, selected):
     for key, row in records.items():
         if row["entry"]["dataset_sha256"] != digest(ROOT / "dataset-manifest.draft.json"):
             raise ValueError("Evaluation dataset provenance does not match.")
-        if row["response"] is not None:
-            validate_response_for_request(
-                selected[key][0], ExtractionResponse.model_validate(row["response"]),
-            )
+        validate_record(selected[key][0], row)
     return records
 
 

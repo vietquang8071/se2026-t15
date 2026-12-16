@@ -41,6 +41,7 @@ test("rejects wrong identities, masks, artifact schema and evidence", () => {
     (r) => (r.modules.action_items = null),
     (r) => (r.modules.open_issues = []),
     (r) => (r.modules.action_items[0].extra = "unexpected"),
+    (r) => (r.modules.action_items[0].id = "ACT-002"),
     (r) => (r.modules.action_items[0].source_segment_ids = ["newer-only"]),
     (r) => (r.modules.action_items[0].source_timestamp = "00:00:00.000"),
     (r) => (r.modules.action_items[0].needs_review = true),
@@ -75,6 +76,23 @@ test("rejects wrong identities, masks, artifact schema and evidence", () => {
       InvalidLlmResponse,
     );
   }
+});
+
+test("requires transcript order for sources with tied start times", () => {
+  const tiedRequest = structuredClone(request);
+  tiedRequest.transcript.segments[1].start =
+    tiedRequest.transcript.segments[0].start;
+  const tiedResult = structuredClone(result);
+  tiedResult.modules.meeting_summary.source_segment_ids = ["seg-a1", "seg-a2"];
+  assert.deepEqual(
+    validateExtractionResponse(tiedRequest, tiedResult),
+    tiedResult,
+  );
+  tiedResult.modules.meeting_summary.source_segment_ids.reverse();
+  assert.throws(
+    () => validateExtractionResponse(tiedRequest, tiedResult),
+    InvalidLlmResponse,
+  );
 });
 
 test("validates four supported modules without populating deferred slots", () => {

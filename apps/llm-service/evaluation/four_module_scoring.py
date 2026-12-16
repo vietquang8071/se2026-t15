@@ -6,7 +6,8 @@ from pathlib import Path
 from statistics import mean, median
 from math import isfinite
 
-from app.services.raw_span_validation import raw_span_matches
+from app.services.raw_span_validation import TranscriptIndex
+from app.schemas.response import ExtractionResponse, validate_response_for_request
 from evaluation.four_module_data import PAIRS, ROOT, RUBRIC, digest, decode
 from evaluation.provenance import canonical_sha256 as fingerprint
 from evaluation.validation import normalize_exact_text
@@ -20,6 +21,16 @@ SAFETY = ('serious_hallucinations','fabricated_temporal_resolutions','unsafe_con
 def require(condition, message):
     if not condition:
         raise ValueError(message)
+
+
+def validate_record(request, row):
+    response = row["response"]
+    outcome = row["outcome"]
+    require(outcome in ("completed", "failed", "not_attempted"), "Unknown execution outcome.")
+    require((response is not None) == (outcome == "completed"), "Response and outcome disagree.")
+    if response is not None:
+        return validate_response_for_request(request, ExtractionResponse.model_validate(response))
+    return None
 
 
 def units(modules):
@@ -157,7 +168,7 @@ def slot(c, module, field, null, ok):
         metric(c,name,ok)
 
 
-def temporal(c, request, target, p, review):
+def temporal(c, transcript, target, p, review):
     t = target['temporal']
     alts = t['alternatives']
     default = t['default_alternative_index']
@@ -192,8 +203,8 @@ def temporal(c, request, target, p, review):
     grounded = bool(valid)
     if a['raw_expression'] is not None:
         metric(c,'raw_exact',bool(p) and raw==a['raw_expression'])
-        grounded = grounded and review['components']['raw_span']=='correct' and raw_span_matches(
-            raw,tuple(p['source_segment_ids']),tuple(request.transcript.segments))
+        grounded = grounded and review['components']['raw_span']=='correct' and transcript.matches(
+            raw, resolution.get('source_segment_ids', []))
         metric(c,'supported_raw_span',grounded)
     slot(c,'action_items','raw_due_expression',a['raw_expression'] is None,grounded)
     status = bool(valid) and bool(resolution)==a['parent_resolution_present'] and (
@@ -219,6 +230,7 @@ def quality(job,row,r):
     request, gold = job
     modules = row['response']['modules'] if row['response'] else {}
     c = Counter()
+    transcript = TranscriptIndex(request.transcript.segments)
     summary = gold['modules']['meeting_summary']
     sr = r['summary_review'] if modules else None
     if sr:
@@ -283,7 +295,7 @@ def quality(job,row,r):
                             c[module+'.'+field+'.unsupported'] += 1
                 slot(c,module,field,null,ok)
             if g['temporal']:
-                temporal(c,request,g,p,r['temporal_reviews'][key] if modules else None)
+                temporal(c,transcript,g,p,r['temporal_reviews'][key] if modules else None)
     return c
 
 
@@ -330,6 +342,7 @@ def operations(rows):
 
 def report(jobs,records,reviews):
     tags = {c['case_id']:c['coverage_tags'] for c in decode((ROOT/'dataset-manifest.draft.json').read_bytes())['cases']}
+    validation = {name: validate_record(jobs[name][0], row) for name, row in records.items()}
     expected = templates(jobs,records)
     require(reviews.keys()<=expected.keys(),'Unexpected review.')
     groups = defaultdict(list)
@@ -390,7 +403,7 @@ def report(jobs,records,reviews):
                     if key.split('.')[-1] in STATE.values():
                         metric(c,'lifecycle',ok)
                         c['incorrect_mandatory_lifecycle_assertions'] += int(not ok)
-        if row['response']:
+        if validation[name] is not None:
             metric(c,'contract_correctness',True)
             metric(c,'structural_source_identity',True)
         if row['outcome'] != 'not_attempted' and (not row['response'] or (r and r.get('reviewed_at'))):
@@ -401,7 +414,9 @@ def report(jobs,records,reviews):
         for n in names:
             c.update(counts[n])
         incomplete = any(n in pending or records[n]['outcome']=='not_attempted' for n in names)
-        results[key] = dict(counts=c,metrics=None if incomplete else scores(c),
+        technical = {name: ratio(c[name+'.correct'], c[name+'.total'])
+                     for name in ('contract_correctness', 'structural_source_identity')}
+        results[key] = dict(counts=c,metrics=None if incomplete else scores(c), technical=technical,
                             operational=operations([records[n] for n in names]))
     rubric = decode(RUBRIC.read_bytes())
     return dict(scope='supplemental-development', pending_review=pending,

@@ -37,6 +37,7 @@ class Settings(BaseSettings):
     openrouter_max_output_tokens: int = Field(default=2048, gt=0)
     openrouter_group_a_max_output_tokens: int = Field(default=8192, gt=0)
     openrouter_group_b_max_output_tokens: int = Field(default=8192, gt=0)
+    openrouter_context_capacity_tokens: int | None = Field(default=None, gt=0)
     openrouter_temperature: float = Field(default=0, ge=0, le=2, allow_inf_nan=False)
     openrouter_reasoning_effort: Literal["none", "minimal", "low", "medium", "high", "xhigh", "max"] | None = None
     openrouter_require_parameters: bool = True
@@ -44,6 +45,7 @@ class Settings(BaseSettings):
     @field_validator(
         "openrouter_group_a_max_output_tokens",
         "openrouter_group_b_max_output_tokens",
+        "openrouter_context_capacity_tokens",
         mode="before",
     )
     @classmethod

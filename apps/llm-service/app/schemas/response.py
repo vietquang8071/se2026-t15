@@ -26,6 +26,23 @@ from app.schemas.common import (
 )
 from app.schemas.request import ExtractionRequest, ModuleName
 from app.schemas.temporal import TemporalResolution
+from app.services.raw_span_validation import TranscriptIndex
+
+ARTIFACT_PREFIXES = {
+    "action_items": "ACT",
+    "decision_log": "DEC",
+    "open_issues": "ISS",
+    "follow_up_items": "FLW",
+    "timeline_events": "EVT",
+}
+
+
+def format_timestamp(seconds: float) -> str:
+    milliseconds = round(seconds * 1000)
+    hours, remainder = divmod(milliseconds, 3_600_000)
+    minutes, remainder = divmod(remainder, 60_000)
+    whole_seconds, millis = divmod(remainder, 1000)
+    return f"{hours:02d}:{minutes:02d}:{whole_seconds:02d}.{millis:03d}"
 
 ReviewReason = Literal[
     "owner_unconfirmed",
@@ -284,8 +301,10 @@ class ExtractionResponse(ContractModel):
 def validate_response_for_request(
     request: ExtractionRequest,
     response: ExtractionResponse,
+    *,
+    transcript: TranscriptIndex | None = None,
 ) -> ExtractionResponse:
-    """Validate request/response identity and references without deriving timestamps."""
+    """Check identity and deterministic invariants of the draft."""
 
     if response.contract_version != request.contract_version:
         raise ValueError("Response contract_version does not match request.")
@@ -312,15 +331,36 @@ def validate_response_for_request(
         ):
             raise ValueError("Meeting summary metadata does not match request context.")
 
-    segment_ids = {segment.id for segment in request.transcript.segments}
-    segment_starts = {segment.id: segment.start for segment in request.transcript.segments}
+    transcript = transcript or TranscriptIndex(request.transcript.segments)
+    if transcript.segments is not request.transcript.segments:
+        raise ValueError("Transcript index must belong to the request.")
+    positions = transcript.positions
     for source_ids in _response_source_lists(response):
-        missing = [source_id for source_id in source_ids if source_id not in segment_ids]
-        if missing:
-            raise ValueError(f"Response source references unknown transcript segments: {missing}")
-        source_starts = [segment_starts[source_id] for source_id in source_ids]
-        if source_starts != sorted(source_starts):
-            raise ValueError("source_segment_ids must be ordered by segment start time.")
+        if any(source_id not in positions for source_id in source_ids):
+            raise ValueError("Response source references an unknown transcript segment.")
+        if source_ids != sorted(source_ids, key=positions.__getitem__):
+            raise ValueError("Response sources must be ordered by transcript position.")
+    for name, prefix in ARTIFACT_PREFIXES.items():
+        previous_start = -1.0
+        for index, item in enumerate(getattr(response.modules, name) or [], 1):
+            if item.id != f"{prefix}-{index:03d}":
+                raise ValueError("Artifact IDs must be sequential within each module.")
+            start = transcript.segments[positions[item.source_segment_ids[0]]].start
+            if item.source_timestamp != format_timestamp(start):
+                raise ValueError("Artifact source_timestamp must match its earliest cited source.")
+            if name != "timeline_events" and start < previous_start:
+                raise ValueError("Artifacts must be ordered by earliest cited source.")
+            previous_start = start
+            if isinstance(item, ActionItem):
+                raw, resolution = item.raw_due_expression, item.due_date_resolution
+            elif isinstance(item, FollowUpItem):
+                raw, resolution = item.target_trigger_or_date, item.target_temporal_resolution
+            elif isinstance(item, TimelineEvent):
+                raw, resolution = item.raw_statement, item.temporal_resolution
+            else:
+                continue
+            if resolution is not None and not transcript.matches(raw, resolution.source_segment_ids):
+                raise ValueError("Raw temporal expression must appear in the cited temporal sources.")
     return response
 
 

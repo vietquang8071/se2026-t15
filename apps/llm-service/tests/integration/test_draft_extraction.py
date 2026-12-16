@@ -126,6 +126,101 @@ def test_temporal_policy(raw, text, status, date):
     assert ("temporal_unresolved" in item.review_reasons) == (status in ("unresolved", None))
 
 
+@pytest.mark.parametrize(("raw", "orientation", "status"), [
+    ("cuối tháng", "present", "date_range"),
+    ("end of this month", "present", "date_range"),
+    ("end of next month", "present", "unresolved"),
+    ("tuần sau", "present", "unresolved"),
+    ("thứ Hai này", "present", "exact_date"),
+    ("thứ Hai tới", "present", "unresolved"),
+    ("0 days ago", "future", "exact_date"),
+    ("1 day", "future", "unresolved"),
+    ("1 ngày trước", "future", "unresolved"),
+    ("within 3 days", "present", "date_range"),
+])
+def test_calendar_orientation(raw, orientation, status):
+    candidate = action(raw)
+    candidate["deadline"]["orientation"] = orientation
+    provider = Script({"action_items": [candidate]})
+    result = asyncio.run(service(provider).extract(request(["action_items"], f"Hạn {raw}.")))
+    assert result.modules.action_items[0].due_date_resolution.status == status
+
+
+@pytest.mark.parametrize(("owner", "speaker", "expected", "warnings"), [
+    ("Minh", "speaker_1", "Minh", []),
+    ("Minh", "unmapped", "Minh", []),
+    (None, "speaker_1", "Alex", []),
+    (None, "unmapped", None, ["speaker_unmapped", "owner_unconfirmed"]),
+])
+def test_explicit_owner_precedes_speaker_fallback(owner, speaker, expected, warnings):
+    candidate = {**action(""), "deadline": None, "owner": owner, "owner_speaker_id": speaker}
+    result = asyncio.run(service(Script({"action_items": [candidate]})).extract(request(["action_items"])))
+    assert result.modules.action_items[0].owner == expected
+    assert result.modules.action_items[0].review_reasons == warnings
+
+
+def test_public_duplicates_are_removed_after_mapping_and_temporal_cleanup():
+    first = {**action("absent"), "owner": "Alex"}
+    second = {**action("also absent"), "owner_speaker_id": "speaker_1"}
+    distinct_source = {**second, "source_segment_ids": ["seg-a2"]}
+    distinct_source["deadline"] = {**second["deadline"], "source_segment_ids": ["seg-a2"]}
+    hinted = {**first, "review_hints": ["uncertain"]}
+    provider = Script({"action_items": [first, second, distinct_source, hinted]})
+    result = asyncio.run(service(provider).extract(request(["action_items"])))
+    items = result.modules.action_items
+    assert [item.id for item in items] == ["ACT-001", "ACT-002", "ACT-003"]
+    assert [item.source_segment_ids for item in items] == [["seg-a1"], ["seg-a1"], ["seg-a2"]]
+    assert items[0].owner == "Alex"
+    assert "claim_uncertain" in items[1].review_reasons
+
+
+def test_capacity_preflights_both_groups_with_rendered_messages_and_output_budget():
+    req = request(["action_items", "meeting_summary"])
+    results = [{"action_items": []}, {"meeting_summary": MODULES["meeting_summary"]}]
+    observed = Script(*results)
+    limits = {"openrouter_group_a_max_output_tokens": 1, "openrouter_group_b_max_output_tokens": 12000}
+    asyncio.run(service(observed, **limits).extract(req))
+    first, second = [
+        sum(len(message.model_dump_json().encode("utf-8")) for message in call.messages)
+        + 32 + call.max_output_tokens
+        for call in observed.calls
+    ]
+    assert second > first
+    rejected = Script()
+    with pytest.raises(ExtractionServiceError) as error:
+        asyncio.run(service(rejected, openrouter_context_capacity_tokens=second - 1, **limits).extract(req))
+    assert error.value.code == "TRANSCRIPT_TOO_LONG"
+    assert error.value.retryable is False
+    assert rejected.calls == []
+    boundary = Script(*results)
+    asyncio.run(service(boundary, openrouter_context_capacity_tokens=second, **limits).extract(req))
+    assert len(boundary.calls) == 2
+
+
+def test_capacity_rejection_uses_http_413_envelope():
+    async def check():
+        provider = Script()
+        settings = Settings(llm_service_token="test-only", openrouter_context_capacity_tokens=1)
+        app = create_app(
+            settings=settings,
+            extraction_service=create_draft_extraction_service(
+                settings, provider=provider, provider_name="script",
+            ),
+        )
+        req = request(MODULES)
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            response = await client.post(
+                "/v1/extractions", json=req.model_dump(mode="json"),
+                headers={"Authorization": "Bearer test-only"},
+            )
+        assert response.status_code == 413
+        assert response.json()["code"] == "TRANSCRIPT_TOO_LONG"
+        assert response.json()["request_id"] == req.request_id
+        assert response.json()["retryable"] is False
+        assert not provider.calls
+    asyncio.run(check())
+
+
 @pytest.mark.parametrize(("outputs", "mask", "code", "calls"), [
     ([], ["follow_up_items"], "VALIDATION_ERROR", 0),
     ([{"action_items": []}, {}], ["action_items", "meeting_summary"], "INVALID_STRUCTURED_OUTPUT", 2),

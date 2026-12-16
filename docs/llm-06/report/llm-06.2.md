@@ -39,3 +39,26 @@ Deploy the revised Backend response schema alongside the LLM runtime. A complete
 - `1561b9e` updates Contract v1 nullability.
 - `8236052` adds Grouped 1+3 draft extraction with scripted pipeline coverage.
 - `ac6b990` removes the superseded runtimes, adapts offline evaluation, and completes Backend compatibility and regression coverage.
+
+## Remediation against `1b2b503`
+
+| Finding | Resolution |
+| --- | --- |
+| F01 — Request-bound invariants | The producer and offline scorer use the same validator. It checks sequential artifact IDs, numeric source ordering of artifacts, transcript order for tied source starts, timestamp projection, and lexical grounding of raw temporal expressions against cited temporal sources. Backend validation mirrors sequential IDs and source ordering while retaining the existing wire schema. Scoring validates response and outcome consistency before awarding technical credit. Technical metrics remain visible while semantic review is pending. |
+| F02 — Model capacity | `OPENROUTER_CONTEXT_CAPACITY_TOKENS` enables conservative preflight on every rendered group prompt. The estimate counts UTF-8 bytes of serialized messages, framing allowance, and each group's output budget. If either requested group exceeds capacity, the API returns non-retryable `413 TRANSCRIPT_TOO_LONG` before any provider call. |
+| F03 — Orientation | At the beginning of a month, `cuối tháng` in a present-oriented utterance could become unresolved because all computed dates were ahead of the meeting date. Current week and current month-end accept present or future orientation per D14. Next-period phrases, weekday boundaries, and positive, negative, and zero offsets retain the established rules. Absolute expressions and the N09 dependency-only downgrade require no policy change. |
+| F04 — Owner mapping | Keep an explicit extracted owner and use the confirmed participant mapping only when the owner is absent. The mapping has no precedence over a cited explicit owner. An unmapped self-reference retains the owner and speaker warnings, and candidate uncertainty hints still reach review. |
+| F05 — Exact deduplication | Candidate deduplication retains its full normalized candidate key. A final pass removes duplicates that become identical after owner mapping and temporal cleanup, before assigning public IDs. Distinct published sources, content, temporal values, and review reasons still distinguish artifacts. |
+| F06 — Raw spans | The draft builder reuses transcript positions and normalized cited text for deadline cleanup and final validation. Scoring reuses an index per transcript when checking temporal annotations. Cross-segment matches still require consecutive citations, a shared known speaker, and nonoverlapping segment boundaries. |
+| F07 — Evaluation coverage | Existing historical matching and scoring tests still apply. New V4 tests cover one-to-one partition validation, failed requests and missing predictions, invalid or inconsistent saved responses, and incomplete human reviews. Failed requests count missed artifacts and do not earn technical success credit. |
+
+### Remediation validation
+
+| Check | Result |
+| --- | --- |
+| Targeted Python contracts, draft extraction, canonical temporal regressions, runtime safety, providers, and affected evaluation tests | 646 passed |
+| Offline dataset validation | 21 V4 request variants and 16 historical cases validated |
+| Backend build and request, response, client, and lifecycle suites against loopback fixtures and an isolated PostgreSQL container | 26 passed |
+| `git diff --check` and historical baseline tag | Passed. Tag resolves to `706a20962722c93841605118fc149d724872817f` |
+
+The remediation is ready for LLM-06.3 offline acceptance work. Set the context limit to the confirmed model and route capacity before provider evaluation. The preflight estimate is conservative and can reject earlier than the model tokenizer. Full regression, live evaluation, deployment capacity, and rollout acceptance remain LLM-06.3 work.

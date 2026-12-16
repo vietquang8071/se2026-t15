@@ -58,6 +58,7 @@ class DraftExtractionService:
         bundle = self.registry.get(PROMPT_VERSION)
         candidates = {}
         results = []
+        calls = []
         for group, budget in zip(GROUPS, (
             self.settings.openrouter_group_a_max_output_tokens,
             self.settings.openrouter_group_b_max_output_tokens,
@@ -69,9 +70,21 @@ class DraftExtractionService:
                 "extraction": request.extraction.model_copy(update={"requested_modules": mask}),
             })
             prompt = self.renderer.render(group_request, bundle)
-            result = await self.provider.generate(prompt.provider_request.model_copy(update={
+            call = prompt.provider_request.model_copy(update={
                 "max_output_tokens": budget,
-            }))
+            })
+            capacity = self.settings.openrouter_context_capacity_tokens
+            if capacity is not None:
+                # Conservative byte allowance for rendered messages and their framing.
+                input_budget = sum(
+                    len(message.model_dump_json().encode("utf-8")) for message in call.messages
+                ) + 32
+                if input_budget + budget > capacity:
+                    raise ExtractionServiceError(code="TRANSCRIPT_TOO_LONG")
+            calls.append((mask, call))
+
+        for mask, call in calls:
+            result = await self.provider.generate(call)
             if result.finish_reason == "length":
                 raise ProviderTruncatedResponseError()
             if result.finish_reason != "stop":
@@ -90,7 +103,8 @@ class DraftExtractionService:
                 "input_tokens": sum(result.usage.input_tokens for result in results),
                 "output_tokens": sum(result.usage.output_tokens for result in results),
             }
-        draft = DraftBuilder(request).build(candidates)
+        builder = DraftBuilder(request)
+        draft = builder.build(candidates)
         response = ExtractionResponse.model_validate({
             "contract_version": request.contract_version,
             "request_id": request.request_id,
@@ -109,4 +123,4 @@ class DraftExtractionService:
                 "token_usage": usage,
             },
         })
-        return validate_response_for_request(request, response)
+        return validate_response_for_request(request, response, transcript=builder.transcript)

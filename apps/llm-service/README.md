@@ -63,11 +63,14 @@ Các tên và giá trị mặc định chính trong `Settings`/`.env.example`:
 | `OPENROUTER_MODEL` | `nvidia/nemotron-3.5-super-vl:free` | Model do service gửi cho gateway |
 | `OPENROUTER_GROUP_A_MAX_OUTPUT_TOKENS` | `8192` | Giới hạn đầu ra của nhóm Actions |
 | `OPENROUTER_GROUP_B_MAX_OUTPUT_TOKENS` | `8192` | Giới hạn đầu ra của nhóm Summary, Decisions và Issues |
+| `OPENROUTER_CONTEXT_CAPACITY_TOKENS` | Chưa cấu hình | Context window của model đã chọn. Khi cấu hình, kiểm tra từng prompt đã render và ngân sách đầu ra trước mọi lượt gọi provider. |
 | `LLM_SERVICE_REQUEST_TIMEOUT_SECONDS` | `180` | Timeout tổng cho extraction HTTP request |
 | `LLM_SERVICE_PROVIDER_TIMEOUT_SECONDS` | `60` | Timeout cho mỗi lần gọi provider |
 | `OPENROUTER_BASE_URL` | `https://openrouter.ai/api/v1` | Base URL của gateway |
 | `OPENROUTER_TEMPERATURE` | `0` | Tham số sinh |
 | `OPENROUTER_REQUIRE_PARAMETERS` | `true` | Yêu cầu route hỗ trợ các tham số gửi đi |
+
+Giới hạn context dùng số byte UTF-8 của message đã serialize cộng allowance cho framing làm ước lượng thận trọng cho đầu vào. Ước lượng có thể từ chối sớm hơn tokenizer của model. Khi vượt giới hạn, API trả `413 TRANSCRIPT_TOO_LONG` trước generation.
 
 `.env.example` đặt `LLM_SERVICE_HOST=127.0.0.1`; nếu không đặt biến này, giá trị mặc định trong `Settings` là `0.0.0.0`. Giá model/config có thể khác giữa môi trường; model DeepSeek trong benchmark không thay đổi mặc định được khai báo trong repository.
 

@@ -4,31 +4,25 @@ import json
 from datetime import date
 
 from app.schemas.draft_candidates import ActionCandidate, SummaryCandidate
+from app.schemas.response import ARTIFACT_PREFIXES, format_timestamp
 from app.schemas.temporal import TemporalResolution
-from app.services.raw_span_validation import raw_span_matches
+from app.services.raw_span_validation import TranscriptIndex
 from app.services.temporal_grammar import MONTHS, recognize_temporal_expression
 from app.services.temporal_resolver import CalendarContext, TemporalInput, TemporalResolver
 
-def format_timestamp(seconds):
-    milliseconds = round(seconds * 1000)
-    hours, remainder = divmod(milliseconds, 3_600_000)
-    minutes, remainder = divmod(remainder, 60_000)
-    whole_seconds, millis = divmod(remainder, 1000)
-    return f"{hours:02d}:{minutes:02d}:{whole_seconds:02d}.{millis:03d}"
-
-
 ARTIFACT_FIELDS = {
-    "action_items": ("ACT", "task"),
-    "decision_log": ("DEC", "decision"),
-    "open_issues": ("ISS", "issue_or_question"),
+    "action_items": "task",
+    "decision_log": "decision",
+    "open_issues": "issue_or_question",
 }
 
 
 class DraftBuilder:
     def __init__(self, request):
         self.request = request
-        self.segments = tuple(request.transcript.segments)
-        self.order = {segment.id: index for index, segment in enumerate(self.segments)}
+        self.segments = request.transcript.segments
+        self.transcript = TranscriptIndex(self.segments)
+        self.order = self.transcript.positions
         self.speakers = {
             speaker: participant.display_name
             for participant in request.meeting.participants
@@ -89,7 +83,7 @@ class DraftBuilder:
             return None, None
         raw = deadline["raw_expression"]
         sources = deadline["source_segment_ids"]
-        if not raw_span_matches(raw, tuple(sources), self.segments):
+        if not self.transcript.matches(raw, sources):
             reasons.append("temporal_unresolved")
             return None, None
 
@@ -98,7 +92,7 @@ class DraftBuilder:
         context_sources = deadline["context_source_segment_ids"]
         context_date = None
         if grammar.family in ("partial_date", "context_range") and context:
-            if raw_span_matches(context, tuple(context_sources), self.segments):
+            if self.transcript.matches(context, context_sources):
                 context_grammar = recognize_temporal_expression(context)
                 if context_grammar.family == "absolute_date":
                     resolved = self.resolver.resolve(self.temporal_input(context, context_sources)).resolved_date
@@ -133,10 +127,9 @@ class DraftBuilder:
                 end = result.resolved_date or result.end_date
                 orientation = "past" if end < anchor else "future" if start > anchor else "present"
                 compatible = {orientation}
-                if orientation == "present" and (
-                    grammar.kind == "week_range" or grammar.kind == "month_end"
-                    or grammar.family in ("weekday", "within_days", "relative_day")
-                ):
+                if grammar.normalized in ("tuần này", "this week", "cuối tháng", "end of this month"):
+                    compatible = {"present", "future"}
+                elif orientation == "present":
                     compatible.add("future")
                 if deadline["orientation"] not in compatible:
                     result = None
@@ -152,7 +145,7 @@ class DraftBuilder:
         return raw, result
 
     def items(self, name, candidates):
-        prefix, required = ARTIFACT_FIELDS[name]
+        prefix, required = ARTIFACT_PREFIXES[name], ARTIFACT_FIELDS[name]
         retained = {}
         for candidate in candidates:
             fields, reasons, hints = self.clean(candidate)
@@ -171,10 +164,11 @@ class DraftBuilder:
             self.order[entry[0]["source_segment_ids"][0]]
         ].start)
         output = []
-        for index, (fields, reasons) in enumerate(ordered, 1):
+        seen = set()
+        for fields, reasons in ordered:
             if name == "action_items":
                 speaker = fields.pop("owner_speaker_id")
-                if speaker is not None:
+                if fields["owner"] is None and speaker is not None:
                     fields["owner"] = self.speakers.get(speaker)
                     if fields["owner"] is None:
                         reasons.append("speaker_unmapped")
@@ -182,14 +176,20 @@ class DraftBuilder:
                     reasons.append("owner_unconfirmed")
                 raw, result = self.deadline(fields.pop("deadline"), reasons)
                 fields.update(
-                    raw_due_expression=raw, due_date_resolution=result,
+                    raw_due_expression=raw,
+                    due_date_resolution=result.model_dump(mode="json") if result else None,
                     due_date=result.resolved_date.isoformat() if result and result.resolved_date else None,
                 )
             if name == "open_issues":
                 fields["status"] = "Unresolved"
             first = self.segments[self.order[fields["source_segment_ids"][0]]]
-            fields.update(id=f"{prefix}-{index:03d}", source_timestamp=format_timestamp(first.start))
-            output.append(self.review(fields, reasons))
+            fields["source_timestamp"] = format_timestamp(first.start)
+            item = self.review(fields, reasons)
+            key = json.dumps({**item, "review_reasons": sorted(item["review_reasons"])}, sort_keys=True)
+            if key in seen:
+                continue
+            seen.add(key)
+            output.append({**item, "id": f"{prefix}-{len(output) + 1:03d}"})
         return output
 
     def build(self, candidates):
