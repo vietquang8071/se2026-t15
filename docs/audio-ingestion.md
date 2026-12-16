@@ -1,12 +1,12 @@
 # P02 — Upload audio/MP4 và tiền xử lý
 
-## 1. Phân công và trạng thái
+## 1. Ranh giới dịch vụ và trạng thái
 
-- **Sơn — Audio:** audio API độc lập, upload/storage media, kiểm tra metadata, tách/chuẩn hóa audio và tests; ASR và diarization qua một dịch vụ OpenAI bên ngoài.
-- **Việt Quang — LLM:** nhận transcript để trích xuất nghiệp vụ ở giai đoạn tích hợp sau.
-- **App:** giao diện/meeting, ánh xạ audio_id vào meeting, thông báo gần hạn lưu trữ; chưa nối App vào audio trong đợt này.
+- **Audio Service (`apps/audio`):** API nội bộ độc lập, upload/storage media, kiểm tra metadata, tách/chuẩn hóa audio, job/checkpoint, ASR và diarization qua một model OpenAI bên ngoài, playback/export và cleanup.
+- **LLM Service (`apps/llm-service`):** nhận transcript đã chuẩn hóa theo Contract v1 để trích xuất nghiệp vụ.
+- **App (`apps/api`, `apps/web`):** xác thực người dùng, ánh xạ `audio_id` vào meeting, điều phối processing/retry, proxy playback theo chủ sở hữu và thông báo gần hạn lưu trữ; xem [App audio integration](app-audio-integration.md).
 
-**Đầu vào chỉ là file upload**, không thu âm trực tiếp trong trình duyệt. Helper và tests đã chuyển sang `apps/audio`; service này có HTTP upload, media theo audio_id, job/checkpoint, ASR, diarization, export và cleanup. Xem [Audio service API](audio-service-api.md) và [kết quả kiểm tra](audio-validation.md); thông báo thuộc App.
+**Đầu vào chỉ là file upload**, không thu âm trực tiếp trong trình duyệt. Xem [Audio service API](audio-service-api.md) và [kết quả kiểm tra](audio-validation.md); thông báo gần hạn thuộc App.
 
 ## 2. Quy tắc file
 
@@ -105,4 +105,4 @@ Tests dùng Node test runner, không thêm thư viện test. Test helper/provide
 
 Các case thực gồm bốn format audio và MP4, tách/giữ bản gốc, offset âm thanh, file lỗi, video không tiếng, nhiều track, đổi đuôi, MIME giả, path/symlink ngoài root, dung lượng/thời lượng đúng biên và quá biên. Case timeout/malformed probe dùng tool giả cục bộ và được phân biệt với kiểm tra FFmpeg/FFprobe thật.
 
-Bộ kiểm tra cũ có 29 helper tests (8 case MP4); bộ mới bổ sung transcript/export/provider và HTTP lifecycle. Kết quả hiện tại và provider thật nằm tại [Audio validation](audio-validation.md); không đánh đồng test offline với chất lượng ASR.
+Bộ kiểm tra hiện có **50 unit/contract tests** (`test:audio`, gồm kiểm tra FFmpeg/MP4, export, provider và fixtures `AUD-01`), **17 HTTP tests** với PostgreSQL riêng (`test:http`) và **1 cross-service integration test** xuyên Next.js rewrite + App API + Audio Service (`test:app-integration`). Kết quả hiện tại và provider thật nằm tại [Audio validation](audio-validation.md); không đánh đồng test offline với chất lượng ASR.

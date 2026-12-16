@@ -45,6 +45,8 @@ before(async () => {
   process.env.AUDIO_DATABASE_URL = url.toString();
   process.env.AUDIO_STORAGE_DIR = join(root, "media");
   process.env.AUDIO_API_KEY = headers["X-API-Key"];
+  process.env.AUDIO_STT_PROVIDER = "assemblyai";
+  process.env.ASSEMBLYAI_API_KEY = "offline-test-no-real-provider";
   process.env.OPENAI_API_KEY = "offline-test-no-real-provider";
   const db = new pg.Client({ connectionString: url.toString() });
   await db.connect();
@@ -104,31 +106,51 @@ test("audio service runs independently and rejects unauthenticated upload/metada
   );
 });
 
-test("HTTP upload supports all five formats and persists UTC 30/60-day metadata without leaking storage paths", async () => {
-  for (const extension of ["wav", "mp3", "m4a", "webm", "mp4"]) {
+test("HTTP upload and worker pipeline support all five formats and persist UTC 30/60-day metadata without leaking storage paths", async () => {
+  for (const [index, extension] of [
+    "wav",
+    "mp3",
+    "m4a",
+    "webm",
+    "mp4",
+  ].entries()) {
+    const retention = index % 2 === 0 ? "60" : "30";
     const response = await upload(
       fixtures[extension],
       `meeting.${extension}`,
-      "60",
+      retention,
     );
     assert.equal(response.status, 201);
     const data = await response.json();
+    assert.equal(data.process_preconditions, true);
     assert.equal(
       new Date(data.expires_at) - new Date(data.created_at),
-      60 * 86400000,
+      Number(retention) * 86400000,
     );
     assert.equal(data.source.format, extension);
     assert.ok(!JSON.stringify(data).includes(root));
-    assert.equal((await request(`/api/audio/${data.audio_id}`)).status, 200);
+    const path = `/api/audio/${data.audio_id}`;
+    assert.equal((await request(path)).status, 200);
+    const started = await (
+      await request(`${path}/process`, {
+        method: "POST",
+        headers: { "X-Audio-Process-If": "new" },
+      })
+    ).json();
+    const job = await poll(started.job_id);
+    assert.equal(job.status, "completed", `${extension}: ${job.error}`);
+    const transcript = await (await request(`${path}/transcript`)).json();
+    assert.equal(transcript.schema_version, 2);
+    assert.equal(transcript.segments.length, 1);
     assert.equal(
-      (await request(`/api/audio/${data.audio_id}`, { method: "DELETE" }))
-        .status,
-      204,
+      (await request(`${path}/media?variant=normalized`)).status,
+      200,
     );
+    assert.equal((await request(path, { method: "DELETE" })).status, 204);
   }
 });
 
-test("invalid retention, malformed media, missing file and invalid IDs have stable errors and no incoming leftovers", async () => {
+test("invalid retention, malformed media, empty/over-60m files, malformed multipart and busy admission return contract errors without leftovers", async () => {
   const beforeCount = await service.db.audioAsset.count();
   for (const retention of ["", "31", "30.0", "-1"])
     assert.equal((await upload(fixtures.wav, "x.wav", retention)).status, 400);
@@ -136,6 +158,52 @@ test("invalid retention, malformed media, missing file and invalid IDs have stab
   assert.equal((await upload(fixtures.noAudioMp4, "silent.mp4")).status, 422);
   assert.equal((await request("/api/audio", { method: "POST" })).status, 400);
   assert.equal((await request("/api/audio/invalid")).status, 404);
+
+  const emptyBlobResponse = await request("/api/audio", {
+    method: "POST",
+    body: (() => {
+      const form = new FormData();
+      form.set("file", new Blob([]), "empty.wav");
+      form.set("retention_days", "30");
+      return form;
+    })(),
+  });
+  assert.equal(emptyBlobResponse.status, 400);
+  assert.equal((await emptyBlobResponse.json()).error.code, "EMPTY_AUDIO");
+
+  const overSixtyMin = join(root, "over-60m.wav");
+  await createSilentWav(overSixtyMin, 3601 * 8000 * 2, 8000);
+  const tooLongResponse = await upload(overSixtyMin, "over-60m.wav", "30");
+  assert.equal(tooLongResponse.status, 422);
+  assert.equal((await tooLongResponse.json()).error.code, "AUDIO_TOO_LONG");
+  await rm(overSixtyMin, { force: true });
+
+  for (const [contentType, body] of [
+    ["multipart/form-data", "missing-boundary-payload"],
+    [
+      "multipart/form-data; boundary=brokenboundary",
+      '--brokenboundary\r\nContent-Disposition: form-data; name="file"; filename="cut.wav"\r\nContent-Type: audio/wav\r\n\r\ntruncated',
+    ],
+  ]) {
+    const malformed = await request("/api/audio", {
+      method: "POST",
+      headers: { "Content-Type": contentType },
+      body,
+    });
+    assert.equal(malformed.status, 400);
+    assert.equal((await malformed.json()).error.code, "INVALID_MULTIPART");
+  }
+
+  service.uploads = 2;
+  try {
+    const busy = await upload(fixtures.wav, "busy.wav", "30");
+    assert.equal(busy.status, 429);
+    assert.equal(busy.headers.get("retry-after"), "2");
+    assert.equal((await busy.json()).error.code, "UPLOAD_BUSY");
+  } finally {
+    service.uploads = 0;
+  }
+
   assert.equal(await service.db.audioAsset.count(), beforeCount);
   assert.deepEqual(await readdir(service.incoming), []);
 });
@@ -231,20 +299,72 @@ test("process is idempotent, job completes, speaker edits persist and every expo
     assert.equal(response.status, 200);
     assert.ok((await response.arrayBuffer()).byteLength > 0);
   }
+  for (const invalidExport of [
+    "?format=",
+    "?format=toString",
+    "?format=constructor",
+    "?format=json&format=md",
+    "?format[]=json",
+  ]) {
+    const badExport = await request(path + `/export${invalidExport}`);
+    assert.equal(badExport.status, 400);
+    assert.equal((await badExport.json()).error.code, "INVALID_EXPORT_FORMAT");
+  }
+  const sourceBytes = await readFile(fixtures.wav);
   const range = await request(path + "/media", {
     headers: { Range: "bytes=0-15" },
   });
   assert.equal(range.status, 206);
-  assert.equal((await range.arrayBuffer()).byteLength, 16);
-  assert.equal((await request(path + "/media?variant=normalized")).status, 200);
-  assert.equal(
-    (
-      await request(path + "/media", {
-        headers: { Range: "bytes=1000000000-" },
-      })
-    ).status,
-    416,
+  assert.deepEqual(
+    Buffer.from(await range.arrayBuffer()),
+    sourceBytes.subarray(0, 16),
   );
+  const openEnded = await request(path + "/media", {
+    headers: { Range: "bytes=24-" },
+  });
+  assert.equal(openEnded.status, 206);
+  assert.equal(
+    openEnded.headers.get("content-range"),
+    `bytes 24-${sourceBytes.length - 1}/${sourceBytes.length}`,
+  );
+  assert.deepEqual(
+    Buffer.from(await openEnded.arrayBuffer()),
+    sourceBytes.subarray(24),
+  );
+  const suffixRange = await request(path + "/media", {
+    headers: { Range: "bytes=-16" },
+  });
+  assert.equal(suffixRange.status, 206);
+  assert.deepEqual(
+    Buffer.from(await suffixRange.arrayBuffer()),
+    sourceBytes.subarray(sourceBytes.length - 16),
+  );
+  const headMedia = await request(path + "/media", { method: "HEAD" });
+  assert.equal(headMedia.status, 200);
+  assert.equal(
+    headMedia.headers.get("content-length"),
+    String(sourceBytes.length),
+  );
+  assert.equal((await headMedia.arrayBuffer()).byteLength, 0);
+  assert.equal((await request(path + "/media?variant=normalized")).status, 200);
+  assert.equal((await request(path + "/media?variant=")).status, 400);
+  for (const invalidRange of [
+    "bytes=1000000000-",
+    "bytes=-0",
+    "bytes=20-10",
+    "bytes=0-3, 4-7",
+    "items=0-10",
+  ]) {
+    const rejected = await request(path + "/media", {
+      headers: { Range: invalidRange },
+    });
+    assert.equal(rejected.status, 416, invalidRange);
+    assert.equal(
+      rejected.headers.get("content-range"),
+      `bytes */${sourceBytes.length}`,
+    );
+    assert.equal((await rejected.arrayBuffer()).byteLength, 0);
+  }
   await app.close();
   app = undefined;
   await start();
@@ -308,6 +428,13 @@ test("expiry refuses transcript/media immediately and cleanup deletes transcript
   });
   for (const suffix of ["", "/transcript", "/media", "/export?format=json"])
     assert.equal((await request(path + suffix)).status, 410);
+  const expiredRename = await request(path + "/speakers/speaker_1", {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ name: "Sơn" }),
+  });
+  assert.equal(expiredRename.status, 410);
+  assert.equal((await expiredRename.json()).error.code, "AUDIO_EXPIRED");
   await service.cleanup();
   assert.equal(
     await service.db.audioAsset.count({ where: { id: uploaded.audio_id } }),
@@ -355,7 +482,8 @@ test("startup recovers an interrupted v2 job using its checkpoint", async () => 
       checkpoints: {
         _configuration: JSON.stringify({
           version: 2,
-          model: "gpt-4o-transcribe-diarize",
+          provider: "assemblyai",
+          model: "assemblyai-stt-3-7",
         }),
         diarization: {
           segments: [{ speaker: "A", text: "Xin chào", start: 0.05, end: 0.4 }],
@@ -576,5 +704,130 @@ test("database session lock prevents two audio workers owning the same storage",
     assert.equal(result.rows[0].acquired, false);
   } finally {
     await other.end();
+  }
+});
+
+test("process accepts validated optional prompt/keyterms/speaker_options and rejects invalid options", async () => {
+  const uploaded = await (await upload()).json();
+  const audioId = uploaded.audio_id;
+  try {
+    const bad = await request(`/api/audio/${audioId}/process`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        keyterms: ["mot hai ba bon nam sau bay"],
+      }),
+    });
+    assert.equal(bad.status, 400);
+    assert.equal((await bad.json()).error.code, "INVALID_PROCESS_OPTIONS");
+
+    let receivedOptions;
+    service.provider = async (_file, _signal, beforeCall, options) => {
+      await beforeCall();
+      receivedOptions = options;
+      return {
+        text: "Spiderum gọi vốn",
+        segments: [
+          { speaker: "A", text: "Spiderum gọi vốn", start: 0.05, end: 0.5 },
+        ],
+      };
+    };
+    const started = await request(`/api/audio/${audioId}/process`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        prompt: "Cuộc họp về Spiderum",
+        keyterms: ["Spiderum", "Reapra"],
+        speaker_options: { min_speakers_expected: 2, max_speakers_expected: 3 },
+      }),
+    });
+    assert.equal(started.status, 202);
+    const done = await poll((await started.json()).job_id);
+    assert.equal(done.status, "completed", done.error);
+    assert.deepEqual(receivedOptions, {
+      prompt: "Cuộc họp về Spiderum",
+      keyterms: ["Spiderum", "Reapra"],
+      speaker_options: { min_speakers_expected: 2, max_speakers_expected: 3 },
+    });
+  } finally {
+    service.provider = fakeProvider;
+    await request(`/api/audio/${audioId}`, { method: "DELETE" });
+  }
+});
+
+test("bounded worker pool runs two jobs concurrently and DELETE cancels only the targeted job", async () => {
+  const first = await (await upload()).json();
+  const second = await (await upload()).json();
+  let inFlight = 0;
+  let maxInFlight = 0;
+  let releaseBoth;
+  const bothStarted = new Promise((resolveBoth) => {
+    releaseBoth = resolveBoth;
+  });
+  let finishSecond;
+  const secondGate = new Promise((resolveSecond) => {
+    finishSecond = resolveSecond;
+  });
+  const activeSignals = new Map();
+
+  service.provider = async (filePath, signal, beforeCall) => {
+    await beforeCall();
+    inFlight++;
+    maxInFlight = Math.max(maxInFlight, inFlight);
+    const isFirst = filePath.includes(first.audio_id);
+    activeSignals.set(isFirst ? first.audio_id : second.audio_id, signal);
+    if (inFlight >= 2) releaseBoth();
+    try {
+      if (isFirst) {
+        await new Promise((_resolve, reject) => {
+          signal.addEventListener("abort", () => reject(signal.reason), {
+            once: true,
+          });
+        });
+      } else {
+        await secondGate;
+      }
+      return {
+        text: "Job hai hoàn tất",
+        segments: [
+          { speaker: "A", text: "Job hai hoàn tất", start: 0.05, end: 0.5 },
+        ],
+      };
+    } finally {
+      inFlight--;
+    }
+  };
+
+  try {
+    const job1 = await (
+      await request(`/api/audio/${first.audio_id}/process`, { method: "POST" })
+    ).json();
+    const job2 = await (
+      await request(`/api/audio/${second.audio_id}/process`, { method: "POST" })
+    ).json();
+    await Promise.race([
+      bothStarted,
+      new Promise((_, reject) =>
+        setTimeout(() => reject(new Error("jobs did not run concurrently")), 10_000),
+      ),
+    ]);
+    assert.equal(maxInFlight, 2);
+
+    const del = await request(`/api/audio/${first.audio_id}`, {
+      method: "DELETE",
+    });
+    assert.equal(del.status, 204);
+    assert.equal(activeSignals.get(first.audio_id)?.aborted, true);
+    assert.equal(activeSignals.get(second.audio_id)?.aborted, false);
+
+    finishSecond();
+    const result2 = await poll(job2.job_id);
+    assert.equal(result2.status, "completed", result2.error);
+    assert.equal((await request(`/api/audio/jobs/${job1.job_id}`)).status, 404);
+  } finally {
+    finishSecond();
+    service.provider = fakeProvider;
+    await request(`/api/audio/${first.audio_id}`, { method: "DELETE" });
+    await request(`/api/audio/${second.audio_id}`, { method: "DELETE" });
   }
 });

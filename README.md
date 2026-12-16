@@ -10,17 +10,19 @@ extracted to a separate WAV while retaining the original file.
 
 The independent audio service lives in `apps/audio` and runs on port 3002,
 with its own database/storage/API key. It implements upload, durable jobs,
-single-model OpenAI transcription + diarization, playback, exports (JSON/TXT/SRT/Markdown/Excel/PDF)
-and 30/60-day cleanup of media and transcripts. App/LLM integration is separate.
+transcription and diarization with AssemblyAI STT 3.7 by default, playback,
+transcript exports (JSON/TXT/SRT/Markdown/Excel/PDF), and 30/60-day cleanup.
+Select OpenAI explicitly with `AUDIO_STT_PROVIDER=openai`. Configure only the
+selected provider's credential on the Audio server.
 See the [audio service setup](apps/audio/README.md),
 [API contract](docs/audio-service-api.md) and [validation results](docs/audio-validation.md).
 
 ## Workspace
 
 - `apps/web`: Next.js App Router frontend.
-- `apps/api`: NestJS API with pilot sessions, owned meeting metadata, and `GET /health`.
+- `apps/api`: NestJS API with pilot sessions, owned meetings, Audio upload and transcription job control, protected media, immutable transcript revisions, and `GET /health`.
 - `apps/audio`: Independent NestJS audio API and worker with its own Prisma schema.
-- `apps/llm-service`: FastAPI extraction contract and runtime; provider integration is pending.
+- `apps/llm-service`: Independent FastAPI extraction with OpenRouter integration. The default TEMPORAL profile serves Summary and Action Items. The explicitly composed FOUR_MODULE pipeline adds Decision Log and Open Issues and requires separate activation. Follow-up Items and Timeline Events are Post-MVP and retain their Contract v1 slots.
 - `packages/database`: Prisma schema, PostgreSQL adapter, and shared client factory.
 - `docker-compose.yml`: local PostgreSQL service and persistent volume.
 - `docs/`: product description and feature breakdown.
@@ -60,6 +62,12 @@ metadata at `/meetings/{id}`. The sample audio and minutes screens are at
 `/demo`. See the [frontend README](apps/web/README.md) for build configuration
 and browser tests.
 
+The signed-in workspace currently handles meeting metadata. Upload, processing,
+transcript revision, and playback endpoints are available through the App API.
+The App API can generate and expose persisted minutes with the internal LLM worker configured. The source-linked workspace is planned. See [APP-08 setup and minutes API](docs/app-08-handoff.md).
+See the [integration baseline](docs/app-integration-reconciliation.md) and
+[App–Audio setup](docs/app-audio-integration.md) for current capabilities and test evidence.
+
 ## Common commands
 
 ```sh
@@ -67,7 +75,7 @@ pnpm dev            # Start both apps
 pnpm build          # Build all workspace packages
 pnpm lint           # Lint workspace packages
 pnpm typecheck      # Type-check workspace packages
-pnpm --filter @meeting-minutes/audio test:audio # Check audio inspection
+pnpm --filter @meeting-minutes/audio test:audio # Run offline Audio unit and contract tests
 pnpm db:generate    # Regenerate Prisma Client
 pnpm db:migrate     # Apply/create a development migration
 pnpm db:studio      # Open Prisma Studio
@@ -91,6 +99,18 @@ pnpm --filter @meeting-minutes/database build
 pnpm --filter @meeting-minutes/api build
 pnpm --filter @meeting-minutes/api test:http
 ```
+
+Run browser tests with the same disposable database after the HTTP suite.
+Use `pnpm --filter @meeting-minutes/web test` for Web unit tests.
+
+```sh
+pnpm --filter @meeting-minutes/web exec playwright install chromium
+APP_E2E_DATABASE_URL="$API_TEST_DATABASE_URL" pnpm --filter @meeting-minutes/web test:e2e
+```
+
+See [Audio offline checks](docs/app-audio-integration.md#local-verification-and-ci)
+and the [LLM offline setup](apps/llm-service/README.md#5-chạy-kiểm-thử) for
+service-specific validation.
 
 ## Run the independent audio service
 

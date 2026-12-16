@@ -22,9 +22,11 @@ fails after Audio returns a valid ID, the App checks for a committed row
 before attempting to delete the upstream asset.
 
 A confirmed pre-creation rejection releases the reservation. This includes
-Audio's `UPLOAD_BUSY`, validated multipart and media errors, and explicit
+Audio's `UPLOAD_BUSY`, `INVALID_MULTIPART`, validated multipart and media errors, and explicit
 inspection timeouts or missing tools. App returns `503 SERVICE_UNAVAILABLE`
-for busy Audio and forwards a valid seconds-based `Retry-After`. A crash
+for busy Audio and forwards a valid seconds-based `Retry-After`. Upstream
+`503 PROVIDER_KEY_MISSING` / `OPENAI_KEY_MISSING` errors map to `503 SERVICE_UNAVAILABLE`
+without leaking internal credential names. A crash
 or lost response can leave a reservation with no upstream ID.
 An ambiguous upload is never replayed automatically. An operator must
 check the internal Audio inventory before clearing an unresolved
@@ -54,10 +56,12 @@ Queued, running and failed Audio jobs map to the equivalent App status.
 Audio progress is scaled to 0–59. Provider unavailability and local
 processing timeout permit retry while Audio has fewer than three attempts.
 Other worker failures are permanent in the App. Audio completion is
-persisted with the upstream ID, and App polling returns
-`running/transcription` at 59. APP-07 must persist a valid transcript
-revision before transitioning to extraction. APP-08 must persist valid
-minutes for that revision before returning completion at 100.
+persisted with the upstream ID. When Audio completes, App imports or reuses
+the transcript and pins the latest revision at the handoff. Speech moves
+processing to `running/extraction` at 60. An empty transcript moves to
+`failed/transcription` at 59 with non-retryable `NO_SPEECH`. APP-08 owns
+dispatch and persists valid minutes before completion at 100.
+See [APP-07 handoff](app-07-handoff.md) and [APP-08 worker](app-08-handoff.md).
 
 After an upstream transport error, GET may observe and persist an attempt
 that Audio already accepted. An authenticated POST to the start endpoint
@@ -66,6 +70,30 @@ accept. It can resume an existing retry authorization. A new retry
 authorization still requires the retry endpoint. Clients must repeat the
 POST to recover an unsent intent because the App has no background
 dispatcher. No database transaction spans an upstream request.
+
+## APP-07 immutable transcript revisions
+
+Migration `20261212150000_transcript_revisions` adds the `TranscriptRevision`
+table to store versioned meeting transcripts in App PostgreSQL while keeping
+the upstream Audio Service transcript immutable:
+
+- `GET /api/meetings/{id}/transcript` imports and persists Revision 1 once from
+  Audio (`GET /api/audio/{audioId}/transcript`) when ready, then serves the
+  latest revision (or a specific historical revision when `?revision_id=...` is
+  supplied).
+- `GET /api/meetings/{id}/transcript/revisions` lists revision history metadata
+  in ascending `revision_number` order.
+- `POST /api/meetings/{id}/transcript/revisions` (JSON body with
+  `speaker_renames`, `segment_edits`, and required `base_revision_id`) creates
+  a new immutable revision under a `Meeting` row lock:
+  - Supports splitting merged speakers by reassigning individual `segment_id`
+    entries to an existing or newly introduced speaker ID (`speaker_name`) and
+    making light text corrections before LLM extraction.
+  - Preserves segment `id`, `start`, and `end` timestamps verbatim to protect
+    source-timeline evidence grounding.
+  - Missing or malformed base IDs return `400 VALIDATION_ERROR`. Rejects stale `base_revision_id` with `409 REVISION_CONFLICT`, unknown
+    revisions with `404 TRANSCRIPT_NOT_FOUND`, and expired attachments with
+    `410 AUDIO_EXPIRED`.
 
 ## APP-09 playback
 
@@ -103,8 +131,10 @@ pnpm --filter @meeting-minutes/audio build
 pnpm --filter @meeting-minutes/audio test:app-integration
 ```
 
-App migrations are `20261209090000_meeting_audio` and
-`20261209091000_processing_job`. The cross-service suite creates an Audio
+Apply the complete App migration chain, including
+`20261209090000_meeting_audio`, `20261209091000_processing_job` and
+`20261212150000_transcript_revisions` and
+`20261214120000_processing_transcript_handoff`. The cross-service suite creates an Audio
 database with its own migrations and temporary storage, builds production
 Next.js with the local API rewrite, and replaces the external ASR call
 through the Audio Service's injectable provider. The suite compares the
@@ -120,8 +150,9 @@ cross-service suite with synthetic credentials.
 ## Live and staging acceptance
 
 Start the independent Audio Service using its [local setup](../apps/audio/README.md#chạy-local-từ-root-repo)
-and a valid provider key. Configure the App server's Audio origin and
-internal key, apply both App migrations, and follow the [App setup](../README.md#run-locally).
+and a valid key for its selected provider. AssemblyAI STT 3.7 is the
+default. Configure the App server's Audio origin and matching internal
+key, apply the complete App migration chain, and follow the [App setup](../README.md#run-locally).
 Through the staging origin, use a disposable pilot account to upload a
 consented or synthetic speech file, start one job and poll it through
 the App API. Verify Audio finishes with valid transcript timestamps and
@@ -129,10 +160,11 @@ speaker segments, the App remains at the transcript handoff, and the
 source and range responses match the original bytes. Verify a different
 account cannot read the asset and that expiry denies playback.
 
-Live ASR, staging ingress and the AUD-01 handoff are pending. Transcript
-revision persistence and minutes completion depend on APP-07 and APP-08.
-Browser seek against transcript timestamps, including MP4 offsets, remains
-part of AUD-03 and APP-10.
+AUD-01 handed off Transcript v2 and offline fixtures in PR #53. PR #54
+added App revision persistence. Staging ingress, live App-to-Audio processing,
+revision-to-LLM mapping, and persisted minutes still need acceptance. Browser
+seek against transcript timestamps, including MP4 offsets, remains part of
+AUD-03 and APP-10. See the [audited baseline](app-integration-reconciliation.md).
 
 ## Recorded local results
 

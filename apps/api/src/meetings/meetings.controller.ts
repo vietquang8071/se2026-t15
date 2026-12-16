@@ -12,9 +12,18 @@ import {
 import type { Request, Response } from "express";
 import { MeetingAudioService } from "../audio/meeting-audio.service.js";
 import { MeetingMediaService } from "../audio/meeting-media.service.js";
+import { MeetingTranscriptService } from "../audio/meeting-transcript.service.js";
 import { ProcessingService } from "../audio/processing.service.js";
+import {
+  parseTranscriptQuery,
+  parseTranscriptRevisionInput,
+} from "../audio/transcript-revision-input.js";
 import type { AuthUser } from "../auth/auth.service.js";
 import { CurrentUser, SessionGuard } from "../auth/session.guard.js";
+import {
+  ExtractionExecutionService,
+  type MinutesView,
+} from "../extraction/extraction-execution.service.js";
 import { requireJson } from "../http/app-http.js";
 import { parseMeeting, parseMeetingPage } from "./meeting-input.js";
 import { MeetingsService } from "./meetings.service.js";
@@ -27,6 +36,8 @@ export class MeetingsController {
     private readonly audio: MeetingAudioService,
     private readonly processing: ProcessingService,
     private readonly media: MeetingMediaService,
+    private readonly transcript: MeetingTranscriptService,
+    private readonly extraction: ExtractionExecutionService,
   ) {}
 
   @Post(":id/audio")
@@ -64,6 +75,14 @@ export class MeetingsController {
     return this.processing.retry(user.id, id);
   }
 
+  @Get(":id/minutes")
+  getMinutes(
+    @CurrentUser() user: AuthUser,
+    @Param("id") id: string,
+  ): Promise<MinutesView> {
+    return this.extraction.getMinutes(user.id, id);
+  }
+
   @Get(":id/media")
   stream(
     @CurrentUser() user: AuthUser,
@@ -72,6 +91,48 @@ export class MeetingsController {
     @Res() response: Response,
   ) {
     return this.media.stream(user.id, id, request, response);
+  }
+
+  @Get(":id/transcript")
+  getTranscript(
+    @CurrentUser() user: AuthUser,
+    @Param("id") id: string,
+    @Req() request: Request,
+  ) {
+    const queryStart = request.originalUrl.indexOf("?");
+    const query = new URLSearchParams(
+      queryStart === -1 ? "" : request.originalUrl.slice(queryStart),
+    );
+    const { revisionId } = parseTranscriptQuery(query);
+    return this.transcript.get(user.id, id, revisionId);
+  }
+
+  @Get(":id/transcript/revisions")
+  listTranscriptRevisions(
+    @CurrentUser() user: AuthUser,
+    @Param("id") id: string,
+  ) {
+    return this.transcript.listRevisions(user.id, id);
+  }
+
+  @Post(":id/transcript/revisions")
+  async createTranscriptRevision(
+    @CurrentUser() user: AuthUser,
+    @Param("id") id: string,
+    @Req() request: Request,
+    @Body() body: unknown,
+    @Res({ passthrough: true }) response: Response,
+  ) {
+    requireJson(request);
+    const created = await this.transcript.createRevision(
+      user.id,
+      id,
+      parseTranscriptRevisionInput(body),
+    );
+    response.location(
+      `/api/meetings/${id}/transcript?revision_id=${encodeURIComponent(created.revision_id)}`,
+    );
+    return created;
   }
 
   @Post()

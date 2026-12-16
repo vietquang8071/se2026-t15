@@ -15,10 +15,10 @@ datasets, logs và operational metadata.
 | Ranh giới | Dữ liệu và trách nhiệm |
 | --- | --- |
 | Browser ↔ Web/API | Client gửi dữ liệu và file không đáng tin cậy. App là nơi xác thực người dùng, kiểm tra quyền trên meeting và bảo vệ dữ liệu trả về. |
-| API ↔ Audio Service | Tích hợp qua HTTP nội bộ theo contract. App kiểm tra ownership trước khi chuyển upload, job, transcript, export hoặc playback. Audio quản lý media và hạn đọc. |
-| API ↔ LLM Service | Tích hợp qua HTTP nội bộ. App chuyển meeting context và transcript revision cần thiết, liên kết kết quả đúng meeting và kiểm tra trước khi lưu hoặc hiển thị. |
+| API ↔ Audio Service | Tích hợp qua HTTP nội bộ theo contract. App kiểm tra ownership trước khi chuyển upload, job, transcript hoặc playback. Audio quản lý media và hạn đọc. |
+| API ↔ LLM Service | Tích hợp dự kiến qua HTTP nội bộ. App chuyển meeting context và transcript revision cần thiết, liên kết kết quả đúng meeting và kiểm tra trước khi lưu hoặc hiển thị. |
 | Service ↔ Database/storage | App dùng schema PostgreSQL chung của App. Audio dùng Prisma/database và filesystem riêng. LLM xử lý request hiện tại mà không cần database. |
-| Audio/LLM ↔ provider ngoài | Audio chuyển media sang OpenAI để transcription/diarization. LLM gửi dữ liệu cần thiết để extraction và verification qua adapter OpenRouter. Mỗi lượt gửi là một lần chuyển dữ liệu ra ngoài ranh giới service. |
+| Audio/LLM ↔ provider ngoài | Audio chuyển media sang AssemblyAI theo cấu hình mặc định cho transcription/diarization, hoặc sang OpenAI khi chọn provider đó. LLM gửi dữ liệu cần thiết để extraction và verification qua adapter OpenRouter. Mỗi lượt gửi là một lần chuyển dữ liệu ra ngoài ranh giới service. |
 | CI/CD ↔ repository/secrets/deployment | Workflow và dependency chạy mã từ repository. Tách quyền đọc, build/test và triển khai theo môi trường. |
 
 Đối chiếu giao tiếp với [Meeting API](docs/api-contract.md), [Audio API](docs/audio-service-api.md),
@@ -46,8 +46,9 @@ datasets, logs và operational metadata.
 
 ### Yêu cầu còn thiếu hoặc cần xác minh khi triển khai
 
-Enforcement xuyên service cho search, export, playback và retention còn phải
-triển khai theo contract và kế hoạch.
+App đã kiểm tra owner và hạn đọc media/transcript. Search, export minutes
+và việc dọn App transcript revisions còn trong backlog. Playback qua ingress
+và retention xuyên service cần bằng chứng staging.
 Các kiểm soát ở biên triển khai như TLS, CSP, network isolation và bảo vệ
 rate/concurrency trên toàn hệ thống cần được xác minh cho môi trường sử dụng.
 Bearer token hoặc Audio API key xác thực service caller trong phạm vi tương ứng.

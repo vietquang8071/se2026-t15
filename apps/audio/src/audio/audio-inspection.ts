@@ -61,6 +61,7 @@ export interface AudioInspectionOptions {
   ffmpegPath?: string;
   probeTimeoutMs?: number;
   decodeTimeoutMs?: number;
+  signal?: AbortSignal;
 }
 
 export type AudioInspectionCode =
@@ -97,15 +98,28 @@ interface ProbeOutput {
   }[];
 }
 
-async function runTool(tool: string, args: string[], timeout: number) {
+async function runTool(
+  tool: string,
+  args: string[],
+  timeout: number,
+  signal?: AbortSignal,
+) {
   try {
     return await execFileAsync(tool, args, {
       timeout,
+      signal,
       maxBuffer: 256 * 1024,
       killSignal: "SIGKILL",
       windowsHide: true,
     });
   } catch (error) {
+    if (signal?.aborted) {
+      throw new AudioInspectionError(
+        "AUDIO_INSPECTION_TIMEOUT",
+        503,
+        "Kiểm tra audio bị hủy do kết nối đóng.",
+      );
+    }
     const failure = error as NodeJS.ErrnoException & { killed?: boolean };
     if (failure.code === "ENOENT" || failure.code === "EACCES") {
       throw new AudioInspectionError(
@@ -208,6 +222,7 @@ async function probeAudio(
       filePath,
     ],
     options.probeTimeoutMs ?? 10_000,
+    options.signal,
   );
 
   let probe: ProbeOutput;
@@ -351,6 +366,7 @@ export async function inspectAudio(
       "-",
     ],
     options.decodeTimeoutMs ?? 60_000,
+    options.signal,
   );
 
   const audioStart = Number(audio.start_time ?? probe.format?.start_time ?? 0);
