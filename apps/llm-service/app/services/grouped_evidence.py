@@ -19,6 +19,7 @@ from app.schemas.candidates import _raw_candidate_data
 from app.services.grouped_execution_models import (GroupedExecutionResult, GenerationStageMetadata,
     EvaluationOrigin, EvaluationStage, evaluation_digest,
     RequestStageDiagnostics, EffectiveGenerationSettings, UsageSnapshot, _utc)
+from app.services.grouped_planning import grouped_stage_budgets
 from app.services.grouped_orchestration import (_check_deadline, _clean_model,
     _observe_provider_error, _observe_result, _prompt_input_digest, _validate_result)
 from app.services.grouped_verification_models import ValidatedV15Output, validate_v15_output
@@ -119,9 +120,10 @@ def _validated_data(validated):
 class GroupedEvidenceVerifier:
     def __init__(self, extraction_orchestrator, settings, *, renderer=None):
         self._extraction_orchestrator = extraction_orchestrator
-        self._renderer = renderer if renderer is not None else GroupedEvidenceRenderer(settings)
-        first = extraction_orchestrator._stage_settings['group_a']
-        self._settings = EffectiveGenerationSettings(settings.openrouter_verifier_max_output_tokens, 0, 'json_object', first.provider_timeout_seconds, first.require_parameters, first.allow_fallbacks)
+        budget = grouped_stage_budgets(settings, extraction_orchestrator._profile)['verification']
+        self._renderer = renderer if renderer is not None else GroupedEvidenceRenderer(settings, budget=budget)
+        first = next(iter(extraction_orchestrator._stage_settings.values()))
+        self._settings = EffectiveGenerationSettings(budget, 0, 'json_object', first.provider_timeout_seconds, first.require_parameters, first.allow_fallbacks)
 
     def check_configuration(self, extraction_orchestrator):
         if self._extraction_orchestrator is not extraction_orchestrator or type(self._settings) is not EffectiveGenerationSettings:
@@ -196,7 +198,7 @@ class GroupedEvidenceVerifier:
         _check_deadline(deadline)
         start = max(datetime.now(timezone.utc), extraction.extraction_completed_at)
         tick = asyncio.get_running_loop().time()
-        returned = usage = finish = validated = None
+        returned = usage = finish = validated = diagnostic = None
         actual_cost = upstream_route = None
         provider_observations = None
         category, code, caught = 'internal_invariant', 'INTERNAL_ERROR', None
@@ -221,6 +223,7 @@ class GroupedEvidenceVerifier:
             except EvidenceVerificationFailure as error:
                 if error.code == 'INVALID_STRUCTURED_OUTPUT':
                     category, code = 'verdict_schema_invalid', error.code
+                    diagnostic = (error.diagnostic_category or 'invalid_verdict', getattr(error, 'fields', ()))
                 raise
             extraction.validate()
             rendered.validate()
@@ -268,7 +271,8 @@ class GroupedEvidenceVerifier:
                 source_valid_count=len(extraction.source_validated.original_targets) - len(extraction.source_validated.dispositions),
                 claim_count=len(extraction.source_validated.claims),
                 relationship_count=len(validated.relationships) if validated is not None else None,
-                prompt_input_sha256=_prompt_input_digest(rendered.provider_request))
+                prompt_input_sha256=_prompt_input_digest(rendered.provider_request),
+                verifier_schema_diagnostic=diagnostic)
             final = None
             if caught is None:
                 try:

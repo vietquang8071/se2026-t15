@@ -25,11 +25,11 @@ from test_verified_extraction_service import make_request as make_temporal_reque
 
 
 async def call(provider, modules, *, notifier=None, req=None, timeout=180,
-               evaluation_trace_sink=None, evaluation_authorization=None):
-    settings = Settings(openrouter_model='model', llm_service_token='secret', llm_service_request_timeout_seconds=timeout)
+               evaluation_trace_sink=None, evaluation_authorization=None, profile=FOUR_MODULE_PROFILE, **setting_overrides):
+    settings = Settings(openrouter_model='model', llm_service_token='secret', llm_service_request_timeout_seconds=timeout, **setting_overrides)
     service = create_grouped_extraction_service(settings, provider=provider, provider_name='fake', model_id='model',
-        evaluation_trace_sink=evaluation_trace_sink, evaluation_authorization=evaluation_authorization)
-    app = create_app(settings=settings, extraction_service=service, profile=FOUR_MODULE_PROFILE,
+        evaluation_trace_sink=evaluation_trace_sink, evaluation_authorization=evaluation_authorization, profile=profile)
+    app = create_app(settings=settings, extraction_service=service, profile=profile,
                      completion_notifier=notifier)
     body = req if isinstance(req, dict) else (req or request(modules)).model_dump(mode='json')
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url='http://test') as client:

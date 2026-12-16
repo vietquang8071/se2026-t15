@@ -10,7 +10,9 @@ from hashlib import sha256
 from secrets import token_hex
 from typing import Literal
 
-from app.schemas.candidates import GroupACandidate, GroupBCandidate
+from app.schemas.candidates import GroupACandidate, GroupBCandidate, STAGE_MODELS
+from app.services.grouped_aggregation import group_binding
+from app.services.grouped_planning import HYBRID_PROFILE, HYBRID_STRATEGY, hybrid_stage_identity
 from app.schemas.errors import HTTP_STATUS_BY_ERROR
 from app.services.grouped_execution_models import (
     GenerationStageMetadata,
@@ -52,7 +54,7 @@ def _claim_values(claim):
 
 def _claim_binding(execution_id, stage_metadata, claims):
     bindings = tuple((item.stage_id, item.association_binding, item.candidate_binding)
-                     for item in stage_metadata if item.stage in ('group_a', 'group_b'))
+                     for item in stage_metadata if item.stage in STAGE_MODELS)
     material = (execution_id, bindings, tuple(_claim_values(claim) for claim in claims))
     return sha256(repr(material).encode()).digest()
 
@@ -89,19 +91,25 @@ def _publication_snapshot_binding(execution_id, claim_binding, verification_bind
     return sha256(repr(material).encode()).digest()
 
 
+def _list_snapshot(candidates, field_name):
+    stage = 'action_extraction' if field_name == 'action_items' else 'decision_issue_extraction'
+    return candidates.get(stage) or candidates.get('group_a')
+
+
 def _candidate_targets(candidates):
     targets = []
     actions = {}
-    if 'group_b' in candidates:
-        summary = GroupBCandidate.model_validate_json(candidates['group_b'].payload_json).meeting_summary
+    summary_snapshot = candidates.get('summary_extraction') or candidates.get('group_b')
+    if summary_snapshot is not None:
+        summary = GroupBCandidate.model_validate_json(summary_snapshot.payload_json).meeting_summary
         if summary is not None:
             targets.append('summary')
             targets.extend(f'summary.key_topics[{index}]' for index in range(len(summary.key_topics)))
-    if 'group_a' in candidates:
-        group_a = GroupACandidate.model_validate_json(candidates['group_a'].payload_json)
-        for field_name, prefix in (('action_items', 'actions'), ('decision_log', 'decisions'),
-                                   ('open_issues', 'issues')):
-            artifacts = getattr(group_a, field_name)
+    for field_name, prefix in (('action_items', 'actions'), ('decision_log', 'decisions'),
+                               ('open_issues', 'issues')):
+        snapshot = _list_snapshot(candidates, field_name)
+        if snapshot is not None:
+            artifacts = getattr(GroupACandidate.model_validate_json(snapshot.payload_json), field_name)
             if artifacts is not None:
                 targets.extend(f'{prefix}[{index}]' for index in range(len(artifacts)))
             if prefix == 'actions' and artifacts is not None:
@@ -127,18 +135,19 @@ class StagePlanSnapshot:
     stage: str
     requested_modules: tuple[str, ...]
     max_output_tokens: int
+    stage_identity: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
 class ExecutionPlanSnapshot:
-    strategy: Literal['grouped']
+    strategy: Literal['grouped', 'hybrid-1-2-1-v1']
     requested_modules: tuple[str, ...]
     planned_stages: tuple[StagePlanSnapshot, ...]
 
 
 @dataclass(frozen=True, slots=True)
 class CandidateSnapshot:
-    stage: Literal['group_a', 'group_b']
+    stage: str
     stage_id: str
     candidate_binding: bytes = field(repr=False)
     payload_json: str = field(repr=False)
@@ -291,7 +300,7 @@ class EvaluationTraceSnapshot:
                 if stage_record.candidate_observation_binding != candidate_observation_binding(
                         stage_record.context, item.stage, item.stage_id, item.payload_json):
                     raise ValueError('Candidate differs from the stage observation.')
-                model = GroupACandidate if item.stage == 'group_a' else GroupBCandidate
+                model = STAGE_MODELS[item.stage]
                 model.model_validate_json(item.payload_json)
                 if stage_record.outcome == 'succeeded' and item.candidate_binding != stage_record.candidate_binding:
                     raise ValueError('Candidate snapshot differs from validated source candidate.')
@@ -307,10 +316,13 @@ class EvaluationTraceSnapshot:
             if type(planned) is not tuple or any(type(item) is not StagePlanSnapshot for item in planned):
                 raise ValueError('Invalid execution plan snapshot.')
             names = tuple(item.stage for item in planned)
-            if (self.execution_plan.strategy != 'grouped'
+            strategy = self.execution_plan.strategy
+            if (strategy not in ('grouped', HYBRID_STRATEGY)
                     or type(self.execution_plan.requested_modules) is not tuple
                     or len(set(names)) != len(names)
-                    or any(item.stage not in ('group_a', 'group_b', 'verification')
+                    or any(item.stage_identity != (hybrid_stage_identity(item.stage) if strategy == HYBRID_STRATEGY else None)
+                           for item in planned)
+                    or any(item.stage not in STAGE_MODELS and item.stage != 'verification'
                            or type(item.requested_modules) is not tuple or type(item.max_output_tokens) is not int
                            or item.max_output_tokens <= 0 for item in planned)
                     or tuple(item.stage for item in self.executed_stages) != names[:len(self.executed_stages)]
@@ -322,7 +334,8 @@ class EvaluationTraceSnapshot:
             if first_context is not None:
                 expected = first_context.execution_stages
                 expected_modules = first_context.plan.request.extraction.requested_modules
-                if (self.execution_plan.requested_modules != tuple(expected_modules)
+                expected_strategy = HYBRID_STRATEGY if first_context.plan.profile == HYBRID_PROFILE else 'grouped'
+                if (strategy != expected_strategy or self.execution_plan.requested_modules != tuple(expected_modules)
                         or tuple((item.stage, item.requested_modules) for item in planned) != expected):
                     raise ValueError('Execution plan differs from effective request plan.')
         if self.claim_inventory is None:
@@ -345,10 +358,9 @@ class EvaluationTraceSnapshot:
                         or self.verification_snapshot_binding is None or verification is None):
                     raise ValueError('Observed verifier output is incomplete.')
                 validate_verification_inventory(self.claim_inventory, self.verdicts, self.relationships)
-                group_records = tuple(item for item in self.executed_stages if item.stage in ('group_a', 'group_b'))
+                group_records = tuple(item for item in self.executed_stages if item.stage in STAGE_MODELS)
                 group_bindings = {item.stage: item.candidate_binding for item in group_records}
-                source_binding = sha256(repr((_source_plan_binding(first_context.plan),
-                    tuple(group_bindings.get(stage) for stage in ('group_a', 'group_b')))).encode()).digest()
+                source_binding = group_binding(first_context.plan, group_bindings)
                 expected_verification_binding = _verification_binding_components(
                             verification.context, source_binding, group_records, self.extraction_completed_at,
                             self.verdicts, self.relationships)
@@ -605,9 +617,10 @@ class EvaluationTraceSnapshot:
                     entries = mapped_by_module.get(module, [])
                     if not entries:
                         continue
-                    if 'group_a' not in candidates:
+                    snapshot = _list_snapshot(candidates, field_name)
+                    if snapshot is None:
                         raise ValueError('Public target mapping lacks its candidate source.')
-                    group_a = GroupACandidate.model_validate_json(candidates['group_a'].payload_json)
+                    group_a = GroupACandidate.model_validate_json(snapshot.payload_json)
                     field_values = getattr(group_a, field_name)
                     ordered = []
                     for item in entries:
@@ -686,7 +699,7 @@ class EvaluationTraceSession:
     def record_candidate(self, stage, candidate, stage_id):
         if not self.authorized or self._context is None or stage not in dict(self._context.plan.stages):
             raise ValueError('Candidate capture is not authorized.')
-        model = GroupACandidate if stage == 'group_a' else GroupBCandidate
+        model = STAGE_MODELS[stage]
         if (type(candidate) is not model or stage in self._candidates
                 or type(stage_id) is not str or not stage_id):
             raise ValueError('Invalid candidate snapshot.')
@@ -763,8 +776,9 @@ class EvaluationTraceSession:
                 budget = matching.effective_settings.max_output_tokens if matching is not None else None
             if type(budget) is not int or budget <= 0:
                 return None
-            stages.append(StagePlanSnapshot(stage, mask, budget))
-        return ExecutionPlanSnapshot('grouped', tuple(plan.request.extraction.requested_modules), tuple(stages))
+            identity = hybrid_stage_identity(stage) if plan.profile == HYBRID_PROFILE else None
+            stages.append(StagePlanSnapshot(stage, mask, budget, identity))
+        return ExecutionPlanSnapshot(HYBRID_STRATEGY if plan.profile == HYBRID_PROFILE else 'grouped', tuple(plan.request.extraction.requested_modules), tuple(stages))
 
     @staticmethod
     def _temporal_snapshot(target_id, raw, temporal, pending_relationships=()):

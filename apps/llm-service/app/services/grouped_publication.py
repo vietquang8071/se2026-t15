@@ -4,7 +4,7 @@ import pickle
 
 from app.services.grouped_evidence import GroupedEvidenceVerifiedExtraction, EvaluationVerified
 from app.services.grouped_publication_models import ArtifactDisposition, GroupedMandatoryValidatedExtraction
-from app.services.pipeline_profile import FOUR_MODULE_PROFILE, PipelineProfile
+from app.services.pipeline_profile import GROUPED_PROFILES, PipelineProfile
 from app.services.temporal_resolver import TemporalResolver
 from app.services.validation_models import EvidenceVerificationFailure
 
@@ -20,7 +20,7 @@ def _derive(verified):
     extraction = verified.extraction
     source = extraction.source_validated
     plan = source.plan
-    if type(plan.profile) is not PipelineProfile or plan.profile != FOUR_MODULE_PROFILE:
+    if type(plan.profile) is not PipelineProfile or plan.profile not in GROUPED_PROFILES:
         raise ValueError()
     source.validate()
     original = source.original_candidate

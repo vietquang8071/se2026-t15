@@ -4,7 +4,7 @@ from dataclasses import dataclass, field
 from hashlib import sha256
 
 from app.schemas.candidates import (
-    GroupACandidate, GroupBCandidate, _raw_candidate_data, validate_group_mask,
+    GroupACandidate, GroupBCandidate, STAGE_MODELS, SUMMARY_STAGES, _raw_candidate_data, validate_group_mask,
 )
 from app.services.grouped_planning import GroupedExtractionPlan
 from app.services.validation_models import SourceSegmentReference, SourceValidationFailure
@@ -52,7 +52,7 @@ def _source_index(plan: GroupedExtractionPlan) -> tuple[SourceSegmentReference, 
 def _candidate(plan: GroupedExtractionPlan, stage: str, candidate: object):
     try:
         plan.validate()
-        model = {'group_a': GroupACandidate, 'group_b': GroupBCandidate}[stage]
+        model = STAGE_MODELS[stage]
         if stage not in dict(plan.stages) or type(candidate) is not model:
             raise ValueError('Invalid grouped candidate.')
         checked = model.model_validate(_raw_candidate_data(candidate))
@@ -78,7 +78,7 @@ def _derive(plan: GroupedExtractionPlan, stage: str, candidate: object):
     issue_indexes = []
     action_indexes = []
     topic_indexes = []
-    if stage == 'group_a':
+    if stage not in SUMMARY_STAGES:
         decisions = data['decision_log']
         if decisions is not None:
             retained = []
@@ -172,7 +172,7 @@ class SourceValidatedGroup:
         try:
             if type(raw) is not str:
                 raise ValueError('Invalid snapshot.')
-            model = {'group_a': GroupACandidate, 'group_b': GroupBCandidate}[self.stage]
+            model = STAGE_MODELS[self.stage]
             return model.model_validate_json(raw)
         except (ValueError, TypeError, KeyError):
             raise ValueError('Invalid grouped source preparation state.') from None

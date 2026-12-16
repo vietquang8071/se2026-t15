@@ -376,3 +376,17 @@ The `llm-04.5d-review-v2` review schema adds an explicit `adjudication` object w
 When migrating an already approved review, copy the original to a new file, preserve `cases`, response hashes and rubric, set `schema_version` to `llm-04.5d-review-v2`, and construct `adjudication` after calculating `canonical_sha256` on the resulting object without the `adjudication` field. Record `status: approved`, the actual approving `reviewer`, and a `reason` identifying the existing approval; retain the original file and record its SHA-256 in a separate migration record. Use `pending` with null reviewer and reason if approval is absent. The evaluator validates the review content digest and each saved response hash. The approved Quang reviews were migrated into a new validation directory without re-scoring their annotations or changing generation metadata.
 
 The detailed implementation, offline validation results, limitations and exact runbook are recorded in [LLM-04.5A evaluation infrastructure report](../../../docs/llm-04/llm-04.5A-evaluation-infrastructure-report.md). The older LLM-03.7.2 evaluation report remains a historical record; its spending-limit instructions and output locations are not the LLM-04.5B procedure.
+
+### B07.2 Hybrid offline preflight
+
+Run `uv run --locked --extra test python -m evaluation.four_module_runner preflight hybrid`
+from the LLM service directory. The plan reuses the 21 V4 request and gold pairs
+under `hybrid-1-2-1-v1` and budgets 84 generations. It binds the ordered stage identities,
+profile, stage caps and input hashes. A scripted run requires authorization for the
+Hybrid freeze and uses the same per-stage allowance and replay checks as the other phases.
+The Hybrid evaluation phase accepts scripted execution only. Historical Grouped and
+Combined plans and scoring remain available under their existing identities.
+
+The explicit development service accepts `profile=HYBRID_PROFILE` and the four
+`OPENROUTER_HYBRID_*_MAX_OUTPUT_TOKENS` settings in [the environment example](../.env.example).
+Each defaults to 32,768. The offline CLI uses those default caps for its scripted plan.

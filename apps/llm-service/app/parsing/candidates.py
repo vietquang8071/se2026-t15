@@ -8,6 +8,7 @@ from app.schemas.candidates import (
     SummaryActionsCandidate,
     SummaryActionsCandidateV2,
     GroupACandidate,
+    STAGE_MODELS,
     GroupBCandidate,
     validate_group_mask,
     validate_candidate_for_request,
@@ -136,7 +137,7 @@ def parse_group_candidate(
     content: str, request: ExtractionRequest, *, schema_version: str, stage: str
 ) -> GroupACandidate | GroupBCandidate:
     """Parse an explicitly selected group without repairing provider output."""
-    model = {"group_a": GroupACandidate, "group_b": GroupBCandidate}.get(stage)
+    model = STAGE_MODELS.get(stage)
     if schema_version != "candidate-v3" or model is None:
         raise CandidateFormatError("Unsupported candidate schema version or stage.")
     data = parse_candidate_object(content)

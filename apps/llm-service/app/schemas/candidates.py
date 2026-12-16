@@ -168,12 +168,25 @@ GROUP_MODULES = {
 }
 
 
+HYBRID_MODULES = {
+    "action_extraction": ("action_items",),
+    "decision_issue_extraction": ("decision_log", "open_issues"),
+    "summary_extraction": ("meeting_summary",),
+}
+STAGE_MODULES = GROUP_MODULES | HYBRID_MODULES
+STAGE_MODELS = {
+    stage: GroupBCandidate if modules == ("meeting_summary",) else GroupACandidate
+    for stage, modules in STAGE_MODULES.items()
+}
+SUMMARY_STAGES = {"group_b", "summary_extraction"}
+
+
 def validate_group_mask(candidate: GroupACandidate | GroupBCandidate, request: ExtractionRequest, stage: str) -> None:
-    modules = GROUP_MODULES[stage]
-    requested = set(request.extraction.requested_modules)
+    modules = STAGE_MODULES[stage]
+    requested = set(request.extraction.requested_modules).intersection(modules)
     if not requested.intersection(modules):
         raise ValueError("Executed group has no requested modules.")
-    if any((getattr(candidate, name) is not None) != (name in requested) for name in modules):
+    if any((getattr(candidate, name) is not None) != (name in requested) for name in STAGE_MODELS[stage].model_fields):
         raise ValueError("Group modules do not match request.")
 
 
@@ -192,19 +205,22 @@ def _raw_candidate_data(value: object) -> object:
     return value
 
 
-def aggregate_group_candidates(request: ExtractionRequest, group_a: GroupACandidate | None, group_b: GroupBCandidate | None) -> FourModuleCandidate:
+def aggregate_group_candidates(request: ExtractionRequest, group_a: GroupACandidate | None, group_b: GroupBCandidate | None, *,
+                               hybrid_groups: tuple | None = None) -> FourModuleCandidate:
     requested = set(request.extraction.requested_modules)
     values = {key: None for keys in GROUP_MODULES.values() for key in keys}
     if not requested <= values.keys():
         raise ValueError("Requested module is outside the grouped profile.")
-    for stage, group, model in (("group_a", group_a, GroupACandidate), ("group_b", group_b, GroupBCandidate)):
-        expected = bool(requested.intersection(GROUP_MODULES[stage]))
+    groups = (("group_a", group_a), ("group_b", group_b)) if hybrid_groups is None else hybrid_groups
+    for stage, group in groups:
+        model = STAGE_MODELS[stage]
+        expected = bool(requested.intersection(STAGE_MODULES[stage]))
         if expected != (group is not None) or (group is not None and type(group) is not model):
             raise ValueError("Group presence or type does not match request.")
         if group is not None:
             validated = model.model_validate(_raw_candidate_data(group))
             validate_group_mask(validated, request, stage)
-            for key in GROUP_MODULES[stage]:
+            for key in STAGE_MODULES[stage]:
                 values[key] = _raw_candidate_data(getattr(validated, key))
     result = FourModuleCandidate.model_validate(values)
     if any((getattr(result, key) is not None) != (key in requested) for key in values):

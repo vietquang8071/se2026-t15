@@ -4,6 +4,10 @@
 **Scope:** LLM-05.4, FOUR_MODULE evaluation on dataset package V4.  
 **Authorization:** Protocol approval only. Implementation, live inference, spending, final D15 acceptance and production activation require separate authorization.
 
+## B07.2 — Hybrid offline preflight
+
+Use the existing 21 V4 full-module requests and corresponding gold with distinct Hybrid variant and strategy identities. Four planned generations per variant give 84 total. Bind the plan to the Hybrid tuple, ordered stage identities and effective token caps. Preserve historical Grouped and Combined records and scoring. Hybrid preflight and scripted checks are offline. Any live phase requires a separately approved capability and authorization path.
+
 ## 1. Purpose and approved decisions
 
 Evaluate extraction quality, grounding and safety, robustness across meeting difficulty, and operational efficiency. Compare the Grouped 3+1 extraction architecture with an evaluation-only Combined baseline.

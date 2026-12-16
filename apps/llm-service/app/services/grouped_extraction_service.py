@@ -12,10 +12,9 @@ from app.services.verified_extraction import VerifiedExtractionService
 
 
 class GroupedExtractionService:
-    _profile = FOUR_MODULE_PROFILE
-
     def __init__(self, *, verification_orchestrator, publication_processor, response_builder, timeout_seconds,
-                 evaluation_trace_factory=None):
+                 evaluation_trace_factory=None, profile=FOUR_MODULE_PROFILE):
+        self._profile = profile
         self._verification_orchestrator = verification_orchestrator
         self._publication_processor = publication_processor
         self._response_builder = response_builder

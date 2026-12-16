@@ -222,7 +222,8 @@ def validate_v15_output(extraction: GroupedExecutionResult, output: EvidenceVeri
         expected = extraction.source_validated.claims
         checks = {check.claim_id: check for check in checked.checks}
         if len(checks) != len(checked.checks) or set(checks) != {claim.claim_id for claim in expected}:
-            raise ValueError()
+            raise EvidenceVerificationFailure('INVALID_STRUCTURED_OUTPUT', 'Invalid verifier output.',
+                                              diagnostic_category='claim_coverage_mismatch')
         verdicts = tuple(VerificationVerdictV15(replace(claim), checks[claim.claim_id].status, checks[claim.claim_id].reason,
                            checks[claim.claim_id].reference_kind, checks[claim.claim_id].temporal_orientation) for claim in expected)
         relations = []

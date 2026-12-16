@@ -26,9 +26,10 @@ from app.services.grouped_execution_models import (
     GroupedExecutionResult, RequestExecutionContext, RequestStageDiagnostics,
     UsageSnapshot, _identity, candidate_observation_binding,
 )
-from app.services.grouped_planning import GroupedExtractionPlan
+from app.services.grouped_planning import GroupedExtractionPlan, HYBRID_PROFILE, grouped_stage_budgets
+from app.schemas.candidates import SUMMARY_STAGES
 from app.services.grouped_source_validation import GroupedSourceValidator, SourceValidatedGroup, _binding
-from app.services.pipeline_profile import FOUR_MODULE_PROFILE
+from app.services.pipeline_profile import FOUR_MODULE_PROFILE, GROUPED_PROFILES
 from app.services.preflight import (
     PromptPreparationError, SummaryDurationNotRepresentableError,
     UnsupportedExtractionCapabilityError,
@@ -136,7 +137,7 @@ def _prompt_input_digest(provider_request):
 def _artifact_counts(stage, original, source_valid=None):
     if original is None:
         return None, None
-    if stage == 'group_a':
+    if stage not in SUMMARY_STAGES:
         count = sum(len(getattr(original, name) or ()) for name in ('action_items', 'decision_log', 'open_issues'))
         if source_valid is None:
             return count, None
@@ -155,7 +156,7 @@ class GroupedExtractionOrchestrator:
 
     def __init__(self, *, provider, provider_name, model_id, settings, renderer=None,
                  registry=None, source_validator=None, aggregator=None,
-                 require_parameters=None, allow_fallbacks=None):
+                 require_parameters=None, allow_fallbacks=None, profile=FOUR_MODULE_PROFILE):
         if (not _identity(provider_name) or not _identity(model_id)
                 or not callable(getattr(provider, 'generate', None))
                 or isinstance(provider, ProviderTimeoutBound)):
@@ -168,8 +169,11 @@ class GroupedExtractionOrchestrator:
                     raise ValueError()
                 require_parameters = provider._settings.openrouter_require_parameters
                 allow_fallbacks = False
-            a = EffectiveGenerationSettings(settings.openrouter_group_a_max_output_tokens, 0, 'json_object', settings.llm_service_provider_timeout_seconds, require_parameters, allow_fallbacks)
-            b = EffectiveGenerationSettings(settings.openrouter_group_b_max_output_tokens, 0, 'json_object', settings.llm_service_provider_timeout_seconds, require_parameters, allow_fallbacks)
+            if profile not in GROUPED_PROFILES:
+                raise ValueError()
+            stages = {stage: EffectiveGenerationSettings(budget, 0, 'json_object',
+                      settings.llm_service_provider_timeout_seconds, require_parameters, allow_fallbacks)
+                      for stage, budget in grouped_stage_budgets(settings, profile).items() if stage != 'verification'}
             timeout = settings.llm_service_request_timeout_seconds
             if type(timeout) not in (int, float) or not math.isfinite(timeout) or timeout <= 0:
                 raise ValueError()
@@ -179,7 +183,8 @@ class GroupedExtractionOrchestrator:
         self._provider_name = provider_name
         self._model_id = model_id
         self._reasoning_effort = settings.openrouter_reasoning_effort
-        self._stage_settings = {'group_a': a, 'group_b': b}
+        self._stage_settings = stages
+        self._profile = profile
         self._request_timeout = timeout
         self._renderer = renderer if renderer is not None else GroupedPromptRenderer(settings)
         self._registry = registry if registry is not None else PromptRegistry()
@@ -193,7 +198,7 @@ class GroupedExtractionOrchestrator:
         if isinstance(self._provider, OpenRouterAdapter):
             try:
                 config = self._provider._settings
-                expected = self._stage_settings['group_a']
+                expected = next(iter(self._stage_settings.values()))
                 if (type(config.openrouter_model) is not str or config.openrouter_model != self._model_id
                         or config.openrouter_reasoning_effort != self._reasoning_effort
                         or type(config.llm_service_provider_timeout_seconds) not in (int, float)
@@ -214,7 +219,7 @@ class GroupedExtractionOrchestrator:
             async with scope:
                 _check_deadline(effective_deadline)
                 try:
-                    plan = GroupedExtractionPlan.prepare(request, profile=FOUR_MODULE_PROFILE, registry=self._registry)
+                    plan = GroupedExtractionPlan.prepare(request, profile=self._profile, registry=self._registry)
                 except (UnsupportedExtractionCapabilityError, SummaryDurationNotRepresentableError):
                     raise ExtractionServiceError(code='VALIDATION_ERROR') from None
                 except PromptPreparationError:
@@ -250,14 +255,21 @@ class GroupedExtractionOrchestrator:
                 last_completed = None
                 for index, (stage, mask) in enumerate(plan.stages):
                     group_a = executed[0].source_validated if stage == 'group_b' and executed and executed[0].metadata.stage == 'group_a' else None
-                    item = await self._stage(context, stage, mask, plan.bundles[index], group_a,
+                    hints = (dict(preceding=tuple(item.source_validated for item in executed) if stage in SUMMARY_STAGES else ())
+                             if self._profile == HYBRID_PROFILE else dict(group_a=group_a))
+                    item = await self._stage(context, stage, mask, plan.bundles[index], hints,
                                              effective_deadline, scope, collector, last_completed)
                     executed.append(item)
                     last_completed = item.metadata.completed_at
                     _check_deadline(effective_deadline)
                 try:
                     groups = {item.metadata.stage: item.source_validated for item in executed}
-                    aggregate = self._aggregator.aggregate(plan, groups.get('group_a'), groups.get('group_b'))
+                    if self._profile == HYBRID_PROFILE:
+                        aggregate = self._aggregator.aggregate(
+                            plan, groups.get('decision_issue_extraction'), groups.get('summary_extraction'),
+                            action_extraction=groups.get('action_extraction'))
+                    else:
+                        aggregate = self._aggregator.aggregate(plan, groups.get('group_a'), groups.get('group_b'))
                     _check_deadline(effective_deadline)
                     completed = max(datetime.now(timezone.utc), last_completed)
                     result = GroupedExecutionResult(aggregate, tuple(executed), completed)
@@ -275,7 +287,7 @@ class GroupedExtractionOrchestrator:
                 raise ExtractionRequestTimeoutError('Request deadline exceeded.') from None
             raise
 
-    async def _stage(self, context, stage, mask, bundle, group_a, deadline, scope, collector, last_completed):
+    async def _stage(self, context, stage, mask, bundle, hints, deadline, scope, collector, last_completed):
         plan = context.plan
         try:
             context.validate()
@@ -284,7 +296,7 @@ class GroupedExtractionOrchestrator:
             settings.validate()
             if dict(plan.stages)[stage] != mask:
                 raise ValueError()
-            rendered = self._renderer.render(plan, bundle, group_a=group_a)
+            rendered = self._renderer.render(plan, bundle, **hints)
             provider_request = _check_rendered(rendered, plan, stage, mask, settings)
         except (ExtractionServiceError, ProviderConfigurationError):
             raise

@@ -21,7 +21,7 @@ from app.core.config import Settings
 from app.parsing.candidates import CandidateParseError
 from app.providers.openrouter import _endpoint_and_key
 from app.schemas.response import ExtractionResponse, validate_response_for_request
-from app.services.grouped_planning import GROUPED_DEVELOPMENT_MODULES, FOUR_MODULE_PROFILE
+from app.services.grouped_planning import GROUPED_DEVELOPMENT_MODULES, FOUR_MODULE_PROFILE, HYBRID_PROFILE, HYBRID_STRATEGY, HYBRID_CAP_FIELDS, GroupedExtractionPlan, hybrid_stage_identity
 from app.services.response_builder import ResponseBuilder
 from evaluation.provenance import _git_provenance
 from evaluation.four_module_data import BASE, ROOT, PAIRS, RUBRIC, decode, digest, load_v4
@@ -122,7 +122,9 @@ def _effective_configuration(mode, settings=None):
         credentials_present=bool(key and key.get_secret_value().strip()))
 
 
-def runtime_identity(execution_mode='scripted', settings=None):
+def runtime_identity(execution_mode='scripted', settings=None, *, hybrid=False):
+    if hybrid and execution_mode != 'scripted':
+        raise ValueError('Hybrid evaluation is offline only.')
     sources = [SERVICE/'pyproject.toml', SERVICE/'uv.lock', BASE/'provenance.py',
                BASE/'four_module_runtime.py', BASE/'four_module_runner.py', BASE/'four_module_data.py',
                BASE/'four_module_probes.py', BASE/'llm05_loader.py', BASE/'llm05_schemas.py',
@@ -130,24 +132,44 @@ def runtime_identity(execution_mode='scripted', settings=None):
     sources += [p for p in (SERVICE/'app').rglob('*') if p.is_file() and '__pycache__' not in p.parts]
     git_sha, clean = _git_provenance(require_clean=False)
     inventory = {str(p.relative_to(SERVICE)):digest(p) for p in sources}
-    return dict(schema_version='llm05-runtime-v1', profile=asdict(FOUR_MODULE_PROFILE),
+    config = _effective_configuration(execution_mode, settings)
+    if hybrid:
+        config['caps'] = {stage: getattr(settings, field) if settings is not None else Settings.model_fields[field].default
+                          for stage, field in HYBRID_CAP_FIELDS.items()}
+    return dict(schema_version='llm05-runtime-v1', profile=asdict(HYBRID_PROFILE if hybrid else FOUR_MODULE_PROFILE),
         capabilities=sorted(GROUPED_DEVELOPMENT_MODULES),
         git_sha=git_sha, worktree_clean=clean,
         source_sha256=fingerprint(inventory), dependency_lock_sha256=digest(SERVICE/'uv.lock'),
         runtime_environment=dict(python=platform.python_version(), pydantic=version('pydantic'),
                                  fastapi=version('fastapi'), httpx=version('httpx'),
                                  pydantic_settings=version('pydantic-settings')),
-        effective_configuration=_effective_configuration(execution_mode, settings))
+        effective_configuration=config)
 
 
 def plan(phase, saved_runtime=None, *, execution_mode='scripted', settings=None,
          capability_sha256=None, evidence_version=None, resume_from=None, _previous=None, _seen=None):
+    hybrid = phase == 'hybrid'
+    if hybrid and (execution_mode != 'scripted' or capability_sha256 is not None or evidence_version is not None):
+        raise ValueError('Hybrid evaluation is offline only.')
     variants = load_v4()
     fixtures = probes() if phase=='probes' else {}
-    runtime = (runtime_identity(execution_mode, settings)
+    runtime = (runtime_identity(execution_mode, settings, hybrid=hybrid)
                if saved_runtime is None else saved_runtime)
     jobs = {}
-    if phase == 'probes':
+    if hybrid:
+        config = runtime['effective_configuration']
+        caps = config['caps']
+        if (runtime['profile'] != asdict(HYBRID_PROFILE) or config['provider'] != 'scripted'
+                or set(caps) != set(HYBRID_CAP_FIELDS)
+                or any(type(value) is not int or value <= 0 for value in caps.values())):
+            raise ValueError('Hybrid runtime identity mismatch.')
+        for name, variant in variants.items():
+            stage_plan = GroupedExtractionPlan.prepare(variant.request, profile=HYBRID_PROFILE)
+            if set(variant.request.extraction.requested_modules) != GROUPED_DEVELOPMENT_MODULES or (
+                    tuple(stage for stage, _ in stage_plan.stages) + ('verification',) != STAGES[HYBRID_STRATEGY]):
+                raise ValueError('Hybrid preflight requires full-module stage plans.')
+            jobs[name.replace('-grouped', '-hybrid-v1')] = (variant.request, None, variant.gold.model_dump(mode='json'))
+    elif phase == 'probes':
         for name, (request, candidate, labels, relations) in fixtures.items():
             jobs[name] = (request, candidate, (labels, relations))
     else:
@@ -180,15 +202,17 @@ def plan(phase, saved_runtime=None, *, execution_mode='scripted', settings=None,
                                         plan_sha256=fingerprint(parent_freeze))))
     entries = {}
     for name, (request, candidate, gold) in jobs.items():
-        strategy = 'probe' if candidate else 'combined' if name.endswith('-combined') else 'grouped'
+        strategy = HYBRID_STRATEGY if hybrid else 'probe' if candidate else 'combined' if name.endswith('-combined') else 'grouped'
         data = dict(dataset_id='synthetic-probes' if candidate else 'llm05-pilot-v1-v4',
             variant_id=name, canonical_request_sha256=fingerprint(request.model_dump(mode='json')),
             strategy=strategy, requested_modules=request.extraction.requested_modules,
             curated_input_sha256=fingerprint(candidate) if candidate else None)
-        generation = dict(fingerprint_schema_version='llm05-generation-v1', runtime_sha256=fingerprint(runtime),
-            generation_input_sha256=fingerprint(data), planned_stages=list(STAGES[strategy]),
-            effective_generation_settings=runtime['effective_configuration'])
-        v = None if candidate else variants[name.replace('-combined','-grouped')]
+        if hybrid:
+            data['stage_identities'] = [hybrid_stage_identity(stage) for stage in STAGES[strategy]]
+        generation = dict(fingerprint_schema_version='llm05-generation-v2' if hybrid else 'llm05-generation-v1',
+            runtime_sha256=fingerprint(runtime), generation_input_sha256=fingerprint(data),
+            planned_stages=list(STAGES[strategy]), effective_generation_settings=runtime['effective_configuration'])
+        v = None if candidate else variants[name.replace('-combined','-grouped').replace('-hybrid-v1', '-grouped')]
         entries[name] = dict(**data, generation_input_sha256=generation['generation_input_sha256'],
             generation_fingerprint=fingerprint(generation), request_file_sha256=v.record.request_sha256 if v else None,
             gold_sha256=fingerprint(gold), probe_claims_sha256=fingerprint(expected_claims(name,gold[0])) if candidate else None,
@@ -362,6 +386,9 @@ class Ledger:
                     if freeze.get('evidence_version') == 'metadata-v1' else 'capability_attestation_sha256')
                 or not auth.account_limit_confirmed or auth.authorized_at > datetime.now(timezone.utc)):
             raise ValueError('Authorization mismatch.')
+        if auth.execution_mode == 'live' and (auth.phase == 'hybrid' or any(
+                entry['strategy'] == HYBRID_STRATEGY for entry in freeze['entries'].values())):
+            raise ValueError('Hybrid evaluation is offline only.')
         if auth.execution_mode == 'live' and (not auth.live_policy_approval_ref or not
                 (auth.capability_attestation_sha256 or auth.capability_evidence_sha256)):
             raise ValueError('Live authorization is blocked pending approved policy and capability evidence.')
@@ -392,7 +419,7 @@ class Ledger:
     def allowed(self, variant, index):
         a = self.auth
         costs = [c['actual_cost_usd'] for c in self.calls]
-        runtime = runtime_identity(self.auth.execution_mode, self.settings)
+        runtime = runtime_identity(self.auth.execution_mode, self.settings, hybrid=self.auth.phase == 'hybrid')
         if (self.stopped or self.frozen_hash != fingerprint(self.freeze)
                 or fingerprint(runtime) != a.runtime_sha256
                 or a.planned_variant_ids[self.cases-1] != variant or index >= self.count
@@ -447,6 +474,8 @@ async def run(root, freeze, jobs, auth, scripts=None, *, settings=None,
     mode = auth.execution_mode
     capability_sha256 = auth.capability_evidence_sha256
     if mode == 'live':
+        if auth.phase == 'hybrid' or freeze['phase'] == 'hybrid':
+            raise ValueError('Hybrid evaluation is offline only.')
         if type(settings) is not Settings or type(capability_evidence) is not dict or capability_attestation is not None:
             raise ValueError('Live execution requires effective settings and capability evidence.')
         if not freeze['runtime']['worktree_clean']:
@@ -591,7 +620,7 @@ def restore(folder, *, _seen=None):
     if 'execution_mode' not in frozen and auth.execution_mode == 'scripted':
         current.pop('execution_mode')
         current.pop('capability_attestation_sha256')
-    if current != frozen or frozen['runtime']['profile'] != asdict(FOUR_MODULE_PROFILE):
+    if current != frozen or frozen['runtime']['profile'] != asdict(HYBRID_PROFILE if frozen['phase'] == 'hybrid' else FOUR_MODULE_PROFILE):
         raise ValueError('Runtime profile or planned material mismatch.')
     expected_provider = 'openrouter' if auth.execution_mode == 'live' else 'scripted'
     if (digest(folder/'authorization.json') != index['authorization_sha256']
@@ -638,7 +667,7 @@ def restore(folder, *, _seen=None):
                 raise ValueError('Incomplete stages.')
             if candidate is None:
                 response = validate_response_for_request(request, ExtractionResponse.model_validate(row['response']))
-                expected_prompt = 'combined-v1' if row['entry']['strategy']=='combined' else FOUR_MODULE_PROFILE.extraction
+                expected_prompt = 'combined-v1' if row['entry']['strategy']=='combined' else frozen['runtime']['profile']['extraction']
                 if (response.processing.prompt_version != expected_prompt
                         or response.processing.provider != expected_provider
                         or response.processing.model_id!=frozen['runtime']['effective_configuration']['model']
@@ -666,7 +695,7 @@ def main():
     sub.add_parser('validate-dataset')
     for cmd in ('preflight','run'):
         p = sub.add_parser(cmd)
-        p.add_argument('phase', choices=['smoke','grouped','paired','combined','probes'])
+        p.add_argument('phase', choices=['smoke','grouped','paired','combined','probes','hybrid'])
         p.add_argument('--mode', choices=['scripted','live'], default='scripted')
         p.add_argument('--model-endpoints', type=Path)
         p.add_argument('--resume-from', type=Path)
@@ -686,13 +715,15 @@ def main():
     if args.command == 'validate-dataset':
         print(len(load_v4()), 'draft V4 requests,', len(probes()), 'synthetic probes')
     elif args.command in ('preflight','run'):
+        if args.phase == 'hybrid' and args.mode != 'scripted':
+            parser.error('Hybrid evaluation is offline only.')
         if args.command == 'preflight':
             settings = Settings(_env_file=None) if args.mode == 'live' else None
             evidence = None
             capability_sha256 = None
             if args.authorization and args.mode != 'live':
                 parser.error('--authorization is available only for live preflight.')
-            runtime = runtime_identity(args.mode, settings)
+            runtime = runtime_identity(args.mode, settings, hybrid=args.phase == 'hybrid')
             metadata_error = None
             if args.model_endpoints:
                 if args.mode != 'live':
@@ -745,7 +776,7 @@ def main():
             settings = Settings(_env_file=None) if args.mode == 'live' else None
             evidence = None
             capability_sha256 = None
-            runtime = runtime_identity(args.mode, settings)
+            runtime = runtime_identity(args.mode, settings, hybrid=args.phase == 'hybrid')
             if args.model_endpoints:
                 if args.mode != 'live':
                     parser.error('Provider metadata applies only to live execution.')

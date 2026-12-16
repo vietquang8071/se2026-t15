@@ -11,7 +11,7 @@ from app.providers.models import ProviderObservations, ProviderUsage
 from app.services.grouped_aggregation import GroupedSourceValidatedExtraction
 from app.services.grouped_planning import GroupedExtractionPlan
 from app.services.grouped_source_validation import SourceValidatedGroup, _binding
-from app.services.pipeline_profile import PipelineProfile, FOUR_MODULE_PROFILE
+from app.services.pipeline_profile import PipelineProfile, FOUR_MODULE_PROFILE, GROUPED_PROFILES
 
 
 def _number(value, *, positive=False):
@@ -118,6 +118,8 @@ def _observations(values):
                 values.get('actual_cost_usd'), values.get('upstream_route'), values.get('artifact_count'),
                 values.get('source_valid_count'), values.get('claim_count'), values.get('relationship_count'),
                 values.get('prompt_input_sha256'), values.get('candidate_parse_diagnostic'))
+    if values.get('verifier_schema_diagnostic') is not None:
+        material += (values['verifier_schema_diagnostic'],)
     return sha256(repr(material).encode('utf-8')).digest()
 
 
@@ -183,6 +185,7 @@ class GenerationStageMetadata:
     relationship_count: int | None = None
     prompt_input_sha256: str | None = None
     candidate_parse_diagnostic: tuple | None = None
+    verifier_schema_diagnostic: tuple | None = None
     candidate_binding: bytes | None = field(default=None, repr=False)
     candidate_observation_binding: bytes | None = field(default=None, repr=False)
     plan_binding: bytes = field(default=b'', repr=False)
@@ -234,7 +237,7 @@ class GenerationStageMetadata:
                     or type(self.requested_modules) is not tuple
                     or any(type(m) is not str for m in self.requested_modules)
                     or not self.requested_modules or self.requested_modules != dict(self.context.execution_stages)[self.stage]
-                    or type(self.profile) is not PipelineProfile or self.profile != FOUR_MODULE_PROFILE
+                    or type(self.profile) is not PipelineProfile or self.profile not in GROUPED_PROFILES
                     or any(type(getattr(self.profile, name)) is not str for name in ('extraction', 'candidate', 'evidence', 'verdict', 'temporal_policy'))
                     or not _identity(self.provider) or not _identity(self.requested_model_id)
                     or (self.returned_model_id is not None and not _identity(self.returned_model_id))
@@ -277,15 +280,28 @@ class GenerationStageMetadata:
                         or self.finish_category != observed.finish_category):
                     raise ValueError()
             diagnostic = self.candidate_parse_diagnostic
-            if diagnostic is not None:
-                if (self.failure_category != 'candidate_schema_invalid' or type(diagnostic) is not tuple
-                        or len(diagnostic) != 2 or diagnostic[0] not in
-                        ('invalid_json', 'duplicate_keys', 'invalid_root', 'schema_violation', 'request_mask_mismatch', 'other')
+            verifier_diagnostic = self.verifier_schema_diagnostic
+            if diagnostic is not None or verifier_diagnostic is not None:
+                from app.parsing.candidates import _schema_fields
+                from app.schemas.candidates import STAGE_MODELS
+                from app.schemas.verification import EvidenceVerificationOutputV15
+
+                categories = ('invalid_json', 'duplicate_keys', 'invalid_root', 'schema_violation')
+                if verifier_diagnostic is not None:
+                    if diagnostic is not None or self.failure_category != 'verdict_schema_invalid':
+                        raise ValueError()
+                    diagnostic = verifier_diagnostic
+                    categories += ('claim_coverage_mismatch', 'invalid_verdict')
+                    model = EvidenceVerificationOutputV15
+                else:
+                    if self.failure_category != 'candidate_schema_invalid':
+                        raise ValueError()
+                    categories += ('request_mask_mismatch', 'other')
+                    model = STAGE_MODELS[self.stage]
+                if (type(diagnostic) is not tuple or len(diagnostic) != 2 or diagnostic[0] not in categories
                         or type(diagnostic[1]) is not tuple or len(diagnostic[1]) > 10):
                     raise ValueError()
-                from app.parsing.candidates import _schema_fields
-                from app.schemas.candidates import GroupACandidate, GroupBCandidate
-                allowed = _schema_fields(GroupACandidate if self.stage == 'group_a' else GroupBCandidate)
+                allowed = _schema_fields(model)
                 for path, kind in diagnostic[1]:
                     if (type(path) is not tuple or len(path) > 8 or any(type(p) is not str or (p != '*' and p not in allowed) for p in path)
                             or kind not in {'missing', 'extra_forbidden', 'string_type', 'string_too_short', 'list_type', 'model_type', 'literal_error', 'int_type', 'greater_than_equal', 'less_than_equal', 'value_error', 'too_short', 'too_long', 'other'}):
@@ -372,7 +388,7 @@ class GroupedExecutionResult:
                 group.validate()
                 meta = group.metadata
                 if (meta.stage != stage or meta.requested_modules != mask
-                        or group.source_validated != getattr(self.source_validated, stage)
+                        or group.source_validated != self.source_validated.group_for_stage(stage)
                         or (previous is not None and meta.started_at < previous.completed_at)):
                     raise ValueError()
                 if first is None:

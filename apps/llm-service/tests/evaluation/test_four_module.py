@@ -1313,3 +1313,32 @@ def test_custom_caps_reach_live_requests(tmp_path, monkeypatch, phase, payloads,
     _, records = restore(folder)
     assert next(iter(records.values()))['outcome'] == 'completed'
     assert [request['max_tokens'] for request in requests] == caps
+
+
+def test_hybrid_offline_plan_and_scripted_execution(tmp_path):
+    from app.services.grouped_planning import HYBRID_STRATEGY
+
+    freeze, jobs = plan('hybrid')
+    assert len(jobs) == 21 and freeze['planned_generations'] == 84
+    assert set(freeze['runtime']['effective_configuration']['caps'].values()) == {32768}
+    assert {entry['strategy'] for entry in freeze['entries'].values()} == {HYBRID_STRATEGY}
+    assert all(len(entry['stage_identities']) == 4 for entry in freeze['entries'].values())
+    historical, _ = plan('grouped')
+    assert historical['planned_generations'] == 63
+    assert set(historical['entries']).isdisjoint(freeze['entries'])
+    historical_inputs = {entry['canonical_request_sha256'] for entry in historical['entries'].values()}
+    assert historical_inputs == {entry['canonical_request_sha256'] for entry in freeze['entries'].values()}
+    with pytest.raises(ValueError, match='offline only'):
+        plan('hybrid', execution_mode='live')
+
+    script = [result(A | dict(decision_log=None, open_issues=None)),
+              result(A | dict(action_items=None)), result(B), V]
+    scripts = {name: script for name in jobs}
+    auth = authorization(freeze, max_cases=1, max_generations=4)
+    folder = asyncio.run(run(tmp_path, freeze, jobs, auth, scripts))
+    _, records = restore(folder)
+    first, *remaining = records.values()
+    assert first['outcome'] == 'completed', first['error']
+    assert tuple(call['stage'] for call in first['calls']) == STAGES[HYBRID_STRATEGY]
+    assert first['trace']['claim_inventory']
+    assert all(row['outcome'] == 'not_attempted' and not row['calls'] for row in remaining)

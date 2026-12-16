@@ -12,9 +12,9 @@ from app.prompts.registry import (
     PromptRegistryError,
     validate_grouped_bundle,
 )
-from app.schemas.candidates import GROUP_MODULES, _raw_candidate_data
+from app.schemas.candidates import GROUP_MODULES, HYBRID_MODULES, _raw_candidate_data
 from app.schemas.request import ExtractionRequest
-from app.services.pipeline_profile import PipelineProfile, FOUR_MODULE_PROFILE
+from app.services.pipeline_profile import PipelineProfile, FOUR_MODULE_PROFILE, GROUPED_PROFILES, HYBRID_PROFILE
 from app.services.preflight import (
     PromptPreparationError,
     SummaryDurationNotRepresentableError,
@@ -25,11 +25,34 @@ from app.services.preflight import (
 GROUPED_DEVELOPMENT_MODULES = frozenset({"action_items", "decision_log", "meeting_summary", "open_issues"})
 
 
-def plan_group_masks(request: ExtractionRequest) -> tuple[tuple[str, tuple[str, ...]], ...]:
+HYBRID_CAP_FIELDS = {
+    'action_extraction': 'openrouter_hybrid_action_max_output_tokens',
+    'decision_issue_extraction': 'openrouter_hybrid_decision_issue_max_output_tokens',
+    'summary_extraction': 'openrouter_hybrid_summary_max_output_tokens',
+    'verification': 'openrouter_hybrid_verifier_max_output_tokens',
+}
+HYBRID_STRATEGY = 'hybrid-1-2-1-v1'
+
+
+def hybrid_stage_identity(stage):
+    version = HYBRID_PROFILE.evidence if stage == 'verification' else HYBRID_PROFILE.extraction
+    return f'{HYBRID_STRATEGY}/{stage}/{version}'
+
+
+def grouped_stage_budgets(settings, profile):
+    if profile == HYBRID_PROFILE:
+        return {stage: getattr(settings, field) for stage, field in HYBRID_CAP_FIELDS.items()}
+    return {'group_a': settings.openrouter_group_a_max_output_tokens,
+            'group_b': settings.openrouter_group_b_max_output_tokens,
+            'verification': settings.openrouter_verifier_max_output_tokens}
+
+
+def plan_group_masks(request: ExtractionRequest, profile=FOUR_MODULE_PROFILE) -> tuple[tuple[str, tuple[str, ...]], ...]:
     requested = set(request.extraction.requested_modules)
+    groups = HYBRID_MODULES if profile == HYBRID_PROFILE else GROUP_MODULES
     return tuple(
         (stage, mask)
-        for stage, modules in GROUP_MODULES.items()
+        for stage, modules in groups.items()
         if (mask := tuple(module for module in modules if module in requested))
     )
 
@@ -88,10 +111,10 @@ class GroupedExtractionPlan:
 
     @classmethod
     def prepare(cls, request: ExtractionRequest, *, profile: PipelineProfile = FOUR_MODULE_PROFILE, registry: PromptRegistry | None = None) -> 'GroupedExtractionPlan':
-        if profile != FOUR_MODULE_PROFILE:
+        if profile not in GROUPED_PROFILES:
             raise ValueError('Grouped extraction requires the four-module profile.')
         snapshot = preflight_grouped_request(request)
-        stages = plan_group_masks(snapshot)
+        stages = plan_group_masks(snapshot, profile)
         prompt_registry = registry if registry is not None else PromptRegistry()
         try:
             bundles = tuple(prompt_registry.get_grouped(profile.extraction, stage, modules) for stage, modules in stages)
@@ -118,8 +141,8 @@ class GroupedExtractionPlan:
         request = self.request
         try:
             _check_request(request)
-            if (self._integrity != self._digest(self._request_json, self.profile, self.stages, self.bundles) or self.profile != FOUR_MODULE_PROFILE
-                    or type(self.stages) is not tuple or self.stages != plan_group_masks(request)
+            if (self._integrity != self._digest(self._request_json, self.profile, self.stages, self.bundles) or self.profile not in GROUPED_PROFILES
+                    or type(self.stages) is not tuple or self.stages != plan_group_masks(request, self.profile)
                     or type(self.bundles) is not tuple or len(self.bundles) != len(self.stages)):
                 raise ValueError('Grouped plan is inconsistent.')
             for bundle, (stage, modules) in zip(self.bundles, self.stages, strict=True):

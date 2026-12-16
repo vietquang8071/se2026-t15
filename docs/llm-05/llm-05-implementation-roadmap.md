@@ -12,6 +12,10 @@
 
 > Original [roadmap / PR #44](https://github.com/vietquang8071/se2026-t15/blob/d276269905d0201ce9aca3d9356d670dd9d36ba5/docs/llm-05/llm-05-implementation-roadmap.md), [product scope PR #47](https://github.com/vietquang8071/se2026-t15/pull/47), [B2](https://github.com/vietquang8071/se2026-t15/commit/173a1691af07c8cb779e3769924b92e50b72e638) and [B3](https://github.com/vietquang8071/se2026-t15/commit/6a4a59c073fed7f2a791d38374faa20a5de7c736) preserve provenance. B1-01–12 govern four-module applicability; D01–D15/FTCR, TC/CR, R01–R08, Public Contract v1 and Temporal Policy v2 retain applicable force. Preserve all 22 task IDs, defer 05.3B/C, no runtime or live/spending/activation approval. B4 modified this Roadmap only; B5 reconciles the three documents. Phase B merged via PR #48 (`412d8c9`); separate authorization required before implementation. Technical Contracts §11.4 residual gaps require review at affected boundaries; no invented semantics. All estimates are planning, not actual delivery or new deadline.
 
+## B07.2 — Hybrid grouped extraction
+
+Replace the forward LLM-05 design with Actions → Decisions + Issues → Summary → shared V15 Verifier under the [B07.2 contract](llm-05-technical-contracts.md#b072--hybrid-121-execution-contract). Retain the 3+1 path for historical evaluation continuity. Verify all masks, prompt hint boundaries, terminal failures and historical compatibility offline. Verify 21 Hybrid variants and 84 planned generations. Production activation and any live evaluation remain separate work.
+
 ## 1. Approved roadmap register
 
 | ID | Title | Approved decision (verbatim) |

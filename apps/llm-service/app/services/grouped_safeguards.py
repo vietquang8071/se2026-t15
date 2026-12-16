@@ -204,7 +204,7 @@ def _derive(mandatory, resolver):
             eligible.append(target)
             continue
         index = int(target.removeprefix('actions[').removesuffix(']'))
-        candidate = source_valid.action_items[source.group_a.action_indexes.index(index)]
+        candidate = source_valid.action_items[source.action_group.action_indexes.index(index)]
         reasons = set()
         values = {name: getattr(candidate, name) for name in ('owner', 'priority', 'context', 'raw_due_expression')}
         removed = []

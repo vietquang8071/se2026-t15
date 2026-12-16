@@ -48,7 +48,7 @@ def template(name, job, row):
     trace = row['trace']
     relations = {'|'.join((r['kind'],*sorted([r['left_claim_id'],r['right_claim_id']]))):dict(assessment=None,rationale=None)
                  for r in trace.get('relationships') or []}
-    review = dict(schema_version='llm05-review-v1', variant_id=name, case_id=name.split('-grouped')[0].split('-combined')[0],
+    review = dict(schema_version='llm05-review-v1', variant_id=name, case_id=name.split('-grouped')[0].split('-combined')[0].split('-hybrid-v1')[0],
         generation_fingerprint=row['entry']['generation_fingerprint'], response_sha256=fingerprint(response) if response else None,
         gold_sha256=fingerprint(gold), rubric_version='llm05-rubric-v1', rubric_sha256=digest(RUBRIC),
         trace_sha256=fingerprint(trace), reviewer_id=None, reviewed_at=None, rationale=None, adjudication=None,
@@ -498,7 +498,7 @@ def report(jobs,records,reviews):
                 c['fail_closed'] += 1
                 original = row['trace'].get('original_candidates') or {}
                 if isinstance(original,list):
-                    original = {k:v for snapshot in original for k,v in decode(snapshot['payload_json']).items()}
+                    original = {k:v for snapshot in original for k,v in decode(snapshot['payload_json']).items() if v is not None}
                 dispositions = row['trace'].get('dispositions') or []
                 for m,prefix in zip(CORE,('actions','decisions','issues'),strict=True):
                     if not gold['modules'][m] and original.get(m):

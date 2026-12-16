@@ -9,7 +9,7 @@ from app.prompts.renderer import PromptRenderer, PromptRendererError
 from app.providers.models import ProviderMessage, ProviderRequest
 from app.schemas.candidates import _raw_candidate_data
 from app.services.grouped_execution_models import GroupedExecutionResult, EvaluationOrigin
-from app.services.pipeline_profile import FOUR_MODULE_PROFILE
+from app.services.pipeline_profile import GROUPED_PROFILES
 
 
 def project_grouped_evidence(extraction: GroupedExecutionResult) -> tuple[dict, list]:
@@ -18,7 +18,7 @@ def project_grouped_evidence(extraction: GroupedExecutionResult) -> tuple[dict, 
         if type(extraction) not in (GroupedExecutionResult, EvaluationOrigin):
             raise ValueError()
         extraction.validate()
-        if extraction.plan.profile != FOUR_MODULE_PROFILE:
+        if extraction.plan.profile not in GROUPED_PROFILES:
             raise ValueError()
         state = extraction.source_validated
         contexts = {}
@@ -28,14 +28,16 @@ def project_grouped_evidence(extraction: GroupedExecutionResult) -> tuple[dict, 
             contexts['summary'] = {'overview': summary.overview, 'source_segment_ids': list(summary.source_segment_ids)}
             for index, topic in zip(group.topic_indexes, summary.key_topics, strict=True):
                 contexts[f'summary.key_topics[{index}]'] = topic.model_dump(mode='json')
-        if state.group_a is not None:
-            group = state.group_a
+        if state.action_group is not None:
+            group = state.action_group
             actions = group.source_valid_candidate.action_items
             if group.original_candidate.action_items is not None and not group.original_candidate.action_items:
                 contexts['actions'] = {'module': 'action_items'}
             if actions is not None:
                 for index, action in zip(group.action_indexes, actions, strict=True):
                     contexts[f'actions[{index}]'] = action.model_dump(mode='json')
+        if state.group_a is not None:
+            group = state.group_a
             decisions = group.source_valid_candidate.decision_log
             if group.original_candidate.decision_log is not None and not group.original_candidate.decision_log:
                 contexts['decisions'] = {'module': 'decision_log'}
@@ -63,7 +65,7 @@ def _make_request(extraction, bundle, budget):
             raise ValueError()
         extraction.validate()
         validate_grouped_evidence_bundle(bundle)
-        if extraction.plan.profile != FOUR_MODULE_PROFILE or type(budget) is not int or budget <= 0:
+        if extraction.plan.profile not in GROUPED_PROFILES or type(budget) is not int or budget <= 0:
             raise ValueError()
         contexts, claims = project_grouped_evidence(extraction)
         request = extraction.plan.request
@@ -125,8 +127,9 @@ class RenderedGroupedEvidencePrompt:
 
 
 class GroupedEvidenceRenderer:
-    def __init__(self, settings):
-        budget = settings.openrouter_verifier_max_output_tokens
+    def __init__(self, settings, *, budget=None):
+        if budget is None:
+            budget = settings.openrouter_verifier_max_output_tokens
         if type(budget) is not int or budget <= 0:
             raise PromptRendererError('Invalid verifier budget.')
         self._budget = budget

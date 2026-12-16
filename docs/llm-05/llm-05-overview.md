@@ -18,6 +18,8 @@ R01–R08 were approved on 2026-12-09; PR #44 merged the original design/roadmap
 
 ---
 
+> B07.2 updates the forward extraction design to Hybrid 1+2+1. The 3+1 decisions below describe the historical Grouped strategy. See the [B07.2 execution contract](llm-05-technical-contracts.md#b072--hybrid-121-execution-contract).
+
 ## 1. Overview
 
 ### 1.1. Background

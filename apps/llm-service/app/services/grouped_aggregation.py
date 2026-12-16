@@ -6,17 +6,27 @@ from hashlib import sha256
 from app.schemas.candidates import aggregate_group_candidates
 from app.services.grouped_claims import (ABSENCE_PROPOSITION, DECISION_ACTIVE_STATE_PROPOSITION,
                                          ISSUE_UNRESOLVED_STATE_PROPOSITION, GroupedClaimIdentity)
-from app.services.grouped_planning import GroupedExtractionPlan
+from app.services.grouped_planning import GroupedExtractionPlan, HYBRID_PROFILE
 from app.services.grouped_source_validation import (
     SourceValidatedGroup, _binding, _valid_dispositions, _valid_source_segments,
 )
 from app.services.validation_models import temporal_context_content
 
 
-def _derive(plan, group_a, group_b):
+def _group_slots(plan):
+    if plan.profile == HYBRID_PROFILE:
+        return (('action_extraction', 'action_extraction'),
+                ('decision_issue_extraction', 'group_a'), ('summary_extraction', 'group_b'))
+    return (('group_a', 'group_a'), ('group_b', 'group_b'))
+
+
+def _derive(plan, group_a, group_b, action_extraction=None):
     plan.validate()
     stages = dict(plan.stages)
-    groups = (('group_a', group_a), ('group_b', group_b))
+    slots = dict(group_a=group_a, group_b=group_b, action_extraction=action_extraction)
+    groups = tuple((stage, slots[slot]) for stage, slot in _group_slots(plan))
+    if plan.profile != HYBRID_PROFILE and action_extraction is not None:
+        raise ValueError('Unexpected Action stage.')
     for stage, group in groups:
         if (stage in stages) != (group is not None):
             raise ValueError('Invalid grouped state.')
@@ -29,17 +39,22 @@ def _derive(plan, group_a, group_b):
                     or group.plan.profile != plan.profile or group.plan.stages != plan.stages
                     or group.plan.bundles != plan.bundles):
                 raise ValueError('Invalid grouped state.')
-    if group_a is not None and group_b is not None and group_a.source_segments != group_b.source_segments:
+    sources = next(group.source_segments for _, group in groups if group is not None)
+    if any(group.source_segments != sources for _, group in groups if group is not None):
         raise ValueError('Invalid grouped state.')
     request = plan.request
-    original = aggregate_group_candidates(request, group_a.original_candidate if group_a else None,
-                                          group_b.original_candidate if group_b else None)
-    valid = aggregate_group_candidates(request, group_a.source_valid_candidate if group_a else None,
-                                       group_b.source_valid_candidate if group_b else None)
-    sources = (group_a or group_b).source_segments
+    def aggregate(attribute):
+        if plan.profile == HYBRID_PROFILE:
+            return aggregate_group_candidates(request, None, None, hybrid_groups=tuple(
+                (stage, getattr(group, attribute) if group else None) for stage, group in groups))
+        return aggregate_group_candidates(request, *(getattr(group, attribute) if group else None
+                                                     for _, group in groups))
+
+    original = aggregate('original_candidate')
+    valid = aggregate('source_valid_candidate')
     claims = []
     targets = []
-    dispositions = tuple(d for g in (group_b, group_a) if g for d in g.dispositions)
+    dispositions = tuple(d for g in (group_b, action_extraction, group_a) if g for d in g.dispositions)
 
     def add(target, claim_id, module, kind, content, ids):
         claims.append(GroupedClaimIdentity(request.request_id, request.transcript.revision_id,
@@ -54,13 +69,13 @@ def _derive(plan, group_a, group_b):
         for i, topic in zip(group_b.topic_indexes, summary.key_topics, strict=True):
             target = f'summary.key_topics[{i}]'
             add(target, target, 'meeting_summary', 'key_topic', f'Topic: {topic.topic}\nDiscussion: {topic.brief_discussion}', topic.source_segment_ids)
-    if group_a:
+    if group_a or action_extraction:
         if original.action_items is not None:
             for i in range(len(original.action_items)):
                 targets.append(f'actions[{i}]')
             if not original.action_items:
                 add('actions', 'actions.absence', 'action_items', 'absence', ABSENCE_PROPOSITION, ())
-            for i, action in zip(group_a.action_indexes, valid.action_items, strict=True):
+            for i, action in zip((action_extraction or group_a).action_indexes, valid.action_items, strict=True):
                 target = f'actions[{i}]'
                 for name in ('task', 'owner', 'priority', 'context', 'raw_due_expression', 'temporal_context'):
                     value = action.temporal_context_candidate if name == 'temporal_context' else getattr(action, name)
@@ -104,8 +119,14 @@ def _derive(plan, group_a, group_b):
     return original, valid, sources, tuple(targets), tuple(claims), dispositions
 
 
-def _fingerprint(plan, group_a, group_b):
-    return sha256(repr((_binding(plan), tuple(g._original_binding if g else None for g in (group_a, group_b)))).encode()).digest()
+def _fingerprint(plan, group_a, group_b, action_extraction=None):
+    slots = dict(group_a=group_a, group_b=group_b, action_extraction=action_extraction)
+    return group_binding(plan, {stage: slots[slot]._original_binding
+                               for stage, slot in _group_slots(plan) if slots[slot] is not None})
+
+
+def group_binding(plan, bindings):
+    return sha256(repr((_binding(plan), tuple(bindings.get(stage) for stage, _ in _group_slots(plan)))).encode()).digest()
 
 
 @dataclass(frozen=True, slots=True)
@@ -119,6 +140,15 @@ class GroupedSourceValidatedExtraction:
     dispositions: tuple = field(repr=False)
     _binding: bytes = field(repr=False)
 
+    action_extraction: SourceValidatedGroup | None = field(default=None, repr=False)
+
+    @property
+    def action_group(self):
+        return self.action_extraction or self.group_a
+
+    def group_for_stage(self, stage):
+        return getattr(self, dict(_group_slots(self.plan))[stage])
+
     def __post_init__(self):
         self.validate()
 
@@ -131,9 +161,9 @@ class GroupedSourceValidatedExtraction:
                     or type(self.claims) is not tuple
                     or any(type(claim) is not GroupedClaimIdentity for claim in self.claims)):
                 raise ValueError('Invalid storage types.')
-            if self._binding != _fingerprint(self.plan, self.group_a, self.group_b):
+            if self._binding != _fingerprint(self.plan, self.group_a, self.group_b, self.action_extraction):
                 raise ValueError('Invalid binding.')
-            _, _, sources, targets, claims, dispositions = _derive(self.plan, self.group_a, self.group_b)
+            _, _, sources, targets, claims, dispositions = _derive(self.plan, self.group_a, self.group_b, self.action_extraction)
             if (type(self.source_segments) is not tuple or self.source_segments != sources
                     or type(self.original_targets) is not tuple or self.original_targets != targets
                     or type(self.claims) is not tuple or self.claims != claims
@@ -145,19 +175,20 @@ class GroupedSourceValidatedExtraction:
     @property
     def original_candidate(self):
         self.validate()
-        return _derive(self.plan, self.group_a, self.group_b)[0]
+        return _derive(self.plan, self.group_a, self.group_b, self.action_extraction)[0]
 
     @property
     def source_valid_candidate(self):
         self.validate()
-        return _derive(self.plan, self.group_a, self.group_b)[1]
+        return _derive(self.plan, self.group_a, self.group_b, self.action_extraction)[1]
 
 
 class GroupedSourceAggregator:
-    def aggregate(self, plan: GroupedExtractionPlan, group_a: SourceValidatedGroup | None, group_b: SourceValidatedGroup | None) -> GroupedSourceValidatedExtraction:
+    def aggregate(self, plan: GroupedExtractionPlan, group_a: SourceValidatedGroup | None, group_b: SourceValidatedGroup | None, *,
+                  action_extraction: SourceValidatedGroup | None = None) -> GroupedSourceValidatedExtraction:
         try:
-            _, _, sources, targets, claims, dispositions = _derive(plan, group_a, group_b)
+            _, _, sources, targets, claims, dispositions = _derive(plan, group_a, group_b, action_extraction)
             return GroupedSourceValidatedExtraction(plan, group_a, group_b, sources, targets, claims,
-                                                     dispositions, _fingerprint(plan, group_a, group_b))
+                                                     dispositions, _fingerprint(plan, group_a, group_b, action_extraction), action_extraction)
         except (ValueError, TypeError, AttributeError, KeyError):
             raise ValueError('Invalid grouped aggregate state.') from None

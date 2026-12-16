@@ -13,6 +13,16 @@ B3 authorized this document only; B5 authorized cross-document consistency revis
 
 **Reading map:** §1 scope and TC register; §2–7 TC-01–06; §8 examples; §9 validation; §10 implementation mapping and source evidence; §11 approved CR register, traceability, residual ambiguities and provenance; §12–14 TC-07–09; §15 TC-10. Existing section numbering is intentionally retained so earlier cross-references remain usable. CR clauses are integrated at the referenced technical decisions; the register in §11 is an index, not a parallel policy.
 
+## B07.2 — Hybrid 1+2+1 execution contract
+
+This amendment supersedes the 3+1 planning, hint and generation rules in TC-01 and TC-10 for the Hybrid profile. Historical Grouped records retain the original contract.
+
+The Hybrid tuple is `extract-v1.3 / candidate-v3 / evidence-v1.5 / v1.5 / v2`. Its fixed order is Actions, Decisions + Issues, Summary, and one shared V15 Verifier. Intersect each extraction stage with the original request and skip empty masks. Every extraction sees the complete transcript. Each list stage reuses the three-key candidate root with required nulls for keys outside its own mask. The Summary and aggregate roots remain unchanged. All 15 supported masks remain valid and a successful request uses two to four calls.
+
+Summary receives compact hints derived only from source-validated candidates in completed preceding stages. Omit Action deadline and temporal fields. Ground all Summary claims in the transcript, honor explicit corrections and supersession, and omit uncertain deadlines. Hints carry no independent evidence or authority. Aggregate source-valid and original candidates without renumbering. Keep strict V15 validation and publication. Invalid verifier output terminates execution and internal diagnostics may contain only bounded error categories and schema-owned paths, never values or arbitrary provider keys.
+
+Use distinct versioned profile, strategy and stage identities. Budgets are independently configurable at 32,768 tokens per Hybrid stage. No retry, fallback, windowing or parallel execution. Public Contract v1 and the default TEMPORAL profile are preserved.
+
 ## 1. Scope, precedence and current state
 
 ### 1.1 Scope and authoritative references

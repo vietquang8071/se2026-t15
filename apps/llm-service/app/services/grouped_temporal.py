@@ -36,7 +36,7 @@ def _grouped_temporal_eligible(mandatory, target_id, *, anchor_date, verified_co
             raise ValueError()
         verified_context.__post_init__()
         source = verified.extraction.source_validated
-        group = source.group_a
+        group = source.action_group
         index = int(target_id.removeprefix('actions[').removesuffix(']'))
         position = group.action_indexes.index(index)
         action = source.source_valid_candidate.action_items[position]
@@ -157,7 +157,7 @@ def conflicting_deadline_retention_authorized(mandatory, target_id):
 def _action(mandatory, target):
     source = mandatory.verified.extraction.source_validated
     index = int(target.removeprefix('actions[').removesuffix(']'))
-    return source.source_valid_candidate.action_items[source.group_a.action_indexes.index(index)]
+    return source.source_valid_candidate.action_items[source.action_group.action_indexes.index(index)]
 
 
 def resolve_verified_temporal(mandatory, target_id, resolver):

@@ -28,7 +28,7 @@ from app.services.notification import (
     dispatch_completion_safely,
 )
 from app.services.preflight import SUPPORTED_MODULES
-from app.services.pipeline_profile import FOUR_MODULE_PROFILE
+from app.services.pipeline_profile import GROUPED_PROFILES
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
@@ -82,7 +82,7 @@ async def create_extraction(
 
     http_request.state.request_id = request.request_id
     supported_modules = SUPPORTED_MODULES
-    if isinstance(service, GroupedExtractionService) and service._profile == FOUR_MODULE_PROFILE:
+    if isinstance(service, GroupedExtractionService) and service._profile in GROUPED_PROFILES:
         supported_modules = supported_modules | {'decision_log', 'open_issues'}
     if not set(request.extraction.requested_modules) <= supported_modules:
         raise ExtractionServiceError(code="VALIDATION_ERROR")

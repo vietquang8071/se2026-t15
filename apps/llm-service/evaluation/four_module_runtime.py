@@ -22,7 +22,7 @@ from app.services.grouped_diagnostics import SyntheticEvaluationAuthorization, p
 from app.services.grouped_evidence import EvaluationVerified
 from app.services.grouped_execution_models import EvaluationOrigin, EvaluationStage
 from app.services.grouped_orchestration import _observe_result, _validate_result
-from app.services.grouped_planning import GroupedExtractionPlan
+from app.services.grouped_planning import GroupedExtractionPlan, HYBRID_CAP_FIELDS, HYBRID_PROFILE, HYBRID_STRATEGY
 from app.services.grouped_publication import GroupedPublicationProcessor
 from app.services.grouped_response_builder import GroupedResponseBuilder
 from app.services.grouped_source_validation import GroupedSourceValidator
@@ -40,7 +40,7 @@ def output_caps(settings=None):
     return {stage: getattr(settings, field) if settings is not None else Settings.model_fields[field].default
             for stage, field in CAP_FIELDS.items()}
 STAGES = {'grouped': ('group_a','group_b','verification'),
-          'combined': ('combined_extraction','verification'), 'probe': ('verification',)}
+          'combined': ('combined_extraction','verification'), 'probe': ('verification',), HYBRID_STRATEGY: tuple(HYBRID_CAP_FIELDS)}
 
 
 def prepare(request, content):
@@ -213,18 +213,21 @@ async def invoke(script, prompt, *, candidate=False):
 
 
 async def execute(request, script, runtime, trace, candidate=None):
-    if script.stages == STAGES['grouped']:
+    hybrid = script.stages == STAGES[HYBRID_STRATEGY]
+    if hybrid or script.stages == STAGES['grouped']:
+        cap_fields = HYBRID_CAP_FIELDS if hybrid else CAP_FIELDS
         settings = script.settings or Settings(llm_service_pipeline_profile='four_module', openrouter_model=MODEL,
             llm_service_provider_timeout_seconds=script.ledger.freeze['runtime']['effective_configuration']['provider_timeout_seconds'],
             llm_service_request_timeout_seconds=script.ledger.freeze['runtime']['effective_configuration']['request_timeout_seconds'],
             **{field: script.ledger.freeze['runtime']['effective_configuration']['caps'][stage]
-               for stage, field in CAP_FIELDS.items()}, openrouter_temperature=0,
+               for stage, field in cap_fields.items()}, openrouter_temperature=0,
             openrouter_structured_output_mode='json_object', openrouter_require_parameters=True)
         snapshots = []
         service = create_grouped_extraction_service(settings,
             provider=script.provider if script.provider is not None else script, provider_name=script.provider_name,
             model_id=MODEL, evaluation_authorization=SyntheticEvaluationAuthorization('offline-v4'),
-            evaluation_trace_sink=snapshots.append, runtime_sha256=runtime)
+            evaluation_trace_sink=snapshots.append, runtime_sha256=runtime,
+            **(dict(profile=HYBRID_PROFILE) if hybrid else {}))
         try:
             response = await service.extract(request)
         finally:

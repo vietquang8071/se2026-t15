@@ -5,7 +5,7 @@ from hashlib import sha256
 from pathlib import Path
 from string import Template
 
-from app.schemas.candidates import GROUP_MODULES
+from app.schemas.candidates import GROUP_MODULES, HYBRID_MODULES, SUMMARY_STAGES
 
 
 GROUPED_PROMPT_MODULES = frozenset({"action_items", "decision_log", "meeting_summary", "open_issues"})
@@ -125,14 +125,16 @@ class PromptRegistry:
         return GroupedEvidencePromptBundle(prompt_version, system, template, _evidence_digest(prompt_version, system, template))
 
     def get_grouped(self, prompt_version: str, stage: str, modules: tuple[str, ...]) -> GroupedPromptBundle:
-        if prompt_version != "extract-v1.2" or stage not in GROUP_MODULES:
+        groups = {"extract-v1.2": GROUP_MODULES, "extract-v1.3": HYBRID_MODULES}.get(prompt_version, {})
+        if stage not in groups:
             raise PromptRegistryError("Unsupported grouped prompt version or stage.")
-        if not modules or len(modules) != len(set(modules)) or not set(modules) <= GROUPED_PROMPT_MODULES or not set(modules) <= set(GROUP_MODULES[stage]):
+        if not modules or len(modules) != len(set(modules)) or not set(modules) <= GROUPED_PROMPT_MODULES or not set(modules) <= set(groups[stage]):
             raise PromptRegistryError("Unsupported grouped prompt modules.")
-        ordered = tuple(name for name in GROUP_MODULES[stage] if name in modules)
+        ordered = tuple(name for name in groups[stage] if name in modules)
         base = "extract_v1_2/"
         system = self._read_template(base + "system.md")
-        group = self._read_template(base + stage + ".md")
+        group_path = base + stage + ".md" if prompt_version == "extract-v1.2" else "extract_v1_3/" + ("summary.md" if stage in SUMMARY_STAGES else "list.md")
+        group = self._read_template(group_path)
         blocks = tuple((name, self._read_template(base + "modules/" + name + ".md")) for name in ordered)
         bundle = GroupedPromptBundle(prompt_version, "candidate-v3", stage, system, group, blocks)
         validate_grouped_bundle(bundle, prompt_version, "candidate-v3", stage, ordered)
@@ -158,7 +160,7 @@ def validate_grouped_bundle(bundle: GroupedPromptBundle, prompt_version: str, ca
             or tuple(name for name, _ in bundle.module_templates) != modules):
         raise PromptRegistryError("Incompatible grouped prompt bundle.")
     placeholders = {"output_language", "requested_modules_json", "meeting_context_json", "transcript_segments_json", "module_instructions"}
-    if stage == "group_b":
+    if stage in SUMMARY_STAGES:
         placeholders.add("unverified_group_a_hints_json")
     for text, expected in [(bundle.system_template, set()), (bundle.group_template, placeholders),
                            *((block, set()) for _, block in bundle.module_templates)]:
