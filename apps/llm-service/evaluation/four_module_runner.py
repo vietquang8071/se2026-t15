@@ -104,7 +104,8 @@ class CapabilityAttestation(BaseModel):
 def _effective_configuration(mode, settings=None):
     if mode == 'scripted':
         return dict(provider='scripted', model=MODEL, caps=output_caps(), temperature=0,
-            mode='json_object', reasoning_effort=None, request_timeout_seconds=300, provider_timeout_seconds=90,
+            mode='json_object', reasoning_effort=None, request_timeout_seconds=420, provider_timeout_seconds=120,
+            client_timeout_seconds=450,
             concurrency=1, allow_fallbacks=False, require_parameters=True,
             capability_attestation_sha256=None)
     settings = settings or Settings(_env_file=None)
@@ -115,6 +116,7 @@ def _effective_configuration(mode, settings=None):
         reasoning_effort=settings.openrouter_reasoning_effort,
         request_timeout_seconds=settings.llm_service_request_timeout_seconds,
         provider_timeout_seconds=settings.llm_service_provider_timeout_seconds,
+        client_timeout_seconds=settings.llm_service_request_timeout_seconds + 30,
         concurrency=1, allow_fallbacks=False,
         require_parameters=settings.openrouter_require_parameters,
         credentials_present=bool(key and key.get_secret_value().strip()))
@@ -139,7 +141,7 @@ def runtime_identity(execution_mode='scripted', settings=None):
 
 
 def plan(phase, saved_runtime=None, *, execution_mode='scripted', settings=None,
-         capability_sha256=None, evidence_version=None):
+         capability_sha256=None, evidence_version=None, resume_from=None, _previous=None, _seen=None):
     variants = load_v4()
     fixtures = probes() if phase=='probes' else {}
     runtime = (runtime_identity(execution_mode, settings)
@@ -160,6 +162,22 @@ def plan(phase, saved_runtime=None, *, execution_mode='scripted', settings=None,
                 jobs[case+'-combined'] = (v.request, None, v.gold.model_dump(mode='json'))
     if not jobs:
         raise ValueError('Unsupported phase.')
+    continuation = None
+    if resume_from is not None:
+        parent = external(resume_from)
+        parent_jobs, parent_records = _previous if _previous is not None else restore(parent, _seen=_seen)
+        parent_freeze = read(parent/'freeze.json')
+        if (parent_freeze['phase'] != phase or fingerprint(parent_freeze['runtime']) != fingerprint(runtime)
+                or parent_freeze.get('execution_mode', 'scripted') != execution_mode
+                or list(parent_jobs) != list(jobs)):
+            raise ValueError('Continuation requires the same phase, runtime and planned variants.')
+        jobs = {name: jobs[name] for name in jobs if parent_records[name]['outcome'] == 'not_attempted'}
+        if not jobs:
+            raise ValueError('No unattempted variants remain.')
+        parent_auth = read(parent/'authorization.json')
+        continuation = dict(parent=str(parent), index_sha256=digest(parent/'index.json'),
+            replay_key=fingerprint(dict(authorization_id=parent_auth['authorization_id'],
+                                        plan_sha256=fingerprint(parent_freeze))))
     entries = {}
     for name, (request, candidate, gold) in jobs.items():
         strategy = 'probe' if candidate else 'combined' if name.endswith('-combined') else 'grouped'
@@ -183,6 +201,8 @@ def plan(phase, saved_runtime=None, *, execution_mode='scripted', settings=None,
     if evidence_version is not None:
         freeze['evidence_version'] = evidence_version
         freeze['capability_evidence_sha256'] = freeze.pop('capability_attestation_sha256')
+    if continuation is not None:
+        freeze['continuation'] = continuation
     return freeze, jobs
 
 
@@ -313,8 +333,8 @@ def live_preflight(settings, attestation, phase, planned_variant_ids=None, runti
         blockers.append('OpenRouter credential or endpoint configuration is invalid.')
     if settings.openrouter_base_url.rstrip('/') != 'https://openrouter.ai/api/v1':
         blockers.append('Provider route differs from the approved OpenRouter endpoint.')
-    expected = dict(model=MODEL, temperature=0, mode='json_object', request_timeout_seconds=300,
-                    provider_timeout_seconds=90, concurrency=1, allow_fallbacks=False,
+    expected = dict(model=MODEL, temperature=0, mode='json_object', request_timeout_seconds=420,
+                    provider_timeout_seconds=120, client_timeout_seconds=450, concurrency=1, allow_fallbacks=False,
                     require_parameters=True)
     actual = _effective_configuration('live', settings)
     for key, value in expected.items():
@@ -405,6 +425,14 @@ def _claim_replay_slot(auth, freeze, replay_dir=None):
                        execution_mode=auth.execution_mode), out, allow_nan=False)
         out.flush()
         os.fsync(out.fileno())
+    continuation = freeze.get('continuation')
+    if continuation is not None:
+        slot = ledger_dir/('continuation-' + continuation['replay_key'])
+        descriptor = os.open(slot, flags, 0o600)
+        with os.fdopen(descriptor, 'w', encoding='utf-8') as out:
+            out.write(auth.authorization_id)
+            out.flush()
+            os.fsync(out.fileno())
     if hasattr(os, 'O_DIRECTORY'):
         directory = os.open(ledger_dir, os.O_RDONLY | os.O_DIRECTORY)
         try:
@@ -434,13 +462,14 @@ async def run(root, freeze, jobs, auth, scripts=None, *, settings=None,
         if fingerprint(capability_evidence) != capability_sha256:
             raise ValueError('Capability evidence digest mismatch.')
         expected, expected_jobs = plan(auth.phase, execution_mode=mode, settings=settings,
-                                       capability_sha256=capability_sha256, evidence_version='metadata-v1')
+                                       capability_sha256=capability_sha256, evidence_version='metadata-v1',
+                                       resume_from=freeze.get('continuation', {}).get('parent'))
         if scripts not in (None, {}):
             raise ValueError('Live execution does not accept scripted provider outputs.')
     else:
         if settings is not None or capability_attestation is not None or capability_evidence is not None:
             raise ValueError('Scripted execution cannot accept live settings or attestations.')
-        expected, expected_jobs = plan(auth.phase)
+        expected, expected_jobs = plan(auth.phase, resume_from=freeze.get('continuation', {}).get('parent'))
         if type(scripts) is not dict or list(scripts) != list(jobs) or any(type(v) is not list for v in scripts.values()):
             raise ValueError('Scripts must follow the exact plan.')
     if expected != freeze or expected_jobs != jobs:
@@ -471,8 +500,9 @@ async def run(root, freeze, jobs, auth, scripts=None, *, settings=None,
         cancelled = False
         if ledger.reserve(name, len(stages)):
             try:
-                async with asyncio.timeout(330):
-                    response = await execute(request, script, auth.runtime_sha256, trace, candidate)
+                async with asyncio.timeout(freeze['runtime']['effective_configuration']['client_timeout_seconds']):
+                    async with asyncio.timeout(max(0, script.deadline - monotonic())):
+                        response = await execute(request, script, auth.runtime_sha256, trace, candidate)
                 if monotonic() >= script.deadline:
                     response = None
                     raise TimeoutError()
@@ -530,8 +560,12 @@ async def run(root, freeze, jobs, auth, scripts=None, *, settings=None,
     return folder
 
 
-def restore(folder):
+def restore(folder, *, _seen=None):
     folder = external(folder)
+    seen = set() if _seen is None else set(_seen)
+    if folder in seen or len(seen) >= 128:
+        raise ValueError('Invalid continuation chain.')
+    seen.add(folder)
     index = read(folder/'index.json')
     frozen = read(folder/'freeze.json')
     auth = Authorization.model_validate_json((folder/'authorization.json').read_bytes())
@@ -541,11 +575,19 @@ def restore(folder):
     if evidence_version == 'metadata-v1' and auth.execution_mode != 'live':
         raise ValueError('Metadata evidence requires a live execution record.')
     Ledger(auth, frozen)
+    continuation = frozen.get('continuation')
+    previous = None
+    if continuation is not None:
+        if type(continuation) is not dict or set(continuation) != {'parent', 'index_sha256', 'replay_key'}:
+            raise ValueError('Invalid continuation provenance.')
+        previous = restore(continuation['parent'], _seen=seen)
     current, jobs = plan(frozen['phase'], frozen['runtime'],
                          execution_mode=frozen.get('execution_mode', 'scripted'),
                          capability_sha256=frozen.get('capability_evidence_sha256' if evidence_version == 'metadata-v1'
                                                       else 'capability_attestation_sha256'),
-                         evidence_version=evidence_version)
+                         evidence_version=evidence_version,
+                         resume_from=continuation['parent'] if continuation is not None else None,
+                         _previous=previous, _seen=seen)
     if 'execution_mode' not in frozen and auth.execution_mode == 'scripted':
         current.pop('execution_mode')
         current.pop('capability_attestation_sha256')
@@ -610,6 +652,11 @@ def restore(folder):
         elif row['response'] is not None:
             raise ValueError('Partial publication.')
         records[name] = row
+    if previous is not None:
+        parent_jobs, parent_records = previous
+        records = {name: records[name] if parent_records[name]['outcome'] == 'not_attempted'
+                   else parent_records[name] for name in parent_jobs}
+        return parent_jobs, records
     return jobs, records
 
 
@@ -622,6 +669,7 @@ def main():
         p.add_argument('phase', choices=['smoke','grouped','paired','combined','probes'])
         p.add_argument('--mode', choices=['scripted','live'], default='scripted')
         p.add_argument('--model-endpoints', type=Path)
+        p.add_argument('--resume-from', type=Path)
         if cmd == 'preflight':
             p.add_argument('--authorization', type=Path)
         if cmd == 'run':
@@ -656,7 +704,8 @@ def main():
                     metadata_error = str(exc)
             freeze, _ = plan(args.phase, runtime, execution_mode=args.mode, settings=settings,
                              capability_sha256=capability_sha256,
-                             evidence_version='metadata-v1' if args.mode == 'live' else None)
+                             evidence_version='metadata-v1' if args.mode == 'live' else None,
+                             resume_from=args.resume_from)
             blockers = []
             if args.mode == 'live':
                 blockers = live_preflight(settings, evidence, args.phase,
@@ -704,7 +753,8 @@ def main():
                 capability_sha256 = fingerprint(evidence)
             freeze, jobs = plan(args.phase, runtime, execution_mode=args.mode, settings=settings,
                                 capability_sha256=capability_sha256,
-                                evidence_version='metadata-v1' if args.mode == 'live' else None)
+                                evidence_version='metadata-v1' if args.mode == 'live' else None,
+                                resume_from=args.resume_from)
             scripts = read(args.scripts) if args.scripts else None
             if args.mode == 'scripted' and scripts is None:
                 parser.error('Scripted execution requires a scripts JSON file.')

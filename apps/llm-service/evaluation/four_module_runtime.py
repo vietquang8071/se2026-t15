@@ -78,7 +78,7 @@ class Script:
         self.ledger, self.variant, self.stages = ledger, variant, stages
         self.results = iter(results or ())
         self.calls = []
-        self.deadline = monotonic() + 300
+        self.deadline = monotonic() + ledger.freeze['runtime']['effective_configuration']['request_timeout_seconds']
         self.settings = settings
         self.provider_name = 'scripted' if settings is None else 'openrouter'
         self.provider = None if settings is None else OpenRouterAdapter(
@@ -215,7 +215,8 @@ async def invoke(script, prompt, *, candidate=False):
 async def execute(request, script, runtime, trace, candidate=None):
     if script.stages == STAGES['grouped']:
         settings = script.settings or Settings(llm_service_pipeline_profile='four_module', openrouter_model=MODEL,
-            llm_service_provider_timeout_seconds=90, llm_service_request_timeout_seconds=300,
+            llm_service_provider_timeout_seconds=script.ledger.freeze['runtime']['effective_configuration']['provider_timeout_seconds'],
+            llm_service_request_timeout_seconds=script.ledger.freeze['runtime']['effective_configuration']['request_timeout_seconds'],
             **{field: script.ledger.freeze['runtime']['effective_configuration']['caps'][stage]
                for stage, field in CAP_FIELDS.items()}, openrouter_temperature=0,
             openrouter_structured_output_mode='json_object', openrouter_require_parameters=True)

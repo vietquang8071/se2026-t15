@@ -45,7 +45,7 @@ SP-01–06 replace mandatory tokenizer, framing and per-stage byte bounds with a
 
 Explicit provider truncation fails the current request without retry or partial publication. Grouped, Combined and probe phases may continue to the next authorized case only after a completed transport with known cost and the expected model; runtime, capability, cost-bound, spending and invocation guards remain in force. Unknown failures and incomplete transport stop the phase.
 
-Use a clean committed revision, a restricted evaluation account, and private paths outside the repository. Configure the approved model, JSON mode, temperature, caps and 90/300-second timeouts in an external environment file. Preflight does not generate content:
+Use a clean committed revision, a restricted evaluation account, and private paths outside the repository. Configure the approved model, JSON mode, temperature, caps and 120/420-second provider/request timeouts in an external environment file. The frozen evaluation client deadline is 450 seconds. Preflight does not generate content:
 
 For the next separately authorized smoke after the Group A reasoning truncation, set `OPENROUTER_REASONING_EFFORT=low` in that private environment. The optional setting defaults to unset, preserving provider behavior. When configured, the adapter sends `reasoning.effort`; the effective value is bound to runtime and generation identities and saved per invocation. Metadata must advertise reasoning support. A changed setting requires a new runtime, evidence, plan and authorization; do not reuse the consumed smoke authorization. `low` does not guarantee completion or quality.
 
@@ -85,6 +85,8 @@ uv run --locked --extra test python -m evaluation.four_module_runner report /pri
 ```
 
 The same metadata binding applies to `grouped`, `paired`, `combined`, and `probes`; the runner has no fresh holdout phase. Live records persist the exact metadata bytes, derived evidence, authorization, responses, partial traces and digest index outside the repository. Offline restore validates the saved evidence; earlier attestation-based records retain their original validation. The local exclusive replay ledger is durable on one designated host/account and is not a distributed quota. Official acceptance, CR-19 holdout custody and CR-21 Combined safety review remain separate.
+
+To continue an incomplete phase, pass `--resume-from /private/results/<previous-authorization-id>` to both `preflight` and `run`, and create a fresh authorization from that preflight. Only the parent's original `not_attempted` variants are planned, in order; attempted failures and completions remain unchanged in aggregate `prepare-review`, `score` and `report` output. Repeat from the newest continuation folder if needed. A parent can be continued only once on the designated replay-ledger host. Keep the entire chain and its paths intact. Exact runtime, phase and inputs must match; historical runs from a different revision or timeout configuration cannot be continued or combined. Past unknown charges remain unknown; the operator must verify sufficient remaining account budget for the fresh authorization. The current invocation still stops when its own cost is unknown.
 
 ### LLM-05.1G versioned foundation and rubric
 

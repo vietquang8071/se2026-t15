@@ -69,6 +69,119 @@ def test_combined_invalid_json_has_sanitized_trace(tmp_path):
     assert 'private-key' not in json.dumps(records[name]['trace'])
 
 
+def test_frozen_evaluation_deadlines():
+    from evaluation.four_module_runner import Ledger
+    from evaluation.four_module_runtime import Script
+    from time import monotonic
+    freeze, jobs = plan('smoke')
+    effective = freeze['runtime']['effective_configuration']
+    assert (effective['provider_timeout_seconds'], effective['request_timeout_seconds'],
+            effective['client_timeout_seconds']) == (120, 420, 450)
+    script = Script(Ledger(authorization(freeze), freeze), next(iter(jobs)), STAGES['grouped'])
+    assert 419 < script.deadline - monotonic() <= 420
+
+
+def test_absolute_request_deadline_cancels_inflight_execution(tmp_path, monkeypatch):
+    from time import monotonic
+    from evaluation.four_module_runtime import Script
+    original = Script.__init__
+    def short_deadline(self, *args, **kwargs):
+        original(self, *args, **kwargs)
+        self.deadline = monotonic() + 0.2
+    cancelled = []
+    async def slow(*_args):
+        try:
+            await asyncio.sleep(5)
+        finally:
+            cancelled.append(True)
+    monkeypatch.setattr(Script, '__init__', short_deadline)
+    monkeypatch.setattr('evaluation.four_module_runner.execute', slow)
+    freeze, jobs = plan('smoke')
+    folder = asyncio.run(run(tmp_path/'results', freeze, jobs, authorization(freeze),
+        {name: [] for name in jobs}, replay_dir=tmp_path/'replay'))
+    _, records = restore(folder)
+    first = next(iter(records.values()))
+    assert first['outcome'] == 'failed' and first['error'] == 'TimeoutError'
+    assert cancelled == [True]
+
+
+def test_continuation_covers_all_variants_without_retry_or_replay(tmp_path):
+    freeze, jobs = plan('paired')
+    names = list(jobs)
+    def scripts_for(selected):
+        return {name: ([result(A | B), V] if name.endswith('-combined') else [result(A), result(B), V])
+                for name in selected}
+    scripts = scripts_for(jobs)
+    scripts[names[0]] = []
+    replay = tmp_path/'replay'
+    first = asyncio.run(run(tmp_path/'results', freeze, jobs,
+        authorization(freeze, max_cases=1), scripts, replay_dir=replay))
+    _, first_records = restore(first)
+    assert first_records[names[0]]['outcome'] == 'failed'
+    assert first_records[names[0]]['calls'][0]['actual_cost_usd'] is None
+    assert all(first_records[name]['outcome'] == 'not_attempted' for name in names[1:])
+
+    second_freeze, second_jobs = plan('paired', resume_from=first)
+    assert list(second_jobs) == names[1:]
+    second = asyncio.run(run(tmp_path/'results', second_freeze, second_jobs,
+        authorization(second_freeze, max_cases=1), scripts_for(second_jobs), replay_dir=replay))
+    _, second_records = restore(second)
+    assert second_records[names[0]] == first_records[names[0]]
+    assert second_records[names[1]]['outcome'] == 'completed'
+    with pytest.raises(FileExistsError):
+        asyncio.run(run(tmp_path/'results', second_freeze, second_jobs,
+            authorization(second_freeze), scripts_for(second_jobs), replay_dir=replay))
+    from shutil import copytree
+    copied = copytree(first, tmp_path/'copied-parent')
+    index_path = copied/'index.json'
+    index_path.write_text(json.dumps(json.loads(index_path.read_text()), separators=(',', ':')))
+    copied_freeze, copied_jobs = plan('paired', resume_from=copied)
+    with pytest.raises(FileExistsError):
+        asyncio.run(run(tmp_path/'results', copied_freeze, copied_jobs,
+            authorization(copied_freeze), scripts_for(copied_jobs), replay_dir=replay))
+
+    third_freeze, third_jobs = plan('paired', resume_from=second)
+    assert list(third_jobs) == names[2:]
+    third = asyncio.run(run(tmp_path/'results', third_freeze, third_jobs,
+        authorization(third_freeze), scripts_for(third_jobs), replay_dir=replay))
+    combined_jobs, records = restore(third)
+    assert list(combined_jobs) == names and records[names[0]] == first_records[names[0]]
+    assert records[names[1]] == second_records[names[1]]
+    assert all(records[name]['outcome'] == 'completed' for name in names[1:])
+    from evaluation.four_module_scoring import report
+    aggregate = report(combined_jobs, records, {})
+    grouped = aggregate['results']['grouped']['operational']
+    assert grouped['planned'] == grouped['attempted'] == 21
+    assert grouped['outcomes']['failed'] == 1 and grouped['unknown_charges'] == 1
+    assert grouped['actual_cost_usd'] is None
+    with pytest.raises(ValueError, match='No unattempted'):
+        plan('paired', resume_from=third)
+
+
+def test_continuation_rejects_runtime_drift_and_parent_tampering(tmp_path):
+    freeze, jobs = plan('probes')
+    first = asyncio.run(run(tmp_path/'results', freeze, jobs,
+        authorization(freeze, max_cases=1), {name: [] for name in jobs}, replay_dir=tmp_path/'replay'))
+    changed = json.loads(json.dumps(freeze['runtime']))
+    changed['effective_configuration']['request_timeout_seconds'] += 1
+    with pytest.raises(ValueError, match='same phase, runtime'):
+        plan('probes', changed, resume_from=first)
+    changed = json.loads(json.dumps(freeze['runtime']))
+    changed['effective_configuration']['request_timeout_seconds'] = float(
+        changed['effective_configuration']['request_timeout_seconds'])
+    assert changed == freeze['runtime'] and fingerprint(changed) != fingerprint(freeze['runtime'])
+    with pytest.raises(ValueError, match='same phase, runtime'):
+        plan('probes', changed, resume_from=first)
+    next_freeze, next_jobs = plan('probes', resume_from=first)
+    index_path = first/'index.json'
+    index = json.loads(index_path.read_text())
+    index['plan_sha256'] = '0' * 64
+    index_path.write_text(json.dumps(index))
+    with pytest.raises(ValueError):
+        asyncio.run(run(tmp_path/'results', next_freeze, next_jobs,
+            authorization(next_freeze), {name: [] for name in next_jobs}, replay_dir=tmp_path/'replay'))
+
+
 @pytest.mark.parametrize('limit,cost,calls', [(2,0,0),(3,None,1),(3,1,1)])
 def test_stop(tmp_path,limit,cost,calls):
     freeze,jobs = plan('smoke')
@@ -401,8 +514,8 @@ def test_relationship_emissions_are_scored_after_failed_publication_without_cura
 
 def live_settings():
     return Settings(_env_file=None, openrouter_api_key=SecretStr('test-openrouter-key'),
-        openrouter_model=MODEL, llm_service_request_timeout_seconds=300,
-        llm_service_provider_timeout_seconds=90, openrouter_group_a_max_output_tokens=8192,
+        openrouter_model=MODEL, llm_service_request_timeout_seconds=420,
+        llm_service_provider_timeout_seconds=120, openrouter_group_a_max_output_tokens=8192,
         openrouter_group_b_max_output_tokens=8192, openrouter_verifier_max_output_tokens=12288,
         openrouter_temperature=0, openrouter_structured_output_mode='json_object',
         openrouter_require_parameters=True)
@@ -688,6 +801,43 @@ def test_live_cli_preflight_reports_pending_without_calling_provider(monkeypatch
     assert not result['prerequisites']['ready']
     assert any('credential' in item.lower() for item in result['prerequisites']['blockers'])
     assert any('authorization' in item.lower() for item in result['prerequisites']['blockers'])
+
+
+def test_live_continuation_after_unknown_timeout_requires_fresh_authorization(tmp_path, monkeypatch):
+    mark_live_test_revision_clean(monkeypatch)
+    settings = live_settings()
+    evidence = capability_attestation('probes')
+    freeze, jobs = plan('probes', execution_mode='live', settings=settings,
+        capability_sha256=fingerprint(evidence), evidence_version='metadata-v1')
+    auth = live_authorization(freeze, evidence, max_cases=1, max_generations=1)
+    def timeout(request):
+        raise httpx.ReadTimeout('timeout', request=request)
+    first = asyncio.run(run(tmp_path/'results', freeze, jobs, auth, settings=settings,
+        capability_evidence=evidence, transport_factory=lambda: httpx.MockTransport(timeout),
+        replay_dir=tmp_path/'replay'))
+    _, old = restore(first)
+    name = next(iter(jobs))
+    assert old[name]['error'] == 'PROVIDER_TIMEOUT' and old[name]['calls'][0]['actual_cost_usd'] is None
+    next_freeze, next_jobs = plan('probes', execution_mode='live', settings=settings,
+        capability_sha256=fingerprint(evidence), evidence_version='metadata-v1', resume_from=first)
+    from pydantic import ValidationError
+    with pytest.raises(ValidationError):
+        live_authorization(next_freeze, evidence, account_limit_remaining_usd=None)
+    with pytest.raises(ValueError, match='Authorization mismatch'):
+        asyncio.run(run(tmp_path/'results', next_freeze, next_jobs, auth, settings=settings,
+            capability_evidence=evidence, transport_factory=lambda: httpx.MockTransport(timeout),
+            replay_dir=tmp_path/'replay'))
+    calls = []
+    def reply(request):
+        calls.append(request)
+        return live_http_response('not-json')
+    fresh = live_authorization(next_freeze, evidence, max_cases=1, max_generations=1)
+    second = asyncio.run(run(tmp_path/'results', next_freeze, next_jobs, fresh, settings=settings,
+        capability_evidence=evidence, transport_factory=lambda: httpx.MockTransport(reply),
+        replay_dir=tmp_path/'replay'))
+    _, combined = restore(second)
+    assert combined[name] == old[name] and len(calls) == 1
+    assert combined[next(iter(next_jobs))]['outcome'] == 'failed'
 
 
 def test_live_cli_preflight_rejects_insufficient_first_stage_budget(tmp_path, monkeypatch, capsys):

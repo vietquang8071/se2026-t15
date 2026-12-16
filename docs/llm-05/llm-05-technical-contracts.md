@@ -3708,6 +3708,8 @@ Reasoning effort is an optional OpenRouter setting, recorded in effective runtim
 
 **Timeout hierarchy:** three calls × 90s = 270s nominal, 30s service margin under 300s extraction deadline. Evaluation client wall-clock deadline = service deadline + 30s (initial 330s). Client HTTP timeouts compatible, no premature timeout before mapped service error. Do not reset total deadline between stages or start new generation with exhausted budget. Propagate cancellation; no background extraction after request timeout. Keep provider vs total request error distinct and existing notification isolation (completion only after success). Local cancellation/timeout does not guarantee upstream stops generation/billing. Verify actual Backend HTTP client/job/gateway deadlines before activation, no modifications to other services here. Budgets not latency targets or SLA.
 
+B05.9 development evaluation uses provider 120s, one absolute request deadline of 420s and an evaluation client deadline of 450s. Effective values are frozen into runtime and generation identities; production and historical defaults remain unchanged. Three 120s calls leave a nominal 60s request margin, not a latency guarantee. The same cancellation and upstream billing limitations apply.
+
 **Capability evidence:** retain provider metadata and minimal operational evidence automatically with evaluation records, bound to runtime and phase. Distinguish advertised capacity, JSON support, pricing and routing from empirically observed behavior; record unresolved privacy, reasoning and timeout evidence. Do not require a standalone attestation, tokenizer or framing proofs, stage input bounds, or byte-based hard rejection. Known incompatible settings still fail closed. Model context window alone is not proof of completion capacity. Live checks require separate approval; Combined cap remains conditional in TC-10.13.
 
 | Failure situation | Handling |
@@ -3979,6 +3981,8 @@ Proposed flags: `--authorize-phase`, `--max-cases`, `--max-generations`, `--spen
 | Holdout quality failure | Preserve frozen report; no tuning/relabeling as unseen |
 
 This evaluation-only truncation policy applies to Grouped, Combined and verifier probes. Unknown provider failures, incomplete transport, unavailable cost or model identity, exceeded attested bounds, runtime drift and exhausted limits stop further calls. Production fail-fast behavior and public error mappings remain unchanged.
+
+B05.9 permits a fresh phase authorization to continue only the original ordered `not_attempted` variants from an integrity-checked parent chain. Attempts already failed or completed remain unchanged; aggregate reporting retains their original execution provenance. Continuations require the identical frozen runtime, phase and inputs, bind the parent index and reject competing continuations of the same parent on the designated replay-ledger host. Unknown historical costs remain unknown and are not reconciled or counted as zero; the new live authorization requires operator-confirmed sufficient remaining account budget and applies all current per-invocation limits to the new run. No cross-runtime reuse, retry, overwrite or automatic replacement of a failed attempt is permitted. A different runtime, including changed timeouts, requires a fresh evaluation phase.
 
 Attempted failures distinct from not-attempted. Reruns separately authorized with exact provenance, never overwrite original failure. Exclusive writes outside repository, e.g.:
 
