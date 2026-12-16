@@ -21,6 +21,8 @@ from app.schemas.errors import ErrorEnvelope
 from app.schemas.request import ExtractionRequest
 from app.schemas.response import ExtractionResponse
 from app.services.extraction import ExtractionService
+from app.services.draft_extraction import DraftExtractionService
+from app.schemas.draft_candidates import SUPPORTED_MODULES as DRAFT_MODULES
 from app.services.grouped_extraction_service import GroupedExtractionService
 from app.services.notification import (
     CompletionEvent,
@@ -82,6 +84,8 @@ async def create_extraction(
 
     http_request.state.request_id = request.request_id
     supported_modules = SUPPORTED_MODULES
+    if isinstance(service, DraftExtractionService):
+        supported_modules = DRAFT_MODULES
     if isinstance(service, GroupedExtractionService) and service._profile in GROUPED_PROFILES:
         supported_modules = supported_modules | {'decision_log', 'open_issues'}
     if not set(request.extraction.requested_modules) <= supported_modules:

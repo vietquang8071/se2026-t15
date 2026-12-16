@@ -88,13 +88,15 @@ class TemporalInput:
 class TemporalResolver:
     """Resolve approved finite grammars without consulting external state."""
 
-    def resolve(self, temporal_input: TemporalInput) -> TemporalResolution:
+    def resolve(
+        self, temporal_input: TemporalInput, *, cited_date: date | None = None
+    ) -> TemporalResolution:
         if not isinstance(temporal_input, TemporalInput):
             raise ValueError("Expected TemporalInput.")
         grammar = recognize_temporal_expression(temporal_input.raw_expression)
         value = grammar.normalized
         anchor = temporal_input.anchor_date
-        context = temporal_input.verified_context
+        context = cited_date or temporal_input.verified_context
         sources = temporal_input.source_segment_ids
         start = end = exact = None
         used_context = False
@@ -183,7 +185,7 @@ class TemporalResolver:
         except (ValueError, OverflowError):
             exact = start = end = None
             used_context = False
-        if used_context:
+        if used_context and cited_date is None:
             sources = temporal_input.evidence_order
         status = "exact_date" if exact is not None else "date_range" if start is not None and end is not None else "unresolved"
         return TemporalResolution(status=status, resolved_date=exact.isoformat() if exact else None, start_date=start.isoformat() if start else None, end_date=end.isoformat() if end else None, needs_review=status != "exact_date", source_segment_ids=list(sources))

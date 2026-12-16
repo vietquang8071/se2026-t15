@@ -27,7 +27,7 @@ from app.core.middleware import (
     SafeUnhandledErrorMiddleware,
 )
 from app.services.extraction import ExtractionService
-from app.services.factory import create_verified_extraction_service
+from app.services.factory import create_draft_extraction_service, create_verified_extraction_service
 from app.services.notification import CompletionNotifier, NoOpCompletionNotifier
 from app.services.pipeline_profile import PipelineProfile
 
@@ -67,6 +67,8 @@ def create_app(
     application.state.extraction_service = (
         extraction_service
         if extraction_service is not None
+        else create_draft_extraction_service(runtime_settings)
+        if profile is None
         else create_verified_extraction_service(runtime_settings, profile=profile)
     )
     application.state.completion_notifier = (

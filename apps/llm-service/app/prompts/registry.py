@@ -12,6 +12,7 @@ GROUPED_PROMPT_MODULES = frozenset({"action_items", "decision_log", "meeting_sum
 
 
 _PROMPT_FILES: dict[str, tuple[str, str, str]] = {
+    "extract-v1.4": ("draft/system.md", "draft/extract.md", "candidate-v4"),
     "extract-v1.0": ("v1/system.md", "v1/summary_actions.md", "candidate-v1"),
     "extract-v1.1": ("v1_1/system.md", "v1_1/summary_actions.md", "candidate-v2"),
 }

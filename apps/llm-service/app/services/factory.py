@@ -28,6 +28,7 @@ from app.services.temporal_safeguards import TemporalReviewProcessor
 from app.services.verified_extraction import VerifiedExtractionService
 from app.services.grouped_orchestration import GroupedExtractionOrchestrator
 from app.services.grouped_planning import grouped_stage_budgets
+from app.services.draft_extraction import DraftExtractionService
 
 
 def _select_provider(
@@ -56,6 +57,11 @@ def _select_provider(
             "A custom provider cannot use the reserved 'openrouter' identity."
         )
     return provider, provider_name
+
+
+def create_draft_extraction_service(settings: Settings, *, provider=None, provider_name=None):
+    selected, name = _select_provider(settings, provider=provider, provider_name=provider_name)
+    return DraftExtractionService(settings, selected, name)
 
 
 def _validate_capabilities(preflight: ExtractionPreflight) -> None:

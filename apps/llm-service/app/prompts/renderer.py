@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING
 from app.prompts.registry import EvidencePromptBundle, PromptBundle
 from app.providers.models import ProviderMessage, ProviderRequest
 from app.schemas.request import ExtractionRequest
+from app.schemas.draft_candidates import CANDIDATE_VERSION, MODULE_ADAPTERS
 
 if TYPE_CHECKING:
     from app.services.validation_models import SourceValidatedExtraction
@@ -65,7 +66,10 @@ class PromptRenderer:
         """Render one supported request using exactly one template pass."""
 
         requested_modules = request.extraction.requested_modules
-        unsupported_modules = set(requested_modules) - _SUPPORTED_MODULES
+        draft = bundle.candidate_schema_version == CANDIDATE_VERSION
+        unsupported_modules = set(requested_modules) - (
+            MODULE_ADAPTERS.keys() if draft else _SUPPORTED_MODULES
+        )
         if unsupported_modules:
             raise PromptRendererError("Unsupported requested modules for this prompt version.")
 
@@ -83,7 +87,7 @@ class PromptRenderer:
                         list(requested_modules)
                     ),
                     "meeting_context_json": self._serialize(
-                        self._meeting_context(request)
+                        request.meeting.model_dump(mode="json") if draft else self._meeting_context(request)
                     ),
                     "transcript_segments_json": self._serialize(
                         self._transcript_segments(request)
@@ -93,6 +97,9 @@ class PromptRenderer:
         except (KeyError, TypeError, ValueError):
             raise PromptRendererError("Prompt request could not be rendered.") from None
 
+        if draft:
+            schemas = {name: MODULE_ADAPTERS[name].json_schema() for name in requested_modules}
+            extraction_prompt = f"Module schemas: {self._serialize(schemas)}\n{extraction_prompt}"
         provider_request = ProviderRequest(
             messages=[
                 ProviderMessage(role="system", content=bundle.system_template),
