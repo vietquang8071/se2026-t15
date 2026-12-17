@@ -8,7 +8,7 @@
 |---|---|---|
 | Audio Service | Quản lý ingestion, transcription/diarization, transcript và audio nguồn. | App dùng transcript và offsets theo [Audio API](../audio-service-api.md). |
 | App Backend | NestJS quản lý quyền theo meeting, transcript revisions, extraction job, validation và lưu response. Request mặc định là Summary + Actions. | Đồng bộ [Contract v1](llm-service-contract.md), cấu hình bốn module sau acceptance và phê duyệt riêng. |
-| LLM Service | FastAPI khởi động với Grouped 1+3 và trả AI-generated draft trên nhánh LLM-06.2. | Một runtime Grouped 1+3, bốn module MVP, trả AI-generated draft. |
+| LLM Service | FastAPI khởi động với Grouped 1+3 và trả AI-generated draft trên nhánh LLM-06. | Một runtime Grouped 1+3, bốn module MVP, trả AI-generated draft. |
 | App Web | Lịch sử, meeting metadata và luồng transcript hiện hữu. | Hoàn thiện Human Review Level 2 và export; cần nghiệm thu xuyên service. |
 
 Xem [startup](../../apps/llm-service/app/application.py), [cấu hình request của Backend](../../apps/api/src/extraction/extraction-request.ts) và [APP-08 handoff](../app-08-handoff.md). LLM Service nhận JSON nội bộ qua HTTP, không nhận audio, xử lý ASR, truy cập database hoặc sở hữu job. Contract giữ sáu module slots. Follow-up Items và Timeline Events là Post-MVP; timeline của transcript và audio nguồn vẫn thuộc MVP.
@@ -30,7 +30,7 @@ flowchart TD
 
 - Chạy mỗi group khi ít nhất một module của group được yêu cầu. Group B chỉ sinh subset được yêu cầu. Cả hai nhận đầy đủ transcript và meeting context, độc lập và không trao đổi hints. LLM-06.2 chạy groups tuần tự để giữ giới hạn provider và cancellation đơn giản. Một group lỗi sẽ kết thúc request trước lượt gọi tiếp theo.
 - Hỗ trợ cả 15 nonempty subsets. Request thành công dùng hai generation calls nếu cần cả hai group, một call nếu chỉ cần một group. Unsupported mask hoặc preflight failure dùng zero generation calls.
-- Tái sử dụng OpenRouter adapter, prompt registry/renderer, typed parser và error mapping. Version prompt, candidate schema và runtime identity theo hành vi thực tế.
+- Tái sử dụng OpenRouter adapter, prompt registry/renderer, typed parser và error mapping. Runtime `grouped-1+3-v1` dùng prompt `extract-v1.6` và schema `candidate-v4`.
 - Prompts giữ quy tắc nghiệp vụ và ngôn ngữ `vi`/`en`. LLM xác định facts, commitment còn hiệu lực, lifecycle, điều kiện trọng yếu, source IDs, owner, priority và temporal expression/context. Nó báo `uncertain` hoặc `conflict` trong cùng extraction call khi phù hợp.
 - Grouped 1+3 là chiến lược runtime duy nhất. Không có dedicated verifier, LLM synthesis, automatic repair, fallback hoặc in-service generation retry.
 
@@ -69,7 +69,7 @@ Mỗi group xử lý toàn bộ transcript trong giới hạn hỗ trợ. Kiểm
 - Giữ per-stage timeout, overall deadline, bounded capacity, cancellation, error mapping và notification isolation. Khi required group lỗi, kết thúc hoặc hủy công việc còn lại an toàn. Backend sở hữu bounded job retries, dedupe và deadline alignment.
 - Giữ auth nội bộ, quyền ở App, secrets và provider controls. Transcript và provider output là dữ liệu không đáng tin cậy. Không ghi transcript, prompt, credential hoặc raw provider error vào logs. Xác minh data handling trước khi gửi transcript thật.
 - Giữ correlation, processing provenance, per-group/end-to-end latency, token usage và cost khi có dữ liệu. Đo capacity và xác nhận giới hạn với Backend/gateway/job. Advanced observability và capacity tooling thuộc Post-MVP LLM-08.
-- D06 giữ technical hard gates và semantic quality gates trong evaluation. Bản draft hợp lệ có thể chứa lỗi ngữ nghĩa; lỗi đó vẫn tính vào quality metrics. Dùng framework LLM-05, offline fake providers, development evaluation có quyền riêng và final acceptance trên cấu hình cùng rubric đã freeze. Benchmark real/gold mở rộng thuộc Post-MVP LLM-09.
+- D06 kiểm tra technical invariants và báo cáo chất lượng, completeness và lỗi. [Báo cáo cuối V4](../llm-06/report/llm-06.3.3.md) ghi kết quả trên cấu hình đóng băng. Benchmark real/gold mở rộng thuộc Post-MVP LLM-09.
 
 <a id="10-implementation-roadmap-cho-llm-service"></a>
 

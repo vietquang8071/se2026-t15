@@ -1,5 +1,7 @@
 # LLM-05 — Implementation Roadmap (Four-Module MVP)
 
+> **Historical LLM-05 baseline.** Feature development completed as an experimental baseline. See the [B07.2 implementation report](reports/llm-05-b07-2-implementation-report.md) and tag `llm-05-experimental-baseline`. The approvals, task criteria, runtime profiles and configurations below describe LLM-05 at their recorded revisions. See the [LLM-06 roadmap](../llm-06/llm-06-implementation-roadmap.md) for current runtime, evaluation and integration status.
+
 **Project:** SE2026-T15 — Meeting Minutes Assistant  
 **Repository:** `vietquang8071/se2026-t15`  
 **Component:** LLM Service  
@@ -8,7 +10,7 @@
 **Design baseline:** `4e605d53da66b6dce8effdeee885fe377e308c21`  
 **Reviewed implementation baseline:** `develop @ 844894e7c48fb900fc271f41a9af4678a7fbe81e`  
 **Original approval date:** 2026-12-09 · **Scope revision:** 2026-12-10 (B1–B4)  
-**Status:** B4 Roadmap updated; B5 document consistency review complete; Phase B merged via PR #48 (`412d8c9`); runtime implementation not authorized.
+**Recorded approval status:** B4 Roadmap updated; B5 document consistency review complete; Phase B merged via PR #48 (`412d8c9`); runtime implementation not authorized.
 
 > Original [roadmap / PR #44](https://github.com/vietquang8071/se2026-t15/blob/d276269905d0201ce9aca3d9356d670dd9d36ba5/docs/llm-05/llm-05-implementation-roadmap.md), [product scope PR #47](https://github.com/vietquang8071/se2026-t15/pull/47), [B2](https://github.com/vietquang8071/se2026-t15/commit/173a1691af07c8cb779e3769924b92e50b72e638) and [B3](https://github.com/vietquang8071/se2026-t15/commit/6a4a59c073fed7f2a791d38374faa20a5de7c736) preserve provenance. B1-01–12 govern four-module applicability; D01–D15/FTCR, TC/CR, R01–R08, Public Contract v1 and Temporal Policy v2 retain applicable force. Preserve all 22 task IDs, defer 05.3B/C, no runtime or live/spending/activation approval. B4 modified this Roadmap only; B5 reconciles the three documents. Phase B merged via PR #48 (`412d8c9`); separate authorization required before implementation. Technical Contracts §11.4 residual gaps require review at affected boundaries; no invented semantics. All estimates are planning, not actual delivery or new deadline.
 

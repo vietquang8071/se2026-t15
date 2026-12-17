@@ -1,6 +1,6 @@
 # Hợp đồng API của LLM Service
 
-**Phiên bản hợp đồng:** 1.0 (không đổi) · **Trạng thái:** LLM-06.2 triển khai trên nhánh, chờ nghiệm thu và phê duyệt kích hoạt · **Phạm vi:** REST/JSON giữa Web Backend và LLM Service
+**Phiên bản hợp đồng:** 1.0 (không đổi) · **Trạng thái:** LLM-06 hoàn thành triển khai và đánh giá V4, chờ xác minh tích hợp và phê duyệt kích hoạt · **Phạm vi:** REST/JSON giữa Web Backend và LLM Service
 
 ## Mục lục
 
@@ -104,7 +104,7 @@ Token phải được cấp từ secret store/environment của deployment, so s
 Web Backend sở hữu lifecycle, retry và deduplication của job. LLM Service không giữ trạng thái giữa các request.
 
 - Deployment phải cấu hình `provider_timeout_seconds` và `request_timeout_seconds`. Request budget bao gồm mọi call của các group được yêu cầu. LLM Service không tự retry, repair hoặc fallback.
-- Giá trị khởi đầu đề xuất, chưa phải SLA được phê duyệt: provider call tối đa 60 giây; toàn request tối đa 180 giây; HTTP client của Web chờ ít nhất 190 giây. Xác nhận giới hạn với Backend, gateway và job deadlines trong LLM-06.3.
+- Mặc định trên nhánh là 60 giây mỗi provider call, 180 giây cho toàn request và 190 giây cho App client. Còn căn chỉnh deadline của các service triển khai, gateway và worker trước nghiệm thu tích hợp. [Cấu hình đánh giá và bàn giao](../llm-06/report/llm-06.3.3.md#backend-handoff)
 - Khi budget hết, trả `504 PROVIDER_TIMEOUT` hoặc `504 REQUEST_TIMEOUT`; không trả extraction một phần dưới dạng thành công.
 - Khi provider rate-limit, ánh xạ thành `503 PROVIDER_RATE_LIMIT`, kèm `Retry-After` nếu provider có thông tin an toàn để chuyển tiếp.
 - Web chỉ retry lỗi transient được đánh dấu `retryable: true`, dùng exponential backoff có jitter, giới hạn theo job policy và tôn trọng `Retry-After`. Không retry lỗi input, version, payload hoặc lỗi output được đánh dấu non-retryable.
@@ -278,7 +278,7 @@ Ví dụ:
 ### 5.2 Action Items
 
 
-**Định nghĩa:** Công việc cụ thể có deliverable, được cam kết và còn cần thực hiện khi cuộc họp kết thúc. Giữ điều kiện trọng yếu của cam kết. Loại đề xuất, phát biểu chỉ nêu dependency và công việc đã hoàn thành hoặc hủy khỏi pending actions. Chỉ đưa thành Action Item khi có bằng chứng cho task. Nếu task rõ nhưng owner chưa xác định, trả `owner: null` và `needs_review: true`; không coi đó là task đã phân công. Giữ null cho owner chưa được xác nhận.
+**Định nghĩa:** Công việc cụ thể có deliverable, được cam kết và còn cần thực hiện khi cuộc họp kết thúc. Giữ điều kiện trọng yếu của cam kết. Loại đề xuất, phát biểu chỉ nêu dependency và công việc đã hoàn thành hoặc hủy khỏi pending actions. Chỉ đưa thành Action Item khi có bằng chứng cho task. Nếu task rõ nhưng owner chưa xác định, trả `owner: null` và `needs_review: true`; không coi đó là task đã phân công. Runtime giữ owner đã trích xuất và chỉ dùng participant mapping đã xác nhận khi owner vắng mặt. Cần human review để kiểm tra owner đã trích xuất với nguồn.
 
 | Field | Type | Bắt buộc | Quy tắc |
 |---|---|---:|---|

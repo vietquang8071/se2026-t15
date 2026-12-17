@@ -8,7 +8,7 @@
 | Repository | `vietquang8071/se2026-t15` |
 | Working branch | `feature/llm-05-evaluation-framework` |
 | Milestone | LLM-06 — Final LLM Service MVP milestone |
-| Status | Design decisions agreed; runtime implementation and acceptance pending |
+| Status | Feature development and V4 evaluation complete. Backend integration and production activation pending. See the [roadmap](llm-06-implementation-roadmap.md). |
 | Public API | Contract v1 (`1.0`), controlled revision |
 | Historical baseline | `llm-05-experimental-baseline` |
 | Baseline commit | `706a20962722c93841605118fc149d724872817f` |
@@ -106,7 +106,7 @@ Tách Action Items riêng vì đây là module có temporal extraction và nhi�
 
 Reuse OpenRouter adapter, prompt registry/renderer, strict typed output parsing, configuration và provider failure mapping. Version prompts/candidate schemas/runtime identity đúng với hành vi mới; không tái sử dụng version cũ để mô tả một pipeline khác.
 
-Hai groups độc lập, ưu tiên parallel nếu phù hợp với provider concurrency, rate limits, cancellation và total request deadline; scheduling cuối cùng thuộc LLM-06.2. Không xây dựng scheduler hoặc runtime selector mới chỉ để hỗ trợ nhiều chiến lược. Nếu một required group thất bại, không trả partial success; hủy hoặc kết thúc work còn lại an toàn theo cơ chế thực thi hiện có.
+Hai groups độc lập, ưu tiên parallel nếu phù hợp với provider concurrency, rate limits, cancellation và total request deadline; scheduling cuối cùng thuộc LLM-06.2. Runtime triển khai chạy tuần tự A rồi B, bỏ qua group có mask rỗng. Không xây dựng scheduler hoặc runtime selector mới chỉ để hỗ trợ nhiều chiến lược. Nếu một required group thất bại, không trả partial success; hủy hoặc kết thúc work còn lại an toàn theo cơ chế thực thi hiện có.
 
 Giữ full transcript trong phạm vi hỗ trợ. Nếu vượt capability hoặc budget, fail rõ ràng; không silent truncation, không tự động windowing, không tự tăng budget và gọi lại model trong cùng request. Giữ per-stage timeout, overall deadline, bounded execution, auth, cancellation, sanitized errors và notification isolation.
 
@@ -306,10 +306,10 @@ Application owns display, source navigation, editing, saving and exporting. LLM-
 [Đặc tả Evaluation Readiness](llm-06-evaluation-readiness.md) quyết định phạm vi và quy trình LLM-06.3. Live evaluation dùng V4 với 20 cuộc họp synthetic, 21 request variants và 42 generation calls dự kiến. Báo cáo riêng biến thể tiếng Anh của MEDIUM-03. Giữ các historical regression chạy offline, gồm N09 Action. N09 Follow-up và X13 tiếp tục thuộc phạm vi deferred.
 
 - **LLM-06.3.1.** Kiểm tra integrity, preflight offline, chạy scripted qua extraction service, lưu record từng case và tạo review/report offline. Khóa gold theo xác nhận đã review của project lead.
-- **LLM-06.3.2.** Sau khi được cấp quyền, xác nhận model, route, giá, context và tham số OpenRouter. Chạy V4 subset để tinh chỉnh. Cấu hình ban đầu dùng DeepSeek V4.1 Flash, 16384 output tokens mỗi group, 180 giây mỗi provider call và 300 giây mỗi extraction.
+- **LLM-06.3.2.** Sau khi được cấp quyền, xác nhận model, route, giá, context và tham số OpenRouter. Chạy V4 subset để tinh chỉnh. Cấu hình chuẩn bị ban đầu dùng DeepSeek V4.1 Flash, 16384 output tokens mỗi group, 180 giây mỗi provider call và 300 giây mỗi extraction.
 - **LLM-06.3.3.** Khóa runtime, prompts, model/config, dataset, gold, rubric và plan trước khi chạy V4 theo quyền riêng. Hoàn thành human review, báo cáo và milestone regression, sau đó bàn giao Backend.
 
-Evaluator báo cáo metric, mẫu số, lỗi và completeness. Dùng semantic matching một-một, một reviewer và adjudication có chọn lọc. Giữ kiểm tra contract, identity, source, timestamp, module mask, generation count và temporal invariants. Báo cáo trường hợp thất bại, chưa chạy và thiếu review. V4 là benchmark synthetic đã biết. Quyết định rollout thuộc nhóm dự án và cần phê duyệt riêng.
+Evaluator báo cáo metric, mẫu số, lỗi và completeness. Dùng semantic matching một-một, một reviewer và adjudication có chọn lọc. Giữ kiểm tra contract, identity, source, timestamp, module mask, generation count và temporal invariants. Báo cáo trường hợp thất bại, chưa chạy và thiếu review. V4 là benchmark synthetic đã biết. [Báo cáo LLM-06.3.3](report/llm-06.3.3.md) ghi kết quả và cấu hình cuối. Quyết định rollout thuộc nhóm dự án và cần phê duyệt riêng.
 
 ## 10. D07 — Code Retention & Roadmap
 

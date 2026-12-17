@@ -2,7 +2,7 @@
 
 **Project:** SE2026-T15 — Meeting Minutes Assistant  
 **Branch:** `feature/llm-05-evaluation-framework`  
-**Status:** Design approved; implementation pending  
+**Status:** Approved evaluation specification. [Readiness implementation](report/llm-06.3.1.md) and [final V4 evaluation](report/llm-06.3.3.md) are complete.
 **Scope:** Evaluation readiness only
 
 ## 1. Objective
@@ -48,7 +48,9 @@ Extend `evaluation/four_module_runner.py` rather than building a separate evalua
 
 The following are initial evaluation settings, configurable through the existing settings and `.env` mechanism.
 
-| Setting | Approved value |
+These settings record the approved readiness starting point. The [final V4 freeze](report/llm-06.3.3.md#backend-handoff) records the effective settings used for the measured results.
+
+| Setting | Approved starting value |
 |---|---|
 | Provider | OpenRouter |
 | Model | `deepseek/deepseek-v4.1-flash-1017` |

@@ -9,6 +9,8 @@ python -m evaluation.four_module_runner validate-dataset
 
 ## Grouped 1+3 V4 evaluation
 
+The [final LLM-06.3.3 report](../../../docs/llm-06/report/llm-06.3.3.md) records the finalized results, frozen provider configuration and run retention details.
+
 Run from `apps/llm-service`. Repeat `--case` for multiple variants or omit it for all variants.
 
 ```bash

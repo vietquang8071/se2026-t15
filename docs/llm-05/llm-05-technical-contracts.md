@@ -1,11 +1,13 @@
 # LLM-05 — Technical Contracts (Four-Module Integrated Specification)
 
+> **Historical LLM-05 baseline.** Feature development completed as an experimental baseline. See the [B07.2 implementation report](reports/llm-05-b07-2-implementation-report.md) and tag `llm-05-experimental-baseline`. The approvals, task criteria, runtime profiles and configurations below describe LLM-05 at their recorded revisions. See the [LLM-06 roadmap](../llm-06/llm-06-implementation-roadmap.md) for current runtime, evaluation and integration status.
+
 **Project:** SE2026-T15 — Meeting Minutes Assistant  
 **Repository:** `vietquang8071/se2026-t15`  
 **Task:** LLM-05.1A — Lock Technical Contracts  
 **Original approval date:** 2026-12-09 · **Scope revision:** 2026-12-10 (B1/B2; B3 authorized)  
 **Reviewed baseline:** `develop` @ `26d56f33382581996c8b198f7b1b53ebc5e9aec1` (PR #45)  
-**Status:** Four-module technical contracts (B3; B5 consistency revision); original 73 TC/24 CR approvals retained; Phase B merged via PR #48 (`412d8c9`); implementation and acceptance evidence not obtained.
+**Recorded approval status:** Four-module technical contracts (B3; B5 consistency revision); original 73 TC/24 CR approvals retained; Phase B merged via PR #48 (`412d8c9`); implementation and acceptance evidence not obtained.
 
 This revises the [original integrated six-module specification](https://github.com/vietquang8071/se2026-t15/blob/d276269905d0201ce9aca3d9356d670dd9d36ba5/docs/llm-05/llm-05-technical-contracts.md). [Product scope PR #47](https://github.com/vietquang8071/se2026-t15/pull/47), [Overview v11 / B2–B5](llm-05-overview.md) and B1-01–12 govern active scope. Preserve Public Contract v1, Temporal Policy v2 (R01–R18), unaffected TC/CR/FTCR safeguards, T01–T12, G01–G11, applicable numeric thresholds and workload. [B4–B5 Roadmap](llm-05-implementation-roadmap.md) aligns tasks/dependencies; B5 reconciles three documents; Phase B merged via PR #48 (`412d8c9`); separate implementation authorization required. If exact contracts require substantive new decisions, stop and seek approval; §11.4 remains.
 

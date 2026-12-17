@@ -6,7 +6,7 @@ LLM Service là dịch vụ Python/FastAPI trong dự án **SE2026-T15 — Meeti
 
 FastAPI dùng Grouped 1+3 trên nhánh này. Group A trích Action Items. Group B trích các module được yêu cầu trong Meeting Summary, Decision Log và Open Issues. Mỗi group nhận transcript đầy đủ và meeting context. Service từ chối yêu cầu Follow-up/Timeline ở preflight. Contract v1 giữ sáu slot.
 
-Python kiểm tra candidate, chuẩn hóa nguồn, loại mục không dùng được và bản trùng chính xác, gắn cảnh báo và tính deadline đủ điều kiện. `completed` là bản nháp hợp lệ và `processing.evidence_prompt_version` là `null`. Người dùng review và hoàn thiện biên bản. Nghiệm thu và phê duyệt kích hoạt bốn module thuộc LLM-06.3. [Kiến trúc](../../docs/llm/llm-service-architecture.md) · [Contract v1](../../docs/llm/llm-service-contract.md)
+Python kiểm tra candidate, chuẩn hóa nguồn, loại mục không dùng được và bản trùng chính xác, gắn cảnh báo và tính deadline đủ điều kiện. `completed` là bản nháp hợp lệ và `processing.evidence_prompt_version` là `null`. Người dùng review và hoàn thiện biên bản. Đánh giá V4 đã hoàn tất. Xác minh tích hợp Backend và phê duyệt kích hoạt bốn module vẫn đang chờ. [Roadmap LLM-06](../../docs/llm-06/llm-06-implementation-roadmap.md#tích-hợp-và-production) [Kiến trúc](../../docs/llm/llm-service-architecture.md) · [Contract v1](../../docs/llm/llm-service-contract.md)
 
 ## 2. Yêu cầu môi trường
 
@@ -67,12 +67,13 @@ Các tên và giá trị mặc định chính trong `Settings`/`.env.example`:
 | `LLM_SERVICE_REQUEST_TIMEOUT_SECONDS` | `180` | Timeout tổng cho extraction HTTP request |
 | `LLM_SERVICE_PROVIDER_TIMEOUT_SECONDS` | `60` | Timeout cho mỗi lần gọi provider |
 | `OPENROUTER_BASE_URL` | `https://openrouter.ai/api/v1` | Base URL của gateway |
+| `OPENROUTER_STRUCTURED_OUTPUT_MODE` | `json_object` | Chế độ output. Hỗ trợ `json_object`, `json_schema` và `text`. |
 | `OPENROUTER_TEMPERATURE` | `0` | Tham số sinh |
 | `OPENROUTER_REQUIRE_PARAMETERS` | `true` | Yêu cầu route hỗ trợ các tham số gửi đi |
 
 Giới hạn context dùng số byte UTF-8 của message đã serialize cộng allowance cho framing làm ước lượng thận trọng cho đầu vào. Ước lượng có thể từ chối sớm hơn tokenizer của model. Khi vượt giới hạn, API trả `413 TRANSCRIPT_TOO_LONG` trước generation.
 
-`.env.example` đặt `LLM_SERVICE_HOST=127.0.0.1`; nếu không đặt biến này, giá trị mặc định trong `Settings` là `0.0.0.0`. Giá model/config có thể khác giữa môi trường; model DeepSeek trong benchmark không thay đổi mặc định được khai báo trong repository.
+`.env.example` đặt `LLM_SERVICE_HOST=127.0.0.1`; nếu không đặt biến này, giá trị mặc định trong `Settings` là `0.0.0.0`. Cấu hình benchmark đóng băng, route quan sát, budget và timeout nằm trong [báo cáo cuối V4](../../docs/llm-06/report/llm-06.3.3.md#backend-handoff). Các giá trị trong bảng là mặc định local của repository.
 
 Không commit file `.env` chứa thông tin bí mật lên GitHub.
 

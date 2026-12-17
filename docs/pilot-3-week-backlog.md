@@ -30,10 +30,10 @@ Mỗi checkbox task chỉ được đánh dấu sau khi đạt tiêu chí nghi�
 | LLM-02 | Đã hoàn thành | FastAPI Runtime |
 | LLM-03 | Đã hoàn thành, có evaluation ban đầu | Provider Integration, Meeting Summary và Action Items |
 | LLM-04 | Baseline đã nghiệm thu theo phạm vi áp dụng | Temporal Resolution |
-| LLM-05 | Baseline thử nghiệm | Giữ framework evaluation, báo cáo và tag `llm-05-experimental-baseline` |
-| LLM-06.1 | Bản sửa đổi tài liệu | Architecture & Contract Revision |
-| LLM-06.2 | Sau LLM-06.1 | Simplified Pipeline Implementation |
-| LLM-06.3 | Sau LLM-06.2 | Evaluation & Final Acceptance |
+| LLM-05 | Hoàn thành phát triển baseline thử nghiệm | Giữ framework evaluation, báo cáo và tag `llm-05-experimental-baseline` |
+| LLM-06.1 | Hoàn thành | Architecture & Contract Revision |
+| LLM-06.2 | Hoàn thành | Simplified Pipeline Implementation |
+| LLM-06.3 | Hoàn thành | Evaluation & Final Acceptance |
 
 ### Tuần 1 — LLM-04 và bàn giao tích hợp
 
@@ -46,9 +46,9 @@ Mỗi checkbox task chỉ được đánh dấu sau khi đạt tiêu chí nghi�
 
 ### LLM-06 — MVP của LLM Service
 
-- [ ] **LLM-06.1 — Architecture & Contract Revision.** Đồng bộ kiến trúc Grouped 1+3 và [Contract v1](llm/llm-service-contract.md) theo D01–D07. Ghi rõ semantics của bản nháp, `[]` và `null`, review flags, temporal eligibility và key bắt buộc `processing.evidence_prompt_version` có thể null.
-- [ ] **LLM-06.2 — Simplified Pipeline Implementation.** Group A trích Action Items, Group B trích các module được yêu cầu trong Summary, Decisions và Open Issues. Hai group độc lập, mỗi group chạy tối đa một generation. Python chuẩn hóa nguồn, bỏ artifact không còn nội dung hoặc nguồn hợp lệ, loại bản trùng chính xác, tính deadline đủ điều kiện và dựng response. Danh sách rỗng sau cleanup vẫn hợp lệ. Lỗi kỹ thuật khiến service không thể dựng response hợp lệ trả error envelope. Kiểm tra offline và bàn giao fixtures bốn module cho Backend, gồm draft, danh sách rỗng, review, metadata nullable và lỗi.
-- [ ] **LLM-06.3 — Evaluation & Final Acceptance.** Dùng framework LLM-05 để chạy offline regression và đánh giá theo D06. Live evaluation cần phê duyệt riêng. Bàn giao cấu hình và bằng chứng về contract, source/revision, temporal, chất lượng và tích hợp. Kích hoạt bốn module sau khi đạt các tiêu chí nghiệm thu và có phê duyệt riêng.
+- [x] **LLM-06.1 — Architecture & Contract Revision.** Đồng bộ kiến trúc Grouped 1+3 và [Contract v1](llm/llm-service-contract.md) theo D01–D07. Ghi rõ semantics của bản nháp, `[]` và `null`, review flags, temporal eligibility và key bắt buộc `processing.evidence_prompt_version` có thể null.
+- [x] **LLM-06.2 — Simplified Pipeline Implementation.** Group A trích Action Items, Group B trích các module được yêu cầu trong Summary, Decisions và Open Issues. Hai group độc lập, mỗi group chạy tối đa một generation. Python chuẩn hóa nguồn, bỏ artifact không còn nội dung hoặc nguồn hợp lệ, loại bản trùng chính xác, tính deadline đủ điều kiện và dựng response. Danh sách rỗng sau cleanup vẫn hợp lệ. Lỗi kỹ thuật khiến service không thể dựng response hợp lệ trả error envelope. Kiểm tra offline và bàn giao fixtures bốn module cho Backend, gồm draft, danh sách rỗng, review, metadata nullable và lỗi.
+- [x] **LLM-06.3 — Evaluation & Final Acceptance.** Đã hoàn tất V4 và offline regression. [Báo cáo cuối](llm-06/report/llm-06.3.3.md) ghi kết quả và cấu hình bàn giao. Còn xác nhận tương thích Backend, căn chỉnh timeout và nghiệm thu end-to-end trên staging.
 - [ ] **Checkpoint LLM Staging Readiness · Tuần 2.** Cần API hai module LLM-03 và checkpoint bàn giao LLM → App; đây là checkpoint hai module, có thể thực hiện trước LLM-06.3. Nghiệm thu khi LLM Service chạy trên staging và Backend truy cập được `POST /v1/extractions`; Bearer Token, OpenRouter API Key, model và prompt version được cấu hình đúng; extraction thật thành công với Summary và Action Items; `ExtractionResponse` tuân thủ Contract v1, source references thuộc đúng transcript revision và timestamps khớp segment; timeout, error mapping và cờ `retryable` hoạt động đúng. Lưu bằng chứng kiểm tra và bàn giao cấu hình tích hợp cho Backend, không ghi secrets vào repository. Chỉ đánh dấu sau khi có bằng chứng thực tế.
 
 ### Post-MVP — LLM-07–09
@@ -88,7 +88,7 @@ Nhóm này phụ trách Next.js, NestJS App API và PostgreSQL của ứng dụn
   Đã triển khai và kiểm tra offline start/retry đồng thời, restart và mất phản hồi upstream. [Bằng chứng và lệnh kiểm tra](app-audio-integration.md).
 - [ ] **APP-07 · API — Lưu và chuẩn hóa transcript.** Cần `APP-06`, `AUD-01`, checkpoint bàn giao LLM → App. Lưu revision ổn định, giữ ID/mốc segment, map speaker, `anchor_date` và timezone sang request LLM v1. Mặc định dùng `Asia/Ho_Chi_Minh` và đầu ra tiếng Việt.
   Đã triển khai và kiểm tra offline import tự động, revision pin, request identity, no-speech và mapping Contract v1. Bắt buộc base revision khi sửa (#58). Nghiệm thu staging còn mở. [Handoff APP-07](app-07-handoff.md).
-- [ ] **APP-08 · API — Gọi LLM và lưu biên bản.** Cần `APP-07`, checkpoint bàn giao LLM → App; cần checkpoint LLM Staging Readiness để nghiệm thu tích hợp thật trên staging. Có thể phát triển với fixture trước checkpoint staging. Giai đoạn đầu yêu cầu Summary và Action Items với TEMPORAL mặc định. PR #50–52 có FOUR_MODULE qua explicit test/development composition, thuộc baseline thử nghiệm. Thiết kế request selection, validation và persistence cho cả bốn module bằng Contract v1 fixtures; sau nghiệm thu LLM-06.3 và phê duyệt kích hoạt riêng yêu cầu đủ bốn module, hai slots deferred phải `null` khi không yêu cầu. Nghiệm thu APP-08 đủ bốn module trên staging sau activation. Kiểm tra response theo revision, giữ `request_id` cho cùng logical job qua retry và chống ghi trùng. Transcript vẫn đọc được nếu extraction lỗi.
+- [ ] **APP-08 · API — Gọi LLM và lưu biên bản.** Cần `APP-07`, checkpoint bàn giao LLM → App; cần checkpoint LLM Staging Readiness để nghiệm thu tích hợp thật trên staging. Có thể phát triển với fixture trước checkpoint staging. Giai đoạn đầu yêu cầu Summary và Action Items với cấu hình request mặc định của App. PR #50–52 có FOUR_MODULE qua explicit test/development composition, thuộc baseline thử nghiệm. Thiết kế request selection, validation và persistence cho cả bốn module bằng Contract v1 fixtures; sau nghiệm thu LLM-06.3 và phê duyệt kích hoạt riêng yêu cầu đủ bốn module, hai slots deferred phải `null` khi không yêu cầu. Nghiệm thu APP-08 đủ bốn module trên staging sau activation. Kiểm tra response theo revision, giữ `request_id` cho cùng logical job qua retry và chống ghi trùng. Transcript vẫn đọc được nếu extraction lỗi.
   Đã triển khai worker PostgreSQL, retry, xác minh Contract v1 và lưu biên bản theo revision. Đã xác minh offline TEMPORAL và fixture bốn module. Nghiệm thu staging còn mở. [Handoff APP-08](app-08-handoff.md).
 - [ ] **APP-09 · API — Bảo vệ playback theo chủ sở hữu.** Cần `APP-05`, `AUD-01`. Proxy media nguồn và `Range`. Tài khoản khác nhận `404` ngay cả khi biết URL.
   Đã triển khai và kiểm tra offline byte range, quyền sở hữu và hết hạn. AUD-01 đã bàn giao qua PR #53. Còn nghiệm thu staging. [Bằng chứng và lệnh kiểm tra](app-audio-integration.md).
@@ -105,7 +105,7 @@ Nhóm này phụ trách Next.js, NestJS App API và PostgreSQL của ứng dụn
 ## Checklist nghiệm thu theo tuần
 
 - [ ] **Cuối tuần 1 — Application:** Hai tài khoản tự đăng ký, tạo phiên và mở lại sau đăng nhập hoặc reload. Danh sách phiên tách biệt theo tài khoản. **LLM Service:** checkpoint Contract v1/fixture/mapping được bàn giao; ghi nhận bằng chứng LLM-04 và kết quả remediation v2 theo xác nhận của Quang.
-- [ ] **Cuối tuần 2 — Application:** Sau khi checkpoint LLM Staging Readiness đạt, một file họp tiếng Việt tổng hợp chạy qua Audio và LLM thật trên staging với Summary/Action Items. Biên bản còn sau reload và bấm nguồn tua tới đoạn transcript tương ứng. **LLM Service:** lưu bằng chứng staging và bàn giao cấu hình Backend cho checkpoint hai module. Nghiệm thu bốn module theo LLM-06.3 và chỉ kích hoạt sau khi đạt D06 và có phê duyệt riêng.
+- [ ] **Cuối tuần 2 — Application:** Sau khi checkpoint LLM Staging Readiness đạt, một file họp tiếng Việt tổng hợp chạy qua Audio và LLM thật trên staging với Summary/Action Items. Biên bản còn sau reload và bấm nguồn tua tới đoạn transcript tương ứng. **LLM Service:** lưu bằng chứng staging và bàn giao cấu hình Backend cho checkpoint hai module. Nghiệm thu bốn module theo LLM-06.3 và chỉ kích hoạt sau khi xác minh tích hợp staging và có phê duyệt riêng.
 - [ ] **Cuối tuần 3 — Tìm kiếm:** Có ít nhất ba phiên với từ khóa trùng nhau. Tìm có dấu/không dấu, lọc ngày, phân trang và mở đúng đoạn khớp trên mobile/tablet.
 - [ ] **Cuối tuần 3 — Bảo vệ dữ liệu:** Tài khoản khác không thấy phiên hoặc đoạn trích trong search. Truy cập trực tiếp phiên, media và export nếu đã bật nhận `404`. Session đã đăng xuất không dùng lại được.
 - [ ] **Cuối tuần 3 — Khôi phục và hết hạn:** Kiểm tra retry, restart, chống ghi trùng và hết hạn. Biên bản vẫn mở được sau khi audio/transcript hết hạn.

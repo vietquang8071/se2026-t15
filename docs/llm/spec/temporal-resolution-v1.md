@@ -361,7 +361,7 @@ full-match và semantic gate vẫn cần thiết. Public Contract v1 không đ�
 
 ## Foundation LLM-04.3A (lịch sử triển khai)
 
-Candidate-v2, claim-specific evidence, evidence-v1.4 và verified context được nối với shared grammar, semantic eligibility và resolver trong LLM-04.3B. Default factory dùng `TEMPORAL_PROFILE` với Temporal Policy v2; legacy profile vẫn có tests riêng. LLM-04.3 đã merge qua PR #40 và LLM-04.4 đã merge qua PR #41 (`68c6b25`). Kết quả benchmark v1 và remediation v2 được phân biệt trong trạng thái đầu tài liệu.
+Candidate-v2, claim-specific evidence, evidence-v1.4 và verified context được nối với shared grammar, semantic eligibility và resolver trong LLM-04.3B. Tại baseline LLM-04, default factory dùng `TEMPORAL_PROFILE` với Temporal Policy v2; legacy profile vẫn có tests riêng. LLM-04.3 đã merge qua PR #40 và LLM-04.4 đã merge qua PR #41 (`68c6b25`). Kết quả benchmark v1 và remediation v2 được phân biệt trong trạng thái đầu tài liệu.
 
 ### Orientation eligibility D12–D15 (LLM-04.4)
 

@@ -302,8 +302,7 @@ và số giây theo file nguồn, bao gồm offset MP4 đã được Audio tính
 
 APP-07 chuẩn bị request và APP-08 gửi request đến `POST /v1/extractions` theo
 [LLM Contract v1](llm/llm-service-contract.md), với timezone mặc định
-`Asia/Ho_Chi_Minh` và đầu ra tiếng Việt. TEMPORAL phục vụ Summary và Action
-Items. MVP đầy đủ thêm Decision Log và Open Issues sau activation. Follow-up
+`Asia/Ho_Chi_Minh` và đầu ra tiếng Việt. App mặc định yêu cầu Summary và Action Items từ Grouped 1+3. Tích hợp staging cho Decision Log và Open Issues cùng phê duyệt kích hoạt vẫn đang chờ. Follow-up
 Items và Timeline Events là Post-MVP, giữ slot `null` khi không yêu cầu. App
 kiểm tra revision/evidence, dedupe theo meeting, revision, module set và
 extraction config, giữ `request_id` qua retry của cùng logical job. Kiểm tra

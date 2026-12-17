@@ -22,7 +22,7 @@ See the [audio service setup](apps/audio/README.md),
 - `apps/web`: Next.js App Router frontend.
 - `apps/api`: NestJS API with pilot sessions, owned meetings, Audio upload and transcription job control, protected media, immutable transcript revisions, and `GET /health`.
 - `apps/audio`: Independent NestJS audio API and worker with its own Prisma schema.
-- `apps/llm-service`: Independent FastAPI extraction with OpenRouter integration. The default TEMPORAL profile serves Summary and Action Items. The explicitly composed FOUR_MODULE pipeline adds Decision Log and Open Issues and requires separate activation. Follow-up Items and Timeline Events are Post-MVP and retain their Contract v1 slots.
+- `apps/llm-service`: Independent FastAPI extraction with OpenRouter integration. Grouped 1+3 supports Summary, Action Items, Decision Log and Open Issues. The App requests Summary and Action Items by default. Four-module staging integration and production activation are pending. [LLM-06 roadmap](docs/llm-06/llm-06-implementation-roadmap.md) Follow-up Items and Timeline Events are Post-MVP and retain their Contract v1 slots.
 - `packages/database`: Prisma schema, PostgreSQL adapter, and shared client factory.
 - `docker-compose.yml`: local PostgreSQL service and persistent volume.
 - `docs/`: product description and feature breakdown.

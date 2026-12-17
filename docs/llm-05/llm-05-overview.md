@@ -1,5 +1,7 @@
 # LLM-05 — Four-Module Extraction: Summary, Actions, Decisions & Open Issues
 
+> **Historical LLM-05 baseline.** Feature development completed as an experimental baseline. See the [B07.2 implementation report](reports/llm-05-b07-2-implementation-report.md) and tag `llm-05-experimental-baseline`. The approvals, task criteria, runtime profiles and configurations below describe LLM-05 at their recorded revisions. See the [LLM-06 roadmap](../llm-06/llm-06-implementation-roadmap.md) for current runtime, evaluation and integration status.
+
 **Project:** SE2026-T15 — Meeting Minutes Assistant  
 **Component:** LLM Service  
 **Task ID:** LLM-05  
@@ -7,7 +9,7 @@
 **Roadmap Mapping:** P07-01–03, P07-05–06; P07-04 deferred Post-MVP  
 **Dependencies:** LLM-01, LLM-02, LLM-03, LLM-04 (shared temporal integration)  
 **Document revision:** v11 (B2; B5 consistency revision)  
-**Status:** Four-module Design Revision — B1 approved; B2–B5 document work complete; Phase B merged via PR #48 (`412d8c9`); implementation authorization pending\
+**Recorded approval status:** Four-module Design Revision — B1 approved; B2–B5 document work complete; Phase B merged via PR #48 (`412d8c9`); implementation authorization pending\
 **Design baseline:** `develop` @ `4e605d53da66b6dce8effdeee885fe377e308c21`  
 **Final review repository snapshot:** `develop` @ `844894e7c48fb900fc271f41a9af4678a7fbe81e` (HEAD tại lần Final Consistency Review, không phải xác nhận HEAD mới nhất tại lần cập nhật tài liệu)  
 **Decision record date:** 2026-12-09 (historical); scope revision approved 2026-12-10

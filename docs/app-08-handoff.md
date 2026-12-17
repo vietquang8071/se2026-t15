@@ -44,9 +44,7 @@ job FK limits APP-08 to one initial execution per processing job. A second
 unique index covers meeting ID, pinned revision ID, and a canonical key
 of contract version, language and sorted module set. The separately stored
 ordered module mask preserves exact request and response order.
-The App pilots with Vietnamese TEMPORAL Summary and Actions. Four-module
-fixtures use explicit test-only composition. No environment or public API
-selects FOUR_MODULE.
+The App defaults to Vietnamese Summary and Actions. Grouped 1+3 also supports Decisions and Open Issues. The [LLM-06 roadmap](llm-06/llm-06-implementation-roadmap.md#tích-hợp-và-production) tracks four-module staging and activation.
 
 The execution snapshots contract version, ordered module mask, output
 language and revision ID. The immutable processing job FK provides the
@@ -179,8 +177,8 @@ unrequested null slots. APP-10 owns rendering and source navigation.
 
 All tests use disposable PostgreSQL and synthetic HTTP services. Staging
 still needs the authorized internal URL/token, effective request/ingress
-timeouts and provider capacity checks. FOUR_MODULE needs its independent
-activation gates. Hosted CI has not been verified for this branch.
+timeouts and provider capacity checks. Four-module rollout needs staging compatibility evidence and separate
+activation approval. Hosted CI has not been verified for this branch.
 
 | Command | Exit | Results |
 | --- | ---: | --- |

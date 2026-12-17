@@ -1,6 +1,8 @@
 # LLM-05 Evaluation Protocol — V1
 
-**Status:** Supplemental development protocol approved by the project owner on 2026-12-12.  
+> **Historical LLM-05 baseline.** Feature development completed as an experimental baseline. See the [B07.2 implementation report](reports/llm-05-b07-2-implementation-report.md) and tag `llm-05-experimental-baseline`. The approvals, task criteria, runtime profiles and configurations below describe LLM-05 at their recorded revisions. See the [LLM-06 roadmap](../llm-06/llm-06-implementation-roadmap.md) for current runtime, evaluation and integration status.
+
+**Recorded approval status:** Supplemental development protocol approved by the project owner on 2026-12-12.
 **Scope:** LLM-05.4, FOUR_MODULE evaluation on dataset package V4.  
 **Authorization:** Protocol approval only. Implementation, live inference, spending, final D15 acceptance and production activation require separate authorization.
 
