@@ -74,16 +74,19 @@ def _structured_output_diagnostic(group, stage, error):
 
 
 class Script:
-    def __init__(self, outputs, stages):
+    def __init__(self, outputs, stages, capture_failed_output=False):
         self.stages = stages
         self.outputs = iter(outputs)
         self.calls = []
+        self.capture_failed_output = capture_failed_output
+        self.generated_outputs = {}
 
     async def generate(self, request):
         started = monotonic()
         output = next(self.outputs, None)
+        stage = self.stages[len(self.calls)]
         self.calls.append({
-            "stage": self.stages[len(self.calls)],
+            "stage": stage,
             "seconds": monotonic() - started,
             "stage_completed": output is not None and output.finish_reason == "stop",
             "finish_category": output.finish_reason if output else None,
@@ -92,6 +95,8 @@ class Script:
         })
         if output is None:
             raise ProviderTimeoutError
+        if self.capture_failed_output:
+            self.generated_outputs[stage] = output.content
         return output
 
 
@@ -106,8 +111,10 @@ def positive_decimal(value):
 
 
 class LiveBudget:
-    def __init__(self, plan):
+    def __init__(self, plan, capture_failed_output=False):
         self.plan = plan
+        self.capture_failed_output = capture_failed_output
+        self.generated_outputs = {}
         self.spent = Decimal(0)
         self.generations = 0
         self.stop = None
@@ -142,6 +149,8 @@ class LiveBudget:
         self.observe(context, cost=result.actual_cost_usd, model=result.model_id,
                      route=result.upstream_route, finish=result.finish_reason,
                      usage=result.usage.model_dump() if result.usage else None)
+        if self.capture_failed_output:
+            self.generated_outputs[context[0]["stage"]] = result.content
         if self.stop:
             raise SafetyStop(self.stop)
 
@@ -253,7 +262,8 @@ def save(path, value):
             os.close(descriptor)
 
 
-async def execute(selected, scripts=None, *, directory=None, settings=None, plan=None, authorized=False, transport_factory=None):
+async def execute(selected, scripts=None, *, directory=None, settings=None, plan=None, authorized=False,
+                  transport_factory=None, capture_failed_output=False):
     settings = (settings or EvaluationSettings()).model_copy(deep=True)
     if plan is None:
         plan = preflight(selected, settings)
@@ -284,7 +294,7 @@ async def execute(selected, scripts=None, *, directory=None, settings=None, plan
                 [item.model_dump(mode="json") for item in outputs])
     if sanitize_report(plan) != plan:
         raise ValueError("Frozen plan contains sensitive-looking metadata.")
-    budget = LiveBudget(plan) if not scripted else None
+    budget = LiveBudget(plan, capture_failed_output) if not scripted else None
     plan_hash = canonical_sha256(plan)
     if directory:
         directory = external(directory)
@@ -302,6 +312,7 @@ async def execute(selected, scripts=None, *, directory=None, settings=None, plan
         response = error = None
         calls = []
         diagnostics = []
+        generated_outputs = {}
         start = monotonic()
         outcome = "not_attempted" if stop else "failed"
         if stop:
@@ -309,11 +320,13 @@ async def execute(selected, scripts=None, *, directory=None, settings=None, plan
         else:
             stages = ["group_" + call["group"] for call in plan["entries"][key]["generations"]]
             if scripted:
-                provider = Script(scripts[key], stages)
+                provider = Script(scripts[key], stages, capture_failed_output)
                 calls = provider.calls
+                generated_outputs = provider.generated_outputs
             else:
                 budget.calls = calls
                 budget.stages = stages
+                budget.generated_outputs = generated_outputs
                 provider = OpenRouterAdapter(
                     settings, transport_factory=transport_factory, before_generate=budget.before,
                     after_generate=budget.success, on_generate_error=budget.failure,
@@ -346,6 +359,14 @@ async def execute(selected, scripts=None, *, directory=None, settings=None, plan
                                   calls=calls, seconds=monotonic() - start if outcome != "not_attempted" else None)
         if diagnostics:
             row["structured_output_diagnostic"] = diagnostics[0]
+            if capture_failed_output:
+                group = diagnostics[0]["group"]
+                failed_outputs = (
+                    dict(generated_outputs) if group is None else
+                    {group: generated_outputs[group]} if group in generated_outputs else {}
+                )
+                if failed_outputs:
+                    row["failed_outputs"] = failed_outputs
         if stop and outcome != "not_attempted":
             entry["safety_stop"] = stop
         entry["record_sha256"] = canonical_sha256(row)
@@ -416,6 +437,10 @@ def main():
         if name == "run":
             command.add_argument("directory", type=Path)
             command.add_argument("--script", type=Path)
+            command.add_argument(
+                "--capture-failed-output", action="store_true",
+                help="Capture raw outputs only for INVALID_STRUCTURED_OUTPUT records.",
+            )
             command.add_argument("--authorize-live", action="store_true")
             command.add_argument("--confirm-account-spending-limit", action="store_true")
     actions.add_parser("prepare-review").add_argument("directory", type=Path)
@@ -452,7 +477,8 @@ def main():
         else:
             scripts = decode(args.script.read_bytes()) if args.script else None
             records = asyncio.run(execute(selected, scripts, directory=args.directory, settings=settings,
-                                          plan=plan, authorized=live))
+                                          plan=plan, authorized=live,
+                                          capture_failed_output=args.capture_failed_output))
             print(json.dumps({key: row["outcome"] for key, row in records.items()}))
             if any(row["entry"].get("safety_stop") or row["outcome"] == "not_attempted"
                    for row in records.values()):

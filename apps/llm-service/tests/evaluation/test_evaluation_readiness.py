@@ -65,6 +65,7 @@ def test_scripted_run_persistence_and_offline_rescoring(inventory, tmp_path, mon
     planned, records = load_run(directory, inventory)
     assert records[first]["outcome"] == "failed"
     assert len(records[first]["calls"]) == 1
+    assert "failed_outputs" not in records[first]
     assert records[second]["outcome"] == "completed"
     assert records[english]["outcome"] == "completed"
     assert report({first: planned[first]}, {first: records[first]}, {})["completeness"] == "COMPLETE"
@@ -149,6 +150,70 @@ def test_structured_output_diagnostics_are_sanitized_and_persisted(inventory, tm
     assert "SENSITIVE-CANDIDATE" not in path.read_text()
 
 
+def test_capture_failed_output_flag_persists_only_the_failing_group(inventory, tmp_path, monkeypatch):
+    key = "EASY-01-grouped"
+    selected = variants(inventory, key)
+    outputs = script(selected[key][0])
+    failed_output = '{"action_items": [}'
+    outputs[0]["content"] = failed_output
+    script_path = tmp_path / "script.json"
+    script_path.write_text(json.dumps({key: outputs}))
+    directory = tmp_path / "captured-run"
+    monkeypatch.setattr("sys.argv", [
+        "runner", "run", str(directory), "--script", str(script_path), "--case", key,
+        "--capture-failed-output",
+    ])
+
+    main()
+
+    record = json.loads((directory / "records" / f"{key}.json").read_text())
+    assert record["failed_outputs"] == {"group_a": failed_output}
+    assert outputs[1]["content"] not in json.dumps(record["failed_outputs"])
+
+
+def test_capture_failed_output_does_not_store_successful_outputs(inventory):
+    key = "EASY-01-grouped"
+    selected = variants(inventory, key)
+    records = asyncio.run(execute(
+        selected, {key: script(selected[key][0])}, capture_failed_output=True,
+    ))
+
+    assert records[key]["outcome"] == "completed"
+    assert "failed_outputs" not in records[key]
+
+
+@pytest.mark.parametrize("failure_stage", ["draft_build", "final_response_validation"])
+def test_capture_failed_output_keeps_all_groups_for_late_validation_failures(
+    inventory, tmp_path, monkeypatch, failure_stage,
+):
+    from app.services.draft import DraftBuilder
+
+    key = "EASY-01-grouped"
+    selected = variants(inventory, key)
+    outputs = script(selected[key][0])
+    if failure_stage == "draft_build":
+        def fail_build(_self, _candidates):
+            raise ValueError("synthetic draft failure")
+        monkeypatch.setattr(DraftBuilder, "build", fail_build)
+    else:
+        monkeypatch.setattr(DraftBuilder, "build", lambda _self, _candidates: {"action_items": [{"task": 1}]})
+    settings = EvaluationSettings(_env_file=None)
+    directory = tmp_path / failure_stage
+    plan = preflight(selected, settings)
+
+    records = asyncio.run(execute(
+        selected, {key: outputs}, directory=directory, settings=settings, plan=plan,
+        capture_failed_output=True,
+    ))
+    record = json.loads((directory / "records" / f"{key}.json").read_text())
+
+    assert record["structured_output_diagnostic"]["stage"] == failure_stage
+    assert records[key]["failed_outputs"] == {
+        "group_a": outputs[0]["content"], "group_b": outputs[1]["content"],
+    }
+    assert record["failed_outputs"] == records[key]["failed_outputs"]
+
+
 @pytest.mark.parametrize(("event", "error", "first_calls"), [
     ("unknown", "UNKNOWN_CHARGE", 1),
     ("model", "UNEXPECTED_MODEL", 1),
@@ -198,7 +263,8 @@ def test_live_controls_with_offline_transport(inventory, tmp_path, event, error,
     with pytest.raises(ValueError, match="authorization"):
         asyncio.run(execute(selected, directory=directory, settings=settings, plan=plan))
     asyncio.run(execute(selected, directory=directory, settings=settings, plan=plan,
-                        authorized=True, transport_factory=lambda: httpx.MockTransport(handle)))
+                        authorized=True, transport_factory=lambda: httpx.MockTransport(handle),
+                        capture_failed_output=event == "group_b"))
     _, records = load_run(directory, inventory)
     assert records[first]["error"] == error
     assert records[first]["response"] is None
@@ -207,6 +273,7 @@ def test_live_controls_with_offline_transport(inventory, tmp_path, event, error,
         diagnostic = records[first]["structured_output_diagnostic"]
         assert diagnostic["group"] == "group_b"
         assert diagnostic["stage"] == "candidate_validation"
+        assert records[first]["failed_outputs"] == {"group_b": "{}"}
     if event in ("known_truncation", "group_b"):
         assert records[second]["outcome"] == "completed"
         assert len(seen) == first_calls + 2
