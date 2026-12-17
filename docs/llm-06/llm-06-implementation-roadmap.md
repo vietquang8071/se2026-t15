@@ -24,8 +24,8 @@ Hoàn thành khi Grouped 1+3 là runtime mục tiêu duy nhất, các boundary c
 Phụ thuộc LLM-06.2 và áp dụng [đặc tả Evaluation Readiness](llm-06-evaluation-readiness.md).
 
 1. **LLM-06.3.1 — Evaluation Readiness.** Kiểm tra integrity của V4 và khóa gold đã review. Dùng runner scripted offline để kiểm tra plan, failure handling, từng record, human review và rescoring. Xem [báo cáo triển khai](report/llm-06.3.1.md).
-2. **LLM-06.3.2 — Development Evaluation.** Xác nhận capability, pricing và account spending limit của OpenRouter trước khi xin quyền chạy. Subset đề xuất gồm hai cuộc họp mỗi độ khó, tổng cộng 12 planned calls. Tinh chỉnh và ghi lại cấu hình hiệu lực.
-3. **LLM-06.3.3 — Final V4 Evaluation.** Freeze runtime, prompts, model/config, dataset/gold, rubric và plan. Xin quyền riêng cho run gồm 20 cuộc họp, 21 variants và 42 planned calls. Hoàn thành review và selective adjudication, báo cáo biến thể tiếng Anh riêng và chạy full milestone regression. Giữ N09 Action, ghi N09 Follow-up và X13 deferred.
+2. **LLM-06.3.2 — Development Evaluation (hoàn thành).** Run `extract-v1.6` hoàn thành 6/6 requests và 12/12 generations. Báo cáo offline đạt `COMPLETE` sau khi người review chấp nhận các đánh giá cần xác nhận. [Báo cáo và cấu hình bàn giao](report/llm-06.3.2.md)
+3. **LLM-06.3.3 — Final V4 Evaluation (milestone tiếp theo, chưa bắt đầu).** Freeze runtime, prompts, model/config, dataset/gold, rubric và plan. Xin quyền riêng cho run gồm 20 cuộc họp, 21 variants và 42 planned calls. Hoàn thành review và selective adjudication, báo cáo biến thể tiếng Anh riêng và chạy full milestone regression. Giữ N09 Action, ghi N09 Follow-up và X13 deferred.
 
 Báo cáo metric, mẫu số, lỗi và mức độ đầy đủ của bằng chứng theo D04. Giữ technical invariants, historical offline coverage và backend retry policy. Bàn giao cấu hình, fixtures và bằng chứng kiểm thử cho Backend. Activation bốn module cần phê duyệt riêng. Product MVP còn phụ thuộc Human Review Level 2 ở App và kiểm tra end-to-end từ audio đến export.
 
