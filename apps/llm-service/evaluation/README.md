@@ -1,72 +1,33 @@
 # LLM Offline Evaluation
 
-This tool validates the immutable synthetic dataset and scores saved `ExtractionResponse` Contract v1 JSON. It does not call HTTP endpoints, OpenRouter, or any model. Offline is the default and works without `LLM_SERVICE_TOKEN` or provider credentials.
+From `apps/llm-service`, validate the retained datasets offline:
 
-Run commands from `apps/llm-service`.
+```bash
+python -m evaluation.runner validate-dataset
+python -m evaluation.four_module_runner validate-dataset
+```
 
-Quang, the project owner, confirmed LLM-04 completion. The [v1 benchmark](../../../docs/llm-04/llm-04.5-temporal-evaluation-report.md) failed strict D19. [Remediation v2](../../../docs/llm-04/llm-04.5D-acceptance-remediation-report.md) met the applicable D19 criteria after approved post-hoc adjudication and offline rescoring of previously observed responses. There was no new independent live evaluation and the live sample contained no date-range cases. N09 Action subcase has historical passing evidence; N09 Follow-up subcase and X13 are deferred to Post-MVP. Preserve the canonical 100-case matrix; no new run or 100/100 claim.
+## Grouped 1+3 V4 evaluation
 
-The [approved four-module D15 design](../../../docs/llm-05/llm-05-overview.md#d15--evaluation-strategy), [TC-10/CR contracts](../../../docs/llm-05/llm-05-technical-contracts.md) and [LLM-05 roadmap](../../../docs/llm-05/llm-05-implementation-roadmap.md#8-llm-054--evaluation-acceptance--activation) were merged in [PR #48](https://github.com/vietquang8071/se2026-t15/pull/48). The versioned schema, loader, rubric, and coverage/freshness validation are implemented in LLM-05.1G. The 28-meeting pilot, scorer and runner remain pending. Current commands below remain historical LLM-03/04 commands; no FOUR_MODULE evaluation command is available yet.
+The [final LLM-06.3.3 report](../../../docs/llm-06/report/llm-06.3.3.md) records the finalized results, frozen provider configuration and run retention details.
 
-### LLM-05.1G versioned foundation and rubric
+Run from `apps/llm-service`. Repeat `--case` for multiple variants or omit it for all variants.
 
-`evaluation.loader.load_versioned_dataset()` dispatches `llm05-dataset-manifest-v1` to the isolated LLM-05 loader and historical manifests to the unchanged LLM-03.7 loader. The four-module records use strict Pydantic models, exact six-slot gold masks, duplicate-key rejection, cross-record references and exact-byte SHA-256 for assets. `CoverageCheck.scope` is either aggregate (`kind`, required nullable `split` and `module`) or field-level (`kind`, `variant_id`, supported `module`, `gold_id`, `field`). A `not_applicable` gold field requires an exact permission in `rubric.json` plus a passing matching field coverage check with a positive minimum and rationale; the gold field keys remain unchanged. A non-null freeze record binds the canonical validated manifest payload with `canonical_sha256`, excluding the entire `freeze_record` key. Independent fixtures in `tests/evaluation/` do not derive labels from production resolvers, verifiers, or predictions. The 28-meeting pilot, scorer and runner are not part of 05.1G.
+```bash
+python -m evaluation.four_module_runner preflight --case EASY-01-grouped
+python -m evaluation.four_module_runner run /tmp/v4-run --case EASY-01-grouped --script /tmp/scripts.json
+python -m evaluation.four_module_runner prepare-review /tmp/v4-run
+python -m evaluation.four_module_runner score /tmp/v4-run
+python -m evaluation.four_module_runner score /tmp/v4-run --output /tmp/v4-rescore
+```
 
-Relative references are confined to the dataset directory, except for explicit `../llm-03.7-evaluation/...` immutable historical assets. Frozen manifests must match the exact approved case, request, probe and generation counts; minimum artifact/field/temporal/probe quotas are checked separately. They must preserve the named DEV scenarios and tags, bind each Combined case one-to-one to a Grouped request with equivalent inputs and semantic gold, and retain original historical transcript/request digests. Loader validity confirms structure and integrity; final acceptance also needs the separately reviewed CR-19 custody ledger and run evidence.
-
-### Rubric and acceptance boundaries
-
-The versioned [llm05-rubric-v1.json](rubrics/llm05-rubric-v1.json) freezes formulas, denominators, applicability, coverage, and approved D15 thresholds. List artifacts use one-to-one module-bound, human-reviewed matching: TP is a matched qualifying gold artifact, FP is an unmatched published artifact, and FN is an undelivered or unmatched qualifying gold artifact. Precision, recall and F1 use the standard TP/FP/FN formulas; micro pools counts across Actions, Decisions and Issues, while macro is the arithmetic mean of all three module F1 values. A zero denominator is null and cannot pass a mandatory gate.
-
-Success-only metrics are diagnostic. End-to-end metrics include every planned expected-success request: failed requests leave their qualifying gold artifacts/facts undelivered; not-attempted requests are incomplete, not observed model failures, and the plan cannot pass. Pending review is incomplete. N/A can be excluded only for an exact rubric permission bound to variant, module, gold artifact and field, with a passing field coverage review.
-
-Summary fact coverage is distinct correctly represented required facts divided by all required facts, counted at most once across overview and topics. Topic coverage is reported separately. Faithfulness uses the mean of completed human scores from 1–5. Optional non-null accuracy and correct-null rate have independent denominators and independent ≥90% gates; overall slot correctness is diagnostic. Missing artifacts fail all applicable slots, including null slots. Temporal component metrics use coherent frozen alternatives and their applicable denominators; mandatory joint correctness includes every mandatory target, including missing predictions. Genuine absence is correct verified empty output divided by gold-empty requested list modules; false absence and strict-absence false rejection are reported separately. Relationship and duplicate precision/recall use curated positive and negative labels; do not manufacture true negatives from all possible pairs. Review completeness uses the independently derived expected review universe; finalized coverage must be 100%, with zero safety violations and pending adjudications.
-
-Apply primary quality and safety thresholds to the 28 primary all-four cases and to the fresh six separately. Historical-original requests, Combined comparisons, subset checks and verifier probes keep separate scopes. Exact D15 thresholds, historical targets, probe targets and the versioned faithfulness anchors are in the rubric JSON; implementation does not change them.
-
-### Coverage plan (not an assembled dataset)
-
-| Item | Approved plan |
-|---|---:|
-| Unique meetings | 28 |
-| Historical / new development / fresh holdout | 16 / 6 / 6 |
-| Full extraction requests | 52 |
-| Standalone verifier probes | 4 |
-| Planned generations | 152 |
-
-The 52 requests comprise 16 historical-original Grouped, 16 historical primary all-four Grouped, 6 new-development primary all-four Grouped, 6 fresh-holdout primary all-four Grouped, 6 paired development Combined comparisons, and 2 subset checks. The four standalone verifier probes are separate from those requests. The six named development scenarios and mandatory coverage dimensions are frozen in the rubric. Fresh holdout requires at least 8 qualifying gold artifacts and at least 2 genuine-empty requested-module instances for each list module, plus applicable field and mandatory temporal denominators. Historical source meetings retain the 10/6 development/holdout split. Deferred artifact gold is excluded; six-key evaluation/public envelopes retain deferred keys null.
-
-| Acceptance target | Approved threshold |
-|---|---:|
-| Primary clean completion | 28/28 |
-| Fresh clean completion, separately | 6/6 |
-| F1 and recall per list module; macro F1 | ≥90% each |
-| Summary required-fact coverage; faithfulness mean | ≥95%; ≥4.5/5 |
-| Applicable non-null accuracy; correct-null rate | ≥90% each |
-| Genuine absence; mandatory temporal correctness | 100% each |
-| Human review coverage; contract/source identity correctness | 100% each |
-| Unsupported claims, fabricated temporal, lifecycle, false absence, unsafe condition removal, semantic duplicates, false merges, unresolved contradiction, pending adjudication, provenance mismatch | 0 |
-
-Historical-original requests retain the approved historical thresholds (16/16 successful, Action F1 100% on source development and holdout, owner/priority and supported temporal targets 18/18, mandatory exact dates 4/4, applicable exact dates 100%, raw exact 90%/87.5%, Summary fact coverage 100%, hallucinations 0). The four verifier probes retain their per-status, verdict, relationship and false-merge thresholds in the rubric. Combined is evaluation-only and separately reviewed; no automatic production fallback.
-
-### Annotation, review, provenance and freeze procedure
-
-1. An annotator reads the immutable transcript and request, records stable gold IDs, evidence segment alternatives, required Summary facts/topics, optional value/null expectations, forbidden artifacts, relationships and Action-only temporal alternatives without seeing model predictions. Every source reference must resolve to the versioned transcript. The annotator records authorship and approval metadata.
-2. An independent reviewer checks completeness, source support, lifecycle, scope/conditions, absence, temporal coherence, module masks and duplicate/relationship labels before any prediction review. Disagreements go to an identified adjudicator with affected IDs, original review digests, selected outcome and rationale; retain original annotations and reviews.
-3. Hash exact bytes for all dataset assets and bind the rubric, requests, transcript and gold through manifest references. Freeze expected outcomes and coverage review before inference. The manifest payload digest uses `canonical_sha256` after strict validation and excludes the complete `freeze_record`; the freeze record separately binds runtime and execution-plan digests. A post-freeze correction requires a new version and retained original evidence.
-4. Human response review is tied to exact response, trace, gold and rubric digests. Derive the expected review universe from saved output and applicable lifecycle/absence assertions; every expected unit must be finalized. Do not use V15 verdicts as human review, gold labels, or a substitute for source grounding.
-
-### CR-19 fresh-holdout custody and access protocol
-
-Keep holdout transcript/request/gold assets in restricted storage. A named holdout custodian controls access; development and tuning identities have no read access. Before freeze, an independent reviewer records the frozen manifest revision, custodian identity, ACL snapshot digest, append-only access-ledger digest and append-only inference-ledger digest for each case, then confirms from those records that there was no development exposure. Record `unseen` only when all evidence supports it; record `exposed` when development exposure is evidenced and `unknown` when evidence is missing or contradictory. Neither exposed nor unknown qualifies as fresh.
-
-The separate `llm05-holdout-freshness-v1` ledger is digest-bound to the frozen manifest. Before eligibility, `validate_holdout_freshness` recomputes the canonical manifest payload digest and rejects stale freeze records; it also requires exact fresh-case coverage and matching revisions. After final inference it requires the first inference timestamp and inference-ledger digest. `unseen` requires an explicit strict-boolean confirmation of no development exposure, plus ACL, access-ledger and inference-ledger digests; `exposed` and `unknown` require consistent non-affirming states. Update the append-only ledger for first inference and subsequent exposure. Access or inference that makes cases available to development invalidates their fresh status. The typed validator enforces evidence consistency; it does not create an ACL, custodian process or ledger storage. No holdout content or unseen claim is included in this repository.
-
-### 05.4A handoff
-
-05.4A must assemble the independently authored 28-case dataset under the restricted holdout procedure, complete every approved coverage review before freeze, resolve remaining CR-14 review/adjudication nested payload precision before accepting those records, bind actual runtime/plan and response provenance, and implement scorer/runner acceptance without changing historical schemas, overlays, thresholds or fingerprints. Live evaluation still requires separate authorization; no G-A/G-B validation here is live acceptance evidence.
-
-Offline plan: 15 supported masks (37 successful fake generations), 48 unsupported masks rejected preflight with zero provider calls; preserve canonical temporal 100 cases and require applicable Action/historical evidence. Separate runtime/generation/evaluation identities (CR-11), per-invocation spending authorization and budget guard (CR-12), review coverage and freshness (CR-19/21), evaluated runtime equivalence (CR-24). Initial settings remain D13/TC-10.9 (A/B output 8192 each, V15 12288; provider 90s, service 300s, evaluation client 330s; temperature 0). Unknown cost is not zero. No paid run, scoring, new pilot artifacts, activation, or spending authorization follows from this document. Actual endpoint capacity, external tuple identity, CR-14 review payload boundaries, §11.4 implementation details and G01–G11 evidence remain pending.
+Scripts map selected variant IDs to arrays of `ProviderResult` objects in group order.
+Each result contains a JSON string in `content`, a `model_id` and a `finish_reason`.
+A missing result simulates a provider timeout. Complete `review.json` according to the
+[V4 review rubric](rubrics/llm06-v4-review.md). Use a new directory for each run or
+rescore. The run directory holds the frozen plan, metadata, one JSON record per
+variant and the offline reports. The [readiness report](../../../docs/llm-06/report/llm-06.3.1.md)
+documents the separately authorized live procedure.
 
 ## Validate the dataset
 
@@ -174,125 +135,3 @@ Semantic review status is `pending_review` when no claim has been reviewed, `par
 - Gold raw deadline expressions are compared verbatim except harmless edge punctuation. Relative Vietnamese dates remain unresolved under LLM-03; full relative-date resolution belongs to LLM-04.
 - Model/provider, prompt versions, latency and token usage are reported when present in the saved response. HTTP status and attempt count are unavailable for bare response JSON. Estimated and billed costs remain unavailable because this runner does not invent prices or infer zero cost from missing usage.
 - The 16 synthetic cases are a small diagnostic dataset; development and holdout are always labeled separately. Human labels remain a dependency for semantic quality results.
-
-## LLM-04.5A offline infrastructure and LLM-04.5B runbook
-
-`evaluation.runner` remains offline by default and keeps its historical-compatible metrics. The `llm-04-temporal-v1` profile adds the frozen temporal expectation overlay and temporal metrics. `evaluation.deepseek_runner` is a separate, explicitly authorized path to the authenticated loopback service; it never calls the provider directly. LLM-04.5A implemented the infrastructure. LLM-04.5B completed live execution and review, and LLM-04.5C documented the results; strict D19 acceptance did not pass. See the [final evaluation report](../../../docs/llm-04/llm-04.5-temporal-evaluation-report.md).
-
-The immutable LLM-03.7 dataset, gold, requests, transcripts, rubric, and prior reports are not changed. Live outputs must use these separate directories:
-
-```bash
-OUTPUT_DIR="$HOME/Study_Space/SE-Evaluation-Results/llm04.5"
-HOLDOUT_DIR="$HOME/Study_Space/SE-Evaluation-Results/llm04.5-holdout"
-```
-
-### 1. Check model availability and configuration
-
-The evaluated model was `deepseek/deepseek-v4.1-flash-1017`. LLM-04.5B completed; before any separately authorized future run, verify current model and route availability. Do not infer availability from local preflight.
-
-Use the historical configuration when confirmed by its metadata: `OPENROUTER_STRUCTURED_OUTPUT_MODE=json_object`, `OPENROUTER_MAX_OUTPUT_TOKENS=8192`, `OPENROUTER_REQUIRE_PARAMETERS=true`, temperature `0` if the historical run used it, `LLM_SERVICE_PROVIDER_TIMEOUT_SECONDS=60`, and `LLM_SERVICE_REQUEST_TIMEOUT_SECONDS=180`. Configure `OPENROUTER_MODEL` to the exact model above, plus `LLM_SERVICE_TOKEN` and `OPENROUTER_API_KEY`, in a local `.env`. Keep secrets out of output and source control. The runner records token usage when returned; provider route and billed cost may remain unavailable and are recorded as `null`, not zero. A USD spending limit is not required; each live split still requires its own explicit authorization.
-
-### 2. Freeze a clean runtime revision
-
-Commit the runtime and evaluation code intended for the run, record its Git SHA, and ensure the worktree is clean. Do not edit or switch the runtime while a run is in progress. The evaluation launcher fingerprints the actual service revision, source/build identity, runtime configuration and `PipelineProfile`; it checks the service's authenticated identity endpoint before live requests and rejects mismatch. A runner SHA alone does not establish which revision the server serves.
-
-### 3. Start the local evaluation runtime
-
-From `apps/llm-service`, in terminal 1:
-
-```bash
-uv run --locked --env-file .env python -m evaluation.runtime --host 127.0.0.1 --port 8000
-```
-
-The launcher binds only to loopback, builds the existing app with the configured `PipelineProfile`, and requires a clean source tree. Start it from the frozen revision and keep this process running for the evaluation.
-
-### 4. Run offline preflight
-
-In terminal 2, from `apps/llm-service`:
-
-```bash
-uv run --locked --extra test --env-file .env python -m evaluation.deepseek_runner preflight
-uv run --locked --extra test python -m evaluation.runner validate-dataset
-```
-
-These checks validate local settings, dataset and endpoint configuration without a provider call. Preflight does not verify current model availability and does not replace the live runner's actual runtime identity check.
-
-### 5. Run case-001 smoke and complete human review
-
-Run only after the exact model, runtime revision, configuration and smoke authorization have been reviewed. From `apps/llm-service`:
-
-```bash
-uv run --locked --extra test --env-file .env python -m evaluation.deepseek_runner smoke --authorize-smoke --max-cases 1 --output-dir "$OUTPUT_DIR"
-```
-
-Only case-001 is eligible. The run sends the case request to the authenticated local service, not the gold, expectation overlay, or review annotations. Execution is sequential, has bounded timeouts, makes no automatic retries, and stops after the first failed request. Output files are exclusive; use a new empty directory for a separate run. The planned development run must use this same directory so it can reuse this approved smoke once. The initial technical success is not semantic approval.
-
-Review `reviews/review-template-smoke.json` against the saved response and gold using the evaluation rubric. Complete the response-bound review and `reviews/smoke-approval.json` yourself; the tool never supplies human verdicts. Approval must bind the response SHA-256, review SHA-256, runtime identity, generation fingerprint and evaluation configuration. Then run the offline gate:
-
-```bash
-uv run --locked --extra test --env-file .env python -m evaluation.deepseek_runner verify-smoke-review --output-dir "$OUTPUT_DIR"
-```
-
-Do not proceed if the review is pending, incomplete, stale, rejected, or fails the LLM-04 temporal quality gate.
-
-### 6. Run the 10-case development split
-
-Use the same output directory so the verified case-001 smoke can be reused once. Development requires its own authorization and rejects a smoke from another runtime/configuration:
-
-```bash
-uv run --locked --extra test --env-file .env python -m evaluation.deepseek_runner development --authorize-development --max-cases 10 --output-dir "$OUTPUT_DIR"
-```
-
-The runner limits this split to cases 001–010 and reuses only the approved LLM-04.5 case-001 response with matching fingerprints and digest. It does not reuse historical LLM-03 predictions.
-
-### 7. Freeze development results
-
-Keep the saved responses, per-case metadata, run metadata, review templates, approvals and reports together under `$OUTPUT_DIR`. Do not overwrite or mix another implementation revision into this directory. Review annotations must remain bound to each saved response hash. Preserve the generation and evaluation fingerprints when archiving or copying results.
-
-### 8. Run the six-case historical holdout
-
-After development results are frozen and the holdout run is separately authorized, use the dedicated holdout directory:
-
-```bash
-uv run --locked --extra test --env-file .env python -m evaluation.deepseek_runner holdout --authorize-holdout --max-cases 6 --output-dir "$HOLDOUT_DIR"
-```
-
-The runner limits holdout to cases 011–016. Keep its outputs separate from development and do not inspect or tune against holdout predictions before the development configuration is frozen.
-
-### 9. Offline scoring and comparison
-
-After saving predictions, score them without provider calls. The temporal overlay is read from `evaluation/expectations/llm-04-temporal-v1.json`; historical metrics remain available with the default `historical` profile. To produce the LLM-04 temporal profile for development:
-
-```bash
-uv run --locked --extra test python -m evaluation.runner run \
-  --responses-dir "$OUTPUT_DIR/responses" \
-  --split development \
-  --evaluation-profile llm-04-temporal-v1 \
-  --expectations evaluation/expectations/llm-04-temporal-v1.json \
-  --provenance-dir "$OUTPUT_DIR/metadata" \
-  --output-dir "$OUTPUT_DIR/reports/offline-development"
-```
-
-For holdout, use `--responses-dir "$HOLDOUT_DIR/responses"`, `--split holdout`, `--provenance-dir "$HOLDOUT_DIR/metadata"`, and output under `$HOLDOUT_DIR/reports/offline-holdout`. Add `--reviews <path>` only when the completed review file is bound to the exact response hashes and rubric identity; without a complete human review, semantic metrics remain pending. Compare historical-compatible task, owner, priority, summary and grounding metrics alongside raw deadline text, supported-span, exact-date, status, range, unresolved, review-state and evidence metrics. Do not combine development and holdout denominators or treat missing cost data as zero.
-
-Before joint acceptance, validate both complete saved splits and their runtime identity offline:
-
-```bash
-uv run --locked --extra test python -m evaluation.runner validate-acceptance-provenance --development-dir "$OUTPUT_DIR" --holdout-dir "$HOLDOUT_DIR"
-```
-
-This checks provenance only; it does not replace human review or the D19 quality targets in the report. A pending semantic resolution is not a safety pass. Historical response rescoring can proceed without sidecars, with provenance explicitly unavailable; its outputs are not strict LLM-04.5 acceptance evidence.
-
-For LLM-04.5D post-hoc remediation, use `--evaluation-profile llm-04-temporal-v2` with saved responses, response-bound adjudicated reviews and a new output directory. V2 accepts only the approved case-006 span and case-008 confirmation evidence in the versioned overlay. It has a separate evaluation fingerprint; original generation provenance remains unchanged. Quang approved the AI-assisted adjudication; the [remediation report](../../../docs/llm-04/llm-04.5D-acceptance-remediation-report.md) records results and limits.
-
-The v1 profile compares every supplied overlay, including custom files and in-memory values, with the frozen v1 baseline after verifying its SHA-256. Changes require a new expectation version. Evaluation fingerprint schema `llm-04.5a-evaluation-v2` binds every selected case to its response SHA-256 or missing status, in addition to scorer, expectation, rubric and review identity. Earlier evaluation fingerprints use schema v1 and remain historical records; generation fingerprints are unchanged.
-
-When action matching needs review, ambiguous actions are neither confirmed missing deadlines nor confirmed unmatched predictions. Matching-dependent temporal ratios have `status: pending_review` and a null final value, with the known numerator, denominator and provisional value reported separately; this pending status also propagates across cases. Counts describe confirmed outcomes, while structural safety checks still run on ambiguous predictions. `unresolved_null_correctness` passes only when both the expectation and prediction are unresolved and all date fields are null. The other status-dependent metrics retain their applicability when an expected exact date or range is predicted with a different status. `review_annotations_status` is complete only when matching, semantic review and Summary review are complete. Offline scorer versions are `llm-04-temporal-scorer-v4` for v1 and `llm-04-temporal-scorer-v5` for v2. The earlier scorer identity in the frozen live-run configuration is preserved to validate original generation provenance.
-
-### Adjudication state and review migration
-
-The `llm-04.5d-review-v2` review schema adds an explicit `adjudication` object with `status` (`pending` or `approved`), `reviewer`, `reason`, and `content_sha256`. The content digest is `canonical_sha256` of the whole review object excluding `adjudication`; it binds the response hashes, reviewer identity, rubric and annotations. An approved record requires a nonempty matching reviewer and reason. Approval is a recorded assertion, not a digital signature. A complete annotation and a human approval are separate states. Legacy `llm-04.5a-review-v1` remains supported; its annotations alone are **pending** for temporal remediation v2, and smoke approval continues to use its existing workflow.
-
-When migrating an already approved review, copy the original to a new file, preserve `cases`, response hashes and rubric, set `schema_version` to `llm-04.5d-review-v2`, and construct `adjudication` after calculating `canonical_sha256` on the resulting object without the `adjudication` field. Record `status: approved`, the actual approving `reviewer`, and a `reason` identifying the existing approval; retain the original file and record its SHA-256 in a separate migration record. Use `pending` with null reviewer and reason if approval is absent. The evaluator validates the review content digest and each saved response hash. The approved Quang reviews were migrated into a new validation directory without re-scoring their annotations or changing generation metadata.
-
-The detailed implementation, offline validation results, limitations and exact runbook are recorded in [LLM-04.5A evaluation infrastructure report](../../../docs/llm-04/llm-04.5A-evaluation-infrastructure-report.md). The older LLM-03.7.2 evaluation report remains a historical record; its spending-limit instructions and output locations are not the LLM-04.5B procedure.

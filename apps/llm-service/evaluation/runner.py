@@ -12,11 +12,18 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from app.core.config import Settings
+
 from evaluation.loader import DATASET_DIR, DatasetCase, DatasetLoadResult, load_dataset
 from evaluation.matching import match_actions
-from evaluation.expectations import DEFAULT_EXPECTATIONS_PATH, REMEDIATION_EXPECTATIONS_PATH, load_temporal_expectations
+from evaluation.expectations import DEFAULT_EXPECTATIONS_PATH, REMEDIATION_EXPECTATIONS_PATH, load_temporal_expectations, read_frozen_v1
 from evaluation.provenance import (
     EVALUATION_FINGERPRINT_VERSION,
+    GENERATION_FINGERPRINT_VERSION,
+    HISTORICAL_TEMPORAL_PROFILE,
+    SCORER_VERSION,
+    dataset_content_sha256,
+    generation_fingerprint,
     canonical_sha256,
     evaluation_fingerprint,
     validate_runtime_identity,
@@ -36,13 +43,55 @@ class LiveAuthorizationError(ValueError):
     """Live mode was not explicitly authorized or cannot be safely budgeted."""
 
 
+def _historical_fingerprint(
+    case: DatasetCase,
+    dataset: DatasetLoadResult,
+    settings: Settings,
+    endpoint: str,
+    runtime_identity: dict[str, Any],
+) -> str:
+    request_bytes = json.dumps(
+        case.request.model_dump(mode="json"),
+        ensure_ascii=False,
+        sort_keys=True,
+        separators=(",", ":"),
+    ).encode("utf-8")
+    material = {
+        "dataset_id": dataset.manifest.get("dataset_id"),
+        "dataset_version": "1.0.0",
+        "dataset_content_sha256": dataset_content_sha256(dataset.root),
+        "case_id": case.case_id,
+        "split": case.split,
+        "request_sha256": hashlib.sha256(request_bytes).hexdigest(),
+        "model_id": settings.openrouter_model,
+        "provider": "openrouter",
+        "structured_output_mode": settings.openrouter_structured_output_mode,
+        "max_output_tokens": settings.openrouter_max_output_tokens,
+        "temperature": settings.openrouter_temperature,
+        "require_parameters": settings.openrouter_require_parameters,
+        "provider_timeout_seconds": settings.llm_service_provider_timeout_seconds,
+        "request_timeout_seconds": settings.llm_service_request_timeout_seconds,
+        "service_endpoint": endpoint,
+        "pipeline_profile": HISTORICAL_TEMPORAL_PROFILE,
+        "runtime_identity": runtime_identity,
+    }
+    if not dataset.manifest.get("dataset_id") or not dataset.manifest.get("dataset_version"):
+        raise ValueError("Dataset identity is unavailable for generation fingerprinting.")
+    material["dataset_version"] = dataset.manifest["dataset_version"]
+    return generation_fingerprint(material)
+
+
+def _evaluation_config_sha256() -> str:
+    return canonical_sha256({
+        "evaluation_profile": "llm-04-temporal-v1",
+        "expectation_sha256": hashlib.sha256(read_frozen_v1()).hexdigest(),
+        "scorer_version": SCORER_VERSION,
+        "rubric_identity": "llm-04-temporal-rubric-v1",
+    })
+
+
 def validate_acceptance_provenance(dataset: DatasetLoadResult, development: Path, holdout: Path) -> None:
     """Validate both saved splits against their own frozen runtime records."""
-    from app.core.config import Settings
-    from app.services.pipeline_profile import TEMPORAL_PROFILE
-    from evaluation.deepseek_runner import _evaluation_config_sha256, _fingerprint
-    from evaluation.provenance import GENERATION_FINGERPRINT_VERSION, profile_document
-
     identities = []
     for mode, root in (("development", development), ("holdout", holdout)):
         try:
@@ -50,7 +99,7 @@ def validate_acceptance_provenance(dataset: DatasetLoadResult, development: Path
             identity = run["runtime_identity"]
             validate_runtime_identity(identity, identity)
             config = identity["runtime_configuration"]
-            profile = profile_document(TEMPORAL_PROFILE)
+            profile = HISTORICAL_TEMPORAL_PROFILE
             cases = [case for case in dataset.cases if case.split == mode]
             if (run["schema_version"] != "llm04.5a-run-v1" or run["mode"] != mode
                 or run["run_status"] != "success" or run["split"] != mode
@@ -72,7 +121,7 @@ def validate_acceptance_provenance(dataset: DatasetLoadResult, development: Path
                 path = root / "responses" / f"{case.case_id}.json"
                 digest = hashlib.sha256(path.read_bytes()).hexdigest()
                 response, issue = _read_response(path, case)
-                fingerprint = _fingerprint(case, dataset, settings, run["service_endpoint"], identity)
+                fingerprint = _historical_fingerprint(case, dataset, settings, run["service_endpoint"], identity)
                 if (issue or response is None or response.response is None or not response.semantic_evaluation_available
                     or response.structural_grounding_valid is not True
                     or response.response.status != "completed"

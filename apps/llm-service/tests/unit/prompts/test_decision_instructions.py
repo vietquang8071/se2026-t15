@@ -1,12 +1,19 @@
-from pathlib import Path
+from app.prompts.registry import PROMPT_VERSION, PromptRegistry
+from app.schemas.draft_candidates import MODULE_ADAPTERS
 
 
-def test_decision_instructions_cover_d02_without_extending_candidate_schema():
-    prompt = (Path(__file__).parents[3] / 'app/prompts/extract_v1_2/modules/decision_log.md').read_text()
-    lowered = prompt.lower()
+def test_decision_instructions_and_candidate_schema_keep_active_grounded_decisions():
+    prompt = PromptRegistry().get(PROMPT_VERSION).system_template
 
-    for concept in ('consensus', 'authority', 'supersede', 'negative choices', 'temporary duration', 'conditions'):
-        assert concept in lowered
-    assert 'rationale' in lowered and 'alternatives_considered' in lowered
-    assert all(f'`{field}`' in prompt for field in ('decision', 'rationale', 'alternatives_considered', 'source_segment_ids'))
-    assert 'do not add ids, timestamps, lifecycle flags, authority fields' in lowered
+    assert "agreement or decision authority" in prompt
+    assert "remain in effect" in prompt
+    assert "Preserve material limits" in prompt
+    assert "reasons or alternatives only when stated" in prompt
+    assert "Do not emit generated artifact IDs, calculated timestamps, review reasons, or verification verdicts" in prompt
+
+    schema = MODULE_ADAPTERS["decision_log"].json_schema()
+    candidate = schema["$defs"]["DecisionCandidate"]
+    assert candidate["additionalProperties"] is False
+    assert set(candidate["required"]) == {
+        "decision", "rationale", "alternatives_considered", "source_segment_ids", "review_hints",
+    }

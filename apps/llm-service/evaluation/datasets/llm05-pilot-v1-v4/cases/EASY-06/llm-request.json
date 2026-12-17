@@ -1,0 +1,133 @@
+{
+  "contract_version": "1.0",
+  "request_id": "eval-llm05-EASY-06-grouped",
+  "meeting": {
+    "id": "meeting-llm05-EASY-06",
+    "title": "Xử lý deadline mơ hồ",
+    "anchor_date": "2026-11-24",
+    "timezone": "Asia/Ho_Chi_Minh",
+    "duration_seconds": 300.0,
+    "participants": [
+      {
+        "id": "participant-speaker_1",
+        "display_name": "Sơn",
+        "speaker_ids": [
+          "speaker_1"
+        ]
+      },
+      {
+        "id": "participant-speaker_2",
+        "display_name": "Huy",
+        "speaker_ids": [
+          "speaker_2"
+        ]
+      },
+      {
+        "id": "participant-speaker_3",
+        "display_name": "Lệ",
+        "speaker_ids": [
+          "speaker_3"
+        ]
+      }
+    ]
+  },
+  "transcript": {
+    "revision_id": "transcript-EASY-06-r1",
+    "language": "vi",
+    "segments": [
+      {
+        "id": "SEG-0001",
+        "start": 1.0,
+        "end": 22.9617,
+        "speaker_id": "speaker_1",
+        "text": "Hôm nay chúng ta rà soát công việc chuẩn bị demo tích hợp. Tôi muốn phân biệt những ngày đã được xác nhận với các mốc chỉ mang tính tham khảo. Mọi người chỉ cần báo lại những gì mình thực sự nhận làm."
+      },
+      {
+        "id": "SEG-0002",
+        "start": 23.7972,
+        "end": 44.969,
+        "speaker_id": "speaker_2",
+        "text": "Tôi nhận sửa lỗi thông báo gửi trùng. Deadline tôi cam kết là thứ Sáu hoặc thứ Hai. Tôi chưa thể chọn một ngày cụ thể vì còn phải xem lại log. Mốc đó không có nghĩa là ngày mai hay cuối tuần."
+      },
+      {
+        "id": "SEG-0003",
+        "start": 46.8576,
+        "end": 73.4519,
+        "speaker_id": "speaker_3",
+        "text": "Tôi nhận cập nhật checklist demo. Hạn ban đầu tôi nói là 2026-11-27, nhưng xin sửa lại ngay: hạn chính thức là 2026-11-30. Tôi có đủ thời gian để kiểm tra nội dung trước khi gửi."
+      },
+      {
+        "id": "SEG-0004",
+        "start": 73.8955,
+        "end": 96.0108,
+        "speaker_id": "speaker_1",
+        "text": "Tôi xác nhận mốc mới cho checklist là 2026-11-30, không phải 2026-11-27. Với phần sửa thông báo gửi trùng, nhóm không tự đặt ngày thay Huy. Việc chọn ngày cần căn cứ rõ hơn."
+      },
+      {
+        "id": "SEG-0005",
+        "start": 96.6701,
+        "end": 128.1378,
+        "speaker_id": "speaker_2",
+        "text": "Tôi nêu thêm một câu hỏi còn mở: chưa biết giới hạn số lần gửi lại thông báo của hệ thống bên ngoài là bao nhiêu. Tài liệu thử nghiệm chưa mô tả thông số này. Đây không phải lỗi gửi trùng mà tôi đã nhận sửa."
+      },
+      {
+        "id": "SEG-0006",
+        "start": 129.95,
+        "end": 163.6417,
+        "speaker_id": "speaker_3",
+        "text": "Về hình thức demo, trước đây tôi đề xuất quay video thay vì trình bày trực tiếp. Nhưng hôm nay mọi người chưa chốt hình thức demo, cũng không có yêu cầu xem xét lại lựa chọn này trong phạm vi cuộc họp. Đừng ghi thành quyết định."
+      },
+      {
+        "id": "SEG-0007",
+        "start": 164.0319,
+        "end": 188.9387,
+        "speaker_id": "speaker_1",
+        "text": "Đúng, buổi này không ra quyết định nghiệp vụ mới. Tôi chỉ xác nhận thông tin công việc đã nhận và trạng thái câu hỏi về giới hạn gửi lại. Đề xuất video không thuộc nội dung cần chốt hôm nay."
+      },
+      {
+        "id": "SEG-0008",
+        "start": 190.8441,
+        "end": 230.9791,
+        "speaker_id": "speaker_2",
+        "text": "Một điểm nhỏ là phần log tôi nói đến là log thử nghiệm, không phải log của khách hàng. Tôi chưa tìm ra nguyên nhân lỗi gửi trùng và chưa thể khẳng định lỗi ở phía hệ thống bên ngoài. Tôi là người phụ trách xử lý lỗi này, nhưng lỗi vẫn chưa được giải quyết."
+      },
+      {
+        "id": "SEG-0009",
+        "start": 231.4657,
+        "end": 249.3507,
+        "speaker_id": "speaker_3",
+        "text": "Checklist tôi nhận chỉ dành cho demo tích hợp. Tôi chưa nhận chuẩn bị slide hay quay video. Mốc 2026-11-30 chỉ thuộc checklist, không được dùng làm deadline cho công việc sửa thông báo của Huy."
+      },
+      {
+        "id": "SEG-0010",
+        "start": 250.8798,
+        "end": 269.6382,
+        "speaker_id": "speaker_1",
+        "text": "Lịch demo vẫn còn một số chỗ chưa chắc chắn. Tôi nghĩ mình nên đợi thêm thông tin từ log và tài liệu phía đối tác; lịch checklist thì đã rõ rồi."
+      },
+      {
+        "id": "SEG-0011",
+        "start": 271.3061,
+        "end": 284.4856,
+        "speaker_id": "speaker_2",
+        "text": "Ừ, phần thông báo cứ để tôi xử lý. Tôi vẫn chưa tìm ra nguyên nhân gửi trùng, log thử nghiệm cần xem thêm."
+      },
+      {
+        "id": "SEG-0012",
+        "start": 284.7942,
+        "end": 297.8169,
+        "speaker_id": "speaker_1",
+        "text": "Cảm ơn hai bạn. Mình dừng ở đây, còn lịch phòng demo thì để buổi khác trao đổi."
+      }
+    ]
+  },
+  "extraction": {
+    "output_language": "vi",
+    "requested_modules": [
+      "meeting_summary",
+      "action_items",
+      "decision_log",
+      "open_issues"
+    ]
+  }
+}

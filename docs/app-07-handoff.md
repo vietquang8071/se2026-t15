@@ -1,5 +1,7 @@
 # APP-07 transcript handoff
 
+> This handoff records the pre-LLM-06 integration baseline. See the [current runtime and integration status](llm-06/llm-06-implementation-roadmap.md#tích-hợp-và-production).
+
 Application imports Audio Transcript v2 on successful transcription, reuses
 PR #54's immutable revisions, and establishes the input for APP-08.
 Baseline `d8593fb4435dc9f9ae31f394f537a56be976f968` (PR #59).

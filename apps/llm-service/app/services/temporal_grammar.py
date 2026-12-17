@@ -15,10 +15,10 @@ _PATTERNS = (
     ("vi_date", "absolute_date", r"(?:ngày )?([0-9]{1,2}) tháng ([0-9]{1,2}) năm ([0-9]{4})"),
     ("en_month_first", "absolute_date", rf"({_MONTH}) ([0-9]{{1,2}}), ([0-9]{{4}})"),
     ("en_day_first", "absolute_date", rf"([0-9]{{1,2}}) ({_MONTH}) ([0-9]{{4}})"),
-    ("iso_range", "absolute_range", rf"từ ({_ISO}) đến ({_ISO})"),
+    ("iso_range", "absolute_range", rf"(?:lịch )?từ ({_ISO}) đến ({_ISO})"),
     ("vi_range", "absolute_range", r"từ ngày ([0-9]{1,2}) đến ngày ([0-9]{1,2}) tháng ([0-9]{1,2}) năm ([0-9]{4})"),
     ("en_range", "absolute_range", rf"from ({_MONTH}) ([0-9]{{1,2}}) to ({_MONTH}) ([0-9]{{1,2}}), ([0-9]{{4}})"),
-    ("numeric_offset", "relative_day", r"(?:sau ([0-9]{1,6}) ngày|in ([0-9]{1,6}) days|([0-9]{1,6}) ngày trước|([0-9]{1,6}) days ago|trong vòng ([0-9]{1,6}) ngày|within ([0-9]{1,6}) days)"),
+    ("numeric_offset", "relative_day", r"(?:sau ([0-9]{1,6}) ngày|in ([0-9]{1,6}) days|([0-9]{1,6}) ngày trước|([0-9]{1,6}) days ago|trong vòng ([0-9]{1,6}) ngày(?: tính từ hôm nay)?|within ([0-9]{1,6}) days)"),
     ("partial_day", "partial_date", r"ngày ([0-9]{1,2})"),
     ("partial_day_month", "partial_date", r"([0-9]{1,2}) tháng ([0-9]{1,2})"),
     ("partial_month_year", "partial_date", r"tháng ([0-9]{1,2}) năm ([0-9]{4})"),
@@ -44,6 +44,8 @@ def recognize_temporal_expression(raw_expression: str) -> TemporalGrammarMatch:
     if not isinstance(raw_expression, str):
         raise ValueError("Temporal expression must be a string.")
     value = " ".join(unicodedata.normalize("NFC", raw_expression).casefold().split())
+    if value in ("hạn ngày mai", "hạn tuần sau", "hạn cuối tháng"):
+        value = value.removeprefix("hạn ")
     for kind, family, pattern in _PATTERNS:
         match = re.fullmatch(pattern, value)
         if match:

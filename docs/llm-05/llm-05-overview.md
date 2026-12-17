@@ -1,5 +1,7 @@
 # LLM-05 — Four-Module Extraction: Summary, Actions, Decisions & Open Issues
 
+> **Historical LLM-05 baseline.** Feature development completed as an experimental baseline. See the [B07.2 implementation report](reports/llm-05-b07-2-implementation-report.md) and tag `llm-05-experimental-baseline`. The approvals, task criteria, runtime profiles and configurations below describe LLM-05 at their recorded revisions. See the [LLM-06 roadmap](../llm-06/llm-06-implementation-roadmap.md) for current runtime, evaluation and integration status.
+
 **Project:** SE2026-T15 — Meeting Minutes Assistant  
 **Component:** LLM Service  
 **Task ID:** LLM-05  
@@ -7,7 +9,7 @@
 **Roadmap Mapping:** P07-01–03, P07-05–06; P07-04 deferred Post-MVP  
 **Dependencies:** LLM-01, LLM-02, LLM-03, LLM-04 (shared temporal integration)  
 **Document revision:** v11 (B2; B5 consistency revision)  
-**Status:** Four-module Design Revision — B1 approved; B2–B5 document work complete; Phase B merged via PR #48 (`412d8c9`); implementation authorization pending\
+**Recorded approval status:** Four-module Design Revision — B1 approved; B2–B5 document work complete; Phase B merged via PR #48 (`412d8c9`); implementation authorization pending\
 **Design baseline:** `develop` @ `4e605d53da66b6dce8effdeee885fe377e308c21`  
 **Final review repository snapshot:** `develop` @ `844894e7c48fb900fc271f41a9af4678a7fbe81e` (HEAD tại lần Final Consistency Review, không phải xác nhận HEAD mới nhất tại lần cập nhật tài liệu)  
 **Decision record date:** 2026-12-09 (historical); scope revision approved 2026-12-10
@@ -17,6 +19,8 @@ R01–R08 were approved on 2026-12-09; PR #44 merged the original design/roadmap
 > **Scope revision and precedence (2026-12-10):** B1-01–B1-12 approved; product baseline `d276269905d0201ce9aca3d9356d670dd9d36ba5` ([PR #47](https://github.com/vietquang8071/se2026-t15/pull/47)); runtime baseline `4e605d53da66b6dce8effdeee885fe377e308c21`. D01–D15 retain IDs and provenance; D04/D05 historical deferred. [Four-module Technical Contracts](llm-05-technical-contracts.md) (B3) are normative for exact contracts; [Roadmap](llm-05-implementation-roadmap.md) (B4) defines tasks/dependencies. B5 aligns the three documents without new business rules. Public Contract v1, Temporal Policy v2, FTCR and unchanged approved safeguards retain force; B1 changes applicable scope only. Technical Contracts §11.4 lists open boundary-specific gaps. Phase B merged via PR #48 (`412d8c9`); separate implementation authorization still required. No runtime, test, live inference, spending or activation authorization follows.
 
 ---
+
+> B07.2 updates the forward extraction design to Hybrid 1+2+1. The 3+1 decisions below describe the historical Grouped strategy. See the [B07.2 execution contract](llm-05-technical-contracts.md#b072--hybrid-121-execution-contract).
 
 ## 1. Overview
 

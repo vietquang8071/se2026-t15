@@ -27,9 +27,8 @@ from app.core.middleware import (
     SafeUnhandledErrorMiddleware,
 )
 from app.services.extraction import ExtractionService
-from app.services.factory import create_verified_extraction_service
+from app.services.factory import create_draft_extraction_service
 from app.services.notification import CompletionNotifier, NoOpCompletionNotifier
-from app.services.pipeline_profile import PipelineProfile
 
 
 def create_app(
@@ -37,18 +36,10 @@ def create_app(
     settings: Settings | None = None,
     extraction_service: ExtractionService | None = None,
     completion_notifier: CompletionNotifier | None = None,
-    profile: PipelineProfile | None = None,
 ) -> FastAPI:
     """Create an isolated ASGI application with injectable runtime dependencies."""
 
     runtime_settings = settings or Settings()
-    if (
-        extraction_service is not None
-        and profile is not None
-        and getattr(extraction_service, "_profile", None) != profile
-    ):
-        raise ValueError("Injected service does not match pipeline profile.")
-
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         if runtime_settings.llm_service_token is None:
@@ -67,7 +58,7 @@ def create_app(
     application.state.extraction_service = (
         extraction_service
         if extraction_service is not None
-        else create_verified_extraction_service(runtime_settings, profile=profile)
+        else create_draft_extraction_service(runtime_settings)
     )
     application.state.completion_notifier = (
         completion_notifier

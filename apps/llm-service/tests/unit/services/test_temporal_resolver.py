@@ -2,7 +2,7 @@ from datetime import date
 
 import pytest
 
-from app.services.temporal_resolver import TemporalInput, TemporalResolver
+from app.services.temporal_resolver import CalendarContext, TemporalInput, TemporalResolver
 
 
 @pytest.mark.parametrize(
@@ -47,31 +47,6 @@ def test_ranges_and_rejections(expression, status, first, last):
     assert (result.end_date.isoformat() if result.end_date else None) == last
     assert result.needs_review is True
     assert result.source_segment_ids == ["SEG-0002"]
-
-
-def test_context_evidence_follows_transcript_order_and_deduplicates():
-    from app.services.temporal_resolver import VerifiedTemporalContext
-
-    context = VerifiedTemporalContext("ctx", "due", "target", "request", "revision", None, 12, 2026, ("earlier", "shared"))
-    value = TemporalInput("ngày 15", date(2026, 10, 9), "UTC", ("shared", "later"), context,
-                          request_id="request", transcript_revision_id="revision", target_id="target",
-                          temporal_claim_id="due", context_claim_id="ctx",
-                          evidence_order=("earlier", "shared", "later"))
-    result = TemporalResolver().resolve(value)
-    assert result.resolved_date == date(2026, 12, 15)
-    assert result.source_segment_ids == ["earlier", "shared", "later"]
-
-
-@pytest.mark.parametrize("field", ["request_id", "transcript_revision_id", "target_id", "temporal_claim_id", "context_claim_id"])
-def test_context_identity_mismatch_fails_closed(field):
-    from app.services.temporal_resolver import VerifiedTemporalContext
-
-    context = VerifiedTemporalContext("ctx", "due", "target", "request", "revision", None, 12, 2026, ("ctx-source",))
-    identities = dict(request_id="request", transcript_revision_id="revision", target_id="target", temporal_claim_id="due", context_claim_id="ctx")
-    identities[field] = "other"
-    with pytest.raises(ValueError):
-        TemporalInput("ngày 15", date(2026, 10, 9), "UTC", ("expression-source",), context,
-                      evidence_order=("ctx-source", "expression-source"), **identities)
 
 
 @pytest.mark.parametrize("wrapper", ["vào", "hạn", "by", "due on", "không muộn hơn", "chậm nhất", "no later than"])
@@ -133,44 +108,18 @@ def test_case_008_resolver_regression():
     assert result.needs_review is False and result.source_segment_ids == ["SEG-0002", "SEG-0003"]
 
 
-def _context(**changes):
-    from app.services.temporal_resolver import VerifiedTemporalContext
-    values = dict(context_claim_id="ctx", temporal_claim_id="due", target_id="target", request_id="request", transcript_revision_id="revision", day=None, month=12, year=2026, source_segment_ids=("ctx-source",))
-    values.update(changes)
-    return VerifiedTemporalContext(**values)
+def _resolve_with_context(expression, day=None):
+    value = TemporalInput(expression, date(2026, 10, 9), "UTC", ("ctx-source", "expression-source"))
+    return TemporalResolver().resolve(value, context=CalendarContext(day, 12, 2026))
 
 
-def _with_context(expression, context, order=("ctx-source", "expression-source")):
-    return TemporalInput(expression, date(2026, 10, 9), "UTC", ("expression-source",), context,
-                         request_id="request", transcript_revision_id="revision", target_id="target", temporal_claim_id="due", context_claim_id="ctx", evidence_order=order)
-
-
-@pytest.mark.parametrize(("expression", "context", "expected"), [
-    ("ngày 15", _context(), date(2026, 12, 15)),
-    ("15 tháng 12", _context(month=None), date(2026, 12, 15)),
-    ("tháng 12 năm 2026", _context(day=15, month=None, year=None), date(2026, 12, 15)),
-    ("December 2026", _context(day=15), date(2026, 12, 15)),
-    ("15 tháng 11", _context(), None),
-    ("ngày 15", _context(year=None), None),
+@pytest.mark.parametrize(("expression", "expected"), [
+    ("ngày 15", date(2026, 12, 15)),
+    ("15 tháng 12", date(2026, 12, 15)),
+    ("15 tháng 11", None),
 ])
-def test_verified_context_completion(expression, context, expected):
-    result = TemporalResolver().resolve(_with_context(expression, context))
-    assert result.resolved_date == expected
-    assert result.status == ("exact_date" if expected else "unresolved")
-    assert result.source_segment_ids == (["ctx-source", "expression-source"] if expected else ["expression-source"])
-    assert result.needs_review is (expected is None)
-
-
-@pytest.mark.parametrize("order", [("ctx-source",), ("ctx-source", "expression-source", "extra"), ("ctx-source", "ctx-source", "expression-source")])
-def test_invalid_evidence_order_rejected(order):
-    with pytest.raises(ValueError):
-        _with_context("ngày 15", _context(), order)
-
-
-@pytest.mark.parametrize("changes", [{"day": True}, {"month": 13}, {"year": 0}, {"verification_status": "uncertain"}, {"source_segment_ids": ()}])
-def test_invalid_context_rejected(changes):
-    with pytest.raises(ValueError):
-        _context(**changes)
+def test_cited_calendar_context_completion(expression, expected):
+    assert _resolve_with_context(expression).resolved_date == expected
 
 
 @pytest.mark.parametrize("expression", ["in -1 days", "in 1.5 days", "in 999999999999999999999 days", "x 2026-12-15", "không cần trước 2026-12-15", "2026-12-15 hoặc 2026-12-20", "từ 2026-02-30 đến 2026-03-01", "sau khi có dữ liệu", "ngày 15"])
@@ -191,7 +140,7 @@ def test_normalization_preserves_input():
 
 
 def test_context_range_preserves_ordered_sources():
-    result = TemporalResolver().resolve(_with_context("từ ngày 12 đến ngày 15", _context()))
+    result = _resolve_with_context("từ ngày 12 đến ngày 15")
     assert result.status == "date_range"
     assert result.start_date == date(2026, 12, 12) and result.end_date == date(2026, 12, 15)
     assert result.needs_review and result.source_segment_ids == ["ctx-source", "expression-source"]
@@ -204,9 +153,9 @@ def test_mixed_language_weekday_grammar_is_unresolved(expression):
 
 
 def test_context_range_conflicting_day_is_unresolved():
-    result = TemporalResolver().resolve(_with_context("từ ngày 12 đến ngày 15", _context(day=10)))
+    result = _resolve_with_context("từ ngày 12 đến ngày 15", day=10)
     assert result.status == "unresolved"
-    assert result.source_segment_ids == ["expression-source"]
+    assert result.source_segment_ids == ["ctx-source", "expression-source"]
 
 
 @pytest.mark.parametrize(("expression", "expected"), [
@@ -234,11 +183,6 @@ def test_additional_ranges(expression, first, last):
     assert result.status == "date_range" and result.resolved_date is None
     assert result.start_date.isoformat() == first and result.end_date.isoformat() == last
     assert result.needs_review and result.source_segment_ids == ["seg"]
-
-
-def test_context_claim_must_be_distinct_from_temporal_claim():
-    with pytest.raises(ValueError):
-        _context(context_claim_id="due")
 
 
 @pytest.mark.parametrize(("test_id", "expression", "anchor", "status", "dates"), [
@@ -310,7 +254,7 @@ def test_matrix_resolver_cases(test_id, expression, anchor, status, dates):
 
 
 def test_matrix_p10():
-    result = TemporalResolver().resolve(_with_context("ngày 12", _context()))
+    result = _resolve_with_context("ngày 12")
     assert result.status == "exact_date" and result.resolved_date == date(2026, 12, 12)
     assert result.needs_review is False and result.source_segment_ids == ["ctx-source", "expression-source"]
 
@@ -324,20 +268,7 @@ def test_matrix_e07():
 
 
 def test_temporal_internal_representations_hide_meeting_data():
-    from app.services.temporal_resolver import VerifiedTemporalContext
-
-    context = VerifiedTemporalContext(
-        "private-context-claim", "private-temporal-claim", "private-target",
-        "private-request", "private-revision", 17, 11, 2047, ("private-context-source",),
-    )
-    value = TemporalInput(
-        "ngày 17", date(2046, 10, 9), "Asia/Ho_Chi_Minh", ("private-expression-source",), context,
-        request_id="private-request", transcript_revision_id="private-revision",
-        target_id="private-target", temporal_claim_id="private-temporal-claim",
-        context_claim_id="private-context-claim",
-        evidence_order=("private-context-source", "private-expression-source"),
-    )
-    for representation in (repr(value), repr(context)):
-        for secret in ("private-", "ngày 17", "2047", "2046", "Ho_Chi_Minh", "day=17", "month=11"):
-            assert secret not in representation
-    assert TemporalResolver().resolve(value).resolved_date == date(2047, 11, 17)
+    value = TemporalInput("ngày 17", date(2046, 10, 9), "Asia/Ho_Chi_Minh", ("private-source",))
+    for secret in ("private-", "ngày 17", "2046", "Ho_Chi_Minh"):
+        assert secret not in repr(value)
+    assert "2047" not in repr(CalendarContext(17, 11, 2047))

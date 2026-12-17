@@ -5,13 +5,12 @@ from pathlib import Path
 
 import pytest
 
-from app.schemas.candidates import FourModuleCandidate
 from app.schemas.request import ExtractionRequest
 from evaluation.loader import DATASET_DIR, DatasetLoadResult, load_versioned_dataset
 from llm05_fixtures import create_dataset, refresh_digests, write_manifest
 from evaluation.llm05_loader import LLM05DatasetLoadResult
 from evaluation.llm05_schemas import HoldoutFreshnessLedger, HoldoutFreshnessRecord, PilotManifest, ProbeRecord, RequestVariantRecord
-from evaluation.llm05_validation import resolve_dataset_path, validate_combined_pairs, validate_holdout_freshness, validate_probe
+from evaluation.llm05_validation import resolve_dataset_path, validate_combined_pairs, validate_holdout_freshness
 
 
 @pytest.fixture
@@ -25,43 +24,6 @@ def _mutate_manifest(root: Path, mutate) -> None:
     mutate(manifest)
     write_manifest(root, manifest)
     refresh_digests(root)
-
-
-def _probe_claim(claim_id: str, source_segment_ids: list[str] | None = None) -> dict[str, object]:
-    return {
-        "claim_id": claim_id,
-        "expected_status": "supported",
-        "accepted_reasons": [],
-        "reference_kind": None,
-        "temporal_orientation": None,
-        "source_segment_ids": source_segment_ids or [],
-        "rationale": f"Independent fixture label for {claim_id}.",
-    }
-
-
-def _validate_probe_inventory(
-    probe,
-    *,
-    requested_modules: list[str],
-    candidate_data: dict[str, object],
-    claim_specs: list[tuple[str, list[str]]],
-    retained_target_ids: list[str],
-):
-    request_data = probe.request.model_dump(mode="json")
-    request_data["extraction"]["requested_modules"] = requested_modules
-    request = ExtractionRequest.model_validate(request_data)
-    candidate = FourModuleCandidate.model_validate(candidate_data)
-    record_data = probe.record.model_dump(mode="json")
-    record_data["expected_claims"] = [_probe_claim(claim_id, evidence) for claim_id, evidence in claim_specs]
-    record_data["expected_relationships"] = []
-    record_data["expected_publication"] = {
-        "outcome": "publishable",
-        "retained_target_ids": retained_target_ids,
-        "excluded_targets": [],
-        "expected_representatives": [],
-    }
-    record = ProbeRecord.model_validate(record_data)
-    return validate_probe(record, request, candidate, probe_id=record.probe_id)
 
 
 def test_version_dispatch_loads_four_modules_and_genuine_absence(pilot_dataset: Path) -> None:
@@ -84,142 +46,9 @@ def test_version_dispatch_loads_four_modules_and_genuine_absence(pilot_dataset: 
     assert empty.gold.modules.action_items == []
 
 
-def test_populated_probe_uses_canonical_decision_issue_inventory_and_targets(pilot_dataset: Path) -> None:
+def test_historical_probe_metadata_is_preserved(pilot_dataset):
     result = load_versioned_dataset(pilot_dataset)
-
-    assert result.valid
-    probe = result.probes[0].record
-    claim_ids = {item.claim_id for item in probe.expected_claims}
-    assert {"decisions[0].decision", "decisions[0].active_state", "issues[0].issue_or_question", "issues[0].unresolved_state"} <= claim_ids
-    assert not any(item.startswith(("decision_log[", "open_issues[")) for item in claim_ids)
-    assert "decisions.absence" not in claim_ids
-    assert "issues.absence" not in claim_ids
-    assert {"decisions[0]", "issues[0]"} <= set(probe.expected_publication.retained_target_ids)
-
-
-def test_requested_empty_decision_and_issue_arrays_have_absence_claims_and_targets(pilot_dataset: Path) -> None:
-    result = load_versioned_dataset(pilot_dataset)
-    assert result.valid
-    probe = result.probes[0]
-
-    issues = _validate_probe_inventory(
-        probe,
-        requested_modules=["decision_log", "open_issues"],
-        candidate_data={"meeting_summary": None, "action_items": None, "decision_log": [], "open_issues": []},
-        claim_specs=[("decisions.absence", []), ("issues.absence", [])],
-        retained_target_ids=["decisions", "issues"],
-    )
-
-    assert not issues
-
-
-@pytest.mark.parametrize(
-    "decision_log,claim_ids,artifact_targets,absence_targets,probe_targets",
-    [
-        ([{"decision": "Use PostgreSQL", "rationale": "Meets storage needs", "alternatives_considered": "MariaDB", "source_segment_ids": ["seg-d1"]}],
-         {"decisions[0].decision", "decisions[0].active_state", "decisions[0].rationale", "decisions[0].alternatives_considered"},
-         {"decisions[0]"}, set(), {"decisions[0]"}),
-        ([], {"decisions.absence"}, set(), {"decisions"}, {"decisions"}),
-    ],
-    ids=["populated", "strict-absence"],
-)
-def test_pipeline_decision_inventory_matches_independent_probe_inventory(
-    decision_log, claim_ids, artifact_targets, absence_targets, probe_targets
-) -> None:
-    from app.schemas.candidates import GroupACandidate
-    from app.services.grouped_aggregation import GroupedSourceAggregator
-    from app.services.grouped_planning import GroupedExtractionPlan
-    from app.services.grouped_source_validation import GroupedSourceValidator
-    from evaluation.llm05_validation import _candidate_claim_ids, _candidate_target_ids
-
-    request_data = json.loads((Path(__file__).parents[1] / "fixtures/requests/decision_only_request.json").read_text())
-    request = ExtractionRequest.model_validate(request_data)
-    plan = GroupedExtractionPlan.prepare(request)
-    candidate_data = {"decision_log": decision_log, "open_issues": None, "action_items": None}
-    candidate = GroupACandidate.model_validate(candidate_data)
-    validated = GroupedSourceValidator().validate(plan, "group_a", candidate)
-    state = GroupedSourceAggregator().aggregate(plan, validated, None)
-    probe_candidate = FourModuleCandidate.model_validate({
-        "meeting_summary": None,
-        "action_items": None,
-        "decision_log": decision_log,
-        "open_issues": None,
-    })
-
-    assert {claim.claim_id for claim in state.claims} == claim_ids
-    assert set(state.original_targets) == artifact_targets
-    assert {claim.target_id for claim in state.claims if claim.claim_type == "absence"} == absence_targets
-    assert claim_ids == _candidate_claim_ids(probe_candidate, {"decision_log"})
-    assert probe_targets == _candidate_target_ids(probe_candidate, {"decision_log"})
-    assert artifact_targets | absence_targets == probe_targets
-
-
-def test_unrequested_decision_and_issue_modules_do_not_create_absence_inventory(pilot_dataset: Path) -> None:
-    result = load_versioned_dataset(pilot_dataset)
-    assert result.valid
-    probe = result.probes[0]
-    candidate_data = probe.candidate_snapshot.model_dump(mode="json")
-    candidate_data.update(action_items=None, decision_log=None, open_issues=None)
-
-    issues = _validate_probe_inventory(
-        probe,
-        requested_modules=["meeting_summary"],
-        candidate_data=candidate_data,
-        claim_specs=[("summary.overview", ["seg-001"])],
-        retained_target_ids=["summary"],
-    )
-
-    assert not issues
-
-    # Even an invalid non-null array for an unrequested module must not be
-    # reinterpreted as genuine absence; the request mask still fails closed.
-    candidate_data.update(decision_log=[], open_issues=[])
-    issues = _validate_probe_inventory(
-        probe,
-        requested_modules=["meeting_summary"],
-        candidate_data=candidate_data,
-        claim_specs=[("summary.overview", ["seg-001"])],
-        retained_target_ids=["summary", "decisions", "issues"],
-    )
-    codes = {issue.code for issue in issues}
-    assert "probe_mask_invalid" in codes
-    assert "probe_claims_invalid" not in codes
-    assert "probe_publication_invalid" in codes
-
-
-@pytest.mark.parametrize(
-    "mutate",
-    [
-        lambda probe: next(item for item in probe["expected_claims"] if item["claim_id"] == "decisions[0].decision").update(claim_id="decision_log[0].decision"),
-        lambda probe: probe["expected_claims"].__setitem__(slice(None), [item for item in probe["expected_claims"] if item["claim_id"] != "decisions[0].active_state"]),
-        lambda probe: probe["expected_claims"].__setitem__(slice(None), [item for item in probe["expected_claims"] if item["claim_id"] != "issues[0].unresolved_state"]),
-    ],
-    ids=["noncanonical-decision-id", "missing-active-state", "missing-unresolved-state"],
-)
-def test_probe_rejects_incorrect_or_incomplete_decision_issue_claim_inventories(pilot_dataset: Path, mutate) -> None:
-    _mutate_manifest(pilot_dataset, lambda manifest: mutate(manifest["probes"][0]))
-
-    result = load_versioned_dataset(pilot_dataset)
-
-    assert not result.valid
-    assert any(issue.code == "probe_claims_invalid" for issue in result.issues)
-
-
-@pytest.mark.parametrize(
-    "old_target,canonical_target",
-    [("decision_log[0]", "decisions[0]"), ("open_issues[0]", "issues[0]")],
-)
-def test_probe_rejects_noncanonical_decision_issue_target_ids(pilot_dataset: Path, old_target: str, canonical_target: str) -> None:
-    def mutate(manifest):
-        targets = manifest["probes"][0]["expected_publication"]["retained_target_ids"]
-        targets[targets.index(canonical_target)] = old_target
-
-    _mutate_manifest(pilot_dataset, mutate)
-
-    result = load_versioned_dataset(pilot_dataset)
-
-    assert not result.valid
-    assert any(issue.code == "probe_publication_invalid" for issue in result.issues)
+    assert result.manifest.probes
 
 
 def test_version_dispatch_keeps_historical_result_and_count(pilot_dataset: Path) -> None:
@@ -392,11 +221,9 @@ def test_not_applicable_requires_matching_passing_field_coverage(pilot_dataset: 
     [
         lambda manifest: manifest["request_variants"][0].update(case_id="unknown-case"),
         lambda manifest: manifest["request_variants"][0]["requested_modules"].remove("open_issues"),
-        lambda manifest: manifest["probes"][0]["expected_claims"][0]["source_segment_ids"].append("seg-unknown"),
-        lambda manifest: manifest["probes"][3]["expected_relationships"][0].update(right_id="unknown.claim"),
         lambda manifest: manifest["coverage_review"]["checks"][1]["scope"].update(gold_id="unknown-gold"),
     ],
-    ids=["variant-case-reference", "module-mask", "probe-evidence", "probe-relationship", "coverage-identity"],
+    ids=["variant-case-reference", "module-mask", "coverage-identity"],
 )
 def test_cross_record_and_evidence_references_are_checked(pilot_dataset: Path, mutate) -> None:
     _mutate_manifest(pilot_dataset, mutate)

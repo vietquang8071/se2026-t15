@@ -103,7 +103,11 @@ export interface ValidatedResponse {
   transcript_revision_id: string;
   requested_modules: string[];
   modules: Modules;
-  processing: { started_at: string; completed_at: string };
+  processing: {
+    started_at: string;
+    completed_at: string;
+    evidence_prompt_version: string | null;
+  };
 }
 
 // Pydantic's nonblank and date validators include constraints outside JSON Schema.
@@ -196,19 +200,21 @@ export function validateExtractionResponse(
     if ((module !== null) !== response.requested_modules.includes(key))
       throw new InvalidLlmResponse();
   }
-  const starts = new Map(
-    request.transcript.segments.map((segment) => [segment.id, segment.start]),
+  const positions = new Map(
+    request.transcript.segments.map((segment, index) => [segment.id, index]),
   );
   function checkSource(source: Source) {
     unique(source.source_segment_ids);
     let previous = -1;
     for (const id of source.source_segment_ids) {
-      const start = starts.get(id);
-      if (start === undefined || start < previous)
+      const position = positions.get(id);
+      if (position === undefined || position < previous)
         throw new InvalidLlmResponse();
-      previous = start;
+      previous = position;
     }
-    return starts.get(source.source_segment_ids[0])!;
+    return request.transcript.segments[
+      positions.get(source.source_segment_ids[0])!
+    ].start;
   }
 
   const summary = response.modules.meeting_summary;
@@ -232,18 +238,22 @@ export function validateExtractionResponse(
       checkSource(item);
     }
   }
-  for (const items of [
-    response.modules.action_items,
-    response.modules.decision_log,
-    response.modules.open_issues,
-  ]) {
+  for (const [prefix, items] of [
+    ["ACT", response.modules.action_items],
+    ["DEC", response.modules.decision_log],
+    ["ISS", response.modules.open_issues],
+  ] as const) {
     if (!items) continue;
     unique(items.map((item) => item.id));
     let previousStart = -1;
-    for (const item of items) {
+    for (const [index, item] of items.entries()) {
       checkReview(item);
       const start = checkSource(item);
-      if (start < previousStart || item.source_timestamp !== timestamp(start))
+      if (
+        item.id !== `${prefix}-${String(index + 1).padStart(3, "0")}` ||
+        start < previousStart ||
+        item.source_timestamp !== timestamp(start)
+      )
         throw new InvalidLlmResponse();
       previousStart = start;
       if (items === response.modules.action_items)

@@ -77,27 +77,29 @@ flowchart TD
 
 ## Feature Card 3: Business Extraction & Temporal Resolution Engine (Trích xuất 4 Nghiệp vụ & Xử lý Thời gian)
 
-- **Mục tiêu:** Sử dụng LLM để trích xuất chuẩn xác 4 module nghiệp vụ từ transcript và chuẩn hóa deadline của Action Items thành ngày cụ thể, khoảng ngày hoặc trạng thái chưa phân giải.
+- **Mục tiêu:** Tạo bản nháp bốn module từ transcript để người dùng review, với nguồn và trạng thái deadline cho Action Items.
 - **User Story:** _"Là người dùng, tôi muốn tự động nhận được tóm tắt, việc cần làm, quyết định, vấn đề tồn đọng và deadline có căn cứ từ cuộc họp."_
 
-Runtime hiện có Meeting Summary, Action Items và TemporalResolver cho Action Items. Phần còn lại của FC3 là Decision Log và Open Issues. [Thiết kế LLM-05 sáu module](llm-05/llm-05-overview.md) và [roadmap cũ](llm-05/llm-05-implementation-roadmap.md) đang chờ cập nhật theo phạm vi mới; chưa triển khai runtime.
+Runtime mặc định hiện phục vụ Meeting Summary, Action Items và TemporalResolver cho Action Items. Grouped 1+3 là mục tiêu LLM-06.2. LLM trích xuất, Python hậu xử lý xác định và con người review, hoàn thiện biên bản. [Kiến trúc LLM-06](llm/llm-service-architecture.md)
 
 ### Danh sách Tasks kỹ thuật:
 
 - [ ] **Task 3.1: Temporal Date Resolution Engine (Xử lý deadline Action Items)**
-  - Dùng ngày họp `anchor_date` và timezone theo [Temporal Policy v2](llm/spec/temporal-resolution-v1.md). Các ví dụ dùng anchor `2026-10-05` và giả định evidence, mốc tham chiếu, hướng thời gian và điều kiện phân giải đều hợp lệ:
+  - Resolver kiểm tra cụm từ gốc trong đoạn được dẫn, nguồn temporal thuộc nguồn Action cùng revision, và ngữ cảnh đủ để áp dụng quy tắc lịch. Dùng `anchor_date` và timezone khi biểu thức tham chiếu ngày họp. Các ví dụ bên dưới dùng anchor `2026-10-05` và giả định đủ điều kiện phân giải. [Contract v1 §6](llm/llm-service-contract.md#6-temporal-resolution)
     - _"Thứ Sáu demo"_ → trích nguyên văn `Thứ Sáu` → `exact_date` là `2026-10-09`.
     - _"Tuần sau deploy"_ → trích `Tuần sau` → khoảng inclusive `2026-10-12` đến `2026-10-18`.
     - _"Cuối tháng submit"_ → trích `Cuối tháng` → khoảng inclusive `2026-10-27` đến `2026-10-31`.
-  - Giữ cụm từ gốc và nguồn. Cụm mơ hồ hoặc chưa đủ điều kiện resolve có thể giữ `unresolved` và yêu cầu review khi publication safeguards cho phép. Loại claim thiếu evidence bắt buộc.
+  - Giữ biểu thức có nguồn nhưng chưa đủ điều kiện ở trạng thái `unresolved` và gắn cảnh báo. Nếu cụm từ gốc hoặc nguồn temporal không hợp lệ, đưa các trường deadline về `null`, giữ Action còn hợp lệ và gắn cảnh báo.
 - [ ] **Task 3.2: LLM Extraction Prompts & Schemas (4 Modules)**
+  - Group A trích Action Items. Group B trích subset được yêu cầu của Summary, Decision Log và Open Issues. Mỗi group chạy độc lập trên transcript đầy đủ và meeting context khi có module được yêu cầu.
   - **Module 1: Meeting Summary:** Prompt trích xuất bối cảnh, đoạn tóm tắt điều hành, các trụ cột thảo luận.
   - **Module 2: Action Items:** Prompt trích xuất công việc, người phụ trách, deadline (kèm timestamp gốc).
   - **Module 3: Decision Log:** Prompt trích xuất quyết định chốt, lý do lựa chọn (rationale), phương án thay thế.
   - **Module 4: Open Issues / Questions:** Prompt trích xuất các khúc mắc, blocker chưa giải quyết được.
   - **Deferred — Post-MVP:** Module 5 (Follow-up Items) và Module 6 (Timeline / Event Extraction) giữ schema Contract v1 nhưng không thuộc runtime/acceptance MVP.
 - [ ] **Task 3.3: Structured Output Parsing & Validation (JSON Schema / DTO theo stack service)**
-  - Parse JSON nghiêm ngặt, validate schema và xác minh ngữ nghĩa của evidence từ transcript. Trả lỗi khi module được yêu cầu không có kết quả hợp lệ. LLM-05 không tự retry hoặc repair structured output.
+  - Python parse candidate, chuẩn hóa nguồn, loại mục thiếu nội dung hoặc nguồn hợp lệ, loại bản trùng chính xác, gắn cảnh báo review và validate bản nháp theo Contract v1. List đã chạy thành công có thể trả `[]` sau cleanup.
+  - Chỉ từ chối request khi lỗi kỹ thuật ngăn dựng response hợp lệ, chẳng hạn request không hợp lệ, group bắt buộc thất bại hoặc Summary đã yêu cầu không đủ nội dung và nguồn. [Contract v1](llm/llm-service-contract.md)
 - [ ] **Task 3.4: Audio Source Timestamp Linking**
   - Giữ `source_segment_ids` và dẫn xuất `source_timestamp` cho các artifact có timestamp theo Contract v1 để phục vụ tính năng click-to-play.
 

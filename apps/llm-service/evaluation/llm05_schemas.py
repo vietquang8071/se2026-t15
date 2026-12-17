@@ -12,8 +12,6 @@ from pydantic import AfterValidator, Field, StrictBool, StrictInt, StrictStr, fi
 from app.schemas.common import ContractModel, IsoDate, NonBlankString, OpaqueId, ensure_unique
 from app.schemas.errors import ErrorCode, HTTP_STATUS_BY_ERROR
 from app.schemas.response import ReviewReason
-from app.schemas.verification import VerificationCheckV15
-from app.services.grouped_publication_models import DispositionCause, DispositionKind
 
 
 SHA256 = Annotated[StrictStr, Field(pattern=r"^[0-9a-f]{64}$")]
@@ -765,14 +763,6 @@ class ProbeExpectedClaim(ContractModel):
     @model_validator(mode="after")
     def reason_codes_fit_expected_status(self) -> ProbeExpectedClaim:
         ensure_unique(self.accepted_reasons, label="accepted verifier reasons")
-        for reason in self.accepted_reasons:
-            VerificationCheckV15.model_validate({
-                "claim_id": self.claim_id,
-                "status": self.expected_status,
-                "reason": reason,
-                "reference_kind": self.reference_kind,
-                "temporal_orientation": self.temporal_orientation,
-            })
         ensure_unique(self.source_segment_ids, label="probe evidence IDs")
         return self
 
@@ -793,8 +783,8 @@ class ProbeExpectedRelationship(ContractModel):
 
 class ExcludedProbeTarget(ContractModel):
     target_id: OpaqueId
-    allowed_disposition_kinds: list[DispositionKind]
-    allowed_causes: list[DispositionCause]
+    allowed_disposition_kinds: list[NonBlankString]
+    allowed_causes: list[NonBlankString]
 
     @model_validator(mode="after")
     def dispositions_are_nonempty_and_unique(self) -> ExcludedProbeTarget:

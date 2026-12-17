@@ -56,6 +56,7 @@ def test_success_request_normalization_and_configuration(monkeypatch):
         assert body["temperature"] == 0.4
         assert body["response_format"] == {"type": "json_object"}
         assert body["provider"] == {"require_parameters": True, "allow_fallbacks": False}
+        assert "reasoning" not in body
         assert "models" not in body
         return httpx.Response(200, json=envelope(usage={"prompt_tokens": 12, "completion_tokens": 4}))
 
@@ -63,6 +64,19 @@ def test_success_request_normalization_and_configuration(monkeypatch):
     assert (result.model_id, result.finish_reason, result.content) == ("returned/model", "stop", '{"ok":true}')
     assert (result.usage.input_tokens, result.usage.output_tokens) == (12, 4)
     assert len(attempts) == 1
+
+
+def test_explicit_reasoning_effort_is_sent(monkeypatch):
+    config = settings(monkeypatch, openrouter_reasoning_effort="low")
+    def handler(upstream):
+        assert json.loads(upstream.content)["reasoning"] == {"effort": "low"}
+        return httpx.Response(200, json=envelope())
+    invoke(config, handler)
+
+
+@pytest.mark.parametrize('effort', ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'])
+def test_supported_reasoning_efforts_are_valid(monkeypatch, effort):
+    assert settings(monkeypatch, openrouter_reasoning_effort=effort).openrouter_reasoning_effort == effort
 
 
 def test_reported_reasoning_cost_and_upstream_route_are_preserved(monkeypatch):
@@ -248,7 +262,8 @@ def test_missing_credentials_never_send_request(monkeypatch, key):
 @pytest.mark.parametrize("name,value", [
     ("openrouter_temperature", -0.1), ("openrouter_temperature", 2.1),
     ("openrouter_temperature", float("nan")), ("openrouter_max_output_tokens", 0),
-    ("openrouter_structured_output_mode", "json_schema"),
+    ("openrouter_structured_output_mode", "invalid"),
+    ("openrouter_reasoning_effort", "extreme"),
 ])
 def test_settings_reject_bad_generation_configuration(monkeypatch, name, value):
     monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
@@ -411,3 +426,20 @@ def test_each_generation_gets_its_own_closed_transport(monkeypatch):
     asyncio.run(run())
     assert len(instances) == 3
     assert all(instance.closed for instance in instances)
+
+
+@pytest.mark.parametrize(("mode", "schema"), [
+    ("json_schema", None), ("json_schema", {}), ("text", {"type": "object"}),
+    ("json_object", {"type": "object"}), (None, {"type": "object"}),
+])
+def test_request_rejects_incompatible_schema(mode, schema):
+    with pytest.raises(ValidationError):
+        request(structured_output_mode=mode, json_schema=schema)
+
+
+def test_json_schema_setting_requires_a_request_schema_before_transport(monkeypatch):
+    def unexpected(_request):
+        pytest.fail("Transport called without a schema")
+
+    with pytest.raises(ProviderConfigurationError):
+        invoke(settings(monkeypatch, openrouter_structured_output_mode="json_schema"), unexpected)

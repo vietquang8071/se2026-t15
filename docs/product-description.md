@@ -9,7 +9,7 @@
 
 ---
 
-> **Scope decision (2026-12-10):** The approved MVP now requires four business modules: Meeting Summary, Action Items, Decision Log and Open Issues / Unresolved Questions. Follow-up Items and Timeline Events are deferred to Post-MVP. Public LLM Contract v1 retains all six schema slots; runtime support is a separate capability. The former six-module LLM-05 design, roadmap and technical contracts require a reviewed revision in Phase B before implementation. LLM-04 and its historical evidence remain unchanged.
+> **Approved LLM-06 scope.** The MVP draft covers Meeting Summary, Action Items, Decision Log and Open Issues / Unresolved Questions. Follow-up Items and Timeline Events are Post-MVP. Contract v1 retains six slots. The current default serves Summary and Actions. Grouped 1+3 and four-module activation are LLM-06 milestones. [LLM-06 decisions](llm-06/llm-06-overview.md)
 
 ## 1. Product Overview & Vision
 
@@ -28,7 +28,7 @@ By leveraging a single OpenAI transcription and diarization model and LLM-driven
 ### 1.3 Value Proposition
 * **Audio Upload:** Submit existing meeting audio files for transcription and structured minutes.
 * **Verifiable Transcript:** Speaker-labeled transcripts with timestamps allow users to inspect the exact spoken source.
-* **High-Signal Business Artifacts:** Automated extraction of 4 core business modules:
+* **Source-linked meeting draft.** AI extraction prepares four modules for human review.
   1. Meeting Summary
   2. Action Items
   3. Decision Log
@@ -47,8 +47,8 @@ By leveraging a single OpenAI transcription and diarization model and LLM-driven
    * Speaker labeling (Speaker 1, Speaker 2, or participant tags).
    * Segment-level timestamps on the source timeline.
 3. **Structured Business Output Generation:**
-   * Extraction and formatting of the four MVP business modules, with source evidence and structured validation.
-   * Temporal resolution of Action Item deadlines from the meeting anchor date and timezone, with exact dates, inclusive ranges, or unresolved expressions as evidence permits.
+   * Grouped 1+3 extraction produces an AI-generated draft with source references and review warnings. People review and finalize the minutes.
+   * Python resolves eligible Action Item deadlines using calendar rules and the meeting anchor date and timezone when applicable. It keeps sourced expressions unresolved when context is insufficient.
    * Exportable meeting documentation (Markdown / structured JSON / formatted view).
 
 ### 2.2 Out-of-Scope (Post-MVP Considerations)
@@ -67,24 +67,29 @@ By leveraging a single OpenAI transcription and diarization model and LLM-driven
 flowchart LR
     A["Uploaded Audio<br/>+ Meeting Anchor Date"] --> B["OpenAI Transcription<br/>+ Diarization"]
     B --> C["Timestamped & Speaker-Labeled<br/>Transcript"]
-    C --> D["LLM Business Extraction<br/>& Temporal Engine"]
+    C --> D["Grouped 1+3 extraction<br/>and deterministic postprocessing"]
     D --> E1["1. Meeting Summary"]
     D --> E2["2. Action Items"]
     D --> E3["3. Decision Log"]
     D --> E4["4. Open Issues / Questions"]
-    E1 & E2 & E3 & E4 --> F["Consolidated Meeting Document<br/>(Markdown / Export)"]
+    E1 & E2 & E3 & E4 --> H["AI-generated draft for human review"]
+    H --> F["Consolidated Meeting Document<br/>(Markdown / Export)"]
 ```
 
 1. **Ingest & Context:** User uploads an existing audio file and supplies meeting context (specifically the **Meeting Anchor Date**, e.g., `05/10/2026`).
 2. **Transcribe & Tag:** Audio is processed using `gpt-4o-transcribe-diarize` to yield transcripts with segment timestamps and speaker attribution.
-3. **Extract & Resolve:** The timestamped transcript and meeting anchor date are passed to the business intelligence extraction prompt to produce structured JSON for the four MVP modules, with verified Action Item deadline resolution.
-4. **Deliver:** The user receives a comprehensive Meeting Minutes Document with all four MVP business modules cleanly formatted.
+3. **Extract & Resolve.** The LLM extracts Action Items separately from Summary, Decisions and Open Issues. Python checks structure and source references, removes unusable list entries and exact duplicates, and resolves eligible Action Item deadlines.
+4. **Review & Deliver.** The user reviews the source-linked draft, including items with review warnings, and finalizes the minutes.
+
+A requested list may be empty after extraction and cleanup. An empty list indicates that no items were retained. The service rejects a request only when a technical failure prevents a valid response. [Contract v1](llm/llm-service-contract.md)
 
 ---
 
 ## 4. Deep Dive: Core Business Modules Covered
 
 To avoid ambiguity, ensure consistent extraction, and provide high utility, the MVP covers four business modules. The two deferred module definitions below are retained for Post-MVP reference. Each module has a distinct definition, purpose, schema, and extraction boundary.
+
+The module examples illustrate business content. The complete wire schemas and validation rules are defined in [Contract v1](llm/llm-service-contract.md#5-quy-tắc-sáu-business-modules).
 
 ---
 
@@ -115,9 +120,9 @@ To avoid ambiguity, ensure consistent extraction, and provide high utility, the 
 
 ### Module 2: Action Items
 * **Purpose:** Capture clear, assignable, and accountable operational tasks committed during the meeting.
-* **Criteria:** A specific assigned or committed task with a clear expected deliverable (and deadline if stated). Unconfirmed ownership stays `null` and requires review.
+* **Criteria:** A concrete commitment still pending at the end of the meeting, with a clear deliverable and any stated deadline or material conditions. Unconfirmed ownership stays `null` and requires review.
 * **Extraction Rules:**
-  * If a person verbally commits (*"I will write the API spec by Friday"*), it is an Action Item.
+  * Extract commitments that remain actionable. Exclude proposals, statements that only describe dependencies, and completed or cancelled tasks.
   * Must reference the timestamp where the commitment was stated. Set priority only when explicitly supported.
 * **Output Schema:**
   ```json
@@ -207,12 +212,12 @@ To avoid ambiguity, ensure consistent extraction, and provide high utility, the 
   * The UI may show the meeting anchor separately from meeting metadata. A metadata-only anchor does not create an extracted event.
 * **Temporal Resolution Logic:**
   * Use the meeting `anchor_date`, timezone, and [Temporal Policy v2](llm/spec/temporal-resolution-v1.md). Preserve the raw statement and source references.
-  * For anchor `2026-10-05`, these examples assume verified evidence, the required meeting-anchor reference and temporal orientation, and an eligible event:
+  * The historical Timeline examples use anchor `2026-10-05` and assume verified evidence, a meeting-anchor reference, clear temporal orientation and an eligible event:
     * *"Thứ Sáu demo"* → extract `Thứ Sáu` verbatim → `exact_date`, `2026-10-09`.
     * *"Tuần sau deploy"* → extract `Tuần sau` → `date_range`, `2026-10-12` through `2026-10-18` inclusive.
     * *"Cuối tháng submit report"* → extract `Cuối tháng` → `date_range`, `2026-10-27` through `2026-10-31` inclusive.
   * The current grammar does not recognize numeric `Thứ 6`. Keep the verbatim expression and use `unresolved` when publication safeguards permit. Do not rewrite it as `Thứ Sáu` to obtain an exact date.
-  * Preserve `unresolved` with review and null date fields when the event is eligible but the expression cannot be resolved. Apply the [approved publication safeguards](llm-05/llm-05-overview.md#d11--failure-policy) when mandatory event or temporal evidence is missing.
+  * The historical Timeline design kept eligible events with unresolved expressions for review and applied publication safeguards when required event or temporal evidence was missing. [LLM-05 failure policy](llm-05/llm-05-overview.md#d11--failure-policy)
 * **Output Format:** Order dated events by exact date or range start, then source time. Show unresolved events after dated events.
 * **Output Example ([Contract v1](llm/llm-service-contract.md#56-timeline--event-extraction)):**
    ```json
@@ -261,7 +266,7 @@ To avoid ambiguity, ensure consistent extraction, and provide high utility, the 
    * Model speaker labels are inferred, not verified identities; the model is scheduled to shut down on 26/02/2027.
 2. **Temporal Resolution Engine:**
    * Prompts provide the current meeting date (`anchor_date`) to the LLM.
-   * For MVP Action Item deadlines, the LLM extracts Vietnamese and English expressions with evidence. The deterministic resolver applies calendar rules after verification.
+   * For MVP Action Item deadlines, the LLM extracts Vietnamese and English expressions and cites transcript segments. Python applies calendar rules when the raw expression is present in the cited text, temporal sources belong to the Action in the same revision, and the inputs support resolution. Grounded but ambiguous expressions stay unresolved. Invalid raw expressions or sources clear the deadline fields on an otherwise usable Action and trigger a review warning. [Contract v1 §6](llm/llm-service-contract.md#6-temporal-resolution)
 3. **File size:**
    * Encode the full audio to MP3 and reject provider payloads at or above 24 MB; do not split it into independent diarization requests.
 4. **Structured Document Output:**

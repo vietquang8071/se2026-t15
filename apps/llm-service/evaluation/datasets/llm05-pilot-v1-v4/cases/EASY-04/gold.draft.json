@@ -1,0 +1,352 @@
+{
+  "schema_version": "llm05-gold-v1",
+  "case_id": "EASY-04",
+  "request_variant_id": "EASY-04-grouped",
+  "transcript_sha256": "d3c1831c4b4db7479f660b7f3428ea964b4000ecaf88e0ce1c88cab05d30b016",
+  "modules": {
+    "meeting_summary": {
+      "reference_overview": "Bình nhận viết hướng dẫn staging sau khi QA duyệt cấu hình, chưa biết ngày duyệt. Chi nhận cập nhật sơ đồ đăng nhập, chưa có deadline. Chọn Markdown cho tài liệu bàn giao QA để review trong Git. Chưa xác định bộ dữ liệu mẫu QA sẽ dùng.",
+      "required_facts": [
+        {
+          "fact_id": "FACT-01",
+          "content": "Bình nhận viết hướng dẫn staging sau khi QA duyệt cấu hình, chưa biết ngày duyệt.",
+          "material_qualifiers": [
+            "Bình nhận viết hướng dẫn staging sau khi QA duyệt cấu hình, chưa biết ngày duyệt."
+          ],
+          "evidence_alternatives": [
+            [
+              "SEG-0002",
+              "SEG-0008"
+            ]
+          ]
+        },
+        {
+          "fact_id": "FACT-02",
+          "content": "Chi nhận cập nhật sơ đồ đăng nhập, chưa có deadline.",
+          "material_qualifiers": [
+            "Chi nhận cập nhật sơ đồ đăng nhập, chưa có deadline."
+          ],
+          "evidence_alternatives": [
+            [
+              "SEG-0003",
+              "SEG-0009"
+            ]
+          ]
+        },
+        {
+          "fact_id": "FACT-03",
+          "content": "Chọn Markdown cho tài liệu bàn giao QA để review trong Git.",
+          "material_qualifiers": [],
+          "evidence_alternatives": [
+            [
+              "SEG-0004",
+              "SEG-0010"
+            ]
+          ]
+        },
+        {
+          "fact_id": "FACT-04",
+          "content": "Chưa xác định bộ dữ liệu mẫu QA sẽ dùng.",
+          "material_qualifiers": [
+            "Chưa xác định bộ dữ liệu mẫu QA sẽ dùng."
+          ],
+          "evidence_alternatives": [
+            [
+              "SEG-0006",
+              "SEG-0007"
+            ]
+          ]
+        }
+      ],
+      "key_topics": [
+        {
+          "topic_id": "TOPIC-01",
+          "content": "Bình nhận viết hướng dẫn staging sau khi QA duyệt cấu hình, chưa biết ngày duyệt.",
+          "material_qualifiers": [
+            "Bình nhận viết hướng dẫn staging sau khi QA duyệt cấu hình, chưa biết ngày duyệt."
+          ],
+          "evidence_alternatives": [
+            [
+              "SEG-0002",
+              "SEG-0008"
+            ]
+          ]
+        },
+        {
+          "topic_id": "TOPIC-02",
+          "content": "Chi nhận cập nhật sơ đồ đăng nhập, chưa có deadline.",
+          "material_qualifiers": [
+            "Chi nhận cập nhật sơ đồ đăng nhập, chưa có deadline."
+          ],
+          "evidence_alternatives": [
+            [
+              "SEG-0003",
+              "SEG-0009"
+            ]
+          ]
+        },
+        {
+          "topic_id": "TOPIC-03",
+          "content": "Chọn Markdown cho tài liệu bàn giao QA để review trong Git.",
+          "material_qualifiers": [],
+          "evidence_alternatives": [
+            [
+              "SEG-0004",
+              "SEG-0010"
+            ]
+          ]
+        },
+        {
+          "topic_id": "TOPIC-04",
+          "content": "Chưa xác định bộ dữ liệu mẫu QA sẽ dùng.",
+          "material_qualifiers": [
+            "Chưa xác định bộ dữ liệu mẫu QA sẽ dùng."
+          ],
+          "evidence_alternatives": [
+            [
+              "SEG-0006",
+              "SEG-0007"
+            ]
+          ]
+        }
+      ],
+      "forbidden_facts": [
+        {
+          "forbidden_id": "SUM-NEG-02",
+          "content": "QA đã duyệt cấu hình",
+          "reason": "Chưa có ngày duyệt",
+          "source_segment_ids": [
+            "SEG-0002",
+            "SEG-0008"
+          ]
+        }
+      ]
+    },
+    "action_items": [
+      {
+        "gold_id": "ACT-01",
+        "core": "Viết hướng dẫn chạy staging sau khi QA duyệt cấu hình",
+        "scope": null,
+        "occurrence": null,
+        "material_conditions": [
+          "QA duyệt cấu hình"
+        ],
+        "qualification": "pending_commitment",
+        "fields": {
+          "owner": {
+            "kind": "value",
+            "accepted_values": [
+              "Bình"
+            ],
+            "evidence_alternatives": [
+              [
+                "SEG-0002"
+              ]
+            ]
+          },
+          "priority": {
+            "kind": "null",
+            "accepted_values": [],
+            "evidence_alternatives": []
+          },
+          "context": {
+            "kind": "null",
+            "accepted_values": [],
+            "evidence_alternatives": []
+          }
+        },
+        "evidence_alternatives": [
+          [
+            "SEG-0002",
+            "SEG-0008"
+          ]
+        ],
+        "temporal": {
+          "mandatory": true,
+          "default_alternative_index": 0,
+          "alternatives": [
+            {
+              "raw_target": null,
+              "raw_expression": "sau khi QA duyệt cấu hình",
+              "raw_statement": null,
+              "state": "dependency_only",
+              "resolved_date": null,
+              "start_date": null,
+              "end_date": null,
+              "parent_resolution_present": true,
+              "resolution_needs_review": true,
+              "required_review_reasons": [
+                "temporal_unresolved"
+              ],
+              "evidence_alternatives": [
+                [
+                  "SEG-0002"
+                ]
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "gold_id": "ACT-02",
+        "core": "Cập nhật sơ đồ luồng đăng nhập",
+        "scope": null,
+        "occurrence": null,
+        "material_conditions": [],
+        "qualification": "pending_commitment",
+        "fields": {
+          "owner": {
+            "kind": "value",
+            "accepted_values": [
+              "Chi"
+            ],
+            "evidence_alternatives": [
+              [
+                "SEG-0003"
+              ]
+            ]
+          },
+          "priority": {
+            "kind": "null",
+            "accepted_values": [],
+            "evidence_alternatives": []
+          },
+          "context": {
+            "kind": "null",
+            "accepted_values": [],
+            "evidence_alternatives": []
+          }
+        },
+        "evidence_alternatives": [
+          [
+            "SEG-0003"
+          ]
+        ],
+        "temporal": {
+          "mandatory": true,
+          "default_alternative_index": 0,
+          "alternatives": [
+            {
+              "raw_target": null,
+              "raw_expression": null,
+              "raw_statement": null,
+              "state": "missing",
+              "resolved_date": null,
+              "start_date": null,
+              "end_date": null,
+              "parent_resolution_present": false,
+              "resolution_needs_review": null,
+              "required_review_reasons": [],
+              "evidence_alternatives": []
+            }
+          ]
+        }
+      }
+    ],
+    "decision_log": [
+      {
+        "gold_id": "DEC-01",
+        "core": "Dùng Markdown cho bộ tài liệu bàn giao QA",
+        "scope": "bộ tài liệu bàn giao QA",
+        "occurrence": null,
+        "material_conditions": [],
+        "qualification": "finalized_active",
+        "fields": {
+          "rationale": {
+            "kind": "value",
+            "accepted_values": [
+              "Cần đọc và review trực tiếp trong Git"
+            ],
+            "evidence_alternatives": [
+              [
+                "SEG-0004"
+              ]
+            ]
+          },
+          "alternatives_considered": {
+            "kind": "value",
+            "accepted_values": [
+              "Xuất Word"
+            ],
+            "evidence_alternatives": [
+              [
+                "SEG-0004"
+              ]
+            ]
+          }
+        },
+        "evidence_alternatives": [
+          [
+            "SEG-0004",
+            "SEG-0010"
+          ]
+        ],
+        "temporal": null
+      }
+    ],
+    "open_issues": [
+      {
+        "gold_id": "ISS-01",
+        "core": "Chưa xác định bộ dữ liệu mẫu để QA kiểm thử",
+        "scope": null,
+        "occurrence": null,
+        "material_conditions": [],
+        "qualification": "unresolved",
+        "fields": {
+          "raised_by": {
+            "kind": "value",
+            "accepted_values": [
+              "Chi"
+            ],
+            "evidence_alternatives": [
+              [
+                "SEG-0006"
+              ]
+            ]
+          },
+          "blocker_severity": {
+            "kind": "null",
+            "accepted_values": [],
+            "evidence_alternatives": []
+          }
+        },
+        "evidence_alternatives": [
+          [
+            "SEG-0006",
+            "SEG-0007"
+          ]
+        ],
+        "temporal": null
+      }
+    ],
+    "follow_up_items": null,
+    "timeline_events": null
+  },
+  "forbidden_artifacts": [
+    {
+      "forbidden_id": "NEG-01",
+      "module": "action_items",
+      "content": "Thử công cụ sinh tài liệu tự động",
+      "reason": "Đề xuất chưa cam kết",
+      "source_segment_ids": [
+        "SEG-0005"
+      ]
+    },
+    {
+      "forbidden_id": "NEG-02",
+      "module": "meeting_summary",
+      "content": "QA đã duyệt cấu hình",
+      "reason": "Chưa có ngày duyệt",
+      "source_segment_ids": [
+        "SEG-0002",
+        "SEG-0008"
+      ]
+    }
+  ],
+  "expected_relationships": [],
+  "annotation": {
+    "author_id": "chatgpt-assisted-draft",
+    "reviewer_id": null,
+    "approved_at": null
+  }
+}

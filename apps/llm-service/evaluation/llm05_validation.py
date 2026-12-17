@@ -8,7 +8,6 @@ from datetime import datetime
 from pathlib import Path, PurePosixPath
 from typing import Any
 
-from app.schemas.candidates import FourModuleCandidate
 from app.schemas.request import ExtractionRequest
 from evaluation.validation import (
     ValidationIssue,
@@ -24,7 +23,6 @@ from evaluation.llm05_schemas import (
     GoldDocument,
     HoldoutFreshnessLedger,
     PilotManifest,
-    ProbeRecord,
     RequestVariantRecord,
     RubricDocument,
 )
@@ -696,122 +694,6 @@ def _validate_gold(
         if not any(check.status == "passed" and check.rationale.strip() for check in matching):
             _add(issues, case_id, "gold_invalid", "modules", "not_applicable expectation requires a passing field-level coverage check with a rationale.")
 
-    return issues
-
-
-def _candidate_claim_ids(candidate: FourModuleCandidate, requested: set[str]) -> set[str]:
-    claim_ids: set[str] = set()
-    if candidate.meeting_summary is not None:
-        claim_ids.add("summary.overview")
-        claim_ids.update(f"summary.key_topics[{index}]" for index in range(len(candidate.meeting_summary.key_topics)))
-    if candidate.action_items is not None:
-        if not candidate.action_items:
-            claim_ids.add("actions.absence")
-        for index, action in enumerate(candidate.action_items):
-            prefix = f"actions[{index}]"
-            claim_ids.add(f"{prefix}.task")
-            for field_name in ("owner", "raw_due_expression", "priority", "context"):
-                if getattr(action, field_name) is not None:
-                    claim_ids.add(f"{prefix}.{field_name}")
-                    if field_name == "raw_due_expression" and action.temporal_context_candidate is not None:
-                        claim_ids.add(f"{prefix}.temporal_context")
-    if candidate.decision_log is not None:
-        if "decision_log" in requested and not candidate.decision_log:
-            claim_ids.add("decisions.absence")
-        for index, decision in enumerate(candidate.decision_log):
-            prefix = f"decisions[{index}]"
-            claim_ids.add(f"{prefix}.decision")
-            claim_ids.add(f"{prefix}.active_state")
-            for field_name in ("rationale", "alternatives_considered"):
-                if getattr(decision, field_name) is not None:
-                    claim_ids.add(f"{prefix}.{field_name}")
-    if candidate.open_issues is not None:
-        if "open_issues" in requested and not candidate.open_issues:
-            claim_ids.add("issues.absence")
-        for index, issue in enumerate(candidate.open_issues):
-            prefix = f"issues[{index}]"
-            claim_ids.add(f"{prefix}.issue_or_question")
-            claim_ids.add(f"{prefix}.unresolved_state")
-            for field_name in ("raised_by", "blocker_severity"):
-                if getattr(issue, field_name) is not None:
-                    claim_ids.add(f"{prefix}.{field_name}")
-    return claim_ids
-
-
-def _candidate_target_ids(candidate: FourModuleCandidate, requested: set[str]) -> set[str]:
-    ids: set[str] = set()
-    if candidate.meeting_summary is not None:
-        ids.add("summary")
-        ids.update(f"summary.key_topics[{index}]" for index in range(len(candidate.meeting_summary.key_topics)))
-    if candidate.action_items is not None:
-        ids.update(f"actions[{index}]" for index in range(len(candidate.action_items)))
-    if candidate.decision_log is not None:
-        if "decision_log" in requested and not candidate.decision_log:
-            ids.add("decisions")
-        ids.update(f"decisions[{index}]" for index in range(len(candidate.decision_log)))
-    if candidate.open_issues is not None:
-        if "open_issues" in requested and not candidate.open_issues:
-            ids.add("issues")
-        ids.update(f"issues[{index}]" for index in range(len(candidate.open_issues)))
-    return ids
-
-
-def validate_probe(
-    probe: ProbeRecord,
-    request: ExtractionRequest,
-    candidate: FourModuleCandidate,
-    *,
-    probe_id: str,
-) -> list[ValidationIssue]:
-    issues: list[ValidationIssue] = []
-    case_id = probe_id
-    segment_ids = {segment.id for segment in request.transcript.segments}
-    requested = set(request.extraction.requested_modules)
-    for module_name in ("meeting_summary", "action_items", "decision_log", "open_issues"):
-        if (getattr(candidate, module_name) is not None) != (module_name in requested):
-            _add(issues, case_id, "probe_mask_invalid", f"candidate_snapshot.{module_name}", "Candidate module mask does not match its probe request.")
-
-    candidate_sources: list[tuple[str, list[str]]] = []
-    if candidate.meeting_summary is not None:
-        candidate_sources.append(("meeting_summary", candidate.meeting_summary.source_segment_ids))
-        candidate_sources.extend((f"meeting_summary.key_topics[{i}]", item.source_segment_ids) for i, item in enumerate(candidate.meeting_summary.key_topics))
-    if candidate.action_items is not None:
-        for index, item in enumerate(candidate.action_items):
-            candidate_sources.append((f"actions[{index}]", item.source_segment_ids))
-            candidate_sources.append((f"actions[{index}].temporal_source_segment_ids", item.temporal_source_segment_ids))
-            if item.temporal_context_candidate is not None:
-                candidate_sources.append((f"actions[{index}].temporal_context", item.temporal_context_candidate.source_segment_ids))
-    if candidate.decision_log is not None:
-        candidate_sources.extend((f"decisions[{i}]", item.source_segment_ids) for i, item in enumerate(candidate.decision_log))
-    if candidate.open_issues is not None:
-        candidate_sources.extend((f"issues[{i}]", item.source_segment_ids) for i, item in enumerate(candidate.open_issues))
-    for path, ids in candidate_sources:
-        _source_refs_known(ids, segment_ids, path, case_id, issues)
-
-    claim_ids = _candidate_claim_ids(candidate, requested)
-    submitted_claim_ids = {item.claim_id for item in probe.expected_claims}
-    if submitted_claim_ids != claim_ids:
-        _add(issues, case_id, "probe_claims_invalid", "expected_claims", "Probe labels must cover the exact Candidate-v3 claim inventory.")
-    for index, claim in enumerate(probe.expected_claims):
-        _source_refs_known(claim.source_segment_ids, segment_ids, f"expected_claims[{index}].source_segment_ids", case_id, issues)
-
-    for index, relation in enumerate(probe.expected_relationships):
-        if relation.left_id not in claim_ids or relation.right_id not in claim_ids:
-            _add(issues, case_id, "probe_relationship_invalid", f"expected_relationships[{index}]", "Relationship endpoints must reference expected claims.")
-    relation_ids = [(item.kind, *sorted((item.left_id, item.right_id))) for item in probe.expected_relationships]
-    if len(relation_ids) != len(set(relation_ids)):
-        _add(issues, case_id, "probe_relationship_invalid", "expected_relationships", "Duplicate unordered relationship identity.")
-
-    targets = _candidate_target_ids(candidate, requested)
-    publication = probe.expected_publication
-    excluded_ids = {item.target_id for item in publication.excluded_targets}
-    if not set(publication.retained_target_ids).issubset(targets) or not excluded_ids.issubset(targets):
-        _add(issues, case_id, "probe_publication_invalid", "expected_publication", "Publication outcomes reference a target outside the candidate snapshot.")
-    if set(publication.retained_target_ids) & excluded_ids:
-        _add(issues, case_id, "probe_publication_invalid", "expected_publication", "A target cannot be both retained and excluded.")
-    for index, item in enumerate(publication.expected_representatives):
-        if item.suppressed_target_id not in targets or item.representative_target_id not in publication.retained_target_ids:
-            _add(issues, case_id, "probe_publication_invalid", f"expected_publication.expected_representatives[{index}]", "Representative references must bind a candidate target and a retained target.")
     return issues
 
 

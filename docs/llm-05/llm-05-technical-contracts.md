@@ -1,17 +1,29 @@
 # LLM-05 — Technical Contracts (Four-Module Integrated Specification)
 
+> **Historical LLM-05 baseline.** Feature development completed as an experimental baseline. See the [B07.2 implementation report](reports/llm-05-b07-2-implementation-report.md) and tag `llm-05-experimental-baseline`. The approvals, task criteria, runtime profiles and configurations below describe LLM-05 at their recorded revisions. See the [LLM-06 roadmap](../llm-06/llm-06-implementation-roadmap.md) for current runtime, evaluation and integration status.
+
 **Project:** SE2026-T15 — Meeting Minutes Assistant  
 **Repository:** `vietquang8071/se2026-t15`  
 **Task:** LLM-05.1A — Lock Technical Contracts  
 **Original approval date:** 2026-12-09 · **Scope revision:** 2026-12-10 (B1/B2; B3 authorized)  
 **Reviewed baseline:** `develop` @ `26d56f33382581996c8b198f7b1b53ebc5e9aec1` (PR #45)  
-**Status:** Four-module technical contracts (B3; B5 consistency revision); original 73 TC/24 CR approvals retained; Phase B merged via PR #48 (`412d8c9`); implementation and acceptance evidence not obtained.
+**Recorded approval status:** Four-module technical contracts (B3; B5 consistency revision); original 73 TC/24 CR approvals retained; Phase B merged via PR #48 (`412d8c9`); implementation and acceptance evidence not obtained.
 
 This revises the [original integrated six-module specification](https://github.com/vietquang8071/se2026-t15/blob/d276269905d0201ce9aca3d9356d670dd9d36ba5/docs/llm-05/llm-05-technical-contracts.md). [Product scope PR #47](https://github.com/vietquang8071/se2026-t15/pull/47), [Overview v11 / B2–B5](llm-05-overview.md) and B1-01–12 govern active scope. Preserve Public Contract v1, Temporal Policy v2 (R01–R18), unaffected TC/CR/FTCR safeguards, T01–T12, G01–G11, applicable numeric thresholds and workload. [B4–B5 Roadmap](llm-05-implementation-roadmap.md) aligns tasks/dependencies; B5 reconciles three documents; Phase B merged via PR #48 (`412d8c9`); separate implementation authorization required. If exact contracts require substantive new decisions, stop and seek approval; §11.4 remains.
 
 B3 authorized this document only; B5 authorized cross-document consistency revisions to the three design documents. No runtime, tests, historical artifacts, paid inference, spending or activation. v1–v4 approval-history files unchanged. No runtime tests, CI or endpoint checks performed.
 
 **Reading map:** §1 scope and TC register; §2–7 TC-01–06; §8 examples; §9 validation; §10 implementation mapping and source evidence; §11 approved CR register, traceability, residual ambiguities and provenance; §12–14 TC-07–09; §15 TC-10. Existing section numbering is intentionally retained so earlier cross-references remain usable. CR clauses are integrated at the referenced technical decisions; the register in §11 is an index, not a parallel policy.
+
+## B07.2 — Hybrid 1+2+1 execution contract
+
+This amendment supersedes the 3+1 planning, hint and generation rules in TC-01 and TC-10 for the Hybrid profile. Historical Grouped records retain the original contract.
+
+The Hybrid tuple is `extract-v1.3 / candidate-v3 / evidence-v1.5 / v1.5 / v2`. Its fixed order is Actions, Decisions + Issues, Summary, and one shared V15 Verifier. Intersect each extraction stage with the original request and skip empty masks. Every extraction sees the complete transcript. Each list stage reuses the three-key candidate root with required nulls for keys outside its own mask. The Summary and aggregate roots remain unchanged. All 15 supported masks remain valid and a successful request uses two to four calls.
+
+Summary receives compact hints derived only from source-validated candidates in completed preceding stages. Omit Action deadline and temporal fields. Ground all Summary claims in the transcript, honor explicit corrections and supersession, and omit uncertain deadlines. Hints carry no independent evidence or authority. Aggregate source-valid and original candidates without renumbering. Keep strict V15 validation and publication. Invalid verifier output terminates execution and internal diagnostics may contain only bounded error categories and schema-owned paths, never values or arbitrary provider keys.
+
+Use distinct versioned profile, strategy and stage identities. Budgets are independently configurable at 32,768 tokens per Hybrid stage. No retry, fallback, windowing or parallel execution. Public Contract v1 and the default TEMPORAL profile are preserved.
 
 ## 1. Scope, precedence and current state
 
@@ -183,7 +195,7 @@ Original approval record (historical wording); active applicability is specified
 | TC-10.6 | Independent Summary fact coverage và frozen 1–5 faithfulness rubric. | Approved |
 | TC-10.7 | Response-bound complete human review, absence metrics, safety findings và error attribution. | Approved |
 | TC-10.8 | Historical-compatible regression trên 16 original requests, preserve overlays/scorer/thresholds và canonical temporal targets. | Approved |
-| TC-10.9 | Fixed stage settings, capability verification, 330s proposed evaluation deadline và existing error boundaries. | Approved |
+| TC-10.9 | Configurable stage caps, capability verification, 330s proposed evaluation deadline và existing error boundaries. | Approved |
 | TC-10.10 | Request-scoped evaluation diagnostics, partial failure traces, latency/token/cost measurement. | Approved |
 | TC-10.11 | Versioned runtime, pre-call generation và evaluation fingerprints; observed execution identity và reuse integrity. | Approved |
 | TC-10.12 | Explicit evaluation phases, freeze, authorization/case/generation/spend safeguards, no cherry-picking. | Approved |
@@ -2478,13 +2490,15 @@ Seven P0 safeguards retained; P1-03 deferred, other applicable findings open; P2
 
 ### 11.4 Residual precision gaps — explicitly not new approved policy
 
+**SP-01–06, approved for evaluation readiness:** Tokenizer and upstream framing proofs, per-stage input token bounds, byte-based hard rejection, and a standalone capability-attestation JSON are not mandatory. Bind automatically retained provider metadata and minimal operational evidence to the exact phase and runtime. Separate advertised capabilities from observed behavior. Preserve LP-01–07, with LP-06 referring to this simplified evidence; retain conservative spending guards, explicit authorization, reservation, replay protection, deadlines and provenance. This policy does not change production, official acceptance gates, or holdout custody.
+
 All 73 TC decisions and 24 CR resolutions are approved. The following details are not fully determined by their text; this consolidation intentionally does not choose new rules. Resolve them before implementing the affected boundary if a choice would alter observable semantics, validation acceptance, billing permission or provenance. Do not treat an example or convenient default as approval.
 
 B3 does not resolve residual gaps by invention. CR-07 applicability gap historical/deferred; conditional tuple reuse, canonical applicability and retained gold coverage require evidence before freeze.
 
 | Boundary | Remaining ambiguity / required review |
 |---|---|
-| CR-14 nested evaluation schemas | Required field inventories and common constraints are integrated, but exact types/nullability/enums for some payloads (e.g. `scope` encodings, `resolutions` adjudication entries, `RelationshipReview.assessment`, component enum, safety-finding affected identity encoding, `expected`/`observed` gate values, `effective_configuration`, `selected_executions`, capability attestation nested evidence) were not fully enumerated. Use existing explicitly approved semantics; request approval of additional field-specific constraints rather than arbitrary dictionaries or invented enums. |
+| CR-14 nested evaluation schemas | Required field inventories and common constraints are integrated, but exact types/nullability/enums for some payloads (e.g. `scope` encodings, `resolutions` adjudication entries, `RelationshipReview.assessment`, component enum, safety-finding affected identity encoding, `expected`/`observed` gate values, `effective_configuration`, `selected_executions`) were not fully enumerated. Use existing explicitly approved semantics; request approval of additional field-specific constraints rather than arbitrary dictionaries or invented enums. |
 | CR-22 compact verifier absence context | Exact module key binding is mandatory, canonical proposition fixed; exact JSON wire shape of the module-level context beyond the approved compact layout is not explicitly frozen. Do not add claims or infer absence from missing context. |
 | CR-02 combined Action `negated` | FC-D02 resolves MVP classification as rejected; exceptional lifecycle-exclusion interpretation is deferred to Post-MVP. Combined-verdict semantic ambiguity and correlated verifier errors remain evaluation concerns. |
 | CR-03/05/07/17 semantic safety | No formal entailment proof or additional model-generated safety labels. Safe removal, duplicate equivalence, temporal role and conflict resolution still depend on independent verifier quality. If safety is not established, fail closed; test correlated errors in D15. |
@@ -3675,6 +3689,7 @@ Existing `ProviderRequest` already permits budget and temperature override; reus
 |---|---|---|
 | A max output | Global setting | 8192 |
 | B max output | Global setting | 8192 |
+| Combined extraction max output | Not applicable | 16384 |
 | Verifier max output | Global setting | 12288 |
 | Provider timeout | 60s | 90s |
 | Total service request timeout | 180s | 300s |
@@ -3689,6 +3704,7 @@ Initial model `deepseek/deepseek-v4.1-flash-1017`. Reasoning provider default, n
 ```dotenv
 OPENROUTER_GROUP_A_MAX_OUTPUT_TOKENS=8192
 OPENROUTER_GROUP_B_MAX_OUTPUT_TOKENS=8192
+OPENROUTER_COMBINED_MAX_OUTPUT_TOKENS=16384
 OPENROUTER_VERIFIER_MAX_OUTPUT_TOKENS=12288
 LLM_SERVICE_PROVIDER_TIMEOUT_SECONDS=90
 LLM_SERVICE_REQUEST_TIMEOUT_SECONDS=300
@@ -3698,11 +3714,15 @@ OPENROUTER_TEMPERATURE=0
 OPENROUTER_REQUIRE_PARAMETERS=true
 ```
 
-Positive integer output caps; invalid/incompatible settings rejected before provider call. One configured model/provider throughout request; same verified versions and no fallback. No request/response contract changes, no transcript truncation or claim/module omission to fit budget.
+Positive integer output caps; invalid/incompatible settings rejected before provider call. `Settings` supplies all four effective caps. Preflight checks each planned phase against advertised route capacity and recomputes the conservative per-generation spending bound from its largest planned cap. The frozen runtime and generation fingerprints bind those values; capability evidence and per-phase authorization bind the runtime. Before every generation, reject runtime drift or a request cap differing from its authorized stage cap. Changed caps require fresh evidence and authorization; historical frozen records remain unchanged. One configured model/provider throughout request; same verified versions and no fallback. No request/response contract changes, no transcript truncation or claim/module omission to fit budget.
+
+Reasoning effort is an optional OpenRouter setting, recorded in effective runtime and generation identities. An unset value preserves provider defaults; the next separately authorized development smoke uses `low` after the observed Group A reasoning truncation. Confirm advertised parameter support in provider metadata. The model, temperature, routing and timeout budgets remain as above; a low setting does not guarantee completion or quality. Stage caps are configurable; the next smoke sets Group A to 16384.
 
 **Timeout hierarchy:** three calls × 90s = 270s nominal, 30s service margin under 300s extraction deadline. Evaluation client wall-clock deadline = service deadline + 30s (initial 330s). Client HTTP timeouts compatible, no premature timeout before mapped service error. Do not reset total deadline between stages or start new generation with exhausted budget. Propagate cancellation; no background extraction after request timeout. Keep provider vs total request error distinct and existing notification isolation (completion only after success). Local cancellation/timeout does not guarantee upstream stops generation/billing. Verify actual Backend HTTP client/job/gateway deadlines before activation, no modifications to other services here. Budgets not latency targets or SLA.
 
-**Capability attestation:** reviewed record includes exact configured provider/model availability, verified output capacity 8192/12288, effective context for rendered input plus output cap, `json_object`/required parameter support, reasoning/default accounting when available, applicable price or uncertainty, privacy/data handling, timeout compatibility, evidence references/checked timestamp/reviewer/result. Model context window alone is not proof of completion capacity. Static checks distinct from authorized smoke; live checks require separate approval. Combined cap conditional in TC-10.13.
+B05.9 development evaluation uses provider 120s, one absolute request deadline of 420s and an evaluation client deadline of 450s. Effective values are frozen into runtime and generation identities; production and historical defaults remain unchanged. Three 120s calls leave a nominal 60s request margin, not a latency guarantee. The same cancellation and upstream billing limitations apply.
+
+**Capability evidence:** retain provider metadata and minimal operational evidence automatically with evaluation records, bound to runtime and phase. Distinguish advertised capacity, JSON support, pricing and routing from empirically observed behavior; record unresolved privacy, reasoning and timeout evidence. Do not require a standalone attestation, tokenizer or framing proofs, stage input bounds, or byte-based hard rejection. Known incompatible settings still fail closed. Model context window alone is not proof of completion capacity. Live checks require separate approval; Combined cap remains conditional in TC-10.13.
 
 | Failure situation | Handling |
 |---|---|
@@ -3926,6 +3946,8 @@ Do not relabel SHA A as B. Offline re-score binds actual old execution, never pr
 
 **Status: Approved.** D15.6/7, P0-06/07, R06.
 
+SP-01–06 bind automatically retained provider metadata and operational evidence to each phase's runtime and plan. Preserve verified account and privacy restrictions, conservative per-invocation spending checks and all phase controls; advertised metadata and cost estimates do not guarantee provider behavior or a billing cap. Historical execution evidence remains immutable and separately validated.
+
 New `evaluation/four_module_runner.py` proposed; preserve historical DeepSeek runner, reuse compatible HTTP/hash/output/validation/reporting helpers. No new database/dashboard. Phase protocol:
 
 | Phase | Procedure |
@@ -3965,9 +3987,14 @@ Proposed flags: `--authorize-phase`, `--max-cases`, `--max-generations`, `--spen
 | Missing/invalid authorization, invalid dataset/freeze | Stop before calls |
 | Runtime/profile mismatch or credential/configuration failure | Stop |
 | Terminal infrastructure failure | Stop, remaining `not_attempted` |
+| Explicit provider truncation in evaluation | Record the request as failed, retain cost and telemetry; continue to the next authorized case only when transport completed, the returned model matches, cost is known and all runtime, capability, budget and authorization guards permit it. No retry or partial publication. |
 | Individual semantic/structured-output failure | Record failed; may continue authorized cases if infrastructure valid |
 | Spend/call limit reached | Stop, retain partial run |
 | Holdout quality failure | Preserve frozen report; no tuning/relabeling as unseen |
+
+This evaluation-only truncation policy applies to Grouped, Combined and verifier probes. Unknown provider failures, incomplete transport, unavailable cost or model identity, exceeded attested bounds, runtime drift and exhausted limits stop further calls. Production fail-fast behavior and public error mappings remain unchanged.
+
+B05.9 permits a fresh phase authorization to continue only the original ordered `not_attempted` variants from an integrity-checked parent chain. Attempts already failed or completed remain unchanged; aggregate reporting retains their original execution provenance. Continuations require the identical frozen runtime, phase and inputs, bind the parent index and reject competing continuations of the same parent on the designated replay-ledger host. Unknown historical costs remain unknown and are not reconciled or counted as zero; the new live authorization requires operator-confirmed sufficient remaining account budget and applies all current per-invocation limits to the new run. No cross-runtime reuse, retry, overwrite or automatic replacement of a failed attempt is permitted. A different runtime, including changed timeouts, requires a fresh evaluation phase.
 
 Attempted failures distinct from not-attempted. Reruns separately authorized with exact provenance, never overwrite original failure. Exclusive writes outside repository, e.g.:
 
@@ -3988,6 +4015,8 @@ SE-Evaluation-Results/llm05/run-001/
 Namespace tied to run/variant/execution, no credentials or unredacted production logs.
 
 #### CR-12 — Evaluation-only per-stage authorization and budget guard
+
+SP-03/04 retain conservative cost bounds grounded in permitted routes, advertised capacity and pricing, and verified account restrictions. Estimates do not guarantee a billing cap. Unknown incurred cost, an exceeded bound or insufficient remaining budget stops subsequent calls; preserve all telemetry and consumed authorization.
 
 Inject an evaluation-only guard at composition boundary, run-scoped authorization ledger plus isolated request-scoped execution context. No distributed quota service or production API. Before starting an execution, reserve enough remaining application-generation allowance for its plan: A-only/B-only=2, A+B=3, Combined=2, probe=1. Insufficient allowance → not_attempted and zero calls. Before every provider invocation require exact authorized phase/variant, matching runtime/settings, remaining call allowance, spending policy permission, and unexpired total deadline. Count invocation immediately when started, including failure, timeout or cancellation. Never count unstarted stages. Reject replay of consumed authorization.
 

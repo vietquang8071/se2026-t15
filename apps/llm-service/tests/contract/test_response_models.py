@@ -25,6 +25,44 @@ def _full_response():
     return _load("responses/full_valid_response.json")
 
 
+@pytest.mark.parametrize(("changes", "error"), [
+    ({"id": "ACT-002"}, "sequential"),
+    ({"source_timestamp": "00:00:00.001"}, "source_timestamp"),
+    ({"raw_due_expression": "a phrase absent from the source"}, "Raw temporal expression"),
+])
+def test_request_bound_artifact_invariants(changes, error):
+    from app.schemas.request import ExtractionRequest
+    from app.schemas.response import validate_response_for_request
+
+    request = ExtractionRequest.model_validate(_load("requests/full_valid_request.json"))
+    payload = _full_response()
+    payload["modules"]["action_items"][0].update(changes)
+    with pytest.raises(ValueError, match=error):
+        validate_response_for_request(request, _response_model().model_validate(payload))
+
+
+def test_request_bound_order_uses_numeric_starts_and_transcript_ties():
+    from app.schemas.request import ExtractionRequest
+    from app.schemas.response import format_timestamp, validate_response_for_request
+
+    data = _load("requests/full_valid_request.json")
+    payload = _full_response()
+    first = payload["modules"]["decision_log"][0]
+    later = data["transcript"]["segments"][2]
+    earlier = data["transcript"]["segments"][1]
+    payload["modules"]["decision_log"] = [
+        {**first, "source_segment_ids": [later["id"]], "source_timestamp": format_timestamp(later["start"])},
+        {**first, "id": "DEC-002"},
+    ]
+    with pytest.raises(ValueError, match="ordered by earliest"):
+        validate_response_for_request(ExtractionRequest.model_validate(data), _response_model().model_validate(payload))
+    later["start"] = earlier["start"]
+    payload = _full_response()
+    payload["modules"]["decision_log"][0]["source_segment_ids"] = [later["id"], earlier["id"]]
+    with pytest.raises(ValueError, match="ordered by transcript"):
+        validate_response_for_request(ExtractionRequest.model_validate(data), _response_model().model_validate(payload))
+
+
 def test_full_six_module_response_fixture_validates():
     validated = _response_model().model_validate(_full_response())
 

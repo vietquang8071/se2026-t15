@@ -1,6 +1,15 @@
 # Đặc tả Temporal Resolution v1
 
-> **Trạng thái:** LLM-04.1–04.4 đã merge vào `develop` (resolver qua PR #38, pipeline qua PR #40, acceptance qua PR #41). Quang xác nhận hoàn thành LLM-04. [Benchmark v1](../../llm-04/llm-04.5-temporal-evaluation-report.md) không đạt strict D19. [Remediation 04.5D v2](../../llm-04/llm-04.5D-acceptance-remediation-report.md) đạt các tiêu chí D19 áp dụng sau adjudication đã duyệt trên responses đã quan sát. Không có lần live evaluation độc lập mới hoặc ca `date_range` live. N09/X13 phần Follow-up còn chờ [LLM-05.3](../../llm-05/llm-05-implementation-roadmap.md#7-llm-053--complete-group-b--shared-temporal-integration), nơi sẽ tích hợp dùng chung Temporal Policy v2.
+## Bổ sung grammar cho LLM-06.3.2
+
+Full-match trên bản chuẩn hóa nhận thêm `hạn ngày mai`, `hạn tuần sau`, `hạn cuối tháng`, `Lịch từ YYYY-MM-DD đến YYYY-MM-DD` và `trong vòng N ngày tính từ hôm nay`. Áp dụng quy tắc lịch và kiểm tra nguồn hiện có, giữ nguyên raw expression. Dạng tính từ hôm nay vẫn cần reference ngày họp và orientation phù hợp.
+
+Giữ deadline phụ thuộc có nguồn ở trạng thái `unresolved`. Chỉ bổ sung ngày thiếu thành phần bằng ngày đầy đủ hoặc tháng và năm được dẫn nguyên văn, có citation và thuộc cùng deadline. Không lấy thành phần thiếu từ ngày họp.
+
+
+> **Áp dụng cho LLM-06.** Giữ grammar hữu hạn, quy tắc lịch R01–R18 và kiểm tra cụm từ gốc trong nguồn. Các yêu cầu về verifier verdict và `verified_context` bên dưới mô tả pipeline lịch sử. LLM-06 xác định điều kiện phân giải từ cụm từ được dẫn, nguồn temporal cùng revision thuộc nguồn Action và ngữ cảnh đủ để tính ngày. Giữ biểu thức có nguồn ở trạng thái `unresolved` khi thiếu căn cứ để tính ngày. Nếu cụm từ hoặc nguồn temporal không hợp lệ, đưa trường deadline về `null`, giữ Action còn hợp lệ và gắn cảnh báo. Follow-up và Timeline thuộc Post-MVP. [Contract v1 §6](../llm-service-contract.md#6-temporal-resolution)
+
+> **Trạng thái:** LLM-04.1–04.4 đã merge vào `develop` (resolver qua PR #38, pipeline qua PR #40, acceptance qua PR #41). Quang xác nhận hoàn thành LLM-04. [Benchmark v1](../../llm-04/llm-04.5-temporal-evaluation-report.md) không đạt strict D19. [Remediation 04.5D v2](../../llm-04/llm-04.5D-acceptance-remediation-report.md) đạt các tiêu chí D19 áp dụng sau adjudication đã duyệt trên responses đã quan sát. Không có lần live evaluation độc lập mới hoặc ca `date_range` live. Kết quả lịch sử để mở phần Follow-up của N09/X13. Các ca này thuộc Post-MVP trong LLM-06.
 > **Phạm vi contract:** Contract v1, contract_version 1.0.
 > **Tài liệu liên quan:** [LLM Service contract](../llm-service-contract.md), [LLM Service architecture](../llm-service-architecture.md).
 
@@ -352,7 +361,7 @@ full-match và semantic gate vẫn cần thiết. Public Contract v1 không đ�
 
 ## Foundation LLM-04.3A (lịch sử triển khai)
 
-Candidate-v2, claim-specific evidence, evidence-v1.4 và verified context được nối với shared grammar, semantic eligibility và resolver trong LLM-04.3B. Default factory dùng `TEMPORAL_PROFILE` với Temporal Policy v2; legacy profile vẫn có tests riêng. LLM-04.3 đã merge qua PR #40 và LLM-04.4 đã merge qua PR #41 (`68c6b25`). Kết quả benchmark v1 và remediation v2 được phân biệt trong trạng thái đầu tài liệu.
+Candidate-v2, claim-specific evidence, evidence-v1.4 và verified context được nối với shared grammar, semantic eligibility và resolver trong LLM-04.3B. Tại baseline LLM-04, default factory dùng `TEMPORAL_PROFILE` với Temporal Policy v2; legacy profile vẫn có tests riêng. LLM-04.3 đã merge qua PR #40 và LLM-04.4 đã merge qua PR #41 (`68c6b25`). Kết quả benchmark v1 và remediation v2 được phân biệt trong trạng thái đầu tài liệu.
 
 ### Orientation eligibility D12–D15 (LLM-04.4)
 
