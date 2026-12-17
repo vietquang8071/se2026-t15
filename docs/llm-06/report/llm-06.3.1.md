@@ -29,6 +29,17 @@
   results, with technical and operational results across all planned variants.
   [Review rubric](../../../apps/llm-service/evaluation/rubrics/llm06-v4-review.md)
 
+## Review remediation
+
+| Finding | Resolution |
+| --- | --- |
+| F01 — Temporal scoring | The canonical matched-null path already scored correctly. The scorer now handles absent parent resolutions explicitly and applies status, dates, review flag and evidence checks only where the frozen alternative requires them. Regression tests use V4 gold to distinguish correct absence, a missed action and an unexpected deadline, and to check mandatory non-null resolution components. Gold and temporal policy needed no changes. |
+| F02 — Frozen plan | Confirmed that execution previously trusted a supplied plan. Execution now verifies the plan fingerprint and recomputes offline preflight from effective settings, selected request/gold bindings, rendered groups, limits and provider evidence. Mismatches stop before opening the provider transport or creating the run directory. |
+| F03 — Technical metrics | Confirmed that permitted fail-fast prefixes were credited as correct generation counts. Returned-response checks use only returned responses. Execution success, exact generation count and allowed group sequence use attempted requests, with explicit numerators and denominators. Failures retain error codes and truncation has a separate category. Invalid record shapes, invalid response contracts and broken provenance are rejected. Missing records remain visible in the planned scope. |
+| F04 — Cost reporting | Reporting now shows the known subtotal, unknown generation charges and total-cost averages per attempted and successful request. Both averages include spend from failed attempts. They are unavailable when charges or records are missing. Unique planned meetings and request variants have separate counts. |
+| F05 — Markdown reporting | Added tables for list extraction, semantic and temporal measures, grounding and safety, technical results, execution, latency, tokens, costs and failure categories. JSON retains per-variant diagnostics. Vietnamese and English semantic aggregates remain separate. |
+| F06 — Prompt tests | Replaced v1.0/v1.2-only assertions with the current Grouped 1+3 prompt and candidate schema. Removed expectations for retired prompt layout, narrower module/context behavior and the dedicated decision template. Preserved regression checks for supported masks, unsupported capabilities, language, meeting and transcript serialization, literal transcript data, template validation, message shape and active grounded decisions. The runtime prompt assets needed no changes. |
+
 ## Offline validation
 
 Run from `apps/llm-service` with the existing local Python 3.12 environment.
@@ -36,17 +47,16 @@ Run from `apps/llm-service` with the existing local Python 3.12 environment.
 | Check | Result |
 | --- | --- |
 | `.venv/bin/python -m evaluation.four_module_runner validate-dataset` | Validated 20 meetings, 21 variants and 42 planned generations. |
-| `.venv/bin/python -m pytest -q tests/evaluation tests/integration/test_draft_extraction.py tests/integration/test_large_input_timeout.py tests/unit/providers tests/contract` | 502 passed. Includes historical evaluator tests, request/response contracts and Grouped 1+3 runtime checks. |
-| Full V4 scripted CLI run | Persisted 21/21 records. 19 completed, 2 injected failures, 1 truncated case, and 41 of 42 planned generations attempted. The report was `INCOMPLETE` with 19 pending reviews. |
-| Scripted CLI and offline mock transport | Covered successful extraction, Group A/B fail-fast, continuation, budget/charge/model/authentication/cancellation stops, immediate persistence, collision prevention, tampered and missing evidence, review binding, English review and offline rescoring. |
-| `tests/unit/prompts` on the working copy and a separate archive of the starting `HEAD` | The same 12 tests failed in both. They still reference removed prompt v1.0/v1.2 assets or behavior. |
+| `.venv/bin/python -m pytest -q tests/evaluation tests/unit/prompts tests/unit/providers tests/integration/test_draft_extraction.py tests/integration/test_large_input_timeout.py tests/contract` | 527 passed, including all 12 updated prompt cases, eight rejected frozen-plan mismatch cases, historical evaluator tests and Grouped 1+3 contract/runtime checks. |
+| Full V4 scripted CLI run and offline score | Persisted 21/21 records and attempted 41/42 planned generations. Returned responses passed contract checks 19/19. Execution completed 19/21 requests. One injected structured-output failure and one truncation were reported. The report was `INCOMPLETE` with 19 pending reviews. |
+| Partial and corrupted evidence | Tests distinguish missing records and unattempted cases from failed attempts, reject invalid observations even with a recomputed record hash, and preserve unknown charges in cost outputs. |
 | `git diff --check` | Passed. |
 
-The Backend was outside the changed code and its runtime retry suite was deferred
-with the full milestone regression to LLM-06.3.3. No live inference, paid API
-calls or production activation took place. Model availability, route
-capabilities, billing and the live timeout settings still need verification.
-The V4 sample measures a synthetic benchmark.
+Readiness checks are complete for separately authorized LLM-06.3.2 development
+evaluation. Model availability, route capabilities, pricing and live timeout
+behavior still need verification. No live inference, paid API calls or production
+activation took place. The Backend retry suite and full milestone regression remain
+scheduled for LLM-06.3.3.
 
 ## CLI usage
 
