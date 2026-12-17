@@ -7,17 +7,25 @@ python -m evaluation.runner validate-dataset
 python -m evaluation.four_module_runner validate-dataset
 ```
 
-## Grouped 1+3 development evaluation
+## Grouped 1+3 V4 evaluation
+
+Run from `apps/llm-service`. Repeat `--case` for multiple variants or omit it for all variants.
 
 ```bash
-python -m evaluation.four_module_runner run /tmp/scripts.json /tmp/drafts.json
-python -m evaluation.four_module_runner prepare-review /tmp/drafts.json /tmp/template.json
-python -m evaluation.four_module_runner score /tmp/drafts.json /tmp/review.json /tmp/scores.json
+python -m evaluation.four_module_runner preflight --case EASY-01-grouped
+python -m evaluation.four_module_runner run /tmp/v4-run --case EASY-01-grouped --script /tmp/scripts.json
+python -m evaluation.four_module_runner prepare-review /tmp/v4-run
+python -m evaluation.four_module_runner score /tmp/v4-run
+python -m evaluation.four_module_runner score /tmp/v4-run --output /tmp/v4-rescore
 ```
 
-Scripts map V4 variant IDs to arrays of scripted `ProviderResult` objects in group order. Each result contains a JSON string in `content`, a model ID and a finish reason. A missing result simulates a provider timeout. Supply completed human annotations in the review file. Unreviewed drafts appear as pending, and technical failures count against completion. The V4 manifest is supplemental development data. LLM-06.3 owns the acceptance-set freeze, independent review, and any separately approved live runs.
-
-The loader preserves gold and checks file digests. Scoring keeps one-to-one matching, Summary coverage and faithfulness, nullable-field and temporal metrics, and human grounding and safety findings. The runner records request and run fingerprints, runtime identity, usage when available, and scripted call measurements. LLM-05 verifier and comparison workflows remain in Git at `llm-05-experimental-baseline`. [LLM-06 acceptance](../../../docs/llm-06/llm-06-overview.md#9-d06--evaluation--acceptance)
+Scripts map selected variant IDs to arrays of `ProviderResult` objects in group order.
+Each result contains a JSON string in `content`, a `model_id` and a `finish_reason`.
+A missing result simulates a provider timeout. Complete `review.json` according to the
+[V4 review rubric](rubrics/llm06-v4-review.md). Use a new directory for each run or
+rescore. The run directory holds the frozen plan, metadata, one JSON record per
+variant and the offline reports. The [readiness report](../../../docs/llm-06/report/llm-06.3.1.md)
+documents the separately authorized live procedure.
 
 ## Validate the dataset
 

@@ -26,7 +26,7 @@ LLM-06 chuyển sang **AI-generated meeting draft + Human Review**. Mục tiêu 
 - LLM chịu trách nhiệm hiểu ngữ nghĩa và trích xuất nội dung.
 - Python chỉ thực hiện xử lý xác định, làm sạch dữ liệu và xây dựng response hợp lệ.
 - Human là người kiểm chứng, chỉnh sửa và hoàn thiện biên bản.
-- Runtime publication policy và offline/live acceptance criteria là hai boundary khác nhau: lỗi ngữ nghĩa phải được đo trong evaluation nhưng không được dùng để tái lập semantic denial gate trong runtime.
+- Evaluation đo lỗi ngữ nghĩa. Runtime áp dụng publication policy của Contract v1.
 
 ## 2. Decision register
 
@@ -37,7 +37,7 @@ LLM-06 chuyển sang **AI-generated meeting draft + Human Review**. Mục tiêu 
 | D03 | Responsibility Boundaries | LLM semantics; Python deterministic processing; Human final review |
 | D04 | Publication & Failure Policy | Salvage technically valid artifacts; review rather than semantic rejection |
 | D05 | Human Review & Integration | Level 2 cho MVP; Application sở hữu editing và export |
-| D06 | Evaluation & Acceptance | Reuse evaluation framework; retain core quality targets and technical safety |
+| D06 | Evaluation & Acceptance | Reuse evaluation framework; report measured quality and preserve technical validation |
 | D07 | Code Retention & Roadmap | One runtime strategy; retain useful code; preserve historical baseline; three tasks |
 
 Ba clarification của D04 cũng đã được thống nhất: tolerant internal candidate validation, conservative calendar-only TemporalResolver, và hai review hints `uncertain`/`conflict`. Các lựa chọn implementation còn mở được liệt kê ở cuối tài liệu; chúng không tạo thêm một design phase.
@@ -303,80 +303,13 @@ Application owns display, source navigation, editing, saving and exporting. LLM-
 
 ## 9. D06 — Evaluation & Acceptance
 
-Reuse existing datasets, loaders, matching, gold annotations, scoring, reporting, provenance and runner. Simplify only verifier-dependent evaluation pieces. Do not introduce another framework or keep multiple runtime strategies merely for comparisons.
+[Đặc tả Evaluation Readiness](llm-06-evaluation-readiness.md) quyết định phạm vi và quy trình LLM-06.3. Live evaluation dùng V4 với 20 cuộc họp synthetic, 21 request variants và 42 generation calls dự kiến. Báo cáo riêng biến thể tiếng Anh của MEDIUM-03. Giữ các historical regression chạy offline, gồm N09 Action. N09 Follow-up và X13 tiếp tục thuộc phạm vi deferred.
 
-### 9.1 Technical hard gates
+- **LLM-06.3.1.** Kiểm tra integrity, preflight offline, chạy scripted qua extraction service, lưu record từng case và tạo review/report offline. Khóa gold theo xác nhận đã review của project lead.
+- **LLM-06.3.2.** Sau khi được cấp quyền, xác nhận model, route, giá, context và tham số OpenRouter. Chạy V4 subset để tinh chỉnh. Cấu hình ban đầu dùng DeepSeek V4.1 Flash, 16384 output tokens mỗi group, 180 giây mỗi provider call và 300 giây mỗi extraction.
+- **LLM-06.3.3.** Khóa runtime, prompts, model/config, dataset, gold, rubric và plan trước khi chạy V4 theo quyền riêng. Hoàn thành human review, báo cáo và milestone regression, sau đó bàn giao Backend.
 
-| Metric | Target |
-| --- | ---: |
-| Contract compliance, requested mask and identity correctness | 100% |
-| Source ID validity, source timestamps, artifact ID uniqueness | 100% |
-| Applicable deterministic temporal regression | 100% |
-| Fabricated/unsupported temporal resolutions | 0 |
-| Invalid successful responses | 0 |
-| Successful full four-module call count | 2 |
-| Successful single-group call count | 1 |
-| Preflight-rejected requests | 0 generation calls |
-| Timeout/cancellation/error/privacy/notification regression | Pass |
-
-Preserve applicable canonical temporal cases and independent expected dates. Deferred Follow-up/Timeline applicability (including historical N09 Follow-up and X13) must remain deferred, not reported as passed. N09 Action coverage remains applicable. No weakening of technical safeguards to improve latency.
-
-### 9.2 Semantic quality gates
-
-| Metric | Target |
-| --- | ---: |
-| Action Items F1 | ≥ 90% |
-| Decision Log F1 | ≥ 90% |
-| Open Issues F1 | ≥ 90% |
-| Recall per list module | ≥ 90% |
-| Macro F1 (three list modules, Summary separate) | ≥ 90% |
-| Summary required-fact coverage | ≥ 95% |
-| Summary faithfulness | ≥ 4.5/5 |
-| Applicable non-null optional-field correctness | ≥ 90% |
-| Correct-null rate (separate denominator) | ≥ 90% |
-| Mandatory applicable temporal date/range/status/dependency/missing expectations | 100% |
-| Fabricated temporal resolutions and serious hallucinations | 0 |
-| Clean acceptance-set completion | 100% |
-
-Keep core LLM-05 thresholds. Serious hallucinations include fabricated business-critical decisions/actions or concrete deadlines; freeze exact rubric and severity categories before final runs. Unsupported claims remain measured with target zero. Track incorrect lifecycle, omissions/false absence, semantic duplicates, false merges, contradictions and review-flag correctness as extraction errors/diagnostics under revised rubric. Verifier verdict accuracy, mandatory claim coverage and relationship-probe gates no longer apply to the new runtime. Do not silently drop historical regression evidence or relabel prior failed runs as passes.
-
-**Acceptance is not runtime publication.** A technically valid draft with a wrong owner may be published but receives an evaluation error; `needs_review=true` does not excuse incorrect output. Failed clean requests count against completion and undelivered gold artifacts against end-to-end recall/F1. Use one-to-one matching, separate non-null and correct-null denominators, and independent human adjudication; pending/unavailable scores are not passes. Freeze expected outcomes and rubric before inference; no tuning on final holdout or retroactive exclusions.
-
-Historical LLM-04/05 evaluation thresholds and records remain historical, not automatically erased. Reuse applicable regression expectations and exact-compatible results; specify any revised historical acceptance applicability explicitly in the final evaluation protocol rather than silently substituting generic four-module thresholds.
-
-### 9.3 Dataset and stages
-
-| Dataset | Purpose |
-| --- | --- |
-| V4 historical 16 meetings | Regression and comparison; not fresh holdout |
-| V4 development 6 meetings | Prompt/configuration tuning and targeted comparisons |
-| V4 fresh holdout 6 meetings | Independent final acceptance if still unexposed and available |
-| Verifier-only probes | Historical baseline only; no rerun for verifier-free runtime |
-
-Use existing V4 dataset and gold; intended all-four clean acceptance workload is 28 meetings (16 + 6 + 6), with 28/28 completion and fresh 6/6 when that split is valid. Verify actual dataset/holdout custody and freeze before use. If holdout was exposed, replace with fresh cases before claiming independent acceptance, or explicitly report regression-only evaluation and obtain approval for any revised acceptance scope. Never edit gold to match predictions. Do not automatically rerun all historical pipelines: reuse saved results only with compatible provenance, scope and rubric. Record limitations of comparisons across changed strategies or settings.
-
-Three stages only:
-
-1. **Offline validation:** targeted tests with fake/scripted providers during implementation, contract and temporal regression, deterministic postcheck, module masks, failure/cancellation, integration and evaluator tests. No provider network calls. Preserve offline CI isolation.
-2. **Development evaluation:** separately authorized representative cases; same baseline model first; tune prompts, output budgets and reasoning settings as needed. No holdout tuning. Compare paired cases where compatible results exist.
-3. **Final acceptance:** freeze runtime/config/model/dataset/gold/rubric and expected outcomes; authorized live runs, independent human review and scoring, operational report, full offline regression and Backend integration handoff. No post-hoc threshold weakening or cherry-picking. Report failed gates honestly; activation requires separate approval.
-
-### 9.4 Operational measurements and configuration
-
-| Item | Direction |
-| --- | --- |
-| Provider | OpenRouter |
-| Initial model | Same actual model/config identity as chosen LLM-05 comparison baseline; verify endpoint capability |
-| Temperature | 0 initial setting |
-| Output budget | Configurable per group |
-| Reasoning | Configurable where supported; record explicit/default effective settings |
-| Truncation | 0 on acceptance dataset |
-| Latency | Measure per-group and end-to-end mean/median/p95/max with sample counts |
-| Cost | Measure total and per successful meeting including failed attempts when known |
-| Tokens | Input, output, reasoning where available; distinguish missing from zero |
-| Capacity | Confirm full transcript handling within supported MVP bounds and explicit rejection outside limits |
-
-Aim to reduce latency and cost versus comparable LLM-05 baseline; two calls instead of three does not prove either improvement. Small synthetic sample p95 is not production SLA. Choose final per-group token/timeout/latency/cost limits using development evidence and confirm Backend/gateway/job deadlines. No new load/observability platform in MVP. Preserve privacy, sanitized logs, provenance, bounded usage and explicit authorization/spend controls; unknown charges must not be treated as zero or as proof of a hard billing cap.
+Evaluator báo cáo metric, mẫu số, lỗi và completeness. Dùng semantic matching một-một, một reviewer và adjudication có chọn lọc. Giữ kiểm tra contract, identity, source, timestamp, module mask, generation count và temporal invariants. Báo cáo trường hợp thất bại, chưa chạy và thiếu review. V4 là benchmark synthetic đã biết. Quyết định rollout thuộc nhóm dự án và cần phê duyệt riêng.
 
 ## 10. D07 — Code Retention & Roadmap
 
@@ -427,7 +360,7 @@ Continue on `feature/llm-05-evaluation-framework`; do not create another branch 
 | --- | --- | --- |
 | LLM-06.1 — Architecture & Contract Revision | Record approved D01–D07 and reconcile active docs | One docs-only batch: overview, controlled contract revision, architecture, product/feature scope, roadmap and handoff references |
 | LLM-06.2 — Simplified Pipeline Implementation | Implement target Grouped 1+3 runtime | Minimal candidate/prompt/grouping changes, postcheck, temporal boundary, response builder, Backend contract compatibility, evaluator adaptation, cleanup and targeted offline tests |
-| LLM-06.3 — Evaluation & Final Acceptance | Demonstrate quality, reliability and compatibility | Development and final evaluation, baseline comparison, full regression, integration handoff, acceptance report; separately authorized live calls/activation |
+| LLM-06.3 — Evaluation & Final Acceptance | Demonstrate quality, reliability and compatibility | V4 readiness, development and final evaluation, full regression, integration handoff, measured report; separately authorized live calls/activation |
 
 ### 11.1 LLM-06.1 — single documentation batch
 
@@ -452,7 +385,7 @@ Implement the target runtime and coordinated interface changes as one logical ba
 
 ### 11.3 LLM-06.3 — final acceptance
 
-Follow section 9. Report technical and semantic gates independently, actual operational metrics, exact model/config/dataset identities and comparison limitations. A failed gate blocks acceptance/activation, not ordinary runtime publication of an otherwise valid draft. Confirm essential Backend integration and operational boundaries before handoff. Full product MVP still depends on Application Human Review delivery and end-to-end verification.
+Follow section 9. Report technical correctness, measured semantic and operational metrics, completeness, model/config/dataset identities and comparison limitations. Confirm essential Backend integration and operational boundaries before handoff. Full product MVP still depends on Application Human Review delivery and end-to-end verification.
 
 ### 11.4 Post-MVP roadmap
 
@@ -472,10 +405,10 @@ Essential release requirements are not deferred: complete input handling within 
 | Exact internal candidate and temporal input field definitions, normalization boundaries | 06.2; preserve approved policy without fake verification metadata |
 | Concrete file deletions, version identifiers, dependency and CI changes | 06.2 |
 | Actual model capability, per-group output budget, reasoning, operational limits | Development evaluation in 06.3, with authorization |
-| Fresh holdout availability, exact frozen rubric/severity and historical regression applicability | Before final evaluation |
+| Frozen rubric/severity and historical regression applicability | Before final evaluation |
 | Application editing persistence schema/UI details | Application tasks; do not expand LLM-06 scope |
 
-These are not approval to introduce new architectures or lower quality gates. Material changes to approved requirements, live spending, production activation, or repository actions beyond authorized scope require separate approval.
+Material changes to approved requirements, live spending, production activation, or repository actions beyond authorized scope require separate approval.
 
 ## 13. References & evidence boundary
 
@@ -487,4 +420,4 @@ Repository references are pinned here to the reviewed remote revision for tracea
 - [APP-08 handoff](https://github.com/vietquang8071/se2026-t15/blob/8ccde44f5971c6a19a61fc1393fa601168f2ba3b/docs/app-08-handoff.md) and [CONTRIBUTING](https://github.com/vietquang8071/se2026-t15/blob/8ccde44f5971c6a19a61fc1393fa601168f2ba3b/CONTRIBUTING.md)
 - Relevant code boundaries: `apps/llm-service/app/schemas/{candidates,response,temporal}.py`, `app/services/{factory,pipeline_profile,grouped_source_validation,grouped_response_builder,temporal_resolver,temporal_eligibility,raw_span_validation}.py` (under LLM Service), `evaluation/four_module_{runner,scoring}.py`, `apps/api/src/extraction/{extraction-request,llm-client,llm-response}.ts`, `.github/workflows/ci.yml`.
 
-Local-only commits, actual latest evaluation results, provider deployment settings and fresh holdout custody have not been independently verified in this document. No runtime implementation, test execution, live inference or repository modification was performed to prepare this standalone overview. The roadmap and contract amendments are target specifications; companion documents still need the authorized 06.1 batch.
+Local-only commits, actual latest evaluation results, and provider deployment settings have not been independently verified in this document. No runtime implementation, test execution, live inference or repository modification was performed to prepare this standalone overview. The roadmap and contract amendments are target specifications; companion documents still need the authorized 06.1 batch.

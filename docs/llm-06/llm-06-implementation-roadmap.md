@@ -21,19 +21,13 @@ Hoàn thành khi Grouped 1+3 là runtime mục tiêu duy nhất, các boundary c
 
 ## LLM-06.3 — Evaluation & Final Acceptance
 
-Phụ thuộc LLM-06.2. Áp dụng [D06](llm-06-overview.md#9-d06--evaluation--acceptance) theo ba stage:
+Phụ thuộc LLM-06.2 và áp dụng [đặc tả Evaluation Readiness](llm-06-evaluation-readiness.md).
 
-1. **Offline validation.** Dùng targeted evidence từ LLM-06.2 và chạy full offline regression ở final acceptance, gồm contract, temporal, safety và Backend integration. Giữ canonical N09 Action; ghi N09 Follow-up/X13 deferred.
-2. **Development evaluation.** Sau khi được cấp quyền, dùng representative dev cases, ưu tiên cùng model/config baseline cho so sánh. Xác nhận full-transcript capacity và settings theo group, budget, reasoning, deadlines; tuning chỉ trên dữ liệu development.
-3. **Final acceptance.** Freeze runtime/model/config, dataset/gold, rubric, severity và expected outcomes trước inference. Áp dụng independent human adjudication. Dùng 16 historical, 6 dev và 6 fresh holdout V4 nếu custody hợp lệ. Mục tiêu clean completion là 28/28 và fresh 6/6 khi split hợp lệ. Holdout đã lộ cần fresh replacement hoặc phạm vi regression-only được phê duyệt. Paid runs cần quyền riêng.
+1. **LLM-06.3.1 — Evaluation Readiness.** Kiểm tra integrity của V4 và khóa gold đã review. Dùng runner scripted offline để kiểm tra plan, failure handling, từng record, human review và rescoring. Xem [báo cáo triển khai](report/llm-06.3.1.md).
+2. **LLM-06.3.2 — Development Evaluation.** Xác nhận capability, pricing và account spending limit của OpenRouter trước khi xin quyền chạy. Subset đề xuất gồm hai cuộc họp mỗi độ khó, tổng cộng 12 planned calls. Tinh chỉnh và ghi lại cấu hình hiệu lực.
+3. **LLM-06.3.3 — Final V4 Evaluation.** Freeze runtime, prompts, model/config, dataset/gold, rubric và plan. Xin quyền riêng cho run gồm 20 cuộc họp, 21 variants và 42 planned calls. Hoàn thành review và selective adjudication, báo cáo biến thể tiếng Anh riêng và chạy full milestone regression. Giữ N09 Action, ghi N09 Follow-up và X13 deferred.
 
-Báo cáo technical gates và semantic gates theo D06. Giữ 100% contract/identity/source/temporal invariants áp dụng, 0 invalid successes và đúng call counts. Giữ F1 và recall từng list module cùng macro F1 ≥ 90%, Summary coverage ≥ 95% và faithfulness ≥ 4.5/5, optional non-null correctness và correct-null ≥ 90% với mẫu số riêng, mandatory temporal expectations 100% và clean completion 100%.
-
-Một serious hallucination hoặc fabricated temporal resolution đủ để không đạt nghiệm thu. Cổng kỹ thuật D06 cũng yêu cầu 0 temporal resolutions thiếu căn cứ. Unsupported claims nói chung là chỉ số theo dõi với mục tiêu bằng 0. Áp dụng rubric đã chốt để phân loại những lỗi thuộc nhóm nghiêm trọng.
-
-Ghi rõ applicability của historical regressions. Kết quả thiếu hoặc chưa adjudicate chưa được tính đạt. Báo cáo latency theo group và end-to-end, tokens, cost, truncation, capacity và giới hạn so sánh baseline. Các tiêu chí này áp dụng cho nghiệm thu LLM-06.3. Runtime dùng publication policy của Contract v1.
-
-Bàn giao cấu hình, fixtures, evidence và trạng thái integration cho Backend. Activation bốn module cần acceptance và phê duyệt riêng. Product MVP còn phụ thuộc delivery Human Review Level 2 ở App và kiểm tra end-to-end từ audio đến export biên bản đã chỉnh.
+Báo cáo metric, mẫu số, lỗi và mức độ đầy đủ của bằng chứng theo D04. Giữ technical invariants, historical offline coverage và backend retry policy. Bàn giao cấu hình, fixtures và bằng chứng kiểm thử cho Backend. Activation bốn module cần phê duyệt riêng. Product MVP còn phụ thuộc Human Review Level 2 ở App và kiểm tra end-to-end từ audio đến export.
 
 ## Post-MVP
 
