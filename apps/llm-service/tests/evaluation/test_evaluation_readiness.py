@@ -226,7 +226,11 @@ def test_capture_failed_output_keeps_all_groups_for_late_validation_failures(
 def test_live_controls_with_offline_transport(inventory, tmp_path, event, error, first_calls):
     first, second = "EASY-01-grouped", "EASY-02-grouped"
     selected = variants(inventory, first, second)
-    settings = EvaluationSettings(openrouter_api_key="fixture-secret", openrouter_context_capacity_tokens=250000)
+    mode = "json_schema" if event == "group_b" else "json_object"
+    settings = EvaluationSettings(
+        openrouter_api_key="fixture-secret", openrouter_context_capacity_tokens=250000,
+        openrouter_structured_output_mode=mode,
+    )
     config = preflight(selected, settings)["configuration"]
     evidence = {"configuration_sha256": canonical_sha256(config), "reference": "mock route fixture",
                 "max_generation_cost_usd": "1.20" if event == "budget" else "0.10"}
@@ -240,6 +244,14 @@ def test_live_controls_with_offline_transport(inventory, tmp_path, event, error,
         assert payload["provider"]["allow_fallbacks"] is False
         assert payload["model"] == MODEL
         assert payload["max_tokens"] == 16384
+        assert payload["response_format"]["type"] == mode
+        if mode == "json_schema":
+            structured = payload["response_format"]["json_schema"]
+            assert structured["name"] == "extraction_candidates"
+            assert structured["strict"] is True
+            variant = first if len(seen) < first_calls else second
+            generation = plan["entries"][variant]["generations"][len(seen) % 2]
+            assert generation["json_schema_sha256"] == canonical_sha256(structured["schema"])
         assert (directory / "run-plan.json").exists()
         seen.append(payload)
         index = len(seen)

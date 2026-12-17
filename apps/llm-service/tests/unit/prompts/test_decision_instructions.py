@@ -9,7 +9,7 @@ def test_decision_instructions_and_candidate_schema_keep_active_grounded_decisio
     assert "remain in effect" in prompt
     assert "Preserve material limits" in prompt
     assert "reasons or alternatives only when stated" in prompt
-    assert "Do not emit IDs, calculated timestamps, review reasons, or verification verdicts" in prompt
+    assert "Do not emit generated artifact IDs, calculated timestamps, review reasons, or verification verdicts" in prompt
 
     schema = MODULE_ADAPTERS["decision_log"].json_schema()
     candidate = schema["$defs"]["DecisionCandidate"]

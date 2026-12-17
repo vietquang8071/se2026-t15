@@ -7,6 +7,8 @@ from typing import Literal
 from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from app.providers.models import StructuredOutputMode
+
 
 class Settings(BaseSettings):
     """Validated process settings; secrets are masked by ``SecretStr``."""
@@ -33,7 +35,7 @@ class Settings(BaseSettings):
     openrouter_api_key: SecretStr | None = None
     openrouter_base_url: str = "https://openrouter.ai/api/v1"
     openrouter_model: str = "nvidia/nemotron-3.5-super-vl:free"
-    openrouter_structured_output_mode: Literal["text", "json_object"] = "json_object"
+    openrouter_structured_output_mode: StructuredOutputMode = "json_object"
     openrouter_max_output_tokens: int = Field(default=2048, gt=0)
     openrouter_group_a_max_output_tokens: int = Field(default=8192, gt=0)
     openrouter_group_b_max_output_tokens: int = Field(default=8192, gt=0)

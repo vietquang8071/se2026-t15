@@ -66,3 +66,16 @@ MODULE_ADAPTERS = {
     "decision_log": TypeAdapter(list[DecisionCandidate]),
     "open_issues": TypeAdapter(list[IssueCandidate]),
 }
+
+
+def candidate_group_schema(modules):
+    properties, definitions = TypeAdapter.json_schemas([
+        (name, "validation", MODULE_ADAPTERS[name]) for name in modules
+    ])
+    return {
+        "type": "object",
+        "properties": {name: properties[name, "validation"] for name in modules},
+        "required": list(modules),
+        "additionalProperties": False,
+        **definitions,
+    }

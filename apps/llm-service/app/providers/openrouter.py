@@ -240,6 +240,13 @@ class OpenRouterAdapter:
         }
         if mode == "json_object":
             payload["response_format"] = {"type": "json_object"}
+        elif mode == "json_schema":
+            if not request.json_schema:
+                raise ProviderConfigurationError()
+            payload["response_format"] = {
+                "type": "json_schema",
+                "json_schema": {"name": "extraction_candidates", "strict": True, "schema": request.json_schema},
+            }
         if self._settings.openrouter_reasoning_effort is not None:
             payload["reasoning"] = {"effort": self._settings.openrouter_reasoning_effort}
         timeout = self._settings.llm_service_provider_timeout_seconds

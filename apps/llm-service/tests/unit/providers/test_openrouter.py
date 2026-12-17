@@ -262,7 +262,7 @@ def test_missing_credentials_never_send_request(monkeypatch, key):
 @pytest.mark.parametrize("name,value", [
     ("openrouter_temperature", -0.1), ("openrouter_temperature", 2.1),
     ("openrouter_temperature", float("nan")), ("openrouter_max_output_tokens", 0),
-    ("openrouter_structured_output_mode", "json_schema"),
+    ("openrouter_structured_output_mode", "invalid"),
     ("openrouter_reasoning_effort", "extreme"),
 ])
 def test_settings_reject_bad_generation_configuration(monkeypatch, name, value):
@@ -426,3 +426,20 @@ def test_each_generation_gets_its_own_closed_transport(monkeypatch):
     asyncio.run(run())
     assert len(instances) == 3
     assert all(instance.closed for instance in instances)
+
+
+@pytest.mark.parametrize(("mode", "schema"), [
+    ("json_schema", None), ("json_schema", {}), ("text", {"type": "object"}),
+    ("json_object", {"type": "object"}), (None, {"type": "object"}),
+])
+def test_request_rejects_incompatible_schema(mode, schema):
+    with pytest.raises(ValidationError):
+        request(structured_output_mode=mode, json_schema=schema)
+
+
+def test_json_schema_setting_requires_a_request_schema_before_transport(monkeypatch):
+    def unexpected(_request):
+        pytest.fail("Transport called without a schema")
+
+    with pytest.raises(ProviderConfigurationError):
+        invoke(settings(monkeypatch, openrouter_structured_output_mode="json_schema"), unexpected)

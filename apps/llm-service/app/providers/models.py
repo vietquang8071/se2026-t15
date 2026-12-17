@@ -2,9 +2,9 @@
 
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, StrictFloat, StrictInt, StrictStr, field_validator
+from pydantic import BaseModel, ConfigDict, Field, StrictFloat, StrictInt, StrictStr, field_validator, model_validator
 
-StructuredOutputMode = Literal["text", "json_object"]
+StructuredOutputMode = Literal["text", "json_object", "json_schema"]
 NonNegativeInt = Annotated[StrictInt, Field(ge=0)]
 ActualCost = Annotated[StrictInt | StrictFloat, Field(ge=0, allow_inf_nan=False)]
 
@@ -21,8 +21,15 @@ class ProviderMessage(ProviderModel):
 class ProviderRequest(ProviderModel):
     messages: list[ProviderMessage] = Field(min_length=1, repr=False)
     structured_output_mode: StructuredOutputMode | None = None
+    json_schema: Annotated[dict[str, object], Field(min_length=1)] | None = None
     max_output_tokens: Annotated[StrictInt, Field(gt=0)] | None = None
     temperature: Annotated[float, Field(ge=0, le=2, allow_inf_nan=False)] | None = None
+
+    @model_validator(mode="after")
+    def validate_schema_mode(self) -> "ProviderRequest":
+        if (self.structured_output_mode == "json_schema") != (self.json_schema is not None):
+            raise ValueError("A schema is required exactly when the request uses json_schema mode.")
+        return self
 
 
 class ProviderUsage(ProviderModel):

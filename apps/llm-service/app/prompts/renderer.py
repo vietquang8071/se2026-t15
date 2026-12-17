@@ -7,9 +7,9 @@ from dataclasses import dataclass
 from string import Template
 
 from app.prompts.registry import PromptBundle
-from app.providers.models import ProviderMessage, ProviderRequest
+from app.providers.models import ProviderMessage, ProviderRequest, StructuredOutputMode
 from app.schemas.request import ExtractionRequest
-from app.schemas.draft_candidates import MODULE_ADAPTERS
+from app.schemas.draft_candidates import MODULE_ADAPTERS, candidate_group_schema
 
 _REQUIRED_PLACEHOLDERS = frozenset(
     {
@@ -39,6 +39,8 @@ class PromptRenderer:
         self,
         request: ExtractionRequest,
         bundle: PromptBundle,
+        *,
+        structured_output_mode: StructuredOutputMode = "json_object",
     ) -> RenderedPrompt:
         """Render one supported request using exactly one template pass."""
 
@@ -77,7 +79,8 @@ class PromptRenderer:
                 ProviderMessage(role="system", content=bundle.system_template),
                 ProviderMessage(role="user", content=extraction_prompt),
             ],
-            structured_output_mode="json_object",
+            structured_output_mode=structured_output_mode,
+            json_schema=candidate_group_schema(requested_modules) if structured_output_mode == "json_schema" else None,
         )
         return RenderedPrompt(
             provider_request=provider_request,

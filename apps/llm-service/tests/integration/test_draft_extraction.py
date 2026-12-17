@@ -77,11 +77,12 @@ def action(raw):
 
 
 @pytest.mark.parametrize("mask", SUBSETS)
-def test_all_supported_masks(mask):
+@pytest.mark.parametrize("mode", ["json_object", "json_schema", "text"])
+def test_all_supported_masks(mask, mode):
     group_b = {key: MODULES[key] for key in mask if key != "action_items"}
     groups = ([{"action_items": []}] if "action_items" in mask else []) + ([group_b] if group_b else [])
     provider = Script(*groups)
-    response = asyncio.run(service(provider).extract(request(mask)))
+    response = asyncio.run(service(provider, openrouter_structured_output_mode=mode).extract(request(mask)))
     assert response.status == "completed"
     assert response.requested_modules == list(mask)
     assert response.processing.evidence_prompt_version is None
@@ -91,6 +92,29 @@ def test_all_supported_masks(mask):
     ]
     assert len(provider.calls) == len(groups)
     for call, group in zip(provider.calls, groups, strict=True):
+        assert call.structured_output_mode == mode
+        if mode == "json_schema":
+            schema = call.json_schema
+            assert schema["type"] == "object"
+            assert schema["additionalProperties"] is False
+            assert schema["required"] == list(group)
+            assert schema["properties"].keys() == group.keys()
+            for definition in schema["$defs"].values():
+                assert definition["additionalProperties"] is False
+                assert set(definition["required"]) == definition["properties"].keys()
+            if "action_items" in group:
+                action_ref = schema["properties"]["action_items"]["items"]["$ref"]
+                action = schema["$defs"][action_ref.rsplit("/", 1)[1]]
+                deadline, null = action["properties"]["deadline"]["anyOf"]
+                assert null == {"type": "null"}
+                assert deadline["$ref"].rsplit("/", 1)[1] in schema["$defs"]
+            if "meeting_summary" in group:
+                summary_ref = schema["properties"]["meeting_summary"]["$ref"]
+                summary = schema["$defs"][summary_ref.rsplit("/", 1)[1]]
+                topic_ref = summary["properties"]["key_topics"]["items"]["$ref"]
+                assert topic_ref.rsplit("/", 1)[1] in schema["$defs"]
+        else:
+            assert call.json_schema is None
         prompt = call.messages[-1].content
         assert f"Requested modules: {json.dumps(list(group))}" in prompt
         assert "Hôm nay chủ yếu rà lại tiến độ." in prompt

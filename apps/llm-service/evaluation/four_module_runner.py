@@ -194,7 +194,8 @@ def preflight(selected, settings, *, mode="scripted", max_cases=21, max_generati
         entries[key]["generations"] = [
             {"group": "a" if set(mask) <= set(GROUPS[0]) else "b",
              "estimated_input_tokens": estimated_input_tokens(call),
-             "max_output_tokens": call.max_output_tokens}
+             "max_output_tokens": call.max_output_tokens,
+             **({"json_schema_sha256": canonical_sha256(call.json_schema)} if call.json_schema else {})}
             for mask, call in calls
         ]
     planned = sum(len(entry["generations"]) for entry in entries.values())
@@ -209,9 +210,9 @@ def preflight(selected, settings, *, mode="scripted", max_cases=21, max_generati
             raise ValueError("Live evaluation requires the OpenRouter endpoint.")
         _endpoint_and_key(settings)
         if (not settings.openrouter_context_capacity_tokens
-                or settings.openrouter_structured_output_mode != "json_object"
+                or settings.openrouter_structured_output_mode not in ("json_object", "json_schema")
                 or not settings.openrouter_require_parameters):
-            raise ValueError("Live mode requires the OpenRouter endpoint, JSON mode and verified context.")
+            raise ValueError("Live mode requires the OpenRouter endpoint, JSON object or JSON Schema mode, and verified context.")
         if (not isinstance(evidence, dict)
                 or set(evidence) != {"configuration_sha256", "reference", "max_generation_cost_usd"}
                 or not isinstance(evidence["reference"], str) or not evidence["reference"].strip()

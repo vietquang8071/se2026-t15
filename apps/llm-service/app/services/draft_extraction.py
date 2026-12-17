@@ -1,6 +1,7 @@
 """Run the independent Grouped 1+3 extraction calls and build one response."""
 
 import asyncio
+import json
 from collections.abc import Callable
 from datetime import datetime, timezone
 from math import isfinite
@@ -22,7 +23,8 @@ RUNTIME_VERSION = "grouped-1+3-v1"
 
 def estimated_input_tokens(call):
     # Conservative byte allowance for rendered messages and their framing.
-    return sum(len(message.model_dump_json().encode("utf-8")) for message in call.messages) + 32
+    schema_bytes = len(json.dumps(call.json_schema).encode("utf-8")) if call.json_schema else 0
+    return sum(len(message.model_dump_json().encode("utf-8")) for message in call.messages) + 32 + schema_bytes
 
 
 class DraftExtractionService:
@@ -61,7 +63,9 @@ class DraftExtractionService:
             group_request = request.model_copy(update={
                 "extraction": request.extraction.model_copy(update={"requested_modules": mask}),
             })
-            prompt = self.renderer.render(group_request, bundle)
+            prompt = self.renderer.render(
+                group_request, bundle, structured_output_mode=self.settings.openrouter_structured_output_mode,
+            )
             call = prompt.provider_request.model_copy(update={
                 "max_output_tokens": budget,
             })
