@@ -1,5 +1,12 @@
 # Đặc tả Temporal Resolution v1
 
+## Bổ sung grammar cho LLM-06.3.2
+
+Full-match trên bản chuẩn hóa nhận thêm `hạn ngày mai`, `hạn tuần sau`, `hạn cuối tháng`, `Lịch từ YYYY-MM-DD đến YYYY-MM-DD` và `trong vòng N ngày tính từ hôm nay`. Áp dụng quy tắc lịch và kiểm tra nguồn hiện có, giữ nguyên raw expression. Dạng tính từ hôm nay vẫn cần reference ngày họp và orientation phù hợp.
+
+Giữ deadline phụ thuộc có nguồn ở trạng thái `unresolved`. Chỉ bổ sung ngày thiếu thành phần bằng ngày đầy đủ hoặc tháng và năm được dẫn nguyên văn, có citation và thuộc cùng deadline. Không lấy thành phần thiếu từ ngày họp.
+
+
 > **Áp dụng cho LLM-06.** Giữ grammar hữu hạn, quy tắc lịch R01–R18 và kiểm tra cụm từ gốc trong nguồn. Các yêu cầu về verifier verdict và `verified_context` bên dưới mô tả pipeline lịch sử. LLM-06 xác định điều kiện phân giải từ cụm từ được dẫn, nguồn temporal cùng revision thuộc nguồn Action và ngữ cảnh đủ để tính ngày. Giữ biểu thức có nguồn ở trạng thái `unresolved` khi thiếu căn cứ để tính ngày. Nếu cụm từ hoặc nguồn temporal không hợp lệ, đưa trường deadline về `null`, giữ Action còn hợp lệ và gắn cảnh báo. Follow-up và Timeline thuộc Post-MVP. [Contract v1 §6](../llm-service-contract.md#6-temporal-resolution)
 
 > **Trạng thái:** LLM-04.1–04.4 đã merge vào `develop` (resolver qua PR #38, pipeline qua PR #40, acceptance qua PR #41). Quang xác nhận hoàn thành LLM-04. [Benchmark v1](../../llm-04/llm-04.5-temporal-evaluation-report.md) không đạt strict D19. [Remediation 04.5D v2](../../llm-04/llm-04.5D-acceptance-remediation-report.md) đạt các tiêu chí D19 áp dụng sau adjudication đã duyệt trên responses đã quan sát. Không có lần live evaluation độc lập mới hoặc ca `date_range` live. Kết quả lịch sử để mở phần Follow-up của N09/X13. Các ca này thuộc Post-MVP trong LLM-06.

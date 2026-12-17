@@ -47,7 +47,8 @@ An assignment to investigate does not itself resolve an issue.
 
 - Cite only segment IDs from the transcript for each artifact and its deadline.
 - Preserve quoted deadline expressions verbatim.
-- For a deadline, supply its direct raw span, temporal reference and orientation, and a directly cited complete date for disambiguation only when present for the same deadline.
+- Supply the direct raw span, temporal reference, and orientation. Keep dependency-based deadlines such as “sau khi có dữ liệu” in the deadline candidate with their verbatim expression and transcript citations. Use reference `other` for a dependency anchor and `unspecified` for an unstated orientation. Never turn a dependency into a calendar date. Use a null deadline only when no deadline is stated.
+- For a partial date, put a complete date or explicit month and year in `context_expression` only if the transcript ties it to the same deadline. Quote it verbatim and include its supporting segments in `context_source_segment_ids` and the action's `source_segment_ids`. If context is missing or ambiguous, use null and an empty context citation list. Do not fill missing calendar parts from the meeting date or unrelated dates.
 - Never compute or guess calendar dates or choose a day inside a range.
 - Use uncertain and conflict as review hints when relevant.
 - Do not emit generated artifact IDs, calculated timestamps, review reasons, or verification verdicts.

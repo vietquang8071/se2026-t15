@@ -146,6 +146,13 @@ def test_cleanup_and_exact_deduplication():
 @pytest.mark.parametrize(("raw", "text", "status", "date"), [
     ("thứ Sáu này", "Tôi sẽ gửi bản ghi chú vào thứ Sáu này.", "exact_date", "2026-10-09"),
     ("tuần sau", "Tôi sẽ gửi bản ghi chú tuần sau.", "date_range", None),
+    ("hạn ngày mai", "Gửi bản ghi chú, hạn ngày mai.", "exact_date", "2026-10-06"),
+    ("hạn tuần sau", "Gửi bản ghi chú, hạn tuần sau.", "date_range", None),
+    ("hạn cuối tháng", "Gửi bản ghi chú, hạn cuối tháng.", "date_range", None),
+    ("Lịch từ 2028-03-07 đến 2028-03-10", "Lịch từ 2028-03-07 đến 2028-03-10.", "date_range", None),
+    ("trong vòng 3 ngày tính từ hôm nay", "Gửi trong vòng 3 ngày tính từ hôm nay.", "date_range", None),
+    ("hạn ngày mai hoặc ngày kia", "Gửi, hạn ngày mai hoặc ngày kia.", "unresolved", None),
+    ("2027-02-29", "Gửi ngày 2027-02-29.", "unresolved", None),
     ("sau khi có dữ liệu", "Tôi sẽ gửi bản ghi chú sau khi có dữ liệu.", "unresolved", None),
     ("ngày mai", "Tôi sẽ gửi bản ghi chú.", None, None),
 ])
@@ -156,6 +163,50 @@ def test_temporal_policy(raw, text, status, date):
     assert (item.due_date_resolution.status if item.due_date_resolution else None) == status
     assert (item.due_date.isoformat() if item.due_date else None) == date
     assert ("temporal_unresolved" in item.review_reasons) == (status in ("unresolved", None))
+    assert item.raw_due_expression == (raw if status else None)
+    if status:
+        assert item.due_date_resolution.source_segment_ids == ["seg-a1"]
+    assert ("date_range_needs_confirmation" in item.review_reasons) == (status == "date_range")
+
+
+def test_dependency_deadline_is_distinct_from_missing_deadline():
+    dependent = action("sau khi có dữ liệu")
+    dependent["deadline"].update(reference="other", orientation="unspecified")
+    missing = {**dependent, "task": "File the notes", "deadline": None}
+    response = asyncio.run(service(Script({"action_items": [dependent, missing]})).extract(
+        request(["action_items"], "Gửi bản nháp sau khi có dữ liệu. Lưu ghi chú."),
+    ))
+    first, second = response.modules.action_items
+    assert first.raw_due_expression == "sau khi có dữ liệu"
+    assert first.due_date is None
+    assert first.due_date_resolution.status == "unresolved"
+    assert "temporal_unresolved" in first.review_reasons
+    assert second.raw_due_expression is second.due_date_resolution is None
+    assert "temporal_unresolved" not in second.review_reasons
+
+
+@pytest.mark.parametrize(("anchor", "raw", "context", "expected"), [
+    ("2027-12-31", "hạn ngày mai", None, "2028-01-01"),
+    ("2026-10-05", "ngày 29", "tháng 2 năm 2028", "2028-02-29"),
+    ("2026-10-05", "ngày 29", "2028-02-29", "2028-02-29"),
+    ("2026-10-05", "ngày 29", "tháng 2 năm 2027", None),
+    ("2026-10-05", "ngày 29", None, None),
+])
+def test_temporal_calendar_boundaries(anchor, raw, context, expected):
+    from datetime import date
+
+    req = request(["action_items"], f"Hạn: {raw}.\n{context or ''}")
+    req.meeting.anchor_date = date.fromisoformat(anchor)
+    candidate = action(raw)
+    if context:
+        candidate["deadline"].update(context_expression=context, context_source_segment_ids=["seg-a1"])
+    response = asyncio.run(service(Script({"action_items": [candidate]})).extract(req))
+    item = response.modules.action_items[0]
+    assert item.raw_due_expression == raw
+    assert item.due_date_resolution.source_segment_ids == ["seg-a1"]
+    assert item.due_date_resolution.status == ("exact_date" if expected else "unresolved")
+    assert item.due_date == (date.fromisoformat(expected) if expected else None)
+    assert ("temporal_unresolved" in item.review_reasons) == (expected is None)
 
 
 @pytest.mark.parametrize(("raw", "orientation", "status"), [

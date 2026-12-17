@@ -5,7 +5,7 @@ from pathlib import Path
 
 from app.schemas.draft_candidates import CANDIDATE_VERSION
 
-PROMPT_VERSION = "extract-v1.5"
+PROMPT_VERSION = "extract-v1.6"
 
 
 class PromptRegistryError(Exception):
