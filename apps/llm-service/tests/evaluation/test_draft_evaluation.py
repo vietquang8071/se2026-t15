@@ -8,9 +8,10 @@ from evaluation.four_module_runner import execute, jobs, load_records
 from evaluation.four_module_scoring import matches, report, templates
 
 
-@pytest.fixture
-def scripted():
-    key, item = next(iter(jobs().items()))
+@pytest.fixture(params=["EASY-01-grouped", "MEDIUM-03-grouped-en"])
+def scripted(request):
+    key = request.param
+    item = jobs()[key]
     source = item[0].transcript.segments[0].id
     results = [
         {"action_items": []},
@@ -42,6 +43,10 @@ def test_v4_scripted_draft_and_pending_review(scripted):
     assert result["results"][key]["metrics"] is None
     assert result["results"][key]["technical"]["contract_correctness"] == 1.0
     review[key].update(reviewer_id="reviewer", reviewed_at="2026-10-05T00:00:00Z", rationale="Reviewed")
+    if key.endswith("-en"):
+        with pytest.raises(ValueError, match="Missing language assessment"):
+            report(selected, records, review)
+        review[key]["language_review"].update(correct=True, rationale="English fixture")
     with pytest.raises(ValueError, match="Invalid grounding"):
         report(selected, records, review)
 
@@ -82,10 +87,14 @@ def test_failed_requests_and_empty_predictions_count_missed_gold(scripted, faile
                     selection_basis="missing_prediction_default", rationale="Missing",
                     components={"raw_span": "missing", "evidence": "missing"},
                 )
+        if "language_review" in review:
+            review["language_review"].update(correct=True, rationale="English fixture")
         reviews[key] = review
     result = report(selected, records, reviews)["results"][key]
     assert result["counts"]["action_items.fn"] == len(gold["action_items"])
     assert result["metrics"]["action_items.recall"] == 0
+    if not failed and key.endswith("-en"):
+        assert result["metrics"]["output_language"] == 1
     assert result["operational"]["completion"] == (0 if failed else 1)
     assert result["technical"]["contract_correctness"] == (None if failed else 1.0)
 

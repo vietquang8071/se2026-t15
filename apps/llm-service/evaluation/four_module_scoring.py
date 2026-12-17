@@ -4,18 +4,22 @@ from evaluation.llm05_schemas import _validate_utc_timestamp
 from math import ceil
 from pathlib import Path
 from statistics import mean, median
-from math import isfinite
+from app.schemas.draft_candidates import GROUPS
 
 from app.services.raw_span_validation import TranscriptIndex
 from app.schemas.response import ExtractionResponse, validate_response_for_request
-from evaluation.four_module_data import PAIRS, ROOT, RUBRIC, digest, decode
+from evaluation.four_module_data import ROOT, RUBRIC, REVIEW_RUBRIC, digest
 from evaluation.provenance import canonical_sha256 as fingerprint
 from evaluation.validation import normalize_exact_text
 
 CORE = dict(action_items='task', decision_log='decision', open_issues='issue_or_question')
 STATE = dict(action_items='pending_commitment', decision_log='active_state', open_issues='unresolved_state')
-SAFETY = ('serious_hallucinations','fabricated_temporal_resolutions','unsafe_condition_removals','published_semantic_duplicates',
+SAFETY = ('serious_hallucinations','other_hallucinations','fabricated_temporal_resolutions','unsafe_condition_removals','published_semantic_duplicates',
           'false_merges','unresolved_published_contradictions','unsafe_downstream_publication')
+
+
+def rubric_sha256():
+    return fingerprint([digest(RUBRIC), digest(REVIEW_RUBRIC)])
 
 
 def require(condition, message):
@@ -55,13 +59,15 @@ def template(name, job, row):
     modules = response['modules'] if response else {}
     review = dict(schema_version='llm06-review-v1', variant_id=name, case_id=gold['case_id'],
         generation_fingerprint=row['entry']['generation_fingerprint'], response_sha256=fingerprint(response) if response else None,
-        gold_sha256=fingerprint(gold), rubric_version='llm05-rubric-v1', rubric_sha256=digest(RUBRIC),
+        gold_sha256=fingerprint(gold), rubric_version='llm06-v4-review', rubric_sha256=rubric_sha256(),
         reviewer_id=None, reviewed_at=None, rationale=None, adjudication=None,
         grounding_reviews={u:dict(assessment=None,source_segment_ids=[],rationale=None) for u in units(modules)},
         matching={}, field_reviews={}, temporal_reviews={}, absence_reviews={},
         summary_review=None, safety_findings={k:[] for k in SAFETY}, safety_reviewed=None, forbidden={}, qualifiers={})
     if not modules:
         return review
+    if name.endswith('-en'):
+        review['language_review'] = dict(correct=None, rationale=None)
     summary = gold['modules']['meeting_summary']
     review['summary_review'] = dict(faithfulness_score=None,faithfulness_rationale=None,
         fact_reviews={f['fact_id']:dict(assessment=None,evidence_segment_ids=[],rationale=None) for f in summary['required_facts']},
@@ -111,6 +117,10 @@ def check_review(expected, review, request):
     shape(expected,review)
     require(nonblank(review['reviewer_id']) and nonblank(review['rationale'])
             and _validate_utc_timestamp(review['reviewed_at']),'Missing human review.')
+    if 'language_review' in expected:
+        language = review['language_review']
+        require(type(language['correct']) is bool and nonblank(language['rationale']),
+                'Missing language assessment.')
     sources = {s.id for s in request.transcript.segments}
     for unit in review['grounding_reviews'].values():
         ids = unit['source_segment_ids']
@@ -238,6 +248,8 @@ def quality(job,row,r):
         require(type(score) is int and 1<=score<=5 and nonblank(sr['faithfulness_rationale']),'Invalid faithfulness.')
         c['faithfulness.correct'] = score
         c['faithfulness.total'] = 1
+        if 'language_review' in r:
+            metric(c, 'output_language', r['language_review']['correct'])
     for kind in ('fact','topic'):
         for item in summary['required_facts' if kind=='fact' else 'key_topics']:
             key = item[kind+'_id']
@@ -315,116 +327,136 @@ def scores(c):
     return result
 
 
-def operations(rows):
-    calls = [call for row in rows for call in row['calls']]
-    def stats(values):
-        return dict(mean=mean(values),p50=median(values),p95=sorted(values)[ceil(.95*len(values))-1]) if values else None
-    def total(values):
-        return sum(values) if values and None not in values else None
+def operations(rows, expected_calls, unique_meetings):
+    present = [row for row in rows if row is not None]
+    calls = [call for row in present for call in row['calls']]
+    attempted = [row for row in present if row['outcome'] != 'not_attempted']
+    outcomes = Counter(row['outcome'] for row in present)
     costs = [call['actual_cost_usd'] for call in calls]
-    stages = defaultdict(list)
-    for call in calls:
-        if call['seconds'] is not None:
-            stages[call['stage']].append(call['seconds'])
-    attempted = [row for row in rows if row['outcome']!='not_attempted']
-    return dict(planned=len(rows),attempted=len(attempted),reused=0,invocations=len(calls),
-        outcomes=Counter(row['outcome'] for row in rows),
-        stage_completion=ratio(sum(call['stage_completed'] for call in calls),len(calls)),
-        completion=ratio(sum(row['outcome']=='completed' for row in rows),len(rows)),
-        truncation=ratio(sum(call.get('finish_category')=='length' for call in calls),len(calls)),
-        seconds=stats([row['seconds'] for row in attempted if type(row.get('seconds')) in (int, float) and isfinite(row['seconds'])]),stage_seconds={k:stats(v) for k,v in stages.items()},
-        actual_cost_usd=total(costs),unknown_charges=costs.count(None),
-        attested_cost_bound_violations=sum(call.get('attested_cost_bound_exceeded', False) for call in calls),
-        known_cost_usd=total([c for c in costs if c is not None]),
-        cost_per_request=total(costs)/len(attempted) if attempted and total(costs) is not None else None,
-        **{key:total([(call.get('usage') or {}).get(key) for call in calls]) for key in ('input_tokens','output_tokens')})
+    known = [cost for cost in costs if cost is not None]
+
+    def stats(values):
+        return dict(samples=len(values), mean=mean(values) if values else None,
+                    median=median(values) if values else None, maximum=max(values, default=None),
+                    p95=sorted(values)[ceil(.95*len(values))-1] if values else None)
+
+    def usage(key):
+        values = [(call.get('usage') or {}).get(key) for call in calls]
+        known_values = [value for value in values if value is not None]
+        return dict(known_total=sum(known_values) if known_values else None,
+                    samples=len(known_values), missing=len(values)-len(known_values))
+
+    total_cost = sum(known) if known and len(known) == len(calls) and None not in rows else None
+    return dict(planned=len(rows), attempted=len(attempted), successful=outcomes['completed'],
+                failed=outcomes['failed'], not_attempted=outcomes['not_attempted'],
+                missing_records=len(rows)-len(present), expected_generations=sum(expected_calls),
+                actual_generations=len(calls),
+                timed_out=sum(row['error'] in ('PROVIDER_TIMEOUT', 'REQUEST_TIMEOUT') for row in attempted),
+                truncated=sum(any(call['finish_category']=='length' for call in row['calls']) for row in attempted),
+                completion=ratio(outcomes['completed'], len(rows)),
+                seconds=stats([row['seconds'] for row in attempted if row['seconds'] is not None]),
+                stage_seconds={stage: stats([call['seconds'] for call in calls
+                                            if call['stage']==stage and call['seconds'] is not None])
+                               for stage in ('group_a', 'group_b')},
+                actual_cost_usd=total_cost, known_cost_usd=sum(known) if known else None,
+                unknown_charges=costs.count(None), unique_meetings=unique_meetings,
+                cost_per_meeting=ratio(total_cost, unique_meetings) if total_cost is not None else None,
+                token_usage={key:usage(key) for key in ('input_tokens','output_tokens','reasoning_tokens')})
 
 
-def report(jobs,records,reviews):
-    tags = {c['case_id']:c['coverage_tags'] for c in decode((ROOT/'dataset-manifest.draft.json').read_bytes())['cases']}
-    validation = {name: validate_record(jobs[name][0], row) for name, row in records.items()}
-    expected = templates(jobs,records)
-    require(reviews.keys()<=expected.keys(),'Unexpected review.')
+def report(jobs, records, reviews):
+    require(records.keys() <= jobs.keys(), 'Unexpected record.')
+    expected = templates(jobs, records)
+    require(reviews.keys() <= expected.keys(), 'Unexpected review.')
     groups = defaultdict(list)
     counts = {}
     pending = []
-    for name,row in records.items():
-        request, gold = jobs[name]
-        strategy = row['entry']['strategy']
-        groups[strategy].append(name)
+    missing = []
+    unattempted = []
+    technical_checks = ('contract_correctness', 'structural_source_identity', 'timestamp_correctness',
+                        'module_mask_correctness', 'generation_count_correctness')
+    expected_calls = {}
+    planned_counts = {}
+    for name, (request, gold) in jobs.items():
+        row = records.get(name)
         groups[name].append(name)
-        if gold:
-            groups[strategy+'/'+name.split('-')[0]].append(name)
-            if name.endswith('-en'):
-                groups[strategy+'/english_variant'].append(name)
-            if name in {case+'-'+strategy for case in PAIRS}:
-                groups[strategy+'/paired'].append(name)
-            if row['outcome']=='completed':
-                groups[strategy+'/success_only'].append(name)
-            coverage = tags[gold['case_id']]
-            for risk in coverage:
-                groups[strategy+'/'+risk].append(name)
-            if any(tag.startswith('temporal_') for tag in coverage):
-                groups[strategy+'/risk/temporal'].append(name)
-            if 'cross_module_overlap_duplicates_conflicts_injection' in coverage:
-                groups[strategy+'/risk/cross_module_overlap'].append(name)
-                groups[strategy+'/risk/duplicate_conflict'].append(name)
-            segments = request.transcript.segments
-            if any(a.speaker_id is not None and b.speaker_id is not None and a.speaker_id != b.speaker_id
-                   and a.start < b.end and b.start < a.end
-                   for i, a in enumerate(segments) for b in segments[i+1:]):
-                groups[strategy+'/risk/overlap'].append(name)
-            if gold['forbidden_artifacts'] or gold['modules']['meeting_summary']['forbidden_facts']:
-                groups[strategy+'/risk/hallucination'].append(name)
-            if any(gold['modules'][module] for module in CORE):
-                groups[strategy+'/risk/lifecycle'].append(name)
         c = counts[name] = Counter()
+        expected_calls[name] = sum(bool(set(group) & set(request.extraction.requested_modules)) for group in GROUPS)
+        planned_counts[name] = quality(jobs[name], {'response': None}, None)
+        groups['all_variants'].append(name)
+        groups['english_variant' if name.endswith('-en') else 'vietnamese'].append(name)
+        if row is None:
+            missing.append(name)
+            continue
+        response = validate_record(request, row)
+        if row['outcome'] == 'not_attempted':
+            unattempted.append(name)
+            continue
+        if response is not None:
+            for check in technical_checks[:-1]:
+                metric(c, check, True)
+        expected_stages = [f'group_{label}' for label, group in zip('ab', GROUPS, strict=True)
+                           if set(group) & set(request.extraction.requested_modules)]
+        actual_stages = [call['stage'] for call in row['calls']]
+        metric(c, 'generation_count_correctness', actual_stages == expected_stages if response
+               else actual_stages == expected_stages[:len(actual_stages)])
+        if response is None:
+            c.update(quality(jobs[name], row, None))
+            continue
         r = reviews.get(name)
-        if name in expected:
-            c['review.total'] = len(expected[name]['grounding_reviews'])
-            if r is not None:
-                shape(expected[name],r)
-            if r is None or r.get('reviewed_at') is None:
-                pending.append(name)
-                if row['response']:
-                    r = None
-            else:
-                check_review(expected[name],r,request)
-                if r['adjudication'] and row['response']:
-                    for original in r['adjudication']['originals']:
-                        quality(jobs[name],row,original)
-                c['review.correct'] = c['review.total']
-                c.update({k:len(v) for k,v in r['safety_findings'].items()})
-                c['forbidden_occurrences'] = sum(r['forbidden'].values())
-                for key,unit in r['grounding_reviews'].items():
-                    ok = unit['assessment']=='supported'
-                    metric(c,'grounding',ok)
-                    c['unsupported_published_claims'] += int(not ok)
-                    if key.split('.')[-1] in STATE.values():
-                        metric(c,'lifecycle',ok)
-                        c['incorrect_mandatory_lifecycle_assertions'] += int(not ok)
-        if validation[name] is not None:
-            metric(c,'contract_correctness',True)
-            metric(c,'structural_source_identity',True)
-        if row['outcome'] != 'not_attempted' and (not row['response'] or (r and r.get('reviewed_at'))):
-            c.update(quality(jobs[name], row, r))
+        if r is not None:
+            shape(expected[name], r)
+        if r is None or r.get('reviewed_at') is None:
+            pending.append(name)
+            continue
+        check_review(expected[name], r, request)
+        if r['adjudication']:
+            for original in r['adjudication']['originals']:
+                quality(jobs[name], row, original)
+        c.update(quality(jobs[name], row, r))
+        c.update({k:len(v) for k,v in r['safety_findings'].items()})
+        c['forbidden_occurrences'] = sum(r['forbidden'].values())
+        for key, unit in r['grounding_reviews'].items():
+            ok = unit['assessment'] == 'supported'
+            metric(c, 'grounding', ok)
+            c['unsupported_published_claims'] += int(not ok)
+            if key.split('.')[-1] in STATE.values():
+                metric(c, 'lifecycle', ok)
+                c['incorrect_mandatory_lifecycle_assertions'] += int(not ok)
+
     results = {}
-    for key,names in groups.items():
+    excluded = set(pending + missing + unattempted)
+    for key, names in groups.items():
         c = Counter()
-        for n in names:
-            c.update(counts[n])
-        incomplete = any(n in pending or records[n]['outcome']=='not_attempted' for n in names)
-        technical = {name: ratio(c[name+'.correct'], c[name+'.total'])
-                     for name in ('contract_correctness', 'structural_source_identity')}
-        results[key] = dict(counts=c,metrics=None if incomplete else scores(c), technical=technical,
-                            operational=operations([records[n] for n in names]))
-    rubric = decode(RUBRIC.read_bytes())
-    return dict(scope='supplemental-development', pending_review=pending,
-        incomplete=bool(pending or any(row['outcome']!='completed' for row in records.values())),
-        acceptance_enabled=False, rubric_thresholds={k:v for k,v in rubric.items() if k.endswith('_thresholds')},
-        evaluation_fingerprint=fingerprint(dict(schema_version='llm06-evaluation-v1',
-            dataset_manifest_sha256=digest(ROOT/'dataset-manifest.draft.json'),evaluation_scope=list(jobs),
-            selected_executions=records,review_sha256=fingerprint(reviews),rubric_sha256=digest(RUBRIC),
-            scorer_sha256=digest(Path(__file__)))),
-        results=results,
-        forbidden_cases=[n for n,c in counts.items() if c['forbidden_occurrences']])
+        planned = Counter()
+        for name in names:
+            c.update(counts[name])
+            planned.update(planned_counts[name])
+        scope = [name for name in names if name not in excluded]
+        planned_gold = {module: sum(len(jobs[name][1]['modules'][module]) for name in names)
+                        for module in CORE}
+        technical = {name: ratio(c[name+'.correct'], c[name+'.total']) for name in technical_checks}
+        if key == 'all_variants':
+            c = {k: v for k, v in c.items() if k.rsplit('.', 1)[0] in technical_checks}
+        results[key] = dict(counts=c, metrics=scores(c) if scope and key != 'all_variants' else None,
+                            planned_gold_artifacts=planned_gold if key != 'all_variants' else None,
+                            planned_gold_denominators={k:v for k,v in planned.items() if k.endswith('.total')}
+                            if key != 'all_variants' else None,
+                            semantic_scope=scope if key != 'all_variants' else None,
+                            reviewed_variants=[name for name in scope if records[name]['response'] is not None],
+                            technical=technical,
+                            operational=operations([records.get(name) for name in names],
+                                                   [expected_calls[name] for name in names],
+                                                   len({jobs[name][1]['case_id'] for name in names})))
+    return dict(scope='V4 benchmark', pending_review=pending, missing_records=missing,
+                not_attempted=unattempted,
+                completeness='INCOMPLETE' if excluded else 'COMPLETE',
+                safety_stops={name: row['entry']['safety_stop'] for name, row in records.items()
+                              if 'safety_stop' in row['entry']},
+                errors={name: row['error'] for name, row in records.items() if row['error']},
+                review_sha256=fingerprint(reviews), rubric_sha256=rubric_sha256(),
+                evaluation_fingerprint=fingerprint(dict(dataset_manifest_sha256=digest(ROOT/'dataset-manifest.draft.json'),
+                    evaluation_scope=list(jobs), selected_executions=records, review_sha256=fingerprint(reviews),
+                    rubric_sha256=rubric_sha256(), scorer_sha256=digest(Path(__file__)))),
+                results=results,
+                forbidden_cases=[name for name,c in counts.items() if c['forbidden_occurrences']])

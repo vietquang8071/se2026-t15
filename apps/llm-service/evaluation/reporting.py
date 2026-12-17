@@ -45,6 +45,18 @@ def _format(value: Any) -> str:
 
 
 def render_markdown(report: dict[str, Any]) -> str:
+    if report.get("scope") == "V4 benchmark":
+        lines = ["# V4 benchmark", "", f"Completeness **{report['completeness']}**", ""]
+        for key in ("missing_records", "not_attempted", "pending_review", "errors", "safety_stops"):
+            lines.append(f"- {key.replace('_', ' ').capitalize()} {json.dumps(report[key], ensure_ascii=False)}")
+        for key in ("vietnamese", "english_variant", "all_variants"):
+            if key not in report["results"]:
+                continue
+            lines.extend(["", f"## {key.replace('_', ' ').capitalize()}", ""])
+            for section, value in report["results"][key].items():
+                lines.extend([f"### {section.replace('_', ' ').capitalize()}", "",
+                              "```json", json.dumps(value, ensure_ascii=False, indent=2), "```", ""])
+        return "\n".join(lines)
     dataset = report.get("dataset", {})
     metrics = report.get("metrics", {})
     actions = metrics.get("actions", {})

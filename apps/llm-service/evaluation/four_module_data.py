@@ -14,7 +14,7 @@ from evaluation.validation import validate_audio_request_consistency, validate_a
 BASE = Path(__file__).resolve().parent
 ROOT = BASE / 'datasets/llm05-pilot-v1-v4'
 RUBRIC = BASE / 'rubrics/llm05-rubric-v1.json'
-PAIRS = ('EASY-01', 'EASY-04', 'MEDIUM-02', 'MEDIUM-03', 'HARD-03', 'HARD-05')
+REVIEW_RUBRIC = BASE / "rubrics/llm06-v4-review.md"
 
 
 class DraftAnnotation(ContractModel):

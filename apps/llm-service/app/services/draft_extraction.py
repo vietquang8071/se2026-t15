@@ -17,6 +17,11 @@ from app.services.draft import DraftBuilder
 RUNTIME_VERSION = "grouped-1+3-v1"
 
 
+def estimated_input_tokens(call):
+    # Conservative byte allowance for rendered messages and their framing.
+    return sum(len(message.model_dump_json().encode("utf-8")) for message in call.messages) + 32
+
+
 class DraftExtractionService:
     def __init__(self, settings, provider, provider_name):
         self.settings = settings
@@ -27,12 +32,37 @@ class DraftExtractionService:
         self.registry = PromptRegistry()
         self.renderer = PromptRenderer()
 
-    async def extract(self, request):
+    def prepare_calls(self, request):
         modules = request.extraction.requested_modules
         if not modules or not set(modules) <= SUPPORTED_MODULES or (
             "meeting_summary" in modules and round(request.meeting.duration_seconds / 60, 2) <= 0
         ):
             raise ExtractionServiceError(code="VALIDATION_ERROR")
+        bundle = self.registry.get(PROMPT_VERSION)
+        calls = []
+        for group, budget in zip(GROUPS, (
+            self.settings.openrouter_group_a_max_output_tokens,
+            self.settings.openrouter_group_b_max_output_tokens,
+        ), strict=True):
+            mask = [name for name in request.extraction.requested_modules if name in group]
+            if not mask:
+                continue
+            group_request = request.model_copy(update={
+                "extraction": request.extraction.model_copy(update={"requested_modules": mask}),
+            })
+            prompt = self.renderer.render(group_request, bundle)
+            call = prompt.provider_request.model_copy(update={
+                "max_output_tokens": budget,
+            })
+            capacity = self.settings.openrouter_context_capacity_tokens
+            if capacity is not None:
+                if estimated_input_tokens(call) + budget > capacity:
+                    raise ExtractionServiceError(code="TRANSCRIPT_TOO_LONG")
+            calls.append((mask, call))
+
+        return calls
+
+    async def extract(self, request):
         try:
             deadline = asyncio.get_running_loop().time() + self.settings.llm_service_request_timeout_seconds
             async with asyncio.timeout_at(deadline):
@@ -55,34 +85,9 @@ class DraftExtractionService:
 
     async def _extract(self, request):
         started = datetime.now(timezone.utc)
-        bundle = self.registry.get(PROMPT_VERSION)
+        calls = self.prepare_calls(request)
         candidates = {}
         results = []
-        calls = []
-        for group, budget in zip(GROUPS, (
-            self.settings.openrouter_group_a_max_output_tokens,
-            self.settings.openrouter_group_b_max_output_tokens,
-        ), strict=True):
-            mask = [name for name in request.extraction.requested_modules if name in group]
-            if not mask:
-                continue
-            group_request = request.model_copy(update={
-                "extraction": request.extraction.model_copy(update={"requested_modules": mask}),
-            })
-            prompt = self.renderer.render(group_request, bundle)
-            call = prompt.provider_request.model_copy(update={
-                "max_output_tokens": budget,
-            })
-            capacity = self.settings.openrouter_context_capacity_tokens
-            if capacity is not None:
-                # Conservative byte allowance for rendered messages and their framing.
-                input_budget = sum(
-                    len(message.model_dump_json().encode("utf-8")) for message in call.messages
-                ) + 32
-                if input_budget + budget > capacity:
-                    raise ExtractionServiceError(code="TRANSCRIPT_TOO_LONG")
-            calls.append((mask, call))
-
         for mask, call in calls:
             result = await self.provider.generate(call)
             if result.finish_reason == "length":
@@ -116,7 +121,7 @@ class DraftExtractionService:
             "processing": {
                 "provider": self.provider_name,
                 "model_id": results[0].model_id,
-                "prompt_version": bundle.prompt_version,
+                "prompt_version": PROMPT_VERSION,
                 "evidence_prompt_version": None,
                 "started_at": started.isoformat(),
                 "completed_at": max(started, datetime.now(timezone.utc)).isoformat(),
