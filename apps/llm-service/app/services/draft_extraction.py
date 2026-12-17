@@ -1,11 +1,14 @@
 """Run the independent Grouped 1+3 extraction calls and build one response."""
 
 import asyncio
+from collections.abc import Callable
 from datetime import datetime, timezone
 from math import isfinite
 
+from pydantic import ValidationError
+
 from app.core.errors import ExtractionRequestTimeoutError, ExtractionServiceError, SAFE_EXTRACTION_ERROR_MESSAGES
-from app.parsing.candidates import parse_candidate_object
+from app.parsing.candidates import CandidateParseError, parse_candidate_object
 from app.prompts.registry import PROMPT_VERSION, PromptRegistry
 from app.prompts.renderer import PromptRenderer
 from app.providers.errors import ProviderError, ProviderMalformedResponseError, ProviderTruncatedResponseError
@@ -23,14 +26,22 @@ def estimated_input_tokens(call):
 
 
 class DraftExtractionService:
-    def __init__(self, settings, provider, provider_name):
+    def __init__(
+        self, settings, provider, provider_name,
+        on_structured_output_error: Callable[[str | None, str, Exception], None] | None = None,
+    ):
         self.settings = settings
         self.provider = ProviderTimeoutBound(
             provider, timeout_seconds=settings.llm_service_provider_timeout_seconds,
         )
         self.provider_name = provider_name
+        self.on_structured_output_error = on_structured_output_error
         self.registry = PromptRegistry()
         self.renderer = PromptRenderer()
+
+    def _observe_structured_output_error(self, group, stage, error):
+        if self.on_structured_output_error is not None:
+            self.on_structured_output_error(group, stage, error)
 
     def prepare_calls(self, request):
         modules = request.extraction.requested_modules
@@ -96,10 +107,19 @@ class DraftExtractionService:
                 raise ProviderMalformedResponseError()
             if results and result.model_id != results[0].model_id:
                 raise ProviderMalformedResponseError()
-            data = parse_candidate_object(result.content)
-            if set(data) != set(mask):
-                raise ValueError("Candidate mask does not match its group.")
-            candidates.update({name: MODULE_ADAPTERS[name].validate_python(data[name]) for name in mask})
+            group = "group_a" if set(mask) <= set(GROUPS[0]) else "group_b"
+            try:
+                data = parse_candidate_object(result.content)
+            except CandidateParseError as error:
+                self._observe_structured_output_error(group, "json_parsing", error)
+                raise
+            try:
+                if set(data) != set(mask):
+                    raise ValueError("Candidate mask does not match its group.")
+                candidates.update({name: MODULE_ADAPTERS[name].validate_python(data[name]) for name in mask})
+            except (ValidationError, ValueError) as error:
+                self._observe_structured_output_error(group, "candidate_validation", error)
+                raise
             results.append(result)
 
         usage = None
@@ -108,9 +128,13 @@ class DraftExtractionService:
                 "input_tokens": sum(result.usage.input_tokens for result in results),
                 "output_tokens": sum(result.usage.output_tokens for result in results),
             }
-        builder = DraftBuilder(request)
-        draft = builder.build(candidates)
-        response = ExtractionResponse.model_validate({
+        try:
+            builder = DraftBuilder(request)
+            draft = builder.build(candidates)
+        except (ValidationError, ValueError) as error:
+            self._observe_structured_output_error(None, "draft_build", error)
+            raise
+        response_data = {
             "contract_version": request.contract_version,
             "request_id": request.request_id,
             "meeting_id": request.meeting.id,
@@ -127,5 +151,10 @@ class DraftExtractionService:
                 "completed_at": max(started, datetime.now(timezone.utc)).isoformat(),
                 "token_usage": usage,
             },
-        })
-        return validate_response_for_request(request, response, transcript=builder.transcript)
+        }
+        try:
+            response = ExtractionResponse.model_validate(response_data)
+            return validate_response_for_request(request, response, transcript=builder.transcript)
+        except (ValidationError, ValueError) as error:
+            self._observe_structured_output_error(None, "final_response_validation", error)
+            raise

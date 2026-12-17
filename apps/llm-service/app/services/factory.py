@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
+
 from app.core.config import Settings
 from app.providers.openrouter import OpenRouterAdapter
 from app.providers.protocol import LLMProvider
@@ -36,6 +38,9 @@ def _select_provider(
     return provider, provider_name
 
 
-def create_draft_extraction_service(settings: Settings, *, provider=None, provider_name=None):
+def create_draft_extraction_service(
+    settings: Settings, *, provider=None, provider_name=None,
+    on_structured_output_error: Callable[[str | None, str, Exception], None] | None = None,
+):
     selected, name = _select_provider(settings, provider=provider, provider_name=provider_name)
-    return DraftExtractionService(settings, selected, name)
+    return DraftExtractionService(settings, selected, name, on_structured_output_error)

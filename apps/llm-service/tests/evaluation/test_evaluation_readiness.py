@@ -121,6 +121,34 @@ def test_scripted_run_persistence_and_offline_rescoring(inventory, tmp_path, mon
     assert overall["technical_counts"]["contract_correctness"] == {"numerator": 1, "denominator": 1}
 
 
+def test_structured_output_diagnostics_are_sanitized_and_persisted(inventory, tmp_path):
+    key = "EASY-01-grouped"
+    selected = variants(inventory, key)
+    outputs = script(selected[key][0])
+    outputs[0]["content"] = '{"action_items":[{"task":"SENSITIVE-CANDIDATE"}]}'
+    settings = EvaluationSettings(_env_file=None)
+    directory = tmp_path / "diagnostic-run"
+    plan = preflight(selected, settings)
+
+    records = asyncio.run(execute(
+        selected, {key: outputs}, directory=directory, settings=settings, plan=plan,
+    ))
+    path = directory / "records" / f"{key}.json"
+    persisted = json.loads(path.read_text())
+    _, loaded = load_run(directory, inventory)
+
+    diagnostic = persisted["structured_output_diagnostic"]
+    assert records[key]["structured_output_diagnostic"] == diagnostic
+    assert loaded[key]["structured_output_diagnostic"] == diagnostic
+    assert diagnostic["group"] == "group_a"
+    assert diagnostic["stage"] == "candidate_validation"
+    assert diagnostic["exception_type"] == "ValidationError"
+    assert diagnostic["validation_errors"]
+    assert all(set(error) == {"loc", "type"} for error in diagnostic["validation_errors"])
+    assert any(error["loc"] and error["type"] == "missing" for error in diagnostic["validation_errors"])
+    assert "SENSITIVE-CANDIDATE" not in path.read_text()
+
+
 @pytest.mark.parametrize(("event", "error", "first_calls"), [
     ("unknown", "UNKNOWN_CHARGE", 1),
     ("model", "UNEXPECTED_MODEL", 1),
@@ -175,6 +203,10 @@ def test_live_controls_with_offline_transport(inventory, tmp_path, event, error,
     assert records[first]["error"] == error
     assert records[first]["response"] is None
     assert len(records[first]["calls"]) == first_calls
+    if event == "group_b":
+        diagnostic = records[first]["structured_output_diagnostic"]
+        assert diagnostic["group"] == "group_b"
+        assert diagnostic["stage"] == "candidate_validation"
     if event in ("known_truncation", "group_b"):
         assert records[second]["outcome"] == "completed"
         assert len(seen) == first_calls + 2

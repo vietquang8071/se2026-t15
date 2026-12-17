@@ -56,6 +56,14 @@ def service(provider, **settings):
     )
 
 
+class RawProvider:
+    def __init__(self, content):
+        self.content = content
+
+    async def generate(self, _request):
+        return ProviderResult(content=self.content, model_id="fixture", finish_reason="stop")
+
+
 def action(raw):
     return {
         **SOURCE, "task": "Send the draft", "owner": None, "owner_speaker_id": None,
@@ -234,6 +242,96 @@ def test_technical_failures(outputs, mask, code, calls):
         asyncio.run(service(provider).extract(request(mask)))
     assert failure.value.code == code
     assert len(provider.calls) == calls
+
+
+@pytest.mark.parametrize(("content", "mask", "stage", "group", "exception_type"), [
+    ("SENSITIVE-RAW-OUTPUT {", ["action_items"], "json_parsing", "group_a", "CandidateParseError"),
+    ('{"action_items":[{"task":"SENSITIVE-CANDIDATE"}]}', ["action_items"],
+     "candidate_validation", "group_a", "ValidationError"),
+])
+def test_structured_output_diagnostics_cover_parse_and_candidate_validation(
+    content, mask, stage, group, exception_type,
+):
+    diagnostics = []
+    extraction = create_draft_extraction_service(
+        Settings(), provider=RawProvider(content), provider_name="script",
+        on_structured_output_error=lambda *item: diagnostics.append(item),
+    )
+
+    with pytest.raises(ExtractionServiceError) as failure:
+        asyncio.run(extraction.extract(request(mask)))
+
+    assert failure.value.code == "INVALID_STRUCTURED_OUTPUT"
+    assert len(diagnostics) == 1
+    observed_group, observed_stage, error = diagnostics[0]
+    assert (observed_group, observed_stage, type(error).__name__) == (group, stage, exception_type)
+
+
+def test_structured_output_diagnostics_cover_final_response_validation(monkeypatch):
+    from app.services.draft import DraftBuilder
+
+    diagnostics = []
+    monkeypatch.setattr(DraftBuilder, "build", lambda _self, _candidates: {"action_items": [{"task": 1}]})
+    extraction = create_draft_extraction_service(
+        Settings(), provider=RawProvider('{"action_items":[]}'), provider_name="script",
+        on_structured_output_error=lambda *item: diagnostics.append(item),
+    )
+
+    with pytest.raises(ExtractionServiceError) as failure:
+        asyncio.run(extraction.extract(request(["action_items"])))
+
+    assert failure.value.code == "INVALID_STRUCTURED_OUTPUT"
+    assert len(diagnostics) == 1
+    observed_group, observed_stage, error = diagnostics[0]
+    assert (observed_group, observed_stage, type(error).__name__) == (
+        None, "final_response_validation", "ValidationError",
+    )
+
+
+def test_structured_output_diagnostics_cover_draft_build_failure():
+    diagnostics = []
+    extraction = create_draft_extraction_service(
+        Settings(),
+        provider=RawProvider(
+            '{"meeting_summary":{"overview":"","key_topics":[],"source_segment_ids":["seg-a1"],"review_hints":[]}}',
+        ),
+        provider_name="script",
+        on_structured_output_error=lambda *item: diagnostics.append(item),
+    )
+
+    with pytest.raises(ExtractionServiceError) as failure:
+        asyncio.run(extraction.extract(request(["meeting_summary"])))
+
+    assert failure.value.code == "INVALID_STRUCTURED_OUTPUT"
+    assert len(diagnostics) == 1
+    observed_group, observed_stage, error = diagnostics[0]
+    assert (observed_group, observed_stage, type(error).__name__) == (
+        None, "draft_build", "ValueError",
+    )
+
+
+def test_production_structured_output_error_keeps_the_public_contract():
+    async def check():
+        req = request(["action_items"])
+        settings = Settings(llm_service_token="test-only")
+        app = create_app(
+            settings=settings,
+            extraction_service=create_draft_extraction_service(
+                settings, provider=RawProvider("SENSITIVE-RAW-OUTPUT"), provider_name="script",
+            ),
+        )
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            response = await client.post(
+                "/v1/extractions", json=req.model_dump(mode="json"),
+                headers={"Authorization": "Bearer test-only"},
+            )
+        body = response.json()
+        assert response.status_code == 502
+        assert body["code"] == "INVALID_STRUCTURED_OUTPUT"
+        assert body["request_id"] == req.request_id
+        assert "structured_output_diagnostic" not in body
+        assert "SENSITIVE-RAW-OUTPUT" not in response.text
+    asyncio.run(check())
 
 
 def test_all_deferred_masks_are_rejected_before_generation():

@@ -4,6 +4,7 @@ import argparse
 import asyncio
 import json
 import os
+import re
 from dataclasses import asdict
 from decimal import Decimal
 from pathlib import Path
@@ -11,7 +12,7 @@ from typing import Literal
 from tempfile import NamedTemporaryFile
 from time import monotonic
 
-from pydantic import Field
+from pydantic import Field, ValidationError
 
 from app.core.config import Settings
 from app.core.errors import ExtractionRequestTimeoutError, ExtractionServiceError
@@ -30,6 +31,8 @@ from evaluation.reporting import render_markdown, sanitize_report
 REPO = Path(__file__).resolve().parents[3]
 MODEL = "deepseek/deepseek-v4.1-flash-1017"
 REVIEWED_GOLD = "fff843dbf75def1bfc8fe2543f1bfc1572e992c445055fb219e0ed087b376eb5"
+_SAFE_DIAGNOSTIC_PART = re.compile(r"^[A-Za-z_][A-Za-z0-9_]{0,63}$")
+_SAFE_DIAGNOSTIC_TYPE = re.compile(r"^[A-Za-z][A-Za-z0-9_.-]{0,63}$")
 
 
 class EvaluationSettings(Settings):
@@ -43,6 +46,31 @@ class EvaluationSettings(Settings):
 
 class SafetyStop(Exception):
     pass
+
+
+def _structured_output_diagnostic(group, stage, error):
+    validation_errors = []
+    if isinstance(error, ValidationError):
+        for item in error.errors(include_url=False, include_context=False, include_input=False)[:50]:
+            location = item.get("loc", ())
+            location = [
+                part if type(part) is int and 0 <= part < 1_000_000 else
+                part if type(part) is str and _SAFE_DIAGNOSTIC_PART.fullmatch(part) else "field"
+                for part in location[:24]
+            ] if isinstance(location, (list, tuple)) else []
+            error_type = item.get("type")
+            validation_errors.append({
+                "loc": location,
+                "type": error_type if type(error_type) is str and _SAFE_DIAGNOSTIC_TYPE.fullmatch(error_type)
+                else "validation_error",
+            })
+    exception_type = type(error).__name__
+    return {
+        "group": group if group in ("group_a", "group_b") else None,
+        "stage": stage,
+        "exception_type": exception_type if _SAFE_DIAGNOSTIC_TYPE.fullmatch(exception_type) else "Exception",
+        "validation_errors": validation_errors,
+    }
 
 
 class Script:
@@ -273,6 +301,7 @@ async def execute(selected, scripts=None, *, directory=None, settings=None, plan
         entry["generation_fingerprint"] = canonical_sha256(entry)
         response = error = None
         calls = []
+        diagnostics = []
         start = monotonic()
         outcome = "not_attempted" if stop else "failed"
         if stop:
@@ -289,8 +318,13 @@ async def execute(selected, scripts=None, *, directory=None, settings=None, plan
                     settings, transport_factory=transport_factory, before_generate=budget.before,
                     after_generate=budget.success, on_generate_error=budget.failure,
                 )
+
+            def record_diagnostic(group, stage, failure):
+                diagnostics.append(_structured_output_diagnostic(group, stage, failure))
+
             service = create_draft_extraction_service(settings, provider=provider,
-                                                       provider_name="script" if scripted else "openrouter")
+                                                       provider_name="script" if scripted else "openrouter",
+                                                       on_structured_output_error=record_diagnostic)
             try:
                 response = (await service.extract(request)).model_dump(mode="json")
                 outcome = "completed"
@@ -310,6 +344,8 @@ async def execute(selected, scripts=None, *, directory=None, settings=None, plan
                 stop = budget.stop
         row = records[key] = dict(entry=entry, response=response, error=error, outcome=outcome,
                                   calls=calls, seconds=monotonic() - start if outcome != "not_attempted" else None)
+        if diagnostics:
+            row["structured_output_diagnostic"] = diagnostics[0]
         if stop and outcome != "not_attempted":
             entry["safety_stop"] = stop
         entry["record_sha256"] = canonical_sha256(row)
