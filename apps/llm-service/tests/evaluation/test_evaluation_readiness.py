@@ -1,5 +1,6 @@
 import asyncio
 import json
+from copy import deepcopy
 
 import httpx
 import pytest
@@ -10,7 +11,6 @@ from evaluation.four_module_runner import (
 )
 from evaluation.four_module_scoring import report, templates
 from evaluation.provenance import canonical_sha256
-from evaluation.reporting import render_markdown
 
 
 @pytest.fixture(scope="module")
@@ -84,13 +84,30 @@ def test_scripted_run_persistence_and_offline_rescoring(inventory, tmp_path, mon
     assert result["results"]["vietnamese"]["semantic_scope"] == [first]
     assert result["results"]["english_variant"]["operational"]["planned"] == 1
     assert result["results"]["all_variants"]["operational"]["expected_generations"] == 6
-    assert "threshold" not in json.dumps(result) + render_markdown(result)
-    assert "ACCEPTED" not in render_markdown(result)
+    markdown = (directory / "report.md").read_text()
+    assert "threshold" not in json.dumps(result) + markdown
+    assert "ACCEPTED" not in markdown
+    assert "## Vietnamese" in markdown and "## English variant" in markdown
+    assert "| Contract correctness | 2 | 2 | 1 |" in markdown
+    assert "| Execution success | 2 | 3 |" in markdown
+    assert "| Generation count correctness | 2 | 3 |" in markdown
+    assert "| Generation sequence correctness | 3 | 3 | 1 |" in markdown
+    assert "| INVALID_STRUCTURED_OUTPUT | 1 |" in markdown
+    assert "```json" not in markdown
+    for heading in ("Temporal correctness", "Latency (seconds)", "Token usage", "Costs (USD)"):
+        assert f"### {heading}" in markdown
 
     path = directory / "records" / f"{second}.json"
     original = path.read_text()
     path.write_text(original.replace('"outcome": "completed"', '"outcome": "failed"'))
     with pytest.raises(ValueError, match="record provenance"):
+        load_run(directory, inventory)
+    damaged = json.loads(original)
+    damaged["entry"].pop("record_sha256")
+    damaged["calls"][0]["actual_cost_usd"] = -1
+    damaged["entry"]["record_sha256"] = canonical_sha256(damaged)
+    path.write_text(json.dumps(damaged))
+    with pytest.raises(ValueError, match="actual_cost_usd"):
         load_run(directory, inventory)
     path.unlink()
     monkeypatch.setattr("sys.argv", ["runner", "score", str(directory), "--output", str(tmp_path / "rescore")])
@@ -98,7 +115,10 @@ def test_scripted_run_persistence_and_offline_rescoring(inventory, tmp_path, mon
     main()
     partial = json.loads((tmp_path / "rescore" / "report.json").read_text())
     assert partial["missing_records"] == [second]
-    assert partial["results"]["all_variants"]["operational"]["planned"] == 3
+    overall = partial["results"]["all_variants"]
+    assert overall["operational"]["planned"] == 3
+    assert overall["technical_counts"]["execution_success"] == {"numerator": 1, "denominator": 2}
+    assert overall["technical_counts"]["contract_correctness"] == {"numerator": 1, "denominator": 1}
 
 
 @pytest.mark.parametrize(("event", "error", "first_calls"), [
@@ -162,3 +182,74 @@ def test_live_controls_with_offline_transport(inventory, tmp_path, event, error,
         assert records[second]["outcome"] == "not_attempted"
         assert len(seen) == first_calls
     assert "fixture-secret" not in "".join(path.read_text() for path in directory.rglob("*.json"))
+
+
+@pytest.mark.parametrize("change", ["model", "timeout", "budget", "request", "selection_order",
+                                    "planned_budget", "provider_evidence", "evidence_configuration"])
+def test_frozen_plan_mismatch_never_invokes_provider(inventory, tmp_path, change):
+    first, second = "EASY-01-grouped", "EASY-02-grouped"
+    selected = variants(inventory, first, second)
+    settings = EvaluationSettings(openrouter_api_key="fixture-secret", openrouter_context_capacity_tokens=250000)
+    config = preflight(selected, settings)["configuration"]
+    plan = preflight(selected, settings, mode="live", spend="2", evidence={
+        "configuration_sha256": canonical_sha256(config), "reference": "mock route fixture",
+        "max_generation_cost_usd": "0.10",
+    })
+    if change == "model":
+        settings.openrouter_model = "other-model"
+    elif change == "timeout":
+        settings.llm_service_request_timeout_seconds -= 1
+    elif change == "budget":
+        settings.openrouter_group_b_max_output_tokens -= 1
+    elif change == "request":
+        selected = deepcopy(selected)
+        selected[first][0].request_id = "different-request"
+    elif change == "selection_order":
+        selected = variants(inventory, second, first)
+    elif change == "planned_budget":
+        plan["entries"][first]["generations"][0]["max_output_tokens"] -= 1
+        plan["preflight_sha256"] = canonical_sha256({
+            key: value for key, value in plan.items() if key != "preflight_sha256"
+        })
+    elif change == "provider_evidence":
+        plan["provider_evidence"]["max_generation_cost_usd"] = "0.01"
+    else:
+        plan["provider_evidence"]["configuration_sha256"] = "0" * 64
+        plan["preflight_sha256"] = canonical_sha256({
+            key: value for key, value in plan.items() if key != "preflight_sha256"
+        })
+
+    def unreachable():
+        pytest.fail("Provider transport constructed for a mismatched plan")
+
+    directory = tmp_path / "mismatch"
+    with pytest.raises(ValueError, match="[Ff]rozen plan|Provider capability"):
+        asyncio.run(execute(selected, settings=settings, plan=plan, directory=directory,
+                            authorized=True, transport_factory=unreachable))
+    assert not directory.exists()
+
+
+def test_cost_denominators_keep_language_variant_and_failed_spend(inventory):
+    first, vi, en = "EASY-01-grouped", "MEDIUM-03-grouped", "MEDIUM-03-grouped-en"
+    selected = variants(inventory, first, vi, en)
+    outputs = {key: script(request) for key, (request, _) in selected.items()}
+    for call in (call for results in outputs.values() for call in results):
+        call["actual_cost_usd"] = 0.125
+    outputs[first][0]["content"] = "invalid"
+    records = asyncio.run(execute(selected, outputs))
+
+    ops = report(selected, records, {})["results"]["all_variants"]["operational"]
+    assert (ops["unique_meetings"], ops["attempted"], ops["successful"]) == (2, 3, 2)
+    assert ops["known_cost_usd"] == ops["actual_cost_usd"] == 0.625
+    assert ops["cost_per_attempted_request"] == pytest.approx(0.625 / 3)
+    assert ops["cost_per_successful_request"] == 0.625 / 2
+    assert ops["unknown_charges"] == 0
+
+    records[en]["calls"][0]["actual_cost_usd"] = None
+    ops = report(selected, records, {})["results"]["all_variants"]["operational"]
+    assert ops["known_cost_usd"] == 0.5
+    assert ops["unknown_charges"] == 1
+    assert ops["actual_cost_usd"] is ops["cost_per_attempted_request"] is ops["cost_per_successful_request"] is None
+    del records[en]
+    ops = report(selected, records, {})["results"]["all_variants"]["operational"]
+    assert ops["missing_records"] == 1 and ops["actual_cost_usd"] is None

@@ -1,9 +1,10 @@
 """Deterministic V4 diagnostics. No model or provider is used for scoring."""
 from collections import Counter, defaultdict
 from evaluation.llm05_schemas import _validate_utc_timestamp
-from math import ceil
+from math import ceil, isfinite
 from pathlib import Path
 from statistics import mean, median
+from app.providers.models import ProviderObservations
 from app.schemas.draft_candidates import GROUPS
 
 from app.services.raw_span_validation import TranscriptIndex
@@ -32,6 +33,26 @@ def validate_record(request, row):
     outcome = row["outcome"]
     require(outcome in ("completed", "failed", "not_attempted"), "Unknown execution outcome.")
     require((response is not None) == (outcome == "completed"), "Response and outcome disagree.")
+    require(isinstance(row["entry"], dict) and isinstance(row["calls"], list), "Invalid execution record.")
+    seconds = row["seconds"]
+    if outcome == "not_attempted":
+        require(seconds is None and not row["calls"], "Unattempted request has execution observations.")
+    else:
+        require(type(seconds) in (int, float) and isfinite(seconds) and seconds >= 0, "Invalid execution latency.")
+    error = row["error"]
+    require(error is None if outcome == "completed" else nonblank(error), "Error and outcome disagree.")
+    for call in row["calls"]:
+        require(isinstance(call, dict) and call.get("stage") in ("group_a", "group_b"),
+                "Invalid generation stage.")
+        seconds = call["seconds"]
+        finish = call["finish_category"]
+        require(type(seconds) in (int, float) and isfinite(seconds) and seconds >= 0
+                and (finish is None or isinstance(finish, str))
+                and type(call["stage_completed"]) is bool
+                and call["stage_completed"] == (finish == "stop"), "Invalid generation observations.")
+        usage = call["usage"]
+        require(usage is None or isinstance(usage, dict), "Invalid generation usage.")
+        ProviderObservations.model_validate({**(usage or {}), "actual_cost_usd": call["actual_cost_usd"]})
     if response is not None:
         return validate_response_for_request(request, ExtractionResponse.model_validate(response))
     return None
@@ -209,26 +230,28 @@ def temporal(c, transcript, target, p, review):
     a = alts[index]
     state = a['state']
     c['selected.'+state] += 1
-    resolution = p.get('due_date_resolution') or {}
-    grounded = bool(valid)
+    resolution = p.get('due_date_resolution')
+    sources = resolution['source_segment_ids'] if resolution is not None else []
+    grounded = index in valid
     if a['raw_expression'] is not None:
         metric(c,'raw_exact',bool(p) and raw==a['raw_expression'])
         grounded = grounded and review['components']['raw_span']=='correct' and transcript.matches(
-            raw, resolution.get('source_segment_ids', []))
+            raw, sources)
         metric(c,'supported_raw_span',grounded)
     slot(c,'action_items','raw_due_expression',a['raw_expression'] is None,grounded)
-    status = bool(valid) and bool(resolution)==a['parent_resolution_present'] and (
-        not resolution or resolution['status']==('unresolved' if state=='dependency_only' else state))
+    dates = grounded and p.get('due_date') == a['resolved_date'] and resolution is None
     if a['parent_resolution_present']:
+        status = index in valid and resolution is not None and (
+            resolution['status'] == ('unresolved' if state == 'dependency_only' else state))
         metric(c,'temporal_status',status)
-    dates = status and all(resolution.get(k)==a[k] for k in ('resolved_date','start_date','end_date'))
-    dates = dates and resolution.get('needs_review')==a['resolution_needs_review'] and set(
-        a['required_review_reasons'])<=set(p.get('review_reasons',[]))
+        dates = status and all(resolution[k] == a[k] for k in ('resolved_date','start_date','end_date'))
+        dates = dates and resolution['needs_review'] == a['resolution_needs_review']
+    dates = dates and set(a['required_review_reasons']) <= set(p.get('review_reasons',[]))
     metric(c,state,dates)
     evidence = True
     if a['evidence_alternatives']:
         evidence = grounded and review['components']['evidence']=='correct' and any(
-            set(ids)<=set(resolution.get('source_segment_ids',[])) for ids in a['evidence_alternatives'])
+            set(ids)<=set(sources) for ids in a['evidence_alternatives'])
         metric(c,'temporal_evidence',evidence)
     if t['mandatory']:
         metric(c,'mandatory_joint',grounded and dates and evidence)
@@ -361,11 +384,17 @@ def operations(rows, expected_calls, unique_meetings):
                 actual_cost_usd=total_cost, known_cost_usd=sum(known) if known else None,
                 unknown_charges=costs.count(None), unique_meetings=unique_meetings,
                 cost_per_meeting=ratio(total_cost, unique_meetings) if total_cost is not None else None,
+                cost_per_attempted_request=ratio(total_cost, len(attempted)) if total_cost is not None else None,
+                cost_per_successful_request=ratio(total_cost, outcomes['completed']) if total_cost is not None else None,
+                failure_categories=Counter(
+                    'TRUNCATED' if any(call['finish_category'] == 'length' for call in row['calls'])
+                    else row['error'] for row in attempted if row['outcome'] == 'failed'),
                 token_usage={key:usage(key) for key in ('input_tokens','output_tokens','reasoning_tokens')})
 
 
 def report(jobs, records, reviews):
     require(records.keys() <= jobs.keys(), 'Unexpected record.')
+    responses = {name: validate_record(jobs[name][0], row) for name, row in records.items()}
     expected = templates(jobs, records)
     require(reviews.keys() <= expected.keys(), 'Unexpected review.')
     groups = defaultdict(list)
@@ -374,7 +403,8 @@ def report(jobs, records, reviews):
     missing = []
     unattempted = []
     technical_checks = ('contract_correctness', 'structural_source_identity', 'timestamp_correctness',
-                        'module_mask_correctness', 'generation_count_correctness')
+                        'module_mask_correctness')
+    execution_checks = ('execution_success', 'generation_count_correctness', 'generation_sequence_correctness')
     expected_calls = {}
     planned_counts = {}
     for name, (request, gold) in jobs.items():
@@ -388,18 +418,19 @@ def report(jobs, records, reviews):
         if row is None:
             missing.append(name)
             continue
-        response = validate_record(request, row)
+        response = responses[name]
         if row['outcome'] == 'not_attempted':
             unattempted.append(name)
             continue
         if response is not None:
-            for check in technical_checks[:-1]:
+            for check in technical_checks:
                 metric(c, check, True)
         expected_stages = [f'group_{label}' for label, group in zip('ab', GROUPS, strict=True)
                            if set(group) & set(request.extraction.requested_modules)]
         actual_stages = [call['stage'] for call in row['calls']]
-        metric(c, 'generation_count_correctness', actual_stages == expected_stages if response
-               else actual_stages == expected_stages[:len(actual_stages)])
+        metric(c, 'execution_success', response is not None)
+        metric(c, 'generation_count_correctness', len(actual_stages) == len(expected_stages))
+        metric(c, 'generation_sequence_correctness', actual_stages == expected_stages[:len(actual_stages)])
         if response is None:
             c.update(quality(jobs[name], row, None))
             continue
@@ -435,16 +466,19 @@ def report(jobs, records, reviews):
         scope = [name for name in names if name not in excluded]
         planned_gold = {module: sum(len(jobs[name][1]['modules'][module]) for name in names)
                         for module in CORE}
-        technical = {name: ratio(c[name+'.correct'], c[name+'.total']) for name in technical_checks}
+        checks = technical_checks + execution_checks
+        technical = {name: ratio(c[name+'.correct'], c[name+'.total']) for name in checks}
+        technical_counts = {name: dict(numerator=c[name+'.correct'], denominator=c[name+'.total'])
+                            for name in checks}
         if key == 'all_variants':
-            c = {k: v for k, v in c.items() if k.rsplit('.', 1)[0] in technical_checks}
+            c = {k: v for k, v in c.items() if k.rsplit('.', 1)[0] in checks}
         results[key] = dict(counts=c, metrics=scores(c) if scope and key != 'all_variants' else None,
                             planned_gold_artifacts=planned_gold if key != 'all_variants' else None,
                             planned_gold_denominators={k:v for k,v in planned.items() if k.endswith('.total')}
                             if key != 'all_variants' else None,
                             semantic_scope=scope if key != 'all_variants' else None,
                             reviewed_variants=[name for name in scope if records[name]['response'] is not None],
-                            technical=technical,
+                            technical=technical, technical_counts=technical_counts,
                             operational=operations([records.get(name) for name in names],
                                                    [expected_calls[name] for name in names],
                                                    len({jobs[name][1]['case_id'] for name in names})))

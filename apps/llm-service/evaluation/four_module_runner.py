@@ -146,6 +146,8 @@ def asset_bindings(selected):
 
 def preflight(selected, settings, *, mode="scripted", max_cases=21, max_generations=42,
               spend=None, evidence=None):
+    if mode not in ("scripted", "live"):
+        raise ValueError("Unknown execution mode.")
     if not 0 < len(selected) <= max_cases <= 21 or not 0 < max_generations <= 42:
         raise ValueError("Selection exceeds the case or generation limits.")
     service = create_draft_extraction_service(settings)
@@ -182,9 +184,10 @@ def preflight(selected, settings, *, mode="scripted", max_cases=21, max_generati
         spend = positive_decimal(spend)
         if bound > spend:
             raise ValueError("The spending limit cannot cover one generation.")
-        evidence = {**evidence, "max_generation_cost_usd": str(bound)}
+        evidence = {**evidence, "max_generation_cost_usd": str(bound),
+                    "reference": sanitize_report(evidence["reference"])}
     revision, clean = _git_provenance(require_clean=False)
-    return {
+    plan = {
         "schema_version": "llm06-run-v1", "mode": mode, "variants": list(selected),
         "entries": entries, "planned_generations": planned, "max_cases": max_cases,
         "max_generations": max_generations, "spend_limit_usd": str(spend) if mode == "live" else None,
@@ -197,6 +200,8 @@ def preflight(selected, settings, *, mode="scripted", max_cases=21, max_generati
         "rubric_sha256": rubric_sha256(), "reviewed_gold_sha256": REVIEWED_GOLD,
         "gold_review": "Project lead review confirmed in approved LLM-06.3.1 D01/D05.",
     }
+
+    return {**plan, "preflight_sha256": canonical_sha256(plan)}
 
 
 def external(path):
@@ -221,8 +226,21 @@ def save(path, value):
 
 
 async def execute(selected, scripts=None, *, directory=None, settings=None, plan=None, authorized=False, transport_factory=None):
-    settings = settings or EvaluationSettings()
-    plan = plan or preflight(selected, settings)
+    settings = (settings or EvaluationSettings()).model_copy(deep=True)
+    if plan is None:
+        plan = preflight(selected, settings)
+    else:
+        frozen = {key: value for key, value in plan.items() if key != "preflight_sha256"}
+        if canonical_sha256(frozen) != plan.get("preflight_sha256"):
+            raise ValueError("Frozen plan fingerprint does not match.")
+        effective = preflight(
+            selected, settings, mode=plan["mode"], max_cases=plan["max_cases"],
+            max_generations=plan["max_generations"], spend=plan["spend_limit_usd"],
+            evidence=plan["provider_evidence"],
+        )
+        if effective != plan:
+            raise ValueError("Effective execution does not match the frozen plan.")
+        plan = effective
     scripted = plan["mode"] == "scripted"
     if not scripted and (not authorized or directory is None):
         raise ValueError("Live execution requires authorization and durable storage.")
@@ -236,8 +254,9 @@ async def execute(selected, scripts=None, *, directory=None, settings=None, plan
                 raise ValueError("Script contains generations outside the requested groups.")
             plan["entries"][key]["script_sha256"] = canonical_sha256(
                 [item.model_dump(mode="json") for item in outputs])
+    if sanitize_report(plan) != plan:
+        raise ValueError("Frozen plan contains sensitive-looking metadata.")
     budget = LiveBudget(plan) if not scripted else None
-    plan = sanitize_report(plan)
     plan_hash = canonical_sha256(plan)
     if directory:
         directory = external(directory)
@@ -333,8 +352,11 @@ def load_run(directory, available):
         row = decode(path.read_bytes())
         entry = row["entry"]
         record_hash = entry.pop("record_sha256")
-        if (record_hash != canonical_sha256(row) or entry["variant_id"] != key
-                or entry["plan_sha256"] != plan_hash):
+        binding = dict(strategy=plan["strategy"], dataset_sha256=plan["dataset_sha256"],
+                       plan_sha256=plan_hash, variant_id=key)
+        if (record_hash != canonical_sha256(row)
+                or any(entry.get(field) != value for field, value in binding.items())
+                or entry["generation_fingerprint"] != canonical_sha256(binding)):
             raise ValueError("Execution record provenance does not match.")
         entry["record_sha256"] = record_hash
         validate_record(selected[key][0], row)
