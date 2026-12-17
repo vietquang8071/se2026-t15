@@ -1,6 +1,6 @@
 # Roadmap triển khai LLM-06
 
-[Quyết định D01–D07](llm-06-overview.md) là nguồn đặc tả. LLM-06 là milestone cuối của LLM Service MVP trên nhánh `feature/llm-05-evaluation-framework`. Grouped 1+3, bản sửa đổi Contract v1 và Human Review Level 2 là mục tiêu. Runtime và acceptance còn chờ LLM-06.2–06.3.
+[Quyết định D01–D07](llm-06-overview.md) là nguồn đặc tả. Milestone LLM Service MVP trên nhánh `feature/llm-05-evaluation-framework` đã hoàn tất đánh giá và regression cho Grouped 1+3 và Contract v1. Human Review Level 2 tại Application và việc kích hoạt production vẫn là các bước riêng.
 
 ## LLM-06.1 — Architecture & Contract Revision
 
@@ -25,7 +25,7 @@ Phụ thuộc LLM-06.2 và áp dụng [đặc tả Evaluation Readiness](llm-06-
 
 1. **LLM-06.3.1 — Evaluation Readiness.** Kiểm tra integrity của V4 và khóa gold đã review. Dùng runner scripted offline để kiểm tra plan, failure handling, từng record, human review và rescoring. Xem [báo cáo triển khai](report/llm-06.3.1.md).
 2. **LLM-06.3.2 — Development Evaluation (hoàn thành).** Run `extract-v1.6` hoàn thành 6/6 requests và 12/12 generations. Báo cáo offline đạt `COMPLETE` sau khi người review chấp nhận các đánh giá cần xác nhận. [Báo cáo và cấu hình bàn giao](report/llm-06.3.2.md)
-3. **LLM-06.3.3 — Final V4 Evaluation (milestone tiếp theo, chưa bắt đầu).** Freeze runtime, prompts, model/config, dataset/gold, rubric và plan. Xin quyền riêng cho run gồm 20 cuộc họp, 21 variants và 42 planned calls. Hoàn thành review và selective adjudication, báo cáo biến thể tiếng Anh riêng và chạy full milestone regression. Giữ N09 Action, ghi N09 Follow-up và X13 deferred.
+3. **LLM-06.3.3 — Final V4 Evaluation (đã xác minh hoàn thành).** Run đóng băng cho 20 cuộc họp hoàn thành 21/21 variants và 42/42 generations. Offline scoring đạt `COMPLETE` sau selective human adjudication, báo cáo tiếng Anh riêng và full LLM regression đạt 833 tests. Giữ N09 Action trong scope, N09 Follow-up và X13 deferred. [Báo cáo và hướng dẫn bàn giao Backend](report/llm-06.3.3.md).
 
 Báo cáo metric, mẫu số, lỗi và mức độ đầy đủ của bằng chứng theo D04. Giữ technical invariants, historical offline coverage và backend retry policy. Bàn giao cấu hình, fixtures và bằng chứng kiểm thử cho Backend. Activation bốn module cần phê duyệt riêng. Product MVP còn phụ thuộc Human Review Level 2 ở App và kiểm tra end-to-end từ audio đến export.
 
