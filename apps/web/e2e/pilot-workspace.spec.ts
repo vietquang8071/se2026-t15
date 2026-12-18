@@ -300,8 +300,8 @@ test("cached detail stays hidden on Back until a fresh session check finishes", 
   await page.context().clearCookies({ name: "mm_session" });
   const release = Promise.withResolvers<void>();
   const session = Promise.withResolvers<void>();
-  // A restored detail component can also revalidate and redirect on 401.
-  await page.route("**/api/meetings/*", async (route) => {
+  // Hold both metadata and workspace reads so a resource 401 cannot race the session check.
+  await page.route("**/api/meetings/**", async (route) => {
     await release.promise;
     await route.continue();
   });

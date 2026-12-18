@@ -421,7 +421,9 @@ test(
       for (let index = 0; index < 2; index++) {
         const read = await request();
         assert.equal(read.status, 200);
-        assert.equal((await read.json()).job_id, pending.id);
+        const view = await read.json();
+        assert.equal(view.job_id, pending.id);
+        assert.equal(view.recovery_available, true);
       }
       assert.equal(dispatches, count);
       const denied = await fetch(
@@ -436,7 +438,9 @@ test(
       const before = accepted;
       const resumed = await request("POST");
       assert.equal(resumed.status, 202);
-      assert.equal((await resumed.json()).job_id, pending.id);
+      const resumedView = await resumed.json();
+      assert.equal(resumedView.job_id, pending.id);
+      assert.equal(resumedView.recovery_available, undefined);
       assert.equal(accepted, before + 1);
       assert.equal((await request("POST")).status, 202);
       assert.equal(dispatches, count + 1);

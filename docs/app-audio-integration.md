@@ -24,7 +24,9 @@ before attempting to delete the upstream asset.
 A confirmed pre-creation rejection releases the reservation. This includes
 Audio's `UPLOAD_BUSY`, `INVALID_MULTIPART`, validated multipart and media errors, and explicit
 inspection timeouts or missing tools. App returns `503 SERVICE_UNAVAILABLE`
-for busy Audio and forwards a valid seconds-based `Retry-After`. Upstream
+for busy Audio and forwards a valid `Retry-After` as seconds. A confirmed
+pre-creation 503 adds `upload_rejected: true` after releasing any reservation
+made by that request. An ambiguous 503 leaves that field absent. Upstream
 `503 PROVIDER_KEY_MISSING` / `OPENAI_KEY_MISSING` errors map to `503 SERVICE_UNAVAILABLE`
 without leaking internal credential names. A crash
 or lost response can leave a reservation with no upstream ID.

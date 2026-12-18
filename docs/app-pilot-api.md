@@ -196,8 +196,9 @@ dịch vụ nội bộ nào. Tiền tố `M` trong bảng là `/api/meetings/{id
 | Task | App route | Request và response |
 | --- | --- | --- |
 | APP-05 | POST `M/audio` | Multipart `file` và `retention_days` (30 hoặc 60). Một file mỗi meeting. Trả `201` với `audio_id`, `retention_days`, `expires_at` |
+| APP-10 | GET `M/audio` | Trả `200` với `status` là `absent`, `reserved`, `attached`, `expired`. Hai trạng thái cuối có thêm `expires_at`, `expires_in_ms` và `retention_days`. `expires_in_ms` là thời gian còn lại theo đồng hồ App khi đọc, bằng 0 khi đã hết hạn. |
 | APP-06 | POST `M/processing` | Body rỗng. Trả `202` với cùng cấu trúc job như GET. Lặp khi job đã tồn tại trả lại job đó |
-| APP-06 | GET `M/processing` | Trả `200` với `job_id`, `status`, `stage`, `progress` và `error` |
+| APP-06 | GET `M/processing` | Trả `200` với `job_id`, `status`, `stage`, `progress` và `error`. Có thêm `recovery_available: true` khi App vẫn giữ ý định gửi đã được cấp quyền |
 | APP-06 | POST `M/processing/retry` | Body rỗng. Trả `202` với cùng cấu trúc job như GET khi retry được phép |
 | APP-07 | GET `M/transcript?revision_id=...` | Trả `200` với `revision_id`, `language`, `timeline`, `speakers`, `segments`. Bỏ revision để lấy bản hiện hành |
 | APP-07 | GET/POST `M/transcript/revisions` | GET `200` liệt kê metadata theo thứ tự revision. POST `201` tạo revision mới từ speaker/text edits với `base_revision_id` bắt buộc. Chi tiết trong [App–Audio](app-audio-integration.md#app-07-immutable-transcript-revisions) |
@@ -269,7 +270,11 @@ chưa sẵn sàng. Revision không thuộc phiên trả `404 TRANSCRIPT_NOT_FOUN
 Chuyển lỗi upload an toàn theo status/code của Audio như `400 FILE_REQUIRED`,
 `413 AUDIO_TOO_LARGE`, `415 UNSUPPORTED_AUDIO_FORMAT` và
 `422 AUDIO_TOO_LONG`. Lỗi upstream tạm thời dùng `503 SERVICE_UNAVAILABLE`
-và tôn trọng `Retry-After` nếu có. App trả `410 AUDIO_EXPIRED` khi truy cập
+và tôn trọng `Retry-After` nếu có. Với POST upload, `upload_rejected: true`
+trong lỗi 503 xác nhận lần gọi này bị từ chối trước khi tạo asset và không giữ
+reservation của lần gọi. Web đối soát GET audio, đợi hết `Retry-After` và chỉ
+cho gửi lại khi chủ động chọn tải lên và trạng thái là `absent`. Thiếu cờ này,
+một lần đọc `absent` chưa xác nhận kết quả của upload bị gián đoạn. App trả `410 AUDIO_EXPIRED` khi truy cập
 media, transcript hoặc xử lý tại/sau `expires_at`. Metadata vẫn mở được. APP-13 sẽ giữ quyền đọc biên bản đã lưu và loại
 kết quả tìm khớp từ transcript hết hạn.
 
