@@ -1,0 +1,202 @@
+{
+  "timestamp_utc": "2026-12-19T11:59:55.013480+00:00",
+  "provider": "openai",
+  "case": {
+    "id": "short-05",
+    "group": "short",
+    "video_id": "vietmed-006-5m",
+    "url": "https://huggingface.co/datasets/leduckhai/VietMed",
+    "title": "VietMed 2-speaker Vietnamese conversation (5-min gold reference)",
+    "channel": "VietMed (HuggingFace MIT)",
+    "category": "two-speaker-gold-dialogue",
+    "expected_speakers": "2 (gold)",
+    "target_format": "wav"
+  },
+  "media": {
+    "file_path": "/home/sonnh/Documents/btvn/SE_final/se2026-t15/artifacts/private/youtube-benchmark-20261219/media/short-05/source.wav",
+    "file_name": "source.wav",
+    "bytes": 4706382,
+    "format_name": "wav",
+    "duration_sec": 294.144,
+    "bit_rate": 128002,
+    "audio_stream_count": 1,
+    "codec_name": "pcm_s16le",
+    "sample_rate": 8000,
+    "channels": 1
+  },
+  "subtitle_type": "gold_human",
+  "status": "completed",
+  "error": null,
+  "timing": {
+    "upload_sec": 0.106,
+    "process_sec": 109.717,
+    "stage_timeline": [
+      {
+        "stage": "transcribing_diarizing",
+        "progress": 30,
+        "elapsed_sec": 1.5
+      },
+      {
+        "stage": "completed",
+        "progress": 100,
+        "elapsed_sec": 109.72
+      }
+    ],
+    "realtime_factor": 2.68,
+    "export_sec": 0.094,
+    "export_per_format_sec": {
+      "json": 0.003,
+      "txt": 0.003,
+      "srt": 0.003,
+      "md": 0.004,
+      "xlsx": 0.019,
+      "pdf": 0.061
+    },
+    "total_e2e_sec": 109.929
+  },
+  "job": {
+    "job_id": "93156687-98c9-421c-81ef-cd03b0a5ecec",
+    "status": "completed",
+    "stage": "completed",
+    "attempts": 1,
+    "provider_calls": 1,
+    "error": null
+  },
+  "server_rss_mib": {
+    "before": 226.67,
+    "peak": 226.78,
+    "after": 168.77
+  },
+  "audio_id": "6c1ca2f2-ba01-48c3-8984-31ec4ebb6e5a",
+  "integrity": {
+    "schema_version": 2,
+    "models": {
+      "transcription_and_diarization": "gpt-4o-transcribe-diarize"
+    },
+    "duration_sec": 294.144,
+    "word_count": 1248,
+    "speech_rate_wpm": 254.6,
+    "segment_count": 47,
+    "speaker_count_detected": 3,
+    "speaker_labels_all": [
+      "speaker_1",
+      "speaker_2",
+      "speaker_3"
+    ],
+    "unknown_segments": 0,
+    "unknown_duration_sec": 0.0,
+    "unknown_duration_pct": 0.0,
+    "speaker_shares": {
+      "speaker_1": {
+        "segments": 24,
+        "seconds": 195.1,
+        "pct_of_duration": 66.33
+      },
+      "speaker_3": {
+        "segments": 22,
+        "seconds": 85.85,
+        "pct_of_duration": 29.19
+      },
+      "speaker_2": {
+        "segments": 1,
+        "seconds": 0.25,
+        "pct_of_duration": 0.08
+      }
+    },
+    "speech_coverage_pct": 95.6,
+    "max_gap_sec": 1.0,
+    "seg_min_sec": 0.1,
+    "seg_avg_sec": 5.983,
+    "seg_median_sec": 3.2,
+    "seg_p95_sec": 19.55,
+    "seg_max_sec": 25.25,
+    "seg_over_20s": 3,
+    "seg_over_25s": 1,
+    "out_of_bounds_timestamps": 0,
+    "inverted_segments": 0,
+    "unsorted_segments": 0,
+    "empty_text_segments": 0,
+    "whitespace_trim_issues": 0,
+    "non_nfc_segments": 0,
+    "float_noise_hits": 0,
+    "punctuation_per_100_words": 3.93,
+    "repetition_anomalies": []
+  },
+  "exports": {
+    "json": {
+      "ok": true,
+      "bytes": 20663
+    },
+    "txt": {
+      "ok": true,
+      "bytes": 8226,
+      "chars": 6492
+    },
+    "srt": {
+      "ok": true,
+      "bytes": 9110,
+      "cues": 47,
+      "expected_cues": 47
+    },
+    "md": {
+      "ok": true,
+      "bytes": 9723,
+      "chars": 7763
+    },
+    "xlsx": {
+      "ok": true,
+      "bytes": 11884,
+      "sheets": [
+        "Transcript",
+        "Metadata"
+      ],
+      "transcript_rows": 48,
+      "expected_rows": 48
+    },
+    "pdf": {
+      "ok": true,
+      "bytes": 23505,
+      "pages": 3,
+      "sample_chars": 5442
+    }
+  },
+  "subtitle_eval": {
+    "ref_words": 1238,
+    "hyp_words": 1248,
+    "word_distance": 213,
+    "char_distance": 501,
+    "wer": 0.17205,
+    "wer_pct": 17.21,
+    "cer": 0.12693,
+    "cer_pct": 12.69,
+    "length_ratio": 1.0081,
+    "mismatch_excerpts": [
+      {
+        "type": "insert",
+        "ref": "sừng trên da nhạy",
+        "hyp": "sừng trên bề mặt da nhạy"
+      },
+      {
+        "type": "delete",
+        "ref": "thành phần thành phần là yếu",
+        "hyp": "thành phần là yếu"
+      },
+      {
+        "type": "replace",
+        "ref": "yếu tố giữ ẩm tự",
+        "hyp": "yếu tố dựng tự nhiên"
+      },
+      {
+        "type": "replace",
+        "ref": "có trong các tế bào",
+        "hyp": "có trong cái tế bào"
+      },
+      {
+        "type": "replace",
+        "ref": "liên kết giữa các tế",
+        "hyp": "kết dạ nếu các bép"
+      }
+    ],
+    "reference_kind": "gold_human"
+  }
+}

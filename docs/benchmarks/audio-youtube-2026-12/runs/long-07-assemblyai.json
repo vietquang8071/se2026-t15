@@ -1,0 +1,165 @@
+{
+  "timestamp_utc": "2026-12-19T12:15:53.522985+00:00",
+  "provider": "assemblyai",
+  "case": {
+    "id": "long-07",
+    "group": "long",
+    "video_id": "rss-long-07",
+    "url": "https://podcasters.spotify.com/pod/show/show-thought/episodes/Thought-Show-3-13-Liu-AI-c-sng-nh-con-ngi---Trit-GPT-e3e2jde",
+    "title": "Thought Show 3 #13| Liệu AI có \"sống\" như con người? | Triết GPT",
+    "channel": "Thought Show (VIETSUCCESS)",
+    "category": "podcast-interview",
+    "expected_speakers": "2+ (expected)",
+    "target_format": "mp3"
+  },
+  "media": {
+    "file_path": "/home/sonnh/Documents/btvn/SE_final/se2026-t15/artifacts/private/youtube-benchmark-20261219/media/long-07/source.mp3",
+    "file_name": "source.mp3",
+    "bytes": 24357406,
+    "format_name": "mp3",
+    "duration_sec": 1522.312,
+    "bit_rate": 128002,
+    "audio_stream_count": 1,
+    "codec_name": "mp3",
+    "sample_rate": 44100,
+    "channels": 2
+  },
+  "subtitle_type": null,
+  "status": "completed",
+  "error": null,
+  "timing": {
+    "upload_sec": 1.622,
+    "process_sec": 48.103,
+    "stage_timeline": [
+      {
+        "stage": "preparing",
+        "progress": 5,
+        "elapsed_sec": 1.5
+      },
+      {
+        "stage": "transcribing_diarizing",
+        "progress": 30,
+        "elapsed_sec": 3.01
+      },
+      {
+        "stage": "completed",
+        "progress": 100,
+        "elapsed_sec": 48.1
+      }
+    ],
+    "realtime_factor": 31.65,
+    "export_sec": 0.135,
+    "export_per_format_sec": {
+      "json": 0.006,
+      "txt": 0.004,
+      "srt": 0.007,
+      "md": 0.006,
+      "xlsx": 0.018,
+      "pdf": 0.092
+    },
+    "total_e2e_sec": 49.884
+  },
+  "job": {
+    "job_id": "493a6fc4-c0c4-4ee8-9c12-589c57c25391",
+    "status": "completed",
+    "stage": "completed",
+    "attempts": 1,
+    "provider_calls": 1,
+    "error": null
+  },
+  "server_rss_mib": {
+    "before": 228.64,
+    "peak": 255.23,
+    "after": 255.23
+  },
+  "audio_id": "b6762089-7f55-426f-948e-b52fd758baaa",
+  "integrity": {
+    "schema_version": 2,
+    "models": {
+      "transcription_and_diarization": "assemblyai-stt-3-7"
+    },
+    "duration_sec": 1522.312,
+    "word_count": 7093,
+    "speech_rate_wpm": 279.6,
+    "segment_count": 155,
+    "speaker_count_detected": 2,
+    "speaker_labels_all": [
+      "speaker_1",
+      "speaker_2"
+    ],
+    "unknown_segments": 0,
+    "unknown_duration_sec": 0.0,
+    "unknown_duration_pct": 0.0,
+    "speaker_shares": {
+      "speaker_2": {
+        "segments": 104,
+        "seconds": 910.03,
+        "pct_of_duration": 59.78
+      },
+      "speaker_1": {
+        "segments": 51,
+        "seconds": 499.57,
+        "pct_of_duration": 32.82
+      }
+    },
+    "speech_coverage_pct": 92.6,
+    "max_gap_sec": 17.87,
+    "seg_min_sec": 2.72,
+    "seg_avg_sec": 9.094,
+    "seg_median_sec": 8.67,
+    "seg_p95_sec": 14.91,
+    "seg_max_sec": 17.86,
+    "seg_over_20s": 0,
+    "seg_over_25s": 0,
+    "out_of_bounds_timestamps": 0,
+    "inverted_segments": 0,
+    "unsorted_segments": 0,
+    "empty_text_segments": 0,
+    "whitespace_trim_issues": 0,
+    "non_nfc_segments": 0,
+    "float_noise_hits": 1,
+    "punctuation_per_100_words": 4.22,
+    "repetition_anomalies": []
+  },
+  "exports": {
+    "json": {
+      "ok": true,
+      "bytes": 103516
+    },
+    "txt": {
+      "ok": true,
+      "bytes": 45560,
+      "chars": 35080
+    },
+    "srt": {
+      "ok": true,
+      "bytes": 48552,
+      "cues": 155,
+      "expected_cues": 155
+    },
+    "md": {
+      "ok": true,
+      "bytes": 49733,
+      "chars": 38595
+    },
+    "xlsx": {
+      "ok": true,
+      "bytes": 24438,
+      "sheets": [
+        "Transcript",
+        "Metadata"
+      ],
+      "transcript_rows": 156,
+      "expected_rows": 156
+    },
+    "pdf": {
+      "ok": true,
+      "bytes": 51509,
+      "pages": 12,
+      "sample_chars": 6008
+    }
+  },
+  "subtitle_eval": {
+    "error": "reference_not_available"
+  }
+}

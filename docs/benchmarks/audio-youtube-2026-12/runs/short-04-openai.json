@@ -1,0 +1,154 @@
+{
+  "timestamp_utc": "2026-12-19T11:58:10.515206+00:00",
+  "provider": "openai",
+  "case": {
+    "id": "short-04",
+    "group": "short",
+    "video_id": "short-04",
+    "url": "https://podcasters.spotify.com/pod/show/hieutv/episodes/154--Hnh-trnh-xuyn-Vit-2024-e2g8arp",
+    "title": "154. Hành trình xuyên Việt 2024",
+    "channel": "HIEU.TV",
+    "category": "personal-podcast",
+    "expected_speakers": "1 (expected)",
+    "target_format": "mp4"
+  },
+  "media": {
+    "file_path": "/home/sonnh/Documents/btvn/SE_final/se2026-t15/artifacts/private/youtube-benchmark-20261219/media/short-04/source.mp4",
+    "file_name": "source.mp4",
+    "bytes": 3635413,
+    "format_name": "mov,mp4,m4a,3gp,3g2,mj2",
+    "duration_sec": 285.0,
+    "bit_rate": 102046,
+    "audio_stream_count": 1,
+    "codec_name": "aac",
+    "sample_rate": 48000,
+    "channels": 2
+  },
+  "subtitle_type": null,
+  "status": "completed",
+  "error": null,
+  "timing": {
+    "upload_sec": 0.363,
+    "process_sec": 103.713,
+    "stage_timeline": [
+      {
+        "stage": "transcribing_diarizing",
+        "progress": 30,
+        "elapsed_sec": 1.5
+      },
+      {
+        "stage": "completed",
+        "progress": 100,
+        "elapsed_sec": 103.71
+      }
+    ],
+    "realtime_factor": 2.75,
+    "export_sec": 0.064,
+    "export_per_format_sec": {
+      "json": 0.002,
+      "txt": 0.001,
+      "srt": 0.002,
+      "md": 0.003,
+      "xlsx": 0.011,
+      "pdf": 0.045
+    },
+    "total_e2e_sec": 104.147
+  },
+  "job": {
+    "job_id": "28e689bb-f7a7-48e8-b5bb-690dea6ac119",
+    "status": "completed",
+    "stage": "completed",
+    "attempts": 1,
+    "provider_calls": 1,
+    "error": null
+  },
+  "server_rss_mib": {
+    "before": 220.92,
+    "peak": 226.67,
+    "after": 226.67
+  },
+  "audio_id": "5ac7e0f1-b48e-4281-b4ea-86a5c901b709",
+  "integrity": {
+    "schema_version": 2,
+    "models": {
+      "transcription_and_diarization": "gpt-4o-transcribe-diarize"
+    },
+    "duration_sec": 285.0,
+    "word_count": 1013,
+    "speech_rate_wpm": 213.3,
+    "segment_count": 45,
+    "speaker_count_detected": 1,
+    "speaker_labels_all": [
+      "speaker_1"
+    ],
+    "unknown_segments": 0,
+    "unknown_duration_sec": 0.0,
+    "unknown_duration_pct": 0.0,
+    "speaker_shares": {
+      "speaker_1": {
+        "segments": 45,
+        "seconds": 238.8,
+        "pct_of_duration": 83.79
+      }
+    },
+    "speech_coverage_pct": 83.79,
+    "max_gap_sec": 1.45,
+    "seg_min_sec": 1.25,
+    "seg_avg_sec": 5.307,
+    "seg_median_sec": 5.3,
+    "seg_p95_sec": 8.9,
+    "seg_max_sec": 15.2,
+    "seg_over_20s": 0,
+    "seg_over_25s": 0,
+    "out_of_bounds_timestamps": 0,
+    "inverted_segments": 0,
+    "unsorted_segments": 0,
+    "empty_text_segments": 0,
+    "whitespace_trim_issues": 0,
+    "non_nfc_segments": 0,
+    "float_noise_hits": 0,
+    "punctuation_per_100_words": 4.84,
+    "repetition_anomalies": []
+  },
+  "exports": {
+    "json": {
+      "ok": true,
+      "bytes": 17801
+    },
+    "txt": {
+      "ok": true,
+      "bytes": 6922,
+      "chars": 5544
+    },
+    "srt": {
+      "ok": true,
+      "bytes": 7768,
+      "cues": 45,
+      "expected_cues": 45
+    },
+    "md": {
+      "ok": true,
+      "bytes": 8321,
+      "chars": 6725
+    },
+    "xlsx": {
+      "ok": true,
+      "bytes": 11399,
+      "sheets": [
+        "Transcript",
+        "Metadata"
+      ],
+      "transcript_rows": 46,
+      "expected_rows": 46
+    },
+    "pdf": {
+      "ok": true,
+      "bytes": 22436,
+      "pages": 3,
+      "sample_chars": 4989
+    }
+  },
+  "subtitle_eval": {
+    "error": "reference_not_available"
+  }
+}

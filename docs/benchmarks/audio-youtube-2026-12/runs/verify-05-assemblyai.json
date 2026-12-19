@@ -1,0 +1,187 @@
+{
+  "timestamp_utc": "2026-12-19T15:38:32.224276+00:00",
+  "provider": "assemblyai",
+  "case": {
+    "id": "verify-05",
+    "group": "verify",
+    "video_id": "verify-05",
+    "url": "https://podcasters.spotify.com/pod/show/vietcetera83/episodes/Mow-Lc-Album-Sugar-Rush---Bt-Tt-Nhc-275-e316spj",
+    "title": "Mèow Lạc: Album Sugar Rush - Bít Tất Nhạc #275",
+    "channel": "Bít Tất (Vietcetera)",
+    "category": "podcast-interview",
+    "expected_speakers": "2+ (expected)",
+    "target_format": "mp4"
+  },
+  "media": {
+    "file_path": "/home/sonnh/Documents/btvn/SE_final/se2026-t15/artifacts/private/youtube-benchmark-20261219/media/verify-05/source.mp4",
+    "file_name": "source.mp4",
+    "bytes": 16476295,
+    "format_name": "mov,mp4,m4a,3gp,3g2,mj2",
+    "duration_sec": 1311.53,
+    "bit_rate": 100501,
+    "audio_stream_count": 1,
+    "codec_name": "aac",
+    "sample_rate": 44100,
+    "channels": 1
+  },
+  "subtitle_type": null,
+  "status": "completed",
+  "error": null,
+  "timing": {
+    "upload_sec": 0.979,
+    "process_sec": 57.12,
+    "stage_timeline": [
+      {
+        "stage": "transcribing_diarizing",
+        "progress": 30,
+        "elapsed_sec": 1.5
+      },
+      {
+        "stage": "completed",
+        "progress": 100,
+        "elapsed_sec": 57.12
+      }
+    ],
+    "realtime_factor": 22.96,
+    "export_sec": 0.12,
+    "export_per_format_sec": {
+      "json": 0.005,
+      "txt": 0.007,
+      "srt": 0.01,
+      "md": 0.006,
+      "xlsx": 0.023,
+      "pdf": 0.067
+    },
+    "total_e2e_sec": 58.239
+  },
+  "job": {
+    "job_id": "a2dadf25-b73d-4c91-9c87-b97c17738010",
+    "status": "completed",
+    "stage": "completed",
+    "attempts": 1,
+    "provider_calls": 1,
+    "error": null
+  },
+  "server_rss_mib": {
+    "before": 267.0,
+    "peak": 267.14,
+    "after": 243.16
+  },
+  "uploaded_mime": "video/mp4",
+  "upload_http_status": 201,
+  "audio_id": "e70cf8ee-4bcc-42d4-bc4e-100f102bc1ed",
+  "normalized_mime_type": "video/mp4",
+  "integrity": {
+    "schema_version": 2,
+    "models": {
+      "transcription_and_diarization": "assemblyai-stt-3-7"
+    },
+    "duration_sec": 1311.53,
+    "word_count": 3789,
+    "speech_rate_wpm": 173.3,
+    "segment_count": 196,
+    "speaker_count_detected": 5,
+    "speaker_labels_all": [
+      "speaker_1",
+      "speaker_2",
+      "speaker_3",
+      "speaker_4",
+      "speaker_5"
+    ],
+    "unknown_segments": 0,
+    "unknown_duration_sec": 0.0,
+    "unknown_duration_pct": 0.0,
+    "speaker_shares": {
+      "speaker_2": {
+        "segments": 107,
+        "seconds": 776.72,
+        "pct_of_duration": 59.22
+      },
+      "speaker_5": {
+        "segments": 26,
+        "seconds": 171.5,
+        "pct_of_duration": 13.08
+      },
+      "speaker_1": {
+        "segments": 39,
+        "seconds": 159.35,
+        "pct_of_duration": 12.15
+      },
+      "speaker_3": {
+        "segments": 22,
+        "seconds": 67.52,
+        "pct_of_duration": 5.15
+      },
+      "speaker_4": {
+        "segments": 2,
+        "seconds": 8.67,
+        "pct_of_duration": 0.66
+      }
+    },
+    "speech_coverage_pct": 90.26,
+    "max_gap_sec": 19.51,
+    "seg_min_sec": 0.02,
+    "seg_avg_sec": 6.04,
+    "seg_median_sec": 4.45,
+    "seg_p95_sec": 14.89,
+    "seg_max_sec": 19.72,
+    "seg_over_20s": 0,
+    "seg_over_25s": 0,
+    "out_of_bounds_timestamps": 0,
+    "inverted_segments": 0,
+    "unsorted_segments": 0,
+    "empty_text_segments": 0,
+    "whitespace_trim_issues": 0,
+    "non_nfc_segments": 0,
+    "float_noise_hits": 0,
+    "punctuation_per_100_words": 5.6,
+    "repetition_anomalies": [
+      {
+        "ngram_size": 3,
+        "repeats": 4,
+        "phrase": "lại được không"
+      }
+    ]
+  },
+  "exports": {
+    "json": {
+      "ok": true,
+      "bytes": 68508
+    },
+    "txt": {
+      "ok": true,
+      "bytes": 26444,
+      "chars": 21427
+    },
+    "srt": {
+      "ok": true,
+      "bytes": 30256,
+      "cues": 196,
+      "expected_cues": 196
+    },
+    "md": {
+      "ok": true,
+      "bytes": 31714,
+      "chars": 25875
+    },
+    "xlsx": {
+      "ok": true,
+      "bytes": 21972,
+      "sheets": [
+        "Transcript",
+        "Metadata"
+      ],
+      "transcript_rows": 197,
+      "expected_rows": 197
+    },
+    "pdf": {
+      "ok": true,
+      "bytes": 42548,
+      "pages": 10,
+      "sample_chars": 3630
+    }
+  },
+  "subtitle_eval": {
+    "error": "reference_not_available"
+  }
+}

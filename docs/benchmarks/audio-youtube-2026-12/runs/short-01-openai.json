@@ -1,0 +1,154 @@
+{
+  "timestamp_utc": "2026-12-19T11:53:56.856927+00:00",
+  "provider": "openai",
+  "case": {
+    "id": "short-01",
+    "group": "short",
+    "video_id": "short-01",
+    "url": "https://podcasters.spotify.com/pod/show/vietsuccess-podcast9/episodes/Wealth-Being-Decoded-30--Lt-ty-chiu-tr-upsell-v-hnh-ca-cc-chui-thc-n-nhanh-e3frun3",
+    "title": "Wealth-Being Decoded #30 | Lật tẩy chiêu trò upsell \"vô hình\" của các chuỗi thức ăn nhanh",
+    "channel": "Wealth-Being (VIETSUCCESS)",
+    "category": "finance-analysis",
+    "expected_speakers": "1 (expected)",
+    "target_format": "mp3"
+  },
+  "media": {
+    "file_path": "/home/sonnh/Documents/btvn/SE_final/se2026-t15/artifacts/private/youtube-benchmark-20261219/media/short-01/source.mp3",
+    "file_name": "source.mp3",
+    "bytes": 2815372,
+    "format_name": "mp3",
+    "duration_sec": 175.935,
+    "bit_rate": 128018,
+    "audio_stream_count": 1,
+    "codec_name": "mp3",
+    "sample_rate": 44100,
+    "channels": 2
+  },
+  "subtitle_type": null,
+  "status": "completed",
+  "error": null,
+  "timing": {
+    "upload_sec": 0.277,
+    "process_sec": 82.684,
+    "stage_timeline": [
+      {
+        "stage": "transcribing_diarizing",
+        "progress": 30,
+        "elapsed_sec": 1.5
+      },
+      {
+        "stage": "completed",
+        "progress": 100,
+        "elapsed_sec": 82.68
+      }
+    ],
+    "realtime_factor": 2.13,
+    "export_sec": 0.093,
+    "export_per_format_sec": {
+      "json": 0.003,
+      "txt": 0.003,
+      "srt": 0.003,
+      "md": 0.003,
+      "xlsx": 0.026,
+      "pdf": 0.054
+    },
+    "total_e2e_sec": 83.068
+  },
+  "job": {
+    "job_id": "0215f535-68f5-4594-8a60-8d8ba7e69c81",
+    "status": "completed",
+    "stage": "completed",
+    "attempts": 1,
+    "provider_calls": 1,
+    "error": null
+  },
+  "server_rss_mib": {
+    "before": 175.44,
+    "peak": 202.72,
+    "after": 202.72
+  },
+  "audio_id": "6c6fee78-26ea-41e9-a321-b615868690c6",
+  "integrity": {
+    "schema_version": 2,
+    "models": {
+      "transcription_and_diarization": "gpt-4o-transcribe-diarize"
+    },
+    "duration_sec": 175.935,
+    "word_count": 724,
+    "speech_rate_wpm": 246.9,
+    "segment_count": 44,
+    "speaker_count_detected": 1,
+    "speaker_labels_all": [
+      "speaker_1"
+    ],
+    "unknown_segments": 0,
+    "unknown_duration_sec": 0.0,
+    "unknown_duration_pct": 0.0,
+    "speaker_shares": {
+      "speaker_1": {
+        "segments": 44,
+        "seconds": 151.65,
+        "pct_of_duration": 86.2
+      }
+    },
+    "speech_coverage_pct": 86.2,
+    "max_gap_sec": 0.7,
+    "seg_min_sec": 0.6,
+    "seg_avg_sec": 3.447,
+    "seg_median_sec": 2.725,
+    "seg_p95_sec": 6.8,
+    "seg_max_sec": 11.1,
+    "seg_over_20s": 0,
+    "seg_over_25s": 0,
+    "out_of_bounds_timestamps": 0,
+    "inverted_segments": 0,
+    "unsorted_segments": 0,
+    "empty_text_segments": 0,
+    "whitespace_trim_issues": 0,
+    "non_nfc_segments": 0,
+    "float_noise_hits": 1,
+    "punctuation_per_100_words": 7.46,
+    "repetition_anomalies": []
+  },
+  "exports": {
+    "json": {
+      "ok": true,
+      "bytes": 14595
+    },
+    "txt": {
+      "ok": true,
+      "bytes": 5370,
+      "chars": 4387
+    },
+    "srt": {
+      "ok": true,
+      "bytes": 6197,
+      "cues": 44,
+      "expected_cues": 44
+    },
+    "md": {
+      "ok": true,
+      "bytes": 6744,
+      "chars": 5547
+    },
+    "xlsx": {
+      "ok": true,
+      "bytes": 11048,
+      "sheets": [
+        "Transcript",
+        "Metadata"
+      ],
+      "transcript_rows": 45,
+      "expected_rows": 45
+    },
+    "pdf": {
+      "ok": true,
+      "bytes": 22165,
+      "pages": 3,
+      "sample_chars": 4610
+    }
+  },
+  "subtitle_eval": {
+    "error": "reference_not_available"
+  }
+}

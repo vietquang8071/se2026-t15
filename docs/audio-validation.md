@@ -1,5 +1,18 @@
 # Audio — kết quả kiểm tra 25/10/2026
 
+## Chiến dịch benchmark 20 file tiếng Việt (GPT vs AssemblyAI & độ bền 16–58 phút) — 19/12/2026
+
+- **Phạm vi:** **20 file audio tiếng Việt độc lập (9,24 giờ)**, **25 lượt chạy thật** trên nhánh `feature/audio-youtube-benchmark-eval` (mỗi lần chạy 1 file × 1 model lưu 1 commit riêng): 5 file ngắn (`< 5m`, đủ 5 định dạng `mp3`/`m4a`/`webm`/`mp4`/`wav`) chạy song song OpenAI `gpt-4o-transcribe-diarize` vs AssemblyAI `assemblyai-stt-3-7`, sau đó 15 file dài (**16,0 – 58,3 phút**) chạy bằng AssemblyAI. (Chuyển từ YouTube sang podcast RSS công khai + mẫu gold `VietMed` do YouTube chặn `yt-dlp` bằng cổng chống bot.)
+- **Kết quả chính:**
+  - **25/25 hoàn tất**, `1` provider call/job, **0** lỗi timestamp/whitespace/NFC/lặp hallucination, **25/25** xuất hợp lệ đủ 6 định dạng (`json`/`txt`/`srt`/`md`/`xlsx`/`pdf`).
+  - **Phase 1 (5 file ngắn):** AssemblyAI nhanh hơn OpenAI **3,32x** (`132,3s` vs `438,9s`), **WER gold `short-05` đạt `12,84%` / CER `9,55%`** (so với OpenAI `17,21% / 12,69%`), tách đúng `5/5` ca speaker (OpenAI tách dư ở `short-02`, `short-05`), nhưng mật độ dấu câu của AssemblyAI thưa hơn (`4,20` vs `6,56` dấu/100 từ).
+  - **Phase 2 (15 file dài 16–58,3 phút):** tốc độ đạt **21,5x – 53,34x realtime** (file dài nhất **58,3 phút / 56,0 MB** xong trong **73,65s**; đỉnh `VmRSS` **316,2 MiB**, `export` PDF 24 trang `0,11s`).
+  - **Lỗi tồn đọng đáng chú ý (P2/P3):** `.webm` audio-only gửi `video/webm` bị từ chối `415 UNSUPPORTED_AUDIO_FORMAT`; micro-speaker ở intro/nhạc nền (`long-09`, `long-11`); dấu câu tiếng Việt AssemblyAI còn thưa (trung vị `2,88/100` từ); `duration_sec` giữ 6 số thập phân ở 12/25 file.
+- **Báo cáo chi tiết:**
+  - [So sánh OpenAI GPT vs AssemblyAI trên 5 mẫu ngắn](benchmarks/audio-youtube-2026-12/short-comparison-gpt-vs-assemblyai.md)
+  - [Báo cáo đánh giá tổng thể 20 file & danh sách lỗi tồn đọng](benchmarks/audio-youtube-2026-12/final-evaluation-report.md)
+  - [Kiểm tra baseline tự động](benchmarks/audio-youtube-2026-12/baseline-checks.md)
+
 ## Chuyển đổi sang AssemblyAI STT 3.7 (`assemblyai-stt-3-7`) — Đánh giá Vòng 1 (12/12/2026)
 
 - **Thay đổi áp dụng trước Vòng 1:** Tách interface `SpeechDiarizationProvider`, đặt **AssemblyAI STT 3.7 (`assemblyai-stt-3-7`)** làm provider mặc định (giữ `AUDIO_STT_PROVIDER=openai` làm fallback tương thích), bỏ nén MP3 lossy cho nhánh AssemblyAI (gửi thẳng WAV PCM16 16 kHz mono lossless), thêm dọn bản ghi phía provider sau khi xử lý (`DELETE /v2/transcript/{id}`), chuẩn hóa Unicode NFC / cắt khoảng trắng thừa / làm tròn mốc thời gian về mức mili-giây và bổ sung structured logging không lộ secret/transcript.
