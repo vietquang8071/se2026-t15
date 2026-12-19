@@ -1,0 +1,154 @@
+{
+  "timestamp_utc": "2026-12-19T11:56:52.969718+00:00",
+  "provider": "openai",
+  "case": {
+    "id": "short-03",
+    "group": "short",
+    "video_id": "short-03",
+    "url": "https://podcasters.spotify.com/pod/show/lemanhtuan/episodes/iu-duy-nht-bn-cn-bit--thnh-cng-enr1fc",
+    "title": "Điều duy nhất bạn cần biết để thành công!",
+    "channel": "Lê Mạnh Tuân - Kinh Doanh",
+    "category": "business-marketing",
+    "expected_speakers": "1 (expected)",
+    "target_format": "webm"
+  },
+  "media": {
+    "file_path": "/home/sonnh/Documents/btvn/SE_final/se2026-t15/artifacts/private/youtube-benchmark-20261219/media/short-03/source.webm",
+    "file_name": "source.webm",
+    "bytes": 1578994,
+    "format_name": "matroska,webm",
+    "duration_sec": 218.623,
+    "bit_rate": 57779,
+    "audio_stream_count": 1,
+    "codec_name": "opus",
+    "sample_rate": 48000,
+    "channels": 2
+  },
+  "subtitle_type": null,
+  "status": "completed",
+  "error": null,
+  "timing": {
+    "upload_sec": 0.448,
+    "process_sec": 76.663,
+    "stage_timeline": [
+      {
+        "stage": "transcribing_diarizing",
+        "progress": 30,
+        "elapsed_sec": 1.5
+      },
+      {
+        "stage": "completed",
+        "progress": 100,
+        "elapsed_sec": 76.66
+      }
+    ],
+    "realtime_factor": 2.85,
+    "export_sec": 0.057,
+    "export_per_format_sec": {
+      "json": 0.003,
+      "txt": 0.003,
+      "srt": 0.003,
+      "md": 0.002,
+      "xlsx": 0.01,
+      "pdf": 0.034
+    },
+    "total_e2e_sec": 77.173
+  },
+  "job": {
+    "job_id": "77bdf217-1024-434e-889f-4c919e9dd9d8",
+    "status": "completed",
+    "stage": "completed",
+    "attempts": 1,
+    "provider_calls": 1,
+    "error": null
+  },
+  "server_rss_mib": {
+    "before": 221.2,
+    "peak": 221.31,
+    "after": 220.91
+  },
+  "audio_id": "cbd0546f-5355-487e-b4a2-79a251104d8b",
+  "integrity": {
+    "schema_version": 2,
+    "models": {
+      "transcription_and_diarization": "gpt-4o-transcribe-diarize"
+    },
+    "duration_sec": 218.623,
+    "word_count": 718,
+    "speech_rate_wpm": 197.1,
+    "segment_count": 44,
+    "speaker_count_detected": 1,
+    "speaker_labels_all": [
+      "speaker_1"
+    ],
+    "unknown_segments": 0,
+    "unknown_duration_sec": 0.0,
+    "unknown_duration_pct": 0.0,
+    "speaker_shares": {
+      "speaker_1": {
+        "segments": 44,
+        "seconds": 189.25,
+        "pct_of_duration": 86.56
+      }
+    },
+    "speech_coverage_pct": 86.56,
+    "max_gap_sec": 2.25,
+    "seg_min_sec": 0.95,
+    "seg_avg_sec": 4.301,
+    "seg_median_sec": 3.15,
+    "seg_p95_sec": 8.1,
+    "seg_max_sec": 23.2,
+    "seg_over_20s": 1,
+    "seg_over_25s": 0,
+    "out_of_bounds_timestamps": 0,
+    "inverted_segments": 0,
+    "unsorted_segments": 0,
+    "empty_text_segments": 0,
+    "whitespace_trim_issues": 0,
+    "non_nfc_segments": 0,
+    "float_noise_hits": 0,
+    "punctuation_per_100_words": 7.94,
+    "repetition_anomalies": []
+  },
+  "exports": {
+    "json": {
+      "ok": true,
+      "bytes": 14452
+    },
+    "txt": {
+      "ok": true,
+      "bytes": 5307,
+      "chars": 4234
+    },
+    "srt": {
+      "ok": true,
+      "bytes": 6134,
+      "cues": 44,
+      "expected_cues": 44
+    },
+    "md": {
+      "ok": true,
+      "bytes": 6682,
+      "chars": 5395
+    },
+    "xlsx": {
+      "ok": true,
+      "bytes": 10667,
+      "sheets": [
+        "Transcript",
+        "Metadata"
+      ],
+      "transcript_rows": 45,
+      "expected_rows": 45
+    },
+    "pdf": {
+      "ok": true,
+      "bytes": 20919,
+      "pages": 3,
+      "sample_chars": 4585
+    }
+  },
+  "subtitle_eval": {
+    "error": "reference_not_available"
+  }
+}
