@@ -32,7 +32,7 @@ const formats = {
   },
   webm: {
     mimeType: "audio/webm",
-    aliases: ["audio/webm"],
+    aliases: ["audio/webm", "video/webm"],
     container: "webm",
   },
 } as const;
