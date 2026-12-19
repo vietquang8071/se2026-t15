@@ -698,7 +698,14 @@ def http_bytes(url: str, headers: dict[str, str], timeout: int = 120) -> tuple[i
 
 def upload_multipart(url: str, api_key: str, file_path: Path, retention_days: int = 30) -> tuple[int, dict[str, Any], float]:
     boundary = f"----ytbench{int(time.time() * 1000)}"
-    mime = mimetypes.guess_type(file_path.name)[0] or "application/octet-stream"
+    ext_mime = {
+        ".wav": "audio/wav",
+        ".mp3": "audio/mpeg",
+        ".m4a": "audio/mp4",
+        ".mp4": "video/mp4",
+        ".webm": "audio/webm",
+    }
+    mime = ext_mime.get(file_path.suffix.lower()) or mimetypes.guess_type(file_path.name)[0] or "application/octet-stream"
     file_bytes = file_path.read_bytes()
     parts = [
         f"--{boundary}\r\n"
