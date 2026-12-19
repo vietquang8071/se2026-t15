@@ -1,0 +1,165 @@
+{
+  "timestamp_utc": "2026-12-19T12:19:40.710935+00:00",
+  "provider": "assemblyai",
+  "case": {
+    "id": "long-10",
+    "group": "long",
+    "video_id": "rss-long-10",
+    "url": "https://podcasters.spotify.com/pod/show/vietsuccess-podcast9/episodes/Wealth-Being-22--Mua-bt-ng-sn-hng-sang-cn-quan-tm-iu-g---Nguyn-Vn-Phong--Kusto-Home-e3khctg",
+    "title": "Wealth-Being #22 | Mua bất động sản hạng sang cần quan tâm điều gì? | Nguyễn Văn Phong, Kusto Home",
+    "channel": "Wealth-Being (VIETSUCCESS)",
+    "category": "podcast-sharing",
+    "expected_speakers": "1 (expected)",
+    "target_format": "mp3"
+  },
+  "media": {
+    "file_path": "/home/sonnh/Documents/btvn/SE_final/se2026-t15/artifacts/private/youtube-benchmark-20261219/media/long-10/source.mp3",
+    "file_name": "source.mp3",
+    "bytes": 36366209,
+    "format_name": "mp3",
+    "duration_sec": 2272.862,
+    "bit_rate": 128001,
+    "audio_stream_count": 1,
+    "codec_name": "mp3",
+    "sample_rate": 44100,
+    "channels": 2
+  },
+  "subtitle_type": null,
+  "status": "completed",
+  "error": null,
+  "timing": {
+    "upload_sec": 2.269,
+    "process_sec": 58.643,
+    "stage_timeline": [
+      {
+        "stage": "preparing",
+        "progress": 5,
+        "elapsed_sec": 1.5
+      },
+      {
+        "stage": "transcribing_diarizing",
+        "progress": 30,
+        "elapsed_sec": 4.51
+      },
+      {
+        "stage": "completed",
+        "progress": 100,
+        "elapsed_sec": 58.64
+      }
+    ],
+    "realtime_factor": 38.76,
+    "export_sec": 0.107,
+    "export_per_format_sec": {
+      "json": 0.005,
+      "txt": 0.004,
+      "srt": 0.004,
+      "md": 0.004,
+      "xlsx": 0.019,
+      "pdf": 0.07
+    },
+    "total_e2e_sec": 61.051
+  },
+  "job": {
+    "job_id": "2fb489ad-d0d2-472e-b04f-36bef4e187cb",
+    "status": "completed",
+    "stage": "completed",
+    "attempts": 1,
+    "provider_calls": 1,
+    "error": null
+  },
+  "server_rss_mib": {
+    "before": 247.91,
+    "peak": 273.67,
+    "after": 273.67
+  },
+  "audio_id": "9395a872-1670-47a8-b45e-c698fd977d63",
+  "integrity": {
+    "schema_version": 2,
+    "models": {
+      "transcription_and_diarization": "assemblyai-stt-3-7"
+    },
+    "duration_sec": 2272.862,
+    "word_count": 9285,
+    "speech_rate_wpm": 245.1,
+    "segment_count": 199,
+    "speaker_count_detected": 2,
+    "speaker_labels_all": [
+      "speaker_1",
+      "speaker_2"
+    ],
+    "unknown_segments": 0,
+    "unknown_duration_sec": 0.0,
+    "unknown_duration_pct": 0.0,
+    "speaker_shares": {
+      "speaker_1": {
+        "segments": 143,
+        "seconds": 1622.14,
+        "pct_of_duration": 71.37
+      },
+      "speaker_2": {
+        "segments": 56,
+        "seconds": 552.25,
+        "pct_of_duration": 24.3
+      }
+    },
+    "speech_coverage_pct": 95.67,
+    "max_gap_sec": 11.09,
+    "seg_min_sec": 0.4,
+    "seg_avg_sec": 10.927,
+    "seg_median_sec": 10.67,
+    "seg_p95_sec": 18.42,
+    "seg_max_sec": 20.04,
+    "seg_over_20s": 1,
+    "seg_over_25s": 0,
+    "out_of_bounds_timestamps": 0,
+    "inverted_segments": 0,
+    "unsorted_segments": 0,
+    "empty_text_segments": 0,
+    "whitespace_trim_issues": 0,
+    "non_nfc_segments": 0,
+    "float_noise_hits": 1,
+    "punctuation_per_100_words": 2.2,
+    "repetition_anomalies": []
+  },
+  "exports": {
+    "json": {
+      "ok": true,
+      "bytes": 132353
+    },
+    "txt": {
+      "ok": true,
+      "bytes": 58259,
+      "chars": 44630
+    },
+    "srt": {
+      "ok": true,
+      "bytes": 62131,
+      "cues": 199,
+      "expected_cues": 199
+    },
+    "md": {
+      "ok": true,
+      "bytes": 63532,
+      "chars": 49069
+    },
+    "xlsx": {
+      "ok": true,
+      "bytes": 27775,
+      "sheets": [
+        "Transcript",
+        "Metadata"
+      ],
+      "transcript_rows": 200,
+      "expected_rows": 200
+    },
+    "pdf": {
+      "ok": true,
+      "bytes": 60710,
+      "pages": 15,
+      "sample_chars": 5941
+    }
+  },
+  "subtitle_eval": {
+    "error": "reference_not_available"
+  }
+}
