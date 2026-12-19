@@ -1,0 +1,168 @@
+{
+  "timestamp_utc": "2026-12-19T15:34:11.667969+00:00",
+  "provider": "assemblyai",
+  "case": {
+    "id": "verify-02",
+    "group": "verify",
+    "video_id": "verify-02",
+    "url": "https://podcasters.spotify.com/pod/show/vietcetera03/episodes/Lm-g-khi-gn-15-triu-ngi-Vit-mc-t-nht-mt-ri-lon-tm-thn---Dr--Tho-Trn--EP-104-e3bcl28",
+    "title": "Làm gì khi gần 15 triệu người Việt mắc ít nhất một rối loạn tâm thần? | Dr. Thảo Trần | EP 104",
+    "channel": "Vietnam Innovators (Tiếng Việt)",
+    "category": "podcast-interview",
+    "expected_speakers": "2+ (expected)",
+    "target_format": "webm"
+  },
+  "media": {
+    "file_path": "/home/sonnh/Documents/btvn/SE_final/se2026-t15/artifacts/private/youtube-benchmark-20261219/media/verify-02/source.webm",
+    "file_name": "source.webm",
+    "bytes": 11769764,
+    "format_name": "matroska,webm",
+    "duration_sec": 1315.464,
+    "bit_rate": 71577,
+    "audio_stream_count": 1,
+    "codec_name": "opus",
+    "sample_rate": 48000,
+    "channels": 2
+  },
+  "subtitle_type": null,
+  "status": "completed",
+  "error": null,
+  "timing": {
+    "upload_sec": 2.174,
+    "process_sec": 58.623,
+    "stage_timeline": [
+      {
+        "stage": "preparing",
+        "progress": 5,
+        "elapsed_sec": 1.5
+      },
+      {
+        "stage": "transcribing_diarizing",
+        "progress": 30,
+        "elapsed_sec": 3.01
+      },
+      {
+        "stage": "completed",
+        "progress": 100,
+        "elapsed_sec": 58.62
+      }
+    ],
+    "realtime_factor": 22.44,
+    "export_sec": 0.125,
+    "export_per_format_sec": {
+      "json": 0.005,
+      "txt": 0.005,
+      "srt": 0.005,
+      "md": 0.005,
+      "xlsx": 0.023,
+      "pdf": 0.081
+    },
+    "total_e2e_sec": 60.936
+  },
+  "job": {
+    "job_id": "6871456d-aef5-4be4-869c-2a23f675565f",
+    "status": "completed",
+    "stage": "completed",
+    "attempts": 1,
+    "provider_calls": 1,
+    "error": null
+  },
+  "server_rss_mib": {
+    "before": 210.49,
+    "peak": 240.45,
+    "after": 240.45
+  },
+  "uploaded_mime": "video/webm",
+  "upload_http_status": 201,
+  "audio_id": "cd3bd2e4-6cfd-4b46-879c-6b436d885548",
+  "normalized_mime_type": "audio/webm",
+  "integrity": {
+    "schema_version": 2,
+    "models": {
+      "transcription_and_diarization": "assemblyai-stt-3-7"
+    },
+    "duration_sec": 1315.464,
+    "word_count": 4542,
+    "speech_rate_wpm": 207.2,
+    "segment_count": 110,
+    "speaker_count_detected": 2,
+    "speaker_labels_all": [
+      "speaker_1",
+      "speaker_2"
+    ],
+    "unknown_segments": 0,
+    "unknown_duration_sec": 0.0,
+    "unknown_duration_pct": 0.0,
+    "speaker_shares": {
+      "speaker_2": {
+        "segments": 81,
+        "seconds": 938.71,
+        "pct_of_duration": 71.36
+      },
+      "speaker_1": {
+        "segments": 29,
+        "seconds": 311.86,
+        "pct_of_duration": 23.71
+      }
+    },
+    "speech_coverage_pct": 95.07,
+    "max_gap_sec": 3.02,
+    "seg_min_sec": 2.26,
+    "seg_avg_sec": 11.369,
+    "seg_median_sec": 11.255,
+    "seg_p95_sec": 17.6,
+    "seg_max_sec": 19.78,
+    "seg_over_20s": 0,
+    "seg_over_25s": 0,
+    "out_of_bounds_timestamps": 0,
+    "inverted_segments": 0,
+    "unsorted_segments": 0,
+    "empty_text_segments": 0,
+    "whitespace_trim_issues": 0,
+    "non_nfc_segments": 0,
+    "float_noise_hits": 0,
+    "punctuation_per_100_words": 1.39,
+    "repetition_anomalies": []
+  },
+  "exports": {
+    "json": {
+      "ok": true,
+      "bytes": 65873
+    },
+    "txt": {
+      "ok": true,
+      "bytes": 28481,
+      "chars": 22085
+    },
+    "srt": {
+      "ok": true,
+      "bytes": 30573,
+      "cues": 110,
+      "expected_cues": 110
+    },
+    "md": {
+      "ok": true,
+      "bytes": 31529,
+      "chars": 24655
+    },
+    "xlsx": {
+      "ok": true,
+      "bytes": 18664,
+      "sheets": [
+        "Transcript",
+        "Metadata"
+      ],
+      "transcript_rows": 111,
+      "expected_rows": 111
+    },
+    "pdf": {
+      "ok": true,
+      "bytes": 38033,
+      "pages": 8,
+      "sample_chars": 6147
+    }
+  },
+  "subtitle_eval": {
+    "error": "reference_not_available"
+  }
+}
