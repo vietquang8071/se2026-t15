@@ -1,0 +1,154 @@
+{
+  "timestamp_utc": "2026-12-19T12:06:45.739583+00:00",
+  "provider": "assemblyai",
+  "case": {
+    "id": "long-02",
+    "group": "long",
+    "video_id": "rss-long-02",
+    "url": "https://podcasters.spotify.com/pod/show/hieutv/episodes/172--3-gc-nhn-quan-trng-trong-ti-chnh-v-u-t-e2lfoqg",
+    "title": "172. 3 góc nhìn quan trọng trong tài chính và đầu tư",
+    "channel": "HIEU.TV",
+    "category": "podcast-sharing",
+    "expected_speakers": "1 (expected)",
+    "target_format": "mp3"
+  },
+  "media": {
+    "file_path": "/home/sonnh/Documents/btvn/SE_final/se2026-t15/artifacts/private/youtube-benchmark-20261219/media/long-02/source.mp3",
+    "file_name": "source.mp3",
+    "bytes": 23134010,
+    "format_name": "mp3",
+    "duration_sec": 960.024,
+    "bit_rate": 192778,
+    "audio_stream_count": 1,
+    "codec_name": "mp3",
+    "sample_rate": 48000,
+    "channels": 2
+  },
+  "subtitle_type": null,
+  "status": "completed",
+  "error": null,
+  "timing": {
+    "upload_sec": 1.381,
+    "process_sec": 37.581,
+    "stage_timeline": [
+      {
+        "stage": "transcribing_diarizing",
+        "progress": 30,
+        "elapsed_sec": 1.5
+      },
+      {
+        "stage": "completed",
+        "progress": 100,
+        "elapsed_sec": 37.58
+      }
+    ],
+    "realtime_factor": 25.55,
+    "export_sec": 0.085,
+    "export_per_format_sec": {
+      "json": 0.005,
+      "txt": 0.004,
+      "srt": 0.005,
+      "md": 0.008,
+      "xlsx": 0.015,
+      "pdf": 0.047
+    },
+    "total_e2e_sec": 39.072
+  },
+  "job": {
+    "job_id": "bdada08e-e386-4cc8-95a8-7faa088d7da8",
+    "status": "completed",
+    "stage": "completed",
+    "attempts": 1,
+    "provider_calls": 1,
+    "error": null
+  },
+  "server_rss_mib": {
+    "before": 242.65,
+    "peak": 242.98,
+    "after": 242.98
+  },
+  "audio_id": "58a59e0c-6b9d-4248-86f4-17bb1bc30e98",
+  "integrity": {
+    "schema_version": 2,
+    "models": {
+      "transcription_and_diarization": "assemblyai-stt-3-7"
+    },
+    "duration_sec": 960.024,
+    "word_count": 3397,
+    "speech_rate_wpm": 212.3,
+    "segment_count": 78,
+    "speaker_count_detected": 1,
+    "speaker_labels_all": [
+      "speaker_1"
+    ],
+    "unknown_segments": 0,
+    "unknown_duration_sec": 0.0,
+    "unknown_duration_pct": 0.0,
+    "speaker_shares": {
+      "speaker_1": {
+        "segments": 78,
+        "seconds": 868.42,
+        "pct_of_duration": 90.46
+      }
+    },
+    "speech_coverage_pct": 90.46,
+    "max_gap_sec": 1.87,
+    "seg_min_sec": 4.98,
+    "seg_avg_sec": 11.134,
+    "seg_median_sec": 10.565,
+    "seg_p95_sec": 18.86,
+    "seg_max_sec": 20.28,
+    "seg_over_20s": 2,
+    "seg_over_25s": 0,
+    "out_of_bounds_timestamps": 0,
+    "inverted_segments": 0,
+    "unsorted_segments": 0,
+    "empty_text_segments": 0,
+    "whitespace_trim_issues": 0,
+    "non_nfc_segments": 0,
+    "float_noise_hits": 0,
+    "punctuation_per_100_words": 2.71,
+    "repetition_anomalies": []
+  },
+  "exports": {
+    "json": {
+      "ok": true,
+      "bytes": 48440
+    },
+    "txt": {
+      "ok": true,
+      "bytes": 21031,
+      "chars": 16265
+    },
+    "srt": {
+      "ok": true,
+      "bytes": 22504,
+      "cues": 78,
+      "expected_cues": 78
+    },
+    "md": {
+      "ok": true,
+      "bytes": 23255,
+      "chars": 18139
+    },
+    "xlsx": {
+      "ok": true,
+      "bytes": 16027,
+      "sheets": [
+        "Transcript",
+        "Metadata"
+      ],
+      "transcript_rows": 79,
+      "expected_rows": 79
+    },
+    "pdf": {
+      "ok": true,
+      "bytes": 32610,
+      "pages": 6,
+      "sample_chars": 6145
+    }
+  },
+  "subtitle_eval": {
+    "error": "reference_not_available"
+  }
+}
