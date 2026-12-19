@@ -347,95 +347,17 @@ def find_case(manifest: dict[str, Any], case_id: str) -> dict[str, Any]:
     raise SystemExit(f"Case not found in manifest: {case_id}")
 
 
-def download_case(case: dict[str, Any], work_dir: Path) -> dict[str, Any]:
-    case_id = case["id"]
-    url = case["url"]
-    target_format = case.get("target_format", "m4a").lower()
-    group = case["group"]
-    media_dir = work_dir / "media" / case_id
-    media_dir.mkdir(parents=True, exist_ok=True)
-
-    # Check if media already downloaded
-    existing_target = media_dir / f"source.{target_format}"
-    if existing_target.exists() and existing_target.stat().st_size > 1024:
-        info = ffprobe_info(existing_target)
-        sub_path, sub_type = choose_subtitle_file(media_dir, case.get("subtitle_type"))
-        print(f"[SKIP] {case_id} already exists: {existing_target.name} ({info['duration_sec']}s, {info['bytes']}B, sub={sub_type})")
-        return {"probe": info, "subtitle_path": str(sub_path) if sub_path else None, "subtitle_type": sub_type}
-
-    yt_base = [
-        "yt-dlp",
-        "--js-runtimes",
-        f"node:{NODE_BIN}",
-        "--no-playlist",
-        "--no-warnings",
-    ]
-
-    # Download manual subtitles separately so we know with certainty whether manual vs auto
-    sub_out_manual = str(media_dir / "sub.manual.%(ext)s")
-    subprocess.run(
-        yt_base
-        + [
-            "--skip-download",
-            "--write-subs",
-            "--sub-langs",
-            "vi,vi-VN",
-            "--sub-format",
-            "vtt",
-            "-o",
-            sub_out_manual,
-            url,
-        ],
-        check=False,
-    )
-    sub_out_auto = str(media_dir / "sub.auto.%(ext)s")
-    if not list(media_dir.glob("sub.manual*.vtt")):
-        subprocess.run(
-            yt_base
-            + [
-                "--skip-download",
-                "--write-auto-subs",
-                "--sub-langs",
-                "vi-orig,vi",
-                "--sub-format",
-                "vtt",
-                "-o",
-                sub_out_auto,
-                url,
-            ],
-            check=False,
-        )
-
-    # Download audio stream (or remux/transcode to requested container)
-    if target_format == "m4a":
-        fmt_selector = "bestaudio[ext=m4a][abr<=140]/bestaudio[ext=m4a]/bestaudio"
-    elif target_format == "webm":
-        fmt_selector = "bestaudio[ext=webm]/bestaudio"
-    else:
-        fmt_selector = "bestaudio[ext=m4a]/bestaudio"
-
-    raw_template = str(media_dir / "raw.%(ext)s")
-    subprocess.run(
-        yt_base
-        + [
-            "-f",
-            fmt_selector,
-            "-o",
-            raw_template,
-            url,
-        ],
-        check=True,
-    )
-    raw_files = [p for p in media_dir.glob("raw.*") if p.is_file()]
-    if not raw_files:
-        raise RuntimeError(f"yt-dlp produced no audio file for {case_id}")
-    raw_file = raw_files[0]
-
+def _convert_to_target(raw_file: Path, existing_target: Path, target_format: str) -> None:
     if target_format == "m4a" and raw_file.suffix.lower() == ".m4a":
         raw_file.rename(existing_target)
     elif target_format == "webm" and raw_file.suffix.lower() == ".webm":
         raw_file.rename(existing_target)
+    elif target_format == "mp3" and raw_file.suffix.lower() == ".mp3" and raw_file.stat().st_size < 92_000_000:
+        raw_file.rename(existing_target)
+    elif target_format == "wav" and raw_file.suffix.lower() == ".wav" and raw_file.stat().st_size < 92_000_000:
+        raw_file.rename(existing_target)
     elif target_format == "mp3":
+        bitrate = "64k" if raw_file.stat().st_size > 80_000_000 else "96k"
         subprocess.run(
             [
                 "ffmpeg",
@@ -447,11 +369,53 @@ def download_case(case: dict[str, Any], work_dir: Path) -> dict[str, Any]:
                 str(raw_file),
                 "-vn",
                 "-ac",
-                "2",
+                "1" if bitrate == "64k" else "2",
                 "-ar",
                 "44100",
                 "-b:a",
-                "128k",
+                bitrate,
+                str(existing_target),
+            ],
+            check=True,
+        )
+        raw_file.unlink(missing_ok=True)
+    elif target_format == "m4a":
+        subprocess.run(
+            [
+                "ffmpeg",
+                "-nostdin",
+                "-v",
+                "error",
+                "-y",
+                "-i",
+                str(raw_file),
+                "-vn",
+                "-c:a",
+                "aac",
+                "-b:a",
+                "96k",
+                "-movflags",
+                "+faststart",
+                str(existing_target),
+            ],
+            check=True,
+        )
+        raw_file.unlink(missing_ok=True)
+    elif target_format == "webm":
+        subprocess.run(
+            [
+                "ffmpeg",
+                "-nostdin",
+                "-v",
+                "error",
+                "-y",
+                "-i",
+                str(raw_file),
+                "-vn",
+                "-c:a",
+                "libopus",
+                "-b:a",
+                "64k",
                 str(existing_target),
             ],
             check=True,
@@ -480,8 +444,6 @@ def download_case(case: dict[str, Any], work_dir: Path) -> dict[str, Any]:
         )
         raw_file.unlink(missing_ok=True)
     elif target_format == "mp4":
-        # Create valid MP4 container with audio + tiny static black video frame
-        # (Audio Service accepts MP4 containers with 1 audio track).
         subprocess.run(
             [
                 "ffmpeg",
@@ -536,6 +498,131 @@ def download_case(case: dict[str, Any], work_dir: Path) -> dict[str, Any]:
         )
         raw_file.unlink(missing_ok=True)
 
+
+def _detect_ref_file(media_dir: Path, preferred_type: str | None = None) -> tuple[Path | None, str | None]:
+    gold = media_dir / "gold.txt"
+    if gold.exists() and gold.stat().st_size > 0:
+        return gold, "gold_human"
+    return choose_subtitle_file(media_dir, preferred_type)
+
+
+def _download_http_stream(url: str, dest: Path) -> None:
+    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (compatible; audio-benchmark/1.0)"})
+    with urllib.request.urlopen(req, timeout=180) as resp, dest.open("wb") as out:
+        while True:
+            chunk = resp.read(256 * 1024)
+            if not chunk:
+                break
+            out.write(chunk)
+
+
+def download_case(case: dict[str, Any], work_dir: Path) -> dict[str, Any]:
+    case_id = case["id"]
+    source_type = case.get("source_type", "youtube")
+    target_format = case.get("target_format", "m4a").lower()
+    group = case["group"]
+    media_dir = work_dir / "media" / case_id
+    media_dir.mkdir(parents=True, exist_ok=True)
+
+    existing_target = media_dir / f"source.{target_format}"
+    if existing_target.exists() and existing_target.stat().st_size > 1024:
+        info = ffprobe_info(existing_target)
+        sub_path, sub_type = _detect_ref_file(media_dir, case.get("subtitle_type"))
+        print(f"[SKIP] {case_id} already exists: {existing_target.name} ({info['duration_sec']}s, {info['bytes']}B, ref={sub_type})")
+        return {"probe": info, "subtitle_path": str(sub_path) if sub_path else None, "subtitle_type": sub_type}
+
+    if source_type == "local_gold":
+        import shutil
+        src_audio = Path(case["local_audio_path"])
+        if not src_audio.is_absolute():
+            src_audio = REPO_ROOT / src_audio
+        if not src_audio.exists():
+            raise RuntimeError(f"Missing local_audio_path for {case_id}: {src_audio}")
+        raw_file = media_dir / f"raw{src_audio.suffix.lower()}"
+        shutil.copy2(src_audio, raw_file)
+        if case.get("local_reference_json"):
+            ref_path = Path(case["local_reference_json"])
+            if not ref_path.is_absolute():
+                ref_path = REPO_ROOT / ref_path
+            ref_data = json.loads(ref_path.read_text(encoding="utf-8"))
+            trim_end = case.get("trim_end_sec")
+            if trim_end is not None:
+                segs = [s for s in ref_data.get("segments", []) if float(s["end"]) <= float(trim_end) + 0.05]
+                if segs:
+                    # Trim audio strictly to the last complete clip boundary for fair WER/CER
+                    case = {**case, "trim_end_sec": round(float(segs[-1]["end"]) + 0.05, 3)}
+            else:
+                segs = ref_data.get("segments", [])
+            gold_text = " ".join(str(s.get("text", "")).strip() for s in segs if str(s.get("text", "")).strip())
+            (media_dir / "gold.txt").write_text(gold_text + "\n", encoding="utf-8")
+        _convert_to_target(raw_file, existing_target, target_format)
+    elif source_type == "http_audio":
+        audio_url = case["audio_url"]
+        ext = ".mp3"
+        lower_url = audio_url.lower().split("?")[0]
+        for cand_ext in (".mp3", ".m4a", ".wav", ".webm", ".mp4", ".ogg"):
+            if lower_url.endswith(cand_ext):
+                ext = cand_ext
+                break
+        raw_file = media_dir / f"raw{ext}"
+        print(f"[DL] {case_id} ({source_type}) -> {target_format} ...")
+        _download_http_stream(audio_url, raw_file)
+        _convert_to_target(raw_file, existing_target, target_format)
+    else:
+        url = case["url"]
+        yt_base = [
+            "yt-dlp",
+            "--js-runtimes",
+            f"node:{NODE_BIN}",
+            "--no-playlist",
+            "--no-warnings",
+        ]
+        sub_out_manual = str(media_dir / "sub.manual.%(ext)s")
+        subprocess.run(
+            yt_base
+            + [
+                "--skip-download",
+                "--write-subs",
+                "--sub-langs",
+                "vi,vi-VN",
+                "--sub-format",
+                "vtt",
+                "-o",
+                sub_out_manual,
+                url,
+            ],
+            check=False,
+        )
+        sub_out_auto = str(media_dir / "sub.auto.%(ext)s")
+        if not list(media_dir.glob("sub.manual*.vtt")):
+            subprocess.run(
+                yt_base
+                + [
+                    "--skip-download",
+                    "--write-auto-subs",
+                    "--sub-langs",
+                    "vi-orig,vi",
+                    "--sub-format",
+                    "vtt",
+                    "-o",
+                    sub_out_auto,
+                    url,
+                ],
+                check=False,
+            )
+        if target_format == "m4a":
+            fmt_selector = "bestaudio[ext=m4a][abr<=140]/bestaudio[ext=m4a]/bestaudio"
+        elif target_format == "webm":
+            fmt_selector = "bestaudio[ext=webm]/bestaudio"
+        else:
+            fmt_selector = "bestaudio[ext=m4a]/bestaudio"
+        raw_template = str(media_dir / "raw.%(ext)s")
+        subprocess.run(yt_base + ["-f", fmt_selector, "-o", raw_template, url], check=True)
+        raw_files = [p for p in media_dir.glob("raw.*") if p.is_file()]
+        if not raw_files:
+            raise RuntimeError(f"yt-dlp produced no audio file for {case_id}")
+        _convert_to_target(raw_files[0], existing_target, target_format)
+
     # Optional trim only if manifest explicitly sets trim_start_sec/trim_end_sec
     if case.get("trim_start_sec") is not None or case.get("trim_end_sec") is not None:
         trimmed = media_dir / f"trimmed.{target_format}"
@@ -549,7 +636,15 @@ def download_case(case: dict[str, Any], work_dir: Path) -> dict[str, Any]:
         subprocess.run(cmd, check=True)
         trimmed.replace(existing_target)
 
+    # Safety re-encode if an MP3/M4A file exceeds MAX_FILE_BYTES
     info = ffprobe_info(existing_target)
+    if info["bytes"] >= MAX_FILE_BYTES and target_format in ("mp3", "m4a"):
+        shrunk = media_dir / f"shrunk.{target_format}"
+        codec_args = ["-ac", "1", "-ar", "44100", "-b:a", "64k"] if target_format == "mp3" else ["-ac", "1", "-c:a", "aac", "-b:a", "64k", "-movflags", "+faststart"]
+        subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-i", str(existing_target), "-vn", *codec_args, str(shrunk)], check=True)
+        shrunk.replace(existing_target)
+        info = ffprobe_info(existing_target)
+
     if info["bytes"] >= MAX_FILE_BYTES:
         raise RuntimeError(
             f"{case_id} exceeds safety byte limit ({info['bytes']} >= {MAX_FILE_BYTES})"
@@ -563,12 +658,12 @@ def download_case(case: dict[str, Any], work_dir: Path) -> dict[str, Any]:
     if group == "long" and info["duration_sec"] < 900.0:
         raise RuntimeError(f"Long case {case_id} must be >= 900s, got {info['duration_sec']}s")
 
-    sub_path, sub_type = choose_subtitle_file(media_dir, case.get("subtitle_type"))
+    sub_path, sub_type = _detect_ref_file(media_dir, case.get("subtitle_type"))
     (media_dir / "probe.json").write_text(
         json.dumps({"probe": info, "subtitle_path": str(sub_path) if sub_path else None, "subtitle_type": sub_type}, ensure_ascii=False, indent=2),
         encoding="utf-8",
     )
-    print(f"[OK] Downloaded {case_id}: {existing_target.name} | {info['duration_sec']}s | {info['bytes']}B | codec={info['codec_name']} | sub={sub_type}")
+    print(f"[OK] Ready {case_id}: {existing_target.name} | {info['duration_sec']}s | {info['bytes']}B | codec={info['codec_name']} | ref={sub_type}")
     return {"probe": info, "subtitle_path": str(sub_path) if sub_path else None, "subtitle_type": sub_type}
 
 
@@ -714,6 +809,7 @@ def validate_transcript_and_exports(out_dir: Path, duration_sec: float) -> tuple
         "models": transcript.get("models"),
         "duration_sec": round(t_dur, 3),
         "word_count": hyp_words,
+        "speech_rate_wpm": round(hyp_words / (t_dur / 60.0), 1) if t_dur > 0 else 0.0,
         "segment_count": seg_count,
         "speaker_count_detected": len([s for s in speaker_segs if s != "unknown"]),
         "speaker_labels_all": sorted(speaker_segs.keys()),
@@ -815,8 +911,8 @@ def render_run_markdown(result: dict[str, Any]) -> str:
         f"# Kết quả benchmark `{case['id']}` — `{result['provider']}`",
         "",
         f"- **Thời điểm chạy (UTC):** `{result['timestamp_utc']}`",
-        f"- **Video YouTube:** [{case['title']}]({case['url']}) (`{case['video_id']}`)",
-        f"- **Kênh:** {case.get('channel', '—')} | **Nhóm:** `{case['group']}` | **Thể loại:** {case.get('category', '—')}",
+        f"- **Nguồn:** [{case['title']}]({case.get('url', '#')}) (`{case.get('source_type', 'youtube')}`, ID `{case.get('video_id', case['id'])}`)",
+        f"- **Kênh/Show:** {case.get('channel', '—')} | **Nhóm:** `{case['group']}` | **Thể loại:** {case.get('category', '—')}",
         f"- **Định dạng upload:** `{result['media']['file_name']}` ({result['media']['bytes']:,} bytes, `{result['media']['duration_sec']}s`, codec `{result['media'].get('codec_name')}`)",
         f"- **Trạng thái:** **`{status}`**",
     ]
@@ -849,7 +945,7 @@ def render_run_markdown(result: dict[str, Any]) -> str:
             "| Chỉ số | Giá trị |",
             "| --- | --- |",
             f"| Model | `{integ.get('models')}` |",
-            f"| Số từ / số segment | {integ['word_count']:,} / {integ['segment_count']} |",
+            f"| Số từ / số segment / tốc độ nói | {integ['word_count']:,} / {integ['segment_count']} / {integ.get('speech_rate_wpm', '—')} WPM |",
             f"| Số speaker phát hiện (kỳ vọng) | **{integ['speaker_count_detected']}** ({case.get('expected_speakers', '—')}) |",
             f"| `unknown` segments / % thời lượng | {integ['unknown_segments']} / {integ['unknown_duration_pct']}% |",
             f"| Speech coverage / Max gap | {integ['speech_coverage_pct']}% / {integ['max_gap_sec']}s |",
@@ -872,7 +968,7 @@ def render_run_markdown(result: dict[str, Any]) -> str:
     if sub and not sub.get("error"):
         lines.extend([
             "",
-            f"## Đối chiếu phụ đề YouTube (`{result.get('subtitle_type', 'unknown')}`)",
+            f"## Đối chiếu bản tham chiếu (`{result.get('subtitle_type', 'unknown')}`)",
             "",
             "| Chỉ số | Giá trị |",
             "| --- | --- |",
@@ -920,7 +1016,7 @@ def run_case(case: dict[str, Any], provider: str, work_dir: Path, runs_dir: Path
     if not media_path.exists():
         download_case(case, work_dir)
     media_info = ffprobe_info(media_path)
-    sub_path, sub_type = choose_subtitle_file(media_dir, case.get("subtitle_type"))
+    sub_path, sub_type = _detect_ref_file(media_dir, case.get("subtitle_type"))
 
     base_url, api_key = get_config()
     auth_headers = {"X-API-Key": api_key}
@@ -1096,15 +1192,21 @@ def run_case(case: dict[str, Any], provider: str, work_dir: Path, runs_dir: Path
     if export_errors:
         result["error"] = "EXPORT_ERRORS: " + ", ".join(export_errors)
 
-    # 5. Compute subtitle WER/CER
+    # 5. Compute reference WER/CER (human gold text or VTT subtitle)
     if sub_path and sub_path.exists():
-        parsed = parse_vtt(sub_path)
-        asr_eval = compute_asr_metrics(parsed["text"], full_text)
-        asr_eval["subtitle_cues"] = parsed["cue_count"]
-        asr_eval["subtitle_is_rolling_auto"] = parsed["is_rolling_auto"]
-        result["subtitle_eval"] = asr_eval
+        if sub_type == "gold_human":
+            ref_text = sub_path.read_text(encoding="utf-8")
+            asr_eval = compute_asr_metrics(ref_text, full_text)
+            asr_eval["reference_kind"] = "gold_human"
+            result["subtitle_eval"] = asr_eval
+        else:
+            parsed = parse_vtt(sub_path)
+            asr_eval = compute_asr_metrics(parsed["text"], full_text)
+            asr_eval["subtitle_cues"] = parsed["cue_count"]
+            asr_eval["subtitle_is_rolling_auto"] = parsed["is_rolling_auto"]
+            result["subtitle_eval"] = asr_eval
     else:
-        result["subtitle_eval"] = {"error": "subtitle_not_available"}
+        result["subtitle_eval"] = {"error": "reference_not_available"}
 
     all_exports_ok = all(v.get("ok") for v in exports.values())
     result["status"] = "completed" if (all_exports_ok and not export_errors) else "completed_with_export_issues"
@@ -1162,6 +1264,7 @@ def summarize_runs(runs_dir: Path) -> None:
                 "unknown_pct": integ.get("unknown_duration_pct"),
                 "segments": integ.get("segment_count"),
                 "words": integ.get("word_count"),
+                "wpm": integ.get("speech_rate_wpm"),
                 "seg_avg_sec": integ.get("seg_avg_sec"),
                 "seg_max_sec": integ.get("seg_max_sec"),
                 "seg_over_20s": integ.get("seg_over_20s"),
@@ -1184,6 +1287,41 @@ def summarize_runs(runs_dir: Path) -> None:
             }
         )
     print(json.dumps(summary, ensure_ascii=False, indent=2))
+
+
+def compare_pair(case_id: str, work_dir: Path, runs_dir: Path) -> None:
+    oai_txt_path = work_dir / "outputs" / f"{case_id}-openai" / "transcript.json"
+    aai_txt_path = work_dir / "outputs" / f"{case_id}-assemblyai" / "transcript.json"
+    if not oai_txt_path.exists() or not aai_txt_path.exists():
+        raise SystemExit(f"Missing outputs for pair {case_id}")
+    oai_tr = json.loads(oai_txt_path.read_text(encoding="utf-8"))
+    aai_tr = json.loads(aai_txt_path.read_text(encoding="utf-8"))
+    oai_run = json.loads((runs_dir / f"{case_id}-openai.json").read_text(encoding="utf-8"))
+    aai_run = json.loads((runs_dir / f"{case_id}-assemblyai.json").read_text(encoding="utf-8"))
+    diff = compute_asr_metrics(oai_tr.get("text", ""), aai_tr.get("text", ""))
+    oai_proc = oai_run.get("timing", {}).get("process_sec") or 0
+    aai_proc = aai_run.get("timing", {}).get("process_sec") or 0
+    payload = {
+        "case_id": case_id,
+        "duration_sec": oai_run["media"]["duration_sec"],
+        "format": oai_run["case"].get("target_format"),
+        "openai_process_sec": oai_proc,
+        "assemblyai_process_sec": aai_proc,
+        "speedup_x": round(oai_proc / aai_proc, 2) if aai_proc > 0 else None,
+        "openai_speakers": oai_run["integrity"]["speaker_count_detected"],
+        "assemblyai_speakers": aai_run["integrity"]["speaker_count_detected"],
+        "openai_segments": oai_run["integrity"]["segment_count"],
+        "assemblyai_segments": aai_run["integrity"]["segment_count"],
+        "openai_seg_max_sec": oai_run["integrity"]["seg_max_sec"],
+        "assemblyai_seg_max_sec": aai_run["integrity"]["seg_max_sec"],
+        "cross_model_token_divergence_pct": diff.get("wer_pct"),
+        "cross_model_char_divergence_pct": diff.get("cer_pct"),
+        "openai_words": diff.get("ref_words"),
+        "assemblyai_words": diff.get("hyp_words"),
+        "length_ratio_aai_over_oai": diff.get("length_ratio"),
+        "diff_excerpts": diff.get("mismatch_excerpts"),
+    }
+    print(json.dumps(payload, ensure_ascii=False, indent=2))
 
 
 def self_test() -> None:
@@ -1245,6 +1383,11 @@ def main() -> int:
     p_sum = sub.add_parser("summarize", help="Print JSON summary of all run reports")
     p_sum.add_argument("--runs-dir", type=Path, default=DEFAULT_RUNS_DIR)
 
+    p_cmp = sub.add_parser("compare-pair", help="Compare OpenAI and AssemblyAI outputs for a case")
+    p_cmp.add_argument("--case", required=True)
+    p_cmp.add_argument("--work-dir", type=Path, default=DEFAULT_WORK_DIR)
+    p_cmp.add_argument("--runs-dir", type=Path, default=DEFAULT_RUNS_DIR)
+
     sub.add_parser("self-test", help="Smoke-test VTT parser and WER/CER metrics")
 
     args = parser.parse_args()
@@ -1253,6 +1396,9 @@ def main() -> int:
         return 0
     if args.cmd == "summarize":
         summarize_runs(args.runs_dir)
+        return 0
+    if args.cmd == "compare-pair":
+        compare_pair(args.case, args.work_dir, args.runs_dir)
         return 0
     if args.cmd == "download":
         manifest = load_manifest(args.manifest)
