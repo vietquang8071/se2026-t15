@@ -1,0 +1,398 @@
+{
+  "campaign": "audio-youtube-2026-12",
+  "created_date": "2026-12-19",
+  "language": "vi",
+  "description": "20 Vietnamese YouTube videos (5 short < 5m for GPT vs AssemblyAI comparison, 15 long 15-56m for AssemblyAI scale & defect evaluation).",
+  "cases": [
+    {
+      "id": "short-01",
+      "group": "short",
+      "video_id": "k1nv6dr-_SE",
+      "url": "https://www.youtube.com/watch?v=k1nv6dr-_SE",
+      "title": "Nên Làm Gì Khi Sếp Giao Tiếp Không Rõ Ràng Trong Công Việc? | Break Time with Thái Vân Linh",
+      "channel": "Thái Vân Linh Skills Bridge",
+      "duration_sec": 274,
+      "language": "vi",
+      "category": "workplace-advice",
+      "expected_speakers": "1 (expected)",
+      "target_format": "m4a",
+      "subtitle_type": "auto",
+      "manual_sub_langs": [],
+      "auto_sub_langs": [
+        "vi",
+        "vi-orig"
+      ]
+    },
+    {
+      "id": "short-02",
+      "group": "short",
+      "video_id": "-Q33NcugivM",
+      "url": "https://www.youtube.com/watch?v=-Q33NcugivM",
+      "title": "4 chia sẻ ngắn về nghề nghiệp tuổi sinh viên | Podcast - Ep 02",
+      "channel": "TheDOET - The Design of Everything",
+      "duration_sec": 176,
+      "language": "vi",
+      "category": "career-podcast",
+      "expected_speakers": "1-2 (expected)",
+      "target_format": "mp3",
+      "subtitle_type": "auto",
+      "manual_sub_langs": [],
+      "auto_sub_langs": [
+        "vi-orig",
+        "vi"
+      ]
+    },
+    {
+      "id": "short-03",
+      "group": "short",
+      "video_id": "XYec-SBZE0Y",
+      "url": "https://www.youtube.com/watch?v=XYec-SBZE0Y",
+      "title": "6 quy tắc chi tiêu thông minh mà người giàu cũng áp dụng| VTV24",
+      "channel": "VTV24",
+      "duration_sec": 152,
+      "language": "vi",
+      "category": "finance-analysis",
+      "expected_speakers": "1 (expected)",
+      "target_format": "webm",
+      "subtitle_type": "auto",
+      "manual_sub_langs": [],
+      "auto_sub_langs": [
+        "vi",
+        "vi-orig"
+      ]
+    },
+    {
+      "id": "short-04",
+      "group": "short",
+      "video_id": "BaW55wZD4Lk",
+      "url": "https://www.youtube.com/watch?v=BaW55wZD4Lk",
+      "title": "TALKSHOW: How To \"Start - Up\" A Movie?",
+      "channel": "MAAC Vietnam",
+      "duration_sec": 197,
+      "language": "vi",
+      "category": "startup-talkshow",
+      "expected_speakers": "2+ (expected)",
+      "target_format": "mp4",
+      "subtitle_type": "auto",
+      "manual_sub_langs": [],
+      "auto_sub_langs": [
+        "vi-orig",
+        "vi"
+      ]
+    },
+    {
+      "id": "short-05",
+      "group": "short",
+      "video_id": "7Vgc23oN-KA",
+      "url": "https://www.youtube.com/watch?v=7Vgc23oN-KA",
+      "title": "Ghi chú cuộc họp NHANH - CHUẨN với NotebookLM + ChatGPT | Combo đỉnh cho dân văn phòng!",
+      "channel": "MinhAI - AI cho Công chức và Viên chức",
+      "duration_sec": 108,
+      "language": "vi",
+      "category": "meeting-productivity",
+      "expected_speakers": "1 (expected)",
+      "target_format": "wav",
+      "subtitle_type": "auto",
+      "manual_sub_langs": [],
+      "auto_sub_langs": [
+        "vi-orig",
+        "vi"
+      ]
+    },
+    {
+      "id": "long-01",
+      "group": "long",
+      "video_id": "mDyVsqq1CCE",
+      "url": "https://www.youtube.com/watch?v=mDyVsqq1CCE",
+      "title": "Dòng chảy Tài chính #9: Khơi thông dòng vốn cho sản xuất lúa gạo | VTV24",
+      "channel": "VTV24",
+      "duration_sec": 902,
+      "language": "vi",
+      "category": "finance-analysis",
+      "expected_speakers": "2+ (expected)",
+      "target_format": "m4a",
+      "subtitle_type": "auto",
+      "manual_sub_langs": [],
+      "auto_sub_langs": [
+        "vi-orig",
+        "vi"
+      ]
+    },
+    {
+      "id": "long-02",
+      "group": "long",
+      "video_id": "DJr2hclTuLM",
+      "url": "https://www.youtube.com/watch?v=DJr2hclTuLM",
+      "title": "Tự do tài chính và 4 mức độ tiết kiệm",
+      "channel": "Hieu Nguyen",
+      "duration_sec": 930,
+      "language": "vi",
+      "category": "finance-podcast",
+      "expected_speakers": "1 (expected)",
+      "target_format": "mp3",
+      "subtitle_type": "auto",
+      "manual_sub_langs": [],
+      "auto_sub_langs": [
+        "vi-orig",
+        "vi"
+      ]
+    },
+    {
+      "id": "long-03",
+      "group": "long",
+      "video_id": "iz_zXPFT68Y",
+      "url": "https://www.youtube.com/watch?v=iz_zXPFT68Y",
+      "title": "[Tedxhanoi'] Chúng ta trong một thế giới đang thay đổi - Vũ Khoan",
+      "channel": "BizspaceTV",
+      "duration_sec": 934,
+      "language": "vi",
+      "category": "tedx-talk",
+      "expected_speakers": "1 (expected)",
+      "target_format": "webm",
+      "subtitle_type": "auto",
+      "manual_sub_langs": [],
+      "auto_sub_langs": [
+        "vi-orig",
+        "vi"
+      ]
+    },
+    {
+      "id": "long-04",
+      "group": "long",
+      "video_id": "bxzlOB9k-F4",
+      "url": "https://www.youtube.com/watch?v=bxzlOB9k-F4",
+      "title": "Tư Duy Viết Prompt Cho Người Mới Bắt Đầu (Trọn bộ + Dễ hiểu) | Làm Việc Với AI",
+      "channel": "Thái Vân Linh Skills Bridge",
+      "duration_sec": 1074,
+      "language": "vi",
+      "category": "ai-work-tutorial",
+      "expected_speakers": "1 (expected)",
+      "target_format": "mp4",
+      "subtitle_type": "manual",
+      "manual_sub_langs": [
+        "vi"
+      ],
+      "auto_sub_langs": [
+        "vi",
+        "vi-orig"
+      ]
+    },
+    {
+      "id": "long-05",
+      "group": "long",
+      "video_id": "abXVfIVrcxE",
+      "url": "https://www.youtube.com/watch?v=abXVfIVrcxE",
+      "title": "Làm tổng quan nghiên cứu (literature review) với AI | Academic 102",
+      "channel": "The Present Writer",
+      "duration_sec": 1000,
+      "language": "vi",
+      "category": "research-ai-talk",
+      "expected_speakers": "1 (expected)",
+      "target_format": "m4a",
+      "subtitle_type": "auto",
+      "manual_sub_langs": [],
+      "auto_sub_langs": [
+        "vi-orig",
+        "vi"
+      ]
+    },
+    {
+      "id": "long-06",
+      "group": "long",
+      "video_id": "VizbegUXoSE",
+      "url": "https://www.youtube.com/watch?v=VizbegUXoSE",
+      "title": "Những \"luật ngầm\" công sở không ai dạy trước khi đi làm",
+      "channel": "The Present Writer",
+      "duration_sec": 1508,
+      "language": "vi",
+      "category": "workplace-analysis",
+      "expected_speakers": "1 (expected)",
+      "target_format": "m4a",
+      "subtitle_type": "auto",
+      "manual_sub_langs": [],
+      "auto_sub_langs": [
+        "vi-orig",
+        "vi"
+      ]
+    },
+    {
+      "id": "long-07",
+      "group": "long",
+      "video_id": "vC2Q4lo0df0",
+      "url": "https://www.youtube.com/watch?v=vC2Q4lo0df0",
+      "title": "4 Tuyệt Kỹ ĐỐI NHÂN XỬ THẾ",
+      "channel": "Tri Kỷ Cảm Xúc ",
+      "duration_sec": 1571,
+      "language": "vi",
+      "category": "communication-podcast",
+      "expected_speakers": "1 (expected)",
+      "target_format": "mp3",
+      "subtitle_type": "manual",
+      "manual_sub_langs": [
+        "vi"
+      ],
+      "auto_sub_langs": [
+        "vi",
+        "vi-orig"
+      ]
+    },
+    {
+      "id": "long-08",
+      "group": "long",
+      "video_id": "Yg_qsDPOIqo",
+      "url": "https://www.youtube.com/watch?v=Yg_qsDPOIqo",
+      "title": "Những bài học không có trên bục giảng | #HaveASip Highlight",
+      "channel": "Vietcetera",
+      "duration_sec": 1700,
+      "language": "vi",
+      "category": "multi-speaker-podcast",
+      "expected_speakers": "2+ (expected)",
+      "target_format": "webm",
+      "subtitle_type": "auto",
+      "manual_sub_langs": [],
+      "auto_sub_langs": [
+        "vi-orig",
+        "vi"
+      ]
+    },
+    {
+      "id": "long-09",
+      "group": "long",
+      "video_id": "w6mlDFCXg98",
+      "url": "https://www.youtube.com/watch?v=w6mlDFCXg98",
+      "title": "CEO Hà Lan dành 5 năm tập nói Tiếng Việt để có thể hỗ trợ người nông dân",
+      "channel": "Vietnam Innovators Digest",
+      "duration_sec": 2168,
+      "language": "vi",
+      "category": "ceo-interview-podcast",
+      "expected_speakers": "2+ (expected)",
+      "target_format": "m4a",
+      "subtitle_type": "manual",
+      "manual_sub_langs": [
+        "vi"
+      ],
+      "auto_sub_langs": [
+        "vi",
+        "vi-orig"
+      ]
+    },
+    {
+      "id": "long-10",
+      "group": "long",
+      "video_id": "Veo13H-xygs",
+      "url": "https://www.youtube.com/watch?v=Veo13H-xygs",
+      "title": "VN Marketing 08 Highlights: Những góc nhìn đa chiều về Marketing",
+      "channel": "VIETSUCCESS",
+      "duration_sec": 2260,
+      "language": "vi",
+      "category": "marketing-panel",
+      "expected_speakers": "2+ (expected)",
+      "target_format": "mp3",
+      "subtitle_type": "manual",
+      "manual_sub_langs": [
+        "vi"
+      ],
+      "auto_sub_langs": [
+        "vi",
+        "vi-orig"
+      ]
+    },
+    {
+      "id": "long-11",
+      "group": "long",
+      "video_id": "t_cCYXfBmLc",
+      "url": "https://www.youtube.com/watch?v=t_cCYXfBmLc",
+      "title": "Làm sao để ngừng lười biếng và kỷ luật hơn?",
+      "channel": "Sunhuyn",
+      "duration_sec": 2601,
+      "language": "vi",
+      "category": "productivity-podcast",
+      "expected_speakers": "1 (expected)",
+      "target_format": "m4a",
+      "subtitle_type": "auto",
+      "manual_sub_langs": [],
+      "auto_sub_langs": [
+        "vi-orig",
+        "vi"
+      ]
+    },
+    {
+      "id": "long-12",
+      "group": "long",
+      "video_id": "OdFx-CWkNXo",
+      "url": "https://www.youtube.com/watch?v=OdFx-CWkNXo",
+      "title": "Khối ngoại rút vốn nhưng thị trường Việt Nam vẫn vững | Dominic Scriven | EP 121",
+      "channel": "Vietnam Innovators Digest",
+      "duration_sec": 2725,
+      "language": "vi",
+      "category": "market-interview",
+      "expected_speakers": "2+ (expected)",
+      "target_format": "webm",
+      "subtitle_type": "auto",
+      "manual_sub_langs": [],
+      "auto_sub_langs": [
+        "vi-orig",
+        "vi"
+      ]
+    },
+    {
+      "id": "long-13",
+      "group": "long",
+      "video_id": "XeqSMgImfQ4",
+      "url": "https://www.youtube.com/watch?v=XeqSMgImfQ4",
+      "title": "SS5E2: Money 101: Tài chính cá nhân cơ bản",
+      "channel": "The Present Writer Podcast",
+      "duration_sec": 2745,
+      "language": "vi",
+      "category": "finance-podcast-long",
+      "expected_speakers": "1 (expected)",
+      "target_format": "mp3",
+      "subtitle_type": "auto",
+      "manual_sub_langs": [],
+      "auto_sub_langs": [
+        "vi-orig",
+        "vi"
+      ]
+    },
+    {
+      "id": "long-14",
+      "group": "long",
+      "video_id": "nuTh04ZCWiQ",
+      "url": "https://www.youtube.com/watch?v=nuTh04ZCWiQ",
+      "title": "Tự do tài chính #27: CÓ KHÔNG GIỮ, MẤT ĐỪNG BUỒN! | VTV24",
+      "channel": "VTV24",
+      "duration_sec": 3153,
+      "language": "vi",
+      "category": "finance-talkshow",
+      "expected_speakers": "2+ (expected)",
+      "target_format": "m4a",
+      "subtitle_type": "auto",
+      "manual_sub_langs": [],
+      "auto_sub_langs": [
+        "vi-orig",
+        "vi"
+      ]
+    },
+    {
+      "id": "long-15",
+      "group": "long",
+      "video_id": "6DbOLjMXuw0",
+      "url": "https://www.youtube.com/watch?v=6DbOLjMXuw0",
+      "title": "Nguyễn Thị Minh Giang - Mekong Capital | Quản trị nhân sự dựa trên \"bản thể học\" | TQKS EP 28",
+      "channel": "VIETSUCCESS",
+      "duration_sec": 3327,
+      "language": "vi",
+      "category": "hr-leadership-interview",
+      "expected_speakers": "2+ (expected)",
+      "target_format": "m4a",
+      "subtitle_type": "manual",
+      "manual_sub_langs": [
+        "vi"
+      ],
+      "auto_sub_langs": [
+        "vi",
+        "vi-orig"
+      ]
+    }
+  ]
+}
