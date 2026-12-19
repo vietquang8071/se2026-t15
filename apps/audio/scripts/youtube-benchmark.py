@@ -696,16 +696,16 @@ def http_bytes(url: str, headers: dict[str, str], timeout: int = 120) -> tuple[i
         return exc.code, exc.read(), time.monotonic() - t0
 
 
-def upload_multipart(url: str, api_key: str, file_path: Path, retention_days: int = 30) -> tuple[int, dict[str, Any], float]:
+def upload_multipart(url: str, api_key: str, file_path: Path, retention_days: int = 30) -> tuple[int, dict[str, Any], float, str]:
     boundary = f"----ytbench{int(time.time() * 1000)}"
     ext_mime = {
         ".wav": "audio/wav",
         ".mp3": "audio/mpeg",
         ".m4a": "audio/mp4",
         ".mp4": "video/mp4",
-        ".webm": "audio/webm",
     }
-    mime = ext_mime.get(file_path.suffix.lower()) or mimetypes.guess_type(file_path.name)[0] or "application/octet-stream"
+    # Deliberately keep Python/OS default MIME for .webm ("video/webm") to verify alias support.
+    mime = mimetypes.guess_type(file_path.name)[0] or ext_mime.get(file_path.suffix.lower()) or "application/octet-stream"
     file_bytes = file_path.read_bytes()
     parts = [
         f"--{boundary}\r\n"
@@ -732,14 +732,14 @@ def upload_multipart(url: str, api_key: str, file_path: Path, retention_days: in
     try:
         with urllib.request.urlopen(req, timeout=180) as resp:
             raw = resp.read()
-            return resp.status, json.loads(raw.decode("utf-8")), time.monotonic() - t0
+            return resp.status, json.loads(raw.decode("utf-8")), time.monotonic() - t0, mime
     except urllib.error.HTTPError as exc:
         raw = exc.read()
         try:
             payload = json.loads(raw.decode("utf-8"))
         except Exception:
             payload = {"raw_status": exc.code, "message": raw.decode("utf-8", errors="replace")[:300]}
-        return exc.code, payload, time.monotonic() - t0
+        return exc.code, payload, time.monotonic() - t0, mime
 
 
 def validate_transcript_and_exports(out_dir: Path, duration_sec: float) -> tuple[dict[str, Any], dict[str, Any], str]:
@@ -920,7 +920,8 @@ def render_run_markdown(result: dict[str, Any]) -> str:
         f"- **Thời điểm chạy (UTC):** `{result['timestamp_utc']}`",
         f"- **Nguồn:** [{case['title']}]({case.get('url', '#')}) (`{case.get('source_type', 'youtube')}`, ID `{case.get('video_id', case['id'])}`)",
         f"- **Kênh/Show:** {case.get('channel', '—')} | **Nhóm:** `{case['group']}` | **Thể loại:** {case.get('category', '—')}",
-        f"- **Định dạng upload:** `{result['media']['file_name']}` ({result['media']['bytes']:,} bytes, `{result['media']['duration_sec']}s`, codec `{result['media'].get('codec_name')}`)",
+        f"- **Định dạng upload:** `{result['media']['file_name']}` ({result['media']['bytes']:,} bytes, `{result['media']['duration_sec']}s`, codec `{result['media'].get('codec_name')}`)"
+        + (f" | MIME gửi: `{result.get('uploaded_mime')}` → chuẩn hóa: `{result.get('normalized_mime_type', '—')}`" if result.get('uploaded_mime') else ""),
         f"- **Trạng thái:** **`{status}`**",
     ]
     if result.get("error"):
@@ -1066,9 +1067,11 @@ def run_case(case: dict[str, Any], provider: str, work_dir: Path, runs_dir: Path
     t_e2e_start = time.monotonic()
 
     # 1. Upload
-    up_status, uploaded, upload_sec = upload_multipart(
+    up_status, uploaded, upload_sec, uploaded_mime = upload_multipart(
         f"{base_url}/api/audio", api_key, media_path, retention_days=30
     )
+    result["uploaded_mime"] = uploaded_mime
+    result["upload_http_status"] = up_status
     result["timing"]["upload_sec"] = round(upload_sec, 3)
     if up_status not in (200, 201):
         result["error"] = f"UPLOAD_HTTP_{up_status}: {uploaded.get('code') or uploaded.get('error') or uploaded.get('message')}"
@@ -1080,6 +1083,7 @@ def run_case(case: dict[str, Any], provider: str, work_dir: Path, runs_dir: Path
 
     audio_id = uploaded["audio_id"]
     result["audio_id"] = audio_id
+    result["normalized_mime_type"] = uploaded.get("source", {}).get("mime_type")
 
     # 2. Start process job
     proc_status, started, _ = http_json(
