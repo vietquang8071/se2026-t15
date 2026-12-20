@@ -56,6 +56,7 @@ model MeetingAudio {
   meetingId     String    @id
   meeting       Meeting   @relation(fields: [meetingId], references: [id], onDelete: Cascade)
   audioId       String?   @unique
+  uploadId      String?   @unique
   retentionDays Int
   expiresAt     DateTime?
   createdAt     DateTime  @default(now())

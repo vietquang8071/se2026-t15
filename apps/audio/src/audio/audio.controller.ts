@@ -93,6 +93,14 @@ export class AudioController {
 
   @Post()
   async upload(@Req() request: Request, @Res() response: Response) {
+    const uploadId = request.get("X-Audio-Upload-Id");
+    if (
+      uploadId !== undefined &&
+      !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(
+        uploadId,
+      )
+    )
+      throw new AudioServiceError("INVALID_UPLOAD_ID", 400);
     if (this.audio.uploads >= 2)
       throw new AudioServiceError("UPLOAD_BUSY", 429, 2);
     this.audio.uploads++;
@@ -144,6 +152,7 @@ export class AudioController {
         request.file,
         request.body?.retention_days,
         uploadAbort.signal,
+        uploadId,
       );
       response.status(201).json(result);
     } finally {

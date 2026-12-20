@@ -883,3 +883,47 @@ test("round 2 committed upload stays provisional until its lifetime is verified"
   expect(posts).toBe(1);
   expect((await stats({ file })).assets).toBe(1);
 });
+
+test("upload integration rejection asks for support without offering a retry", async ({
+  page,
+}) => {
+  const id = await openMeeting(page);
+  await selectMedia(page, "wav", "invalid-multipart.wav");
+  const rejected = page.waitForResponse(
+    (response) =>
+      response.url().endsWith(`/api/meetings/${id}/audio`) &&
+      response.request().method() === "POST",
+  );
+  const submit = page.getByRole("button", { name: "Tải lên", exact: true });
+  await submit.click();
+  expect((await rejected).status()).toBe(502);
+  await expect(
+    page.getByText("Không thể gửi bản ghi. Liên hệ bộ phận hỗ trợ."),
+  ).toBeVisible();
+  await expect(submit).toBeDisabled();
+  await expect(
+    page.getByRole("button", { name: "Kiểm tra tệp đính kèm" }),
+  ).toHaveCount(0);
+  expect(
+    (await (await page.request.get(`/api/meetings/${id}/audio`)).json()).status,
+  ).toBe("absent");
+});
+
+test("missing upstream job stops polling and hides processing mutations", async ({
+  page,
+}) => {
+  await openMeeting(page);
+  await upload(page, "wav", "missing-job.wav");
+  await page.getByRole("button", { name: "Bắt đầu xử lý" }).click();
+  await expect(
+    page.getByText("Không tìm thấy lượt xử lý. Liên hệ bộ phận hỗ trợ."),
+  ).toBeVisible();
+  for (const name of [
+    "Bắt đầu xử lý",
+    "Thử phiên âm lại",
+    "Kiểm tra lại tiến độ",
+    "Khôi phục yêu cầu xử lý",
+  ]) {
+    await expect(page.getByRole("button", { name })).toHaveCount(0);
+  }
+});

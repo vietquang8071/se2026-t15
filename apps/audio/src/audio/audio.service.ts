@@ -5,7 +5,7 @@ import {
   OnModuleInit,
 } from "@nestjs/common";
 import { randomUUID } from "node:crypto";
-import { mkdir, readdir, rename, rm } from "node:fs/promises";
+import { mkdir, open, readdir, rename, rm } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import pg from "pg";
@@ -14,10 +14,7 @@ import { PrismaService } from "../prisma.service.js";
 import { inspectAudio } from "./audio-inspection.js";
 import type { AudioMetadata } from "./audio-inspection.js";
 import { AudioServiceError, positiveNumber } from "./audio-types.js";
-import type {
-  AudioTranscript,
-  TranscriptionOptions,
-} from "./audio-types.js";
+import type { AudioTranscript, TranscriptionOptions } from "./audio-types.js";
 import { prepareAudio } from "./audio-media.js";
 import { activeSttProvider } from "./audio-provider.js";
 import type { SpeechDiarizationProvider } from "./audio-provider.js";
@@ -175,7 +172,21 @@ export class AudioService implements OnModuleInit, OnModuleDestroy {
           select: { id: true },
         }))
       )
-        await rm(join(this.root, id), { recursive: true, force: true });
+        await this.db.$transaction(
+          async (tx) => {
+            // Wait for any unresolved insert to commit or roll back before unlinking its source.
+            await tx.$executeRaw`LOCK TABLE "AudioAsset" IN SHARE MODE`;
+            if (
+              !(await tx.audioAsset.findUnique({
+                where: { id },
+                select: { id: true },
+              }))
+            ) {
+              await rm(join(this.root, id), { recursive: true, force: true });
+            }
+          },
+          { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted },
+        );
     }
   }
 
@@ -210,6 +221,7 @@ export class AudioService implements OnModuleInit, OnModuleDestroy {
     file: Express.Multer.File,
     retention: unknown,
     signal?: AbortSignal,
+    id: string = randomUUID(),
   ) {
     const startedAt = Date.now();
     try {
@@ -228,38 +240,48 @@ export class AudioService implements OnModuleInit, OnModuleDestroy {
           signal,
         },
       );
-      const id = randomUUID();
       const directory = join(this.root, id);
       await mkdir(directory);
+      let commitPossible = false;
       try {
-        await rename(file.path, join(directory, "source"));
-        const createdAt = new Date();
-        const asset = await this.db.audioAsset.create({
-          data: {
-            id,
-            originalName: file.originalname.slice(0, 255),
-            sourceKey: `${id}/source`,
-            metadata: json(metadata),
-            retentionDays: Number(retention),
-            createdAt,
-            expiresAt: new Date(
-              createdAt.getTime() + Number(retention) * 86400_000,
-            ),
-          },
+        await this.db.$transaction(async (tx) => {
+          const createdAt = new Date();
+          await tx.audioAsset.create({
+            data: {
+              id,
+              originalName: file.originalname.slice(0, 255),
+              sourceKey: `${id}/source`,
+              metadata: json(metadata),
+              retentionDays: Number(retention),
+              createdAt,
+              expiresAt: new Date(
+                createdAt.getTime() + Number(retention) * 86400_000,
+              ),
+            },
+          });
+          await rename(file.path, join(directory, "source"));
+          // Prisma requests COMMIT only after this callback returns successfully.
+          commitPossible = true;
         });
-        this.logEvent("log", "audio_uploaded", {
-          audio_id: id,
-          format: metadata.format,
-          size_bytes: metadata.size_bytes,
-          duration_sec: metadata.duration_sec,
-          retention_days: Number(retention),
-          duration_ms: Date.now() - startedAt,
-        });
-        return this.publicMetadata(asset.id);
       } catch (error) {
-        await rm(directory, { recursive: true, force: true });
+        if (commitPossible) {
+          this.logEvent("warn", "audio_upload_commit_unknown", {
+            audio_id: id,
+          });
+        } else {
+          await rm(directory, { recursive: true, force: true });
+        }
         throw error;
       }
+      this.logEvent("log", "audio_uploaded", {
+        audio_id: id,
+        format: metadata.format,
+        size_bytes: metadata.size_bytes,
+        duration_sec: metadata.duration_sec,
+        retention_days: Number(retention),
+        duration_ms: Date.now() - startedAt,
+      });
+      return this.publicMetadata(id);
     } finally {
       await rm(file.path, { force: true });
     }
@@ -267,6 +289,25 @@ export class AudioService implements OnModuleInit, OnModuleDestroy {
 
   async publicMetadata(id: string) {
     const asset = await this.get(id);
+    const expectedSize = (asset.metadata as unknown as AudioMetadata | null)
+      ?.size_bytes;
+    try {
+      const source = await open(join(this.root, asset.sourceKey), "r");
+      try {
+        const info = await source.stat();
+        if (
+          !info.isFile() ||
+          info.size <= 0 ||
+          (typeof expectedSize === "number" && info.size !== expectedSize)
+        ) {
+          throw new AudioServiceError("MEDIA_NOT_FOUND", 404);
+        }
+      } finally {
+        await source.close();
+      }
+    } catch {
+      throw new AudioServiceError("MEDIA_NOT_FOUND", 404);
+    }
     const job = await this.db.audioJob.findUnique({ where: { audioId: id } });
     return {
       audio_id: id,

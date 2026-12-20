@@ -445,6 +445,12 @@ test(
       assert.equal((await request("POST")).status, 202);
       assert.equal(dispatches, count + 1);
     }
+    accessFailure = {
+      path: `/api/audio/jobs/${upstreamId}`,
+      status: 404,
+      code: "JOB_NOT_FOUND",
+    };
+    await expectError(await request(), 502, "AUDIO_JOB_NOT_FOUND");
     // The App expiration is still in the future while Audio rejects access.
     for (const [status, code] of [
       [410, "AUDIO_EXPIRED"],

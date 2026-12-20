@@ -16,24 +16,18 @@ The Audio Service still inspects the container, codec and
 duration. The App removes the staging directory before finishing the request.
 
 The `MeetingAudio` row reserves the meeting before the App calls Audio.
-Its primary key prevents a second concurrent upload. A successful upload
-fills in the unique upstream ID and expiration. When App persistence
-fails after Audio returns a valid ID, the App checks for a committed row
-before attempting to delete the upstream asset.
+Its primary key prevents a second concurrent upload. App persists a unique
+upload UUID before dispatch and sends it in `X-Audio-Upload-Id`. Audio
+creates the asset under that ID. App attaches the ID and expiration from a
+matching 201. An owner-authorized attachment read can also attach the asset
+from matching Audio metadata. The write is conditional on the same reservation
+still being unresolved.
 
-A confirmed pre-creation rejection releases the reservation. This includes
-Audio's `UPLOAD_BUSY`, `INVALID_MULTIPART`, validated multipart and media errors, and explicit
-inspection timeouts or missing tools. App returns `503 SERVICE_UNAVAILABLE`
-for busy Audio and forwards a valid `Retry-After` as seconds. A confirmed
-pre-creation 503 adds `upload_rejected: true` after releasing any reservation
-made by that request. An ambiguous 503 leaves that field absent. Upstream
-`503 PROVIDER_KEY_MISSING` / `OPENAI_KEY_MISSING` errors map to `503 SERVICE_UNAVAILABLE`
-without leaking internal credential names. A crash
-or lost response can leave a reservation with no upstream ID.
-An ambiguous upload is never replayed automatically. An operator must
-check the internal Audio inventory before clearing an unresolved
-reservation. Unattached upstream media is subject to its original
-retention. A failed compensation also retains the reservation.
+A confirmed pre-creation rejection releases the reservation. Busy Audio still
+maps to App 503 with the existing `Retry-After` and `upload_rejected` behavior.
+A transport failure, missing metadata, or malformed response provides no proof
+of rejection. App retains the reservation. The attachment read sends no
+upload or deletion request. See the [operator runbook](app-audio-reconciliation-followup.md#operator-recovery).
 
 Apply the App migrations and use the isolated test database setup in
 the [repository README](../README.md#run-app-api-http-integration-tests).
@@ -240,3 +234,15 @@ The offline `pnpm --filter @meeting-minutes/audio test:app-integration`
 rerun reported 1 passed, zero failed and zero skipped. Local
 `actionlint .github/workflows/ci.yml` passed and the workflow stayed
 unchanged.
+
+### App error classification
+
+| Audio response | App response | Client action |
+| --- | --- | --- |
+| 400 `INVALID_MULTIPART` | 502 `AUDIO_UPLOAD_REQUEST_INVALID` with `upload_rejected: true` | Upload reservation is released. Report the integration error to support. |
+| 404 `JOB_NOT_FOUND` on job lookup | 502 `AUDIO_JOB_NOT_FOUND` | Stop automatic polling and processing mutations. Support checks the Audio job referenced by App. |
+| Network failure or unclassified 5xx | 503 `SERVICE_UNAVAILABLE` | Read retries remain bounded. Upload stays reserved if its outcome is unknown. |
+
+Local App 404 `JOB_NOT_FOUND` still means processing has never started.
+Existing busy, conflict and expiry semantics remain in effect. App emits its
+own messages and does not forward the upstream error body.

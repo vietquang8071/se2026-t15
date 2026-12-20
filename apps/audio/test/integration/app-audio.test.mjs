@@ -4,7 +4,7 @@ import { execFile, spawn } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import { once } from "node:events";
 import { openAsBlob } from "node:fs";
-import { mkdtemp, readFile, readdir, rm } from "node:fs/promises";
+import { mkdtemp, readFile, readdir, rename, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -112,6 +112,26 @@ test(
         segments: [{ speaker: "A", text: "Xin chào", start: 0.05, end: 0.4 }],
       };
     };
+    let dropUploadResponse = false;
+    let audioUploadPosts = 0;
+    let droppedAudioId;
+    audioApp.use((req, res, next) => {
+      if (req.method === "POST" && req.path === "/api/audio") {
+        audioUploadPosts++;
+        if (dropUploadResponse) {
+          const send = res.json.bind(res);
+          res.json = (payload) => {
+            if (res.statusCode !== 201) return send(payload);
+            dropUploadResponse = false;
+            droppedAudioId = payload.audio_id;
+            // The real controller only serializes its 201 after upload commits.
+            res.destroy();
+            return res;
+          };
+        }
+      }
+      next();
+    });
     await audioApp.listen(0, "127.0.0.1");
     await startApi({
       APP_AUDIO_ORIGIN: await audioApp.getUrl(),
@@ -513,6 +533,106 @@ test(
     const survivingMeeting = await fetch(mp4Meeting, { headers });
     assert.equal(survivingMeeting.status, 200);
     assert.equal((await survivingMeeting.json()).id, mp4MeetingId);
+
+    await t.test(
+      "reconciles one real Audio commit after the 201 is lost",
+      async () => {
+        const createdRecovery = await fetch(`${webOrigin}/api/meetings`, {
+          method: "POST",
+          headers: { ...json, Cookie: owner },
+          body: JSON.stringify({
+            title: "Lost Audio response",
+            anchor_date: "2026-12-11",
+          }),
+        });
+        assert.equal(createdRecovery.status, 201);
+        const { id: recoveryId } = await createdRecovery.json();
+        const endpoint = `${webOrigin}/api/meetings/${recoveryId}`;
+        const uploadAgain = () =>
+          fetch(`${endpoint}/audio`, { method: "POST", headers, body });
+        const attachment = () => fetch(`${endpoint}/audio`, { headers });
+        const countBefore = await audio.db.audioAsset.count();
+        const postsBefore = audioUploadPosts;
+
+        dropUploadResponse = true;
+        const lost = await uploadAgain();
+        assert.equal(lost.status, 503);
+        const error = await lost.json();
+        assert.equal(error.code, "SERVICE_UNAVAILABLE");
+        assert.equal(error.upload_rejected, undefined);
+        const reserved = await db.meetingAudio.findUniqueOrThrow({
+          where: { meetingId: recoveryId },
+        });
+        assert.equal(reserved.audioId, null);
+        assert.equal(reserved.expiresAt, null);
+        assert.equal(droppedAudioId, reserved.uploadId);
+        assert.equal(await audio.db.audioAsset.count(), countBefore + 1);
+        const asset = await audio.db.audioAsset.findUniqueOrThrow({
+          where: { id: reserved.uploadId },
+        });
+        const blocked = await uploadAgain();
+        assert.equal(blocked.status, 409);
+        assert.equal((await blocked.json()).code, "AUDIO_ALREADY_ATTACHED");
+
+        const denied = await fetch(`${endpoint}/audio`, {
+          headers: { Cookie: other },
+        });
+        assert.equal(denied.status, 404);
+        await denied.body.cancel();
+        const source = join(storage, asset.sourceKey);
+        const aside = join(storage, asset.id, "source-away");
+        await rename(source, aside);
+        try {
+          const unavailable = await attachment();
+          assert.equal(unavailable.status, 200);
+          assert.deepEqual(await unavailable.json(), { status: "reserved" });
+          assert.equal(
+            (
+              await db.meetingAudio.findUniqueOrThrow({
+                where: { meetingId: recoveryId },
+              })
+            ).audioId,
+            null,
+          );
+        } finally {
+          await rename(aside, source);
+        }
+
+        for (const response of await Promise.all([
+          attachment(),
+          attachment(),
+        ])) {
+          assert.equal(response.status, 200);
+          const observed = await response.json();
+          assert.equal(observed.status, "attached");
+          assert.equal(observed.expires_at, asset.expiresAt.toISOString());
+        }
+        assert.equal((await (await attachment()).json()).status, "attached");
+        const attached = await db.meetingAudio.findUniqueOrThrow({
+          where: { meetingId: recoveryId },
+        });
+        assert.equal(attached.audioId, asset.id);
+        const media = await fetch(`${endpoint}/media`, {
+          headers: { ...headers, Range: "bytes=0-1023" },
+        });
+        assert.equal(media.status, 206);
+        assert.equal(media.headers.get("Content-Type"), "audio/wav");
+        assert.equal(
+          media.headers.get("Content-Range"),
+          `bytes 0-1023/${original.length}`,
+        );
+        assert.deepEqual(
+          Buffer.from(await media.arrayBuffer()),
+          original.subarray(0, 1024),
+        );
+        const repeated = await uploadAgain();
+        assert.equal(repeated.status, 409);
+        assert.equal((await repeated.json()).code, "AUDIO_ALREADY_ATTACHED");
+        assert.equal(audioUploadPosts, postsBefore + 1);
+        assert.equal(await audio.db.audioAsset.count(), countBefore + 1);
+        assert.equal(providerCalls, 2);
+      },
+    );
 
     assert.deepEqual(await readdir(audio.incoming), []);
   },

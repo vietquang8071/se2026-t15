@@ -1,10 +1,18 @@
 import "reflect-metadata";
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
-import { mkdtemp, readFile, readdir, rm, access } from "node:fs/promises";
+import {
+  mkdir,
+  mkdtemp,
+  readFile,
+  readdir,
+  rm,
+  access,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { randomBytes } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
 import pg from "pg";
 import { NestFactory } from "@nestjs/core";
@@ -82,12 +90,144 @@ async function upload(
   path = fixtures.wav,
   filename = "meeting.wav",
   retention = "30",
+  uploadId,
 ) {
   const form = new FormData();
   form.set("file", new Blob([await readFile(path)]), filename);
   if (retention !== undefined) form.set("retention_days", retention);
-  return request("/api/audio", { method: "POST", body: form });
+  return request("/api/audio", {
+    method: "POST",
+    body: form,
+    headers: uploadId ? { "X-Audio-Upload-Id": uploadId } : undefined,
+  });
 }
+test("caller-provided upload identity is validated and cannot replace a source", async () => {
+  const invalid = await upload(fixtures.wav, "identity.wav", "30", "invalid");
+  assert.equal(invalid.status, 400);
+  assert.equal((await invalid.json()).error.code, "INVALID_UPLOAD_ID");
+
+  const id = randomUUID();
+  const initial = await upload(fixtures.wav, "identity.wav", "30", id);
+  assert.equal(initial.status, 201);
+  assert.equal((await initial.json()).audio_id, id);
+  const duplicate = await upload(fixtures.wav, "different.wav", "60", id);
+  assert.equal(duplicate.status, 500);
+  const metadata = await request(`/api/audio/${id}`);
+  assert.equal(metadata.status, 200);
+  assert.equal((await metadata.json()).retention_days, 30);
+  assert.equal((await request(`/api/audio/${id}/media`)).status, 200);
+  assert.equal(
+    (await request(`/api/audio/${id}`, { method: "DELETE" })).status,
+    204,
+  );
+});
+
+test("upload preserves the source when PostgreSQL commits but acknowledgement is lost", async (t) => {
+  const id = randomUUID();
+  const db = service.db;
+  const fault = new Proxy(
+    {},
+    {
+      get(_target, property) {
+        if (property === "$transaction") {
+          return async (...args) => {
+            await db.$transaction(...args);
+            throw new Error("synthetic lost database acknowledgement");
+          };
+        }
+        return db[property];
+      },
+    },
+  );
+  const injected = t.mock.getter(service, "db", () => fault);
+  assert.equal((await upload(fixtures.wav, "lost.wav", "30", id)).status, 500);
+  injected.mock.restore();
+  assert.equal(await db.audioAsset.count({ where: { id } }), 1);
+  assert.deepEqual(
+    await readFile(join(service.root, id, "source")),
+    await readFile(fixtures.wav),
+  );
+  assert.equal((await request(`/api/audio/${id}`)).status, 200);
+  const media = await request(`/api/audio/${id}/media`);
+  assert.equal(media.status, 200);
+  await media.arrayBuffer();
+  assert.equal(
+    (await request(`/api/audio/${id}`, { method: "DELETE" })).status,
+    204,
+  );
+});
+
+test("upload cleans up when the database rejects the insert before commit", async () => {
+  const id = randomUUID();
+  const db = service.db;
+  await db.$executeRaw`ALTER TABLE "AudioAsset" ADD CONSTRAINT upload_fixture_rejected CHECK ("originalName" <> 'rejected.wav')`;
+  try {
+    assert.equal(
+      (await upload(fixtures.wav, "rejected.wav", "30", id)).status,
+      500,
+    );
+    assert.equal(await db.audioAsset.count({ where: { id } }), 0);
+    assert.deepEqual(await readdir(service.incoming), []);
+    await assert.rejects(access(join(service.root, id)), { code: "ENOENT" });
+  } finally {
+    await db.$executeRaw`ALTER TABLE "AudioAsset" DROP CONSTRAINT upload_fixture_rejected`;
+  }
+});
+
+test("startup waits for unresolved inserts before sweeping upload sources", async () => {
+  const id = randomUUID();
+  const orphan = randomUUID();
+  const committedPath = join(service.root, id, "source");
+  const orphanDirectory = join(service.root, orphan);
+  await app.close();
+  await mkdir(join(service.root, id));
+  await mkdir(orphanDirectory);
+  const wav = await readFile(fixtures.wav);
+  await writeFile(committedPath, wav);
+  await writeFile(join(orphanDirectory, "source"), wav);
+  const writer = new pg.Client({
+    connectionString: process.env.AUDIO_DATABASE_URL,
+  });
+  await writer.connect();
+  let starting;
+  try {
+    await writer.query("BEGIN");
+    await writer.query(
+      `INSERT INTO "AudioAsset" ("id", "originalName", "sourceKey", "metadata", "retentionDays", "expiresAt")
+       VALUES ($1, 'pending.wav', $2, $3, 30, NOW() + INTERVAL '30 days')`,
+      [id, `${id}/source`, { size_bytes: wav.length, mime_type: "audio/wav" }],
+    );
+    starting = start();
+    // Observe the actual PostgreSQL lock wait before committing the insert.
+    let waiting = false;
+    for (let attempt = 0; attempt < 100; attempt++) {
+      const { rowCount } = await admin.query(
+        `SELECT 1 FROM pg_stat_activity
+         WHERE datname = $1 AND wait_event_type = 'Lock'
+           AND query LIKE '%LOCK TABLE "AudioAsset" IN SHARE MODE%'`,
+        [database],
+      );
+      if (rowCount) {
+        waiting = true;
+        break;
+      }
+      await delay(25);
+    }
+    assert.ok(waiting, "startup orphan sweep must wait for the pending insert");
+    await writer.query("COMMIT");
+  } finally {
+    await writer.end();
+    await starting;
+  }
+  assert.deepEqual(await readFile(committedPath), wav);
+  await assert.rejects(access(orphanDirectory), { code: "ENOENT" });
+  assert.equal((await request(`/api/audio/${id}`)).status, 200);
+  assert.equal(
+    (await request(`/api/audio/${id}`, { method: "DELETE" })).status,
+    204,
+  );
+});
+
 async function poll(id) {
   for (let i = 0; i < 100; i++) {
     const result = await (await request(`/api/audio/jobs/${id}`)).json();
@@ -808,7 +948,10 @@ test("bounded worker pool runs two jobs concurrently and DELETE cancels only the
     await Promise.race([
       bothStarted,
       new Promise((_, reject) =>
-        setTimeout(() => reject(new Error("jobs did not run concurrently")), 10_000),
+        setTimeout(
+          () => reject(new Error("jobs did not run concurrently")),
+          10_000,
+        ),
       ),
     ]);
     assert.equal(maxInFlight, 2);

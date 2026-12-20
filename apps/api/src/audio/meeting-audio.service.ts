@@ -1,4 +1,5 @@
 import { Injectable, Logger } from "@nestjs/common";
+import { randomUUID } from "node:crypto";
 import type { Request } from "express";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -27,10 +28,23 @@ export class MeetingAudioService {
 
   async attachment(ownerId: string, meetingId: string) {
     await this.meetings.detail(ownerId, meetingId);
-    const asset = await this.prisma.client.meetingAudio.findUnique({
-      where: { meetingId },
-      select: { audioId: true, expiresAt: true, retentionDays: true },
-    });
+    const table = this.prisma.client.meetingAudio;
+    let asset = await table.findUnique({ where: { meetingId } });
+    if (asset?.uploadId && !asset.audioId) {
+      const remote = await this.audio
+        .findUploadedAsset(asset.uploadId, asset.retentionDays)
+        .catch((error: unknown) => {
+          if (!(error instanceof AppError)) throw error;
+          return null;
+        });
+      if (remote) {
+        await table.updateMany({
+          where: { meetingId, uploadId: asset.uploadId, audioId: null },
+          data: remote,
+        });
+        asset = await table.findUnique({ where: { meetingId } });
+      }
+    }
     if (!asset) return { status: "absent" as const };
     if (!asset.audioId || !asset.expiresAt)
       return { status: "reserved" as const };
@@ -78,8 +92,9 @@ export class MeetingAudioService {
       const path = join(directory, "upload");
       const file = await receiveUpload(request, path, signal);
       signal.throwIfAborted();
+      const uploadId = randomUUID();
       const { count } = await table.createMany({
-        data: { meetingId, retentionDays: file.retentionDays },
+        data: { meetingId, uploadId, retentionDays: file.retentionDays },
         skipDuplicates: true,
       });
       if (!count) throw duplicate();
@@ -91,9 +106,10 @@ export class MeetingAudioService {
           file.name,
           file.mime,
           file.retentionDays,
+          uploadId,
           signal,
         );
-        await table.update({ where: { meetingId }, data: uploaded });
+        await table.update({ where: { meetingId, uploadId }, data: uploaded });
       } catch (error) {
         if (uploaded) {
           // The write may have committed before the connection failed.
@@ -113,6 +129,7 @@ export class MeetingAudioService {
             );
             throw unavailable();
           }
+          if (saved) throw unavailable();
           try {
             await this.audio.delete(uploaded.audioId);
           } catch {
@@ -128,7 +145,9 @@ export class MeetingAudioService {
           );
           throw error;
         }
-        await table.deleteMany({ where: { meetingId, audioId: null } });
+        await table.deleteMany({
+          where: { meetingId, uploadId, audioId: null },
+        });
         throw error;
       }
       return {
