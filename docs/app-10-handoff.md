@@ -212,6 +212,61 @@ If attachment verification stays unavailable, a committed recording stays
 provisional until a successful read. Meeting metadata and saved minutes remain
 available during that period.
 
+## PR #62 hosted CI layout correction
+
+Hosted run [49536265158](https://github.com/vietquang8071/se2026-t15/actions/runs/49536265158/job/152513237737)
+failed one of 21 browser tests at baseline `6242228c166010c737386bff96789596186c446d`.
+The document overflow assertion failed after reloading the meeting detail at
+360px. The local reproduction used the Playwright production `next build` and
+`next start` configuration, Headless Chromium 159.0.8154.6 (the hosted build),
+the real App API, and a disposable PostgreSQL 17 database with all ten App
+migrations applied.
+
+With default Arch Linux fonts the original test passed locally, but the upload
+card's implicit grid column measured 303.59px in a 294px content area. The long
+title already inherited `overflow-wrap: anywhere`. Its heading spanned x=33–327
+with matching `scrollWidth` and `clientWidth` of 294px. The workspace grid itself
+fit its 328px box. The nested upload grid's auto track minimum came from the
+upload section's native file picker. The picker's existing `max-width: 100%`
+resolved against the expanded track.
+
+A temporary browser-only `font: 22px monospace` override on the file input
+increased its intrinsic width and reproduced the original document assertion
+failure. This isolated font metrics using the same Chromium binary. The hosted
+runner used Ubuntu 24.04 and its exact font metrics were unavailable.
+
+| 360px measurement | Stressed baseline | Stressed fix |
+| --- | ---: | ---: |
+| Upload card border box | x=16–344 | x=16–344 |
+| Upload card `scrollWidth` / `clientWidth` | 485 / 326 | 326 / 326 |
+| Upload card grid track | 468.59px | 294px |
+| Native file input border box | x=33–501.59 | x=33–327 |
+| Page `scrollWidth` | 502px | 360px |
+
+The workspace card grid now uses `minmax(0, 1fr)` for its single column. The
+track fits the card content box and the existing input maximum can constrain
+the picker. The post-reload browser test checks document overflow and picker
+containment at 360, 768, and 1024px. With the temporary font override, the
+corrected page scroll widths matched all three viewport widths.
+
+Validation used Node 24.19.0 and pnpm 11.1.1. The browser commands ran with
+`CI=true` and `APP_E2E_DATABASE_URL` pointing at the disposable `app10_test`
+database.
+
+| Command | Result |
+| --- | --- |
+| `pnpm --filter @meeting-minutes/web test:e2e --grep 'pilot signup, persisted' --repeat-each=5` | 5 passed |
+| `pnpm --filter @meeting-minutes/web test:e2e` | 21 passed |
+| `pnpm --filter @meeting-minutes/web test` | 20 passed |
+| `pnpm lint` | 4 successful workspace tasks |
+| `pnpm typecheck` | 4 successful workspace tasks |
+| `pnpm build` | 4 successful workspace tasks |
+| `git diff --check` | Clean |
+
+A read-only `git merge-tree --write-tree HEAD origin/develop` check against
+`832c907c3c7e688f8f84a265325ac24790780365` found no conflicts. The branch
+was tested at its own revision.
+
 ## Remaining staging acceptance
 
 Verify real Audio and LLM credentials and ingress configuration, a representative
