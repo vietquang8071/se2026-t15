@@ -276,7 +276,12 @@ trong lỗi 503 xác nhận lần gọi này bị từ chối trước khi tạo
 reservation của lần gọi. Web đối soát GET audio, đợi hết `Retry-After` và chỉ
 cho gửi lại khi chủ động chọn tải lên và trạng thái là `absent`. Thiếu cờ này,
 một lần đọc `absent` chưa xác nhận kết quả của upload bị gián đoạn. App trả `410 AUDIO_EXPIRED` khi truy cập
-media, transcript hoặc xử lý tại/sau `expires_at`. Metadata vẫn mở được. APP-11 loại transcript khỏi tìm kiếm tại hạn lưu và vẫn tìm được trong biên bản. APP-13 phụ trách dọn dữ liệu vật lý.
+media, transcript, lịch sử revision hoặc xử lý tại/sau `expires_at`. App
+cũng ghi nhận nguồn mất khi Audio xác nhận asset đã hết hạn hoặc bị xóa.
+Sau đó GET audio trả `expired` và `expires_in_ms: 0`, giữ nguyên
+`expires_at`. Metadata và biên bản vẫn mở được, nhưng tìm kiếm và điều
+hướng không mở đoạn nguồn. App dọn revision hết hạn định kỳ và giữ ID
+nguồn lịch sử trong biên bản. Xem [APP-13](app-13-handoff.md).
 
 APP-11 mở rộng `GET /api/meetings?q=&from=&to=&cursor=&limit=`. Từ khóa
 có tối đa 200 Unicode code point sau trim. Tìm theo cụm ký tự liên tiếp, có

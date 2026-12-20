@@ -7,6 +7,7 @@ import {
   type UpstreamTranscriptSpeaker,
 } from "./audio-client.js";
 import { MeetingAudioService } from "./meeting-audio.service.js";
+import { lockAttachment, requireActiveSource } from "./source-retention.js";
 import {
   applyTranscriptRevision,
   type TranscriptRevisionInput,
@@ -56,35 +57,44 @@ export class MeetingTranscriptService {
   ) {}
 
   async ensureBaseRevision(meetingId: string, audioId: string) {
-    const table = this.prisma.client.transcriptRevision;
-    const existing = await table.findUnique({
-      where: {
-        meetingId_revisionNumber: { meetingId, revisionNumber: 1 },
-      },
+    await this.attachments.activeSource(meetingId, audioId);
+    const key = { meetingId_revisionNumber: { meetingId, revisionNumber: 1 } };
+    const existing = await this.prisma.client.transcriptRevision.findUnique({
+      where: key,
     });
-    if (existing) return existing;
+    if (existing?.sourceAudioId === audioId) return existing;
 
-    const upstream = await this.audio.transcript(audioId);
-    await table.createMany({
-      data: {
-        meetingId,
-        revisionNumber: 1,
-        parentRevisionId: null,
-        sourceAudioId: audioId,
-        language: upstream.language,
-        timeline: upstream.timeline,
-        sourceAudioStartSec: upstream.source_audio_start_sec,
-        durationSec: upstream.duration_sec,
-        speakers: json(upstream.speakers),
-        segments: json(upstream.segments),
-        warnings: upstream.warnings,
-      },
-      skipDuplicates: true,
-    });
-    return table.findUniqueOrThrow({
-      where: {
-        meetingId_revisionNumber: { meetingId, revisionNumber: 1 },
-      },
+    const upstream = await this.attachments.observeSource(
+      meetingId,
+      audioId,
+      this.audio.transcript(audioId),
+    );
+    return this.prisma.client.$transaction(async (tx) => {
+      const attachment = await lockAttachment(tx, meetingId);
+      requireActiveSource(attachment, audioId);
+      const saved = await tx.transcriptRevision.findUnique({ where: key });
+      if (saved?.sourceAudioId === audioId) return saved;
+      if (saved)
+        throw new AppError(
+          409,
+          "TRANSCRIPT_NOT_READY",
+          "Bản chép lời chưa sẵn sàng.",
+        );
+      return tx.transcriptRevision.create({
+        data: {
+          meetingId,
+          revisionNumber: 1,
+          parentRevisionId: null,
+          sourceAudioId: audioId,
+          language: upstream.language,
+          timeline: upstream.timeline,
+          sourceAudioStartSec: upstream.source_audio_start_sec,
+          durationSec: upstream.duration_sec,
+          speakers: json(upstream.speakers),
+          segments: json(upstream.segments),
+          warnings: upstream.warnings,
+        },
+      });
     });
   }
 
@@ -92,8 +102,9 @@ export class MeetingTranscriptService {
     const audioId = await this.attachments.activeAudio(ownerId, meetingId);
     if (revisionId !== undefined) {
       const revision = await this.prisma.client.transcriptRevision.findFirst({
-        where: { id: revisionId, meetingId },
+        where: { id: revisionId, meetingId, sourceAudioId: audioId },
       });
+      await this.attachments.activeSource(meetingId, audioId);
       if (!revision) {
         throw new AppError(
           404,
@@ -105,12 +116,17 @@ export class MeetingTranscriptService {
     }
 
     await this.ensureBaseRevision(meetingId, audioId);
-    const latest = await this.prisma.client.transcriptRevision.findFirstOrThrow(
-      {
-        where: { meetingId },
-        orderBy: { revisionNumber: "desc" },
-      },
-    );
+    const latest = await this.prisma.client.transcriptRevision.findFirst({
+      where: { meetingId, sourceAudioId: audioId },
+      orderBy: { revisionNumber: "desc" },
+    });
+    await this.attachments.activeSource(meetingId, audioId);
+    if (!latest)
+      throw new AppError(
+        409,
+        "TRANSCRIPT_NOT_READY",
+        "Bản chép lời chưa sẵn sàng.",
+      );
     return serializeRevision(latest);
   }
 
@@ -118,9 +134,10 @@ export class MeetingTranscriptService {
     const audioId = await this.attachments.activeAudio(ownerId, meetingId);
     await this.ensureBaseRevision(meetingId, audioId);
     const rows = await this.prisma.client.transcriptRevision.findMany({
-      where: { meetingId },
+      where: { meetingId, sourceAudioId: audioId },
       orderBy: { revisionNumber: "asc" },
     });
+    await this.attachments.activeSource(meetingId, audioId);
     return {
       items: rows.map((row) => ({
         revision_id: row.id,
@@ -142,13 +159,13 @@ export class MeetingTranscriptService {
     await this.ensureBaseRevision(meetingId, audioId);
 
     const created = await this.prisma.client.$transaction(async (tx) => {
-      // Serialize revision creation per meeting so revision numbers stay strictly linear.
-      await tx.$queryRaw`SELECT id FROM "Meeting" WHERE id = ${meetingId} FOR UPDATE`;
+      const attachment = await lockAttachment(tx, meetingId);
+      requireActiveSource(attachment, audioId);
       const latest = await tx.transcriptRevision.findFirst({
         where: { meetingId },
         orderBy: { revisionNumber: "desc" },
       });
-      if (!latest) {
+      if (!latest || latest.sourceAudioId !== audioId) {
         throw new AppError(
           409,
           "TRANSCRIPT_NOT_READY",
@@ -183,6 +200,7 @@ export class MeetingTranscriptService {
         input,
       );
 
+      requireActiveSource(attachment, audioId);
       return tx.transcriptRevision.create({
         data: {
           meetingId,
@@ -200,6 +218,7 @@ export class MeetingTranscriptService {
       });
     });
 
+    await this.attachments.activeSource(meetingId, audioId);
     return serializeRevision(created);
   }
 }

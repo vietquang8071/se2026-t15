@@ -505,6 +505,23 @@ test("corrective minutes recover when source expires before a completion observa
   await expect(
     page.getByRole("button", { name: "Nguồn seg-a1" }).first(),
   ).toBeDisabled();
+  await page.reload();
+  await expect(
+    page.getByText("Bản ghi và bản chép lời đã hết hạn."),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Tóm tắt cuộc họp" }),
+  ).toBeVisible();
+  await expect(page.locator("audio, video")).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: "Chỉnh sửa bản chép lời" }),
+  ).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: "Thử phiên âm lại" }),
+  ).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: "Nguồn seg-a1" }).first(),
+  ).toBeDisabled();
   expect(mutations).toBe(1);
   expect((await stats({ meeting: id })).extractions).toBe(1);
 });

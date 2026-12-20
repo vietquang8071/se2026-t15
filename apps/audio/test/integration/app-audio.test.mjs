@@ -521,7 +521,15 @@ test(
       0,
     );
     const upstreamPurged = await fetch(`${mp4Meeting}/media`, { headers });
-    assert.equal(upstreamPurged.status, 404);
+    assert.equal(upstreamPurged.status, 410);
+    const purgedAtAudio = await fetch(
+      `${await audioApp.getUrl()}/api/audio/${mp4Row.audioId}/media`,
+      {
+        headers: { "X-API-Key": key },
+      },
+    );
+    assert.equal(purgedAtAudio.status, 404);
+    await purgedAtAudio.body.cancel();
     await upstreamPurged.body.cancel();
     await db.meetingAudio.update({
       where: { meetingId: mp4MeetingId },

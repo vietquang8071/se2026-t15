@@ -256,3 +256,15 @@ minutes remain searchable by their stored content, with the original
 extraction revision retained for provenance and expired evidence marked
 unavailable. Search makes no Audio requests and adds no transcript copies
 or content indexes. See the [APP-13 handoff](app-11-handoff.md#app-13-handoff).
+
+### App physical retention
+
+App enforces the attachment deadline independently of Audio cleanup. An
+asset-scoped `410 AUDIO_EXPIRED` or `404 AUDIO_NOT_FOUND` can confirm
+early source loss. A job lookup requires corroborating asset metadata.
+`MEDIA_NOT_FOUND`, transient failures and unresolved upload reservations
+do not qualify. Confirmed source loss appears as expired in App attachment
+status, and later source reads return 410. App removes corresponding
+transcript revisions without deleting completed minutes, provenance IDs,
+processing history or the original attachment deadline. See the
+[retention lifecycle and operator policy](app-13-handoff.md).

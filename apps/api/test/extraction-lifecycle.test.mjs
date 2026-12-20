@@ -5,6 +5,7 @@ import { readFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { test } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
+import { RetentionCleanupService } from "../dist/audio/retention-cleanup.service.js";
 import { MeetingAudioService } from "../dist/audio/meeting-audio.service.js";
 import {
   ExtractionExecutionService,
@@ -445,7 +446,7 @@ test(
     );
 
     await t.test(
-      "four-module fixture, expiry before and during dispatch, terminal validation failures",
+      "four-module fixture, expiry and cleanup during dispatch, terminal validation failures",
       async () => {
         const grouped = await meeting();
         await grouped.request("processing");
@@ -471,6 +472,47 @@ test(
           "EXTRACTION_SOURCE_EXPIRED",
         );
 
+        const queued = await meeting();
+        await queued.request("processing");
+        await executions.enqueue();
+        const discovered = Promise.withResolvers();
+        const resume = Promise.withResolvers();
+        const pausedClaim = new ExtractionExecutionService(
+          {
+            client: {
+              extractionExecution: {
+                findMany: async (args) => {
+                  const rows = await db.extractionExecution.findMany(args);
+                  discovered.resolve(rows);
+                  await resume.promise;
+                  return rows;
+                },
+              },
+              $transaction: db.$transaction.bind(db),
+            },
+          },
+          meetings,
+          config,
+        );
+        const claiming = pausedClaim.claim();
+        try {
+          assert.ok(
+            (await discovered.promise).some(
+              ({ meetingId }) => meetingId === queued.id,
+            ),
+          );
+          await queued.expire();
+          await new RetentionCleanupService(prisma).runOnce();
+        } finally {
+          resume.resolve();
+        }
+        assert.equal(await claiming, null);
+        assert.equal((await queued.execution()).attempts, 0);
+        assert.equal(
+          (await queued.execution()).errorCode,
+          "EXTRACTION_SOURCE_EXPIRED",
+        );
+
         const inflight = await meeting();
         await inflight.request("processing");
         const entered = Promise.withResolvers();
@@ -482,9 +524,28 @@ test(
         };
         const work = worker.runOnce();
         await entered.promise;
-        await inflight.expire();
-        release.resolve();
-        await work;
+        try {
+          await inflight.expire();
+          const cleanup = new RetentionCleanupService(prisma);
+          await cleanup.runOnce();
+          assert.equal(
+            await db.transcriptRevision.count({
+              where: { meetingId: inflight.id },
+            }),
+            0,
+          );
+          assert.equal((await inflight.execution()).status, "failed");
+        } finally {
+          release.resolve();
+          await work;
+        }
+        assert.equal(
+          await db.transcriptRevision.count({
+            where: { meetingId: inflight.id },
+          }),
+          0,
+        );
+        assert.equal((await inflight.execution()).response, null);
         assert.equal(
           (await inflight.execution()).errorCode,
           "EXTRACTION_SOURCE_EXPIRED",
@@ -877,6 +938,7 @@ test(
         await prepared.promise;
         try {
           await job.expire();
+          await new RetentionCleanupService(prisma).runOnce();
         } finally {
           release.resolve();
           await work;
