@@ -9,10 +9,12 @@ PostgreSQL, apply migrations and run Web with the App API. Open
 `http://localhost:3000/sign-up` and register with the local
 `PILOT_REGISTRATION_CODE` from the root `.env`. Use `/sign-in` to log back in.
 
-The workspace reads your current session and meeting history from the API.
-Create a meeting with a title, date and optional participant names. Each
-meeting has a `/meetings/{id}` page that reads its saved metadata. The
-`/demo` route shows the sample audio selection and fixture minutes.
+The workspace reads your session and meeting history from the API. Open a
+meeting at `/meetings/{id}` to upload a recording, start processing, edit
+the transcript and navigate from saved minutes to the source recording.
+Production processing uses the internal services configured in the App API.
+See the [APP-10 handoff](../../docs/app-10-handoff.md) for recovery, evidence
+revision behavior and retention. The `/demo` route displays sample data.
 
 ## API connection
 
@@ -48,8 +50,10 @@ pnpm --filter @meeting-minutes/web exec playwright install chromium
 pnpm --filter @meeting-minutes/web test:e2e
 ```
 
-Playwright builds and starts Web and runs the compiled API. It uses local ports
-3100 and 3101. Override them with `APP_E2E_WEB_PORT` and `APP_E2E_API_PORT` when
+FFmpeg and FFprobe must be available on `PATH`. Playwright builds and starts
+Web and runs the compiled API with local fake Audio and LLM HTTP services.
+The browser seeks real WAV and MP4 fixtures through the App media proxy. The
+servers use local ports 3100 and 3101. Override them with `APP_E2E_WEB_PORT` and `APP_E2E_API_PORT` when
 needed. The fixture resets synthetic browser accounts, their meetings and
 the loopback throttle bucket before each run. Run the API HTTP suite and the
 browser suite sequentially if they share a test database. CI runs both suites

@@ -1869,3 +1869,71 @@ a {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+.meeting-workspace {
+  display: grid;
+  min-width: 0;
+  gap: 1rem;
+  margin-top: 1rem;
+  overflow-wrap: anywhere;
+}
+
+.meeting-workspace .pilot-card {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.75rem;
+}
+
+.meeting-workspace h2,
+.meeting-workspace h3,
+.meeting-workspace h4 {
+  font-weight: 650;
+  margin-block: 0.5rem;
+}
+
+.meeting-workspace label {
+  display: block;
+  margin-block: 0.5rem;
+}
+
+.meeting-workspace :is(button, input, select) {
+  max-width: 100%;
+  border: 1px solid currentColor;
+  border-radius: 0.35rem;
+  padding: 0.35rem 0.55rem;
+}
+
+.meeting-workspace button:disabled {
+  opacity: 0.55;
+}
+
+.meeting-workspace :focus-visible {
+  outline: 2px solid #2969bd;
+  outline-offset: 2px;
+}
+
+.meeting-workspace :is(video, audio, progress) {
+  width: 100%;
+  max-width: 100%;
+}
+
+.workspace-transcript {
+  max-height: 28rem;
+  overflow: auto;
+}
+
+.workspace-transcript li {
+  padding: 0.5rem;
+}
+
+.workspace-transcript li[aria-current="true"] {
+  border-inline-start: 0.25rem solid #2969bd;
+}
+
+.workspace-references {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin-block: 0.35rem;
+}

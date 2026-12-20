@@ -114,6 +114,11 @@ jobs:
       - name: Test App API HTTP integration
         run: API_TEST_DATABASE_URL="$DATABASE_URL" pnpm --filter @meeting-minutes/api test:http
 
+      - name: Install FFmpeg for browser media fixtures
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends ffmpeg
+
       - name: Install Chromium for App browser tests
         run: pnpm --filter @meeting-minutes/web exec playwright install --with-deps chromium
 

@@ -40,6 +40,11 @@ export class MeetingsController {
     private readonly extraction: ExtractionExecutionService,
   ) {}
 
+  @Get(":id/audio")
+  attachment(@CurrentUser() user: AuthUser, @Param("id") id: string) {
+    return this.audio.attachment(user.id, id);
+  }
+
   @Post(":id/audio")
   async upload(
     @CurrentUser() user: AuthUser,

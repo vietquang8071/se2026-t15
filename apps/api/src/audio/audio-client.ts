@@ -41,6 +41,28 @@ export class AmbiguousUploadError extends AppError {
   }
 }
 
+export class ConfirmedUploadRejection extends AppError {
+  constructor(response?: Response) {
+    const header = response?.headers.get("retry-after");
+    const date = header ? new Date(header) : undefined;
+    const dateDelay =
+      date && date.toUTCString() === header
+        ? Math.max(0, Math.ceil((date.getTime() - Date.now()) / 1000))
+        : undefined;
+    super(
+      503,
+      "SERVICE_UNAVAILABLE",
+      "Dịch vụ audio chưa sẵn sàng.",
+      [],
+      unavailable(response).retryAfter ?? dateDelay,
+    );
+  }
+
+  override getResponse() {
+    return { ...(super.getResponse() as object), upload_rejected: true };
+  }
+}
+
 export function unavailable(response?: Response) {
   const value = response?.headers.get("retry-after");
   const seconds = value && /^\d{1,9}$/.test(value) ? Number(value) : undefined;
@@ -271,7 +293,11 @@ export class AudioClient {
   private async request(
     path: string,
     init: RequestInit = {},
-    policy: { headersOnly?: boolean; transportError?: () => AppError } = {},
+    policy: {
+      headersOnly?: boolean;
+      preflightError?: () => AppError;
+      transportError?: () => AppError;
+    } = {},
   ) {
     const origin = URL.parse(process.env.APP_AUDIO_ORIGIN ?? "");
     const key = process.env.APP_AUDIO_API_KEY;
@@ -286,14 +312,14 @@ export class AudioClient {
       timeout > 600000 ||
       init.signal?.aborted
     ) {
-      throw unavailable();
+      throw policy.preflightError?.() ?? unavailable();
     }
 
     const headers = new Headers(init.headers);
     try {
       headers.set("X-API-Key", key);
     } catch {
-      throw unavailable();
+      throw policy.preflightError?.() ?? unavailable();
     }
     const headerController = policy.headersOnly
       ? new AbortController()
@@ -331,7 +357,10 @@ export class AudioClient {
     const response = await this.request(
       "/api/audio",
       { method: "POST", body, signal },
-      { transportError: () => new AmbiguousUploadError() },
+      {
+        preflightError: () => new ConfirmedUploadRejection(),
+        transportError: () => new AmbiguousUploadError(),
+      },
     );
     const data = await audioJson(response);
     if (!response.ok) {
@@ -344,7 +373,7 @@ export class AudioClient {
           ([known, status]) => code === known && status === response.status,
         )
       )
-        throw unavailable(response);
+        throw new ConfirmedUploadRejection(response);
       throw new AmbiguousUploadError(response);
     }
     const id = data?.audio_id;

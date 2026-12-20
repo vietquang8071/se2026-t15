@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { validateExtractionResponse } from "../dist/extraction/llm-response.js";
 import { createPrismaClient } from "@meeting-minutes/database";
 
 const databaseUrl = process.env.APP_E2E_DATABASE_URL;
@@ -21,6 +23,60 @@ try {
       data: { expiresAt: new Date(0) },
     });
     assert.ok(updated.count > 0);
+  } else if (operation === "expire-source" || operation === "four-module") {
+    const meeting = await db.meeting.findFirstOrThrow({
+      where: { id: email, owner: { email: { startsWith: "browser-" } } },
+    });
+    if (operation === "expire-source") {
+      await db.meetingAudio.update({
+        where: { meetingId: meeting.id },
+        data: { expiresAt: new Date(0) },
+      });
+    } else {
+      const execution = await db.extractionExecution.findFirstOrThrow({
+        where: { meetingId: meeting.id, status: "completed" },
+      });
+      const result = execution.response;
+      const request = JSON.parse(
+        readFileSync(
+          new URL(
+            "../../llm-service/tests/fixtures/requests/summary_actions_request.json",
+            import.meta.url,
+          ),
+        ),
+      );
+      const summary = result.modules.meeting_summary;
+      Object.assign(request.meeting, {
+        id: meeting.id,
+        title: summary.title,
+        anchor_date: summary.date,
+        participants: summary.participants.map((display_name) => ({
+          display_name,
+        })),
+      });
+      request.request_id = result.request_id;
+      request.transcript.revision_id = execution.transcriptRevisionId;
+      result.requested_modules.push("decision_log", "open_issues");
+      request.extraction.requested_modules = result.requested_modules;
+      result.modules.decision_log = [
+        {
+          id: "DEC-001",
+          decision: "Tiếp tục rà soát tiến độ",
+          rationale: null,
+          alternatives_considered: null,
+          source_timestamp: "00:00:18.300",
+          source_segment_ids: ["seg-a2"],
+          needs_review: false,
+          review_reasons: [],
+        },
+      ];
+      result.modules.open_issues = [];
+      validateExtractionResponse(request, result);
+      await db.extractionExecution.update({
+        where: { id: execution.id },
+        data: { response: result, requestedModules: result.requested_modules },
+      });
+    }
   } else if (operation === "reset") {
     await db.$transaction(async (tx) => {
       const candidates = await tx.user.findMany({

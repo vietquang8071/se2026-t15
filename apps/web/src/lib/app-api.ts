@@ -25,13 +25,33 @@ export class AppApiError extends Error {
   readonly status: number;
   readonly code: string;
   readonly fields: readonly string[];
+  readonly retryAfterMs?: number;
+  readonly uploadRejected: boolean;
 
-  constructor(status: number, code: string, fields: readonly string[] = []) {
+  constructor(
+    status: number,
+    code: string,
+    fields: readonly string[] = [],
+    retryAfterMs?: number,
+    uploadRejected = false,
+  ) {
     super(code);
     this.status = status;
     this.code = code;
     this.fields = fields;
+    this.retryAfterMs = retryAfterMs;
+    this.uploadRejected = uploadRejected;
   }
+}
+
+export function parseRetryAfter(value: string | null, now = Date.now()) {
+  if (!value) return undefined;
+  const delay = /^\d{1,9}$/.test(value)
+    ? Number(value) * 1000
+    : /^[A-Z][a-z]{2}, /.test(value)
+      ? Date.parse(value) - now
+      : NaN;
+  return Number.isFinite(delay) ? Math.max(0, delay) : undefined;
 }
 
 export async function requestApp<T>(
@@ -40,21 +60,25 @@ export async function requestApp<T>(
     method = "GET",
     body,
     signal,
+    timeoutMs = 15_000,
   }: {
     method?: "GET" | "POST";
     body?: object;
+    timeoutMs?: number;
     signal?: AbortSignal;
   } = {},
 ): Promise<T> {
-  const timeout = AbortSignal.timeout(15_000);
+  const timeout = AbortSignal.timeout(timeoutMs);
+  const multipart = body instanceof FormData;
   const response = await fetch(path, {
     method,
     credentials: "same-origin",
     cache: "no-store",
     redirect: "error",
     signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
-    headers: body ? { "Content-Type": "application/json" } : undefined,
-    body: body ? JSON.stringify(body) : undefined,
+    headers:
+      body && !multipart ? { "Content-Type": "application/json" } : undefined,
+    body: multipart ? body : body ? JSON.stringify(body) : undefined,
   });
   if (!response.ok) {
     const envelope = await response.json().catch(() => null);
@@ -68,6 +92,8 @@ export async function requestApp<T>(
       response.status,
       typeof envelope?.code === "string" ? envelope.code : "",
       fields,
+      parseRetryAfter(response.headers.get("Retry-After")),
+      envelope?.upload_rejected === true,
     );
   }
   return response.status === 204 ? (undefined as T) : response.json();

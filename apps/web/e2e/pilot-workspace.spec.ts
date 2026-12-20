@@ -98,7 +98,27 @@ test("pilot signup, persisted metadata, account isolation and logout at 360 px",
   await expect(
     page.getByRole("listitem").filter({ hasText: "Bình" }),
   ).toBeVisible();
-  await noHorizontalOverflow(page);
+  const fileInput = page.getByLabel("Bản ghi", { exact: true });
+  await expect(fileInput).toBeVisible();
+  for (const width of [360, 768, 1024]) {
+    await page.setViewportSize({ width, height: 780 });
+    await noHorizontalOverflow(page);
+    await expect
+      .poll(() =>
+        fileInput.evaluate((input) => {
+          const card = input.closest(".pilot-card");
+          if (!card) return false;
+          const style = getComputedStyle(card);
+          const contentRight =
+            card.getBoundingClientRect().right -
+            parseFloat(style.borderRightWidth) -
+            parseFloat(style.paddingRight);
+          return input.getBoundingClientRect().right <= contentRight + 0.5;
+        }),
+      )
+      .toBe(true);
+  }
+  await page.setViewportSize({ width: 360, height: 780 });
   await page.getByRole("link", { name: "Lịch sử cuộc họp" }).click();
   await expect(page.getByRole("link", { name: title })).toBeVisible();
 
@@ -300,8 +320,8 @@ test("cached detail stays hidden on Back until a fresh session check finishes", 
   await page.context().clearCookies({ name: "mm_session" });
   const release = Promise.withResolvers<void>();
   const session = Promise.withResolvers<void>();
-  // A restored detail component can also revalidate and redirect on 401.
-  await page.route("**/api/meetings/*", async (route) => {
+  // Hold both metadata and workspace reads so a resource 401 cannot race the session check.
+  await page.route("**/api/meetings/**", async (route) => {
     await release.promise;
     await route.continue();
   });

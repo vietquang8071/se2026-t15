@@ -52,6 +52,7 @@ export function canRetry(job: Pick<Job, "status" | "errorCode" | "attempts">) {
 function view(job: Job) {
   return {
     job_id: job.id,
+    ...(job.pending && { recovery_available: true }),
     status: job.status,
     stage:
       job.transcriptRevisionId && job.errorCode !== "NO_SPEECH"
