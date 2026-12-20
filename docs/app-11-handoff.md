@@ -224,3 +224,65 @@ The existing `ci-api` HTTP command discovers the new search test file.
 The browser, HTTP and App–Audio runs used disposable databases and offline
 fixtures. This branch is ready for independent review and hosted CI on PR
 creation. No APP-12 interface or APP-13 physical purge is implemented.
+
+## Hosted CI follow-up for PR #66
+
+[Run 50571140280, job 156043113031](https://github.com/vietquang8071/se2026-t15/actions/runs/50571140280/job/156043113031)
+failed in the lost-response App–Audio integration subtest on
+`c8ba4ced73d90c3d70e4acfef72f669b91346a25`. The other four jobs passed.
+The hosted stack reported Undici's request-body write and did not name
+the exact request within the subtest.
+
+Labeled local requests on Node 24.24.0, pnpm 11.1.1, PostgreSQL 17.12
+and production Next.js 16.4.6 reproduced `ECONNRESET` on the duplicate
+multipart POST after successful reconciliation and media playback.
+The initial POST had already received App's 503, its reservation was
+still present, and Audio had dropped the committed 201 as intended.
+Using a freshly constructed multipart body and `Connection: close` on
+duplicate requests reproduced a proxy 500 with `EPIPE` on the duplicate
+POST while the reservation was unresolved. Bypassing Next for duplicates
+still reproduced `EPIPE` on the direct App request with connection close.
+Neither FormData reuse nor a stale pooled connection is required for the
+failure. With a fresh multipart body and connection close, the develop
+baseline `3fc3189a53e565cddc559199b2f2e7683755765e` reproduced a reset on
+the duplicate POST while reserved. The baseline's first run with the
+original body and connection settings passed. An Ubuntu 24.04 container
+with the hosted FFmpeg version also reproduced the baseline failure with
+a freshly serialized multipart body and a Node HTTP client configured
+with `agent: false`. The client confirmed a fresh socket and received
+a proxy 500. Next logged `EPIPE` forwarding the reserved duplicate.
+
+App previously rejected a known duplicate immediately after its ownership
+and reservation check. The response could race an in-flight multipart
+write. Through Next that race could also interrupt the proxy's write to
+App. The correction delays the existing 409 for an owned duplicate until
+App has consumed a supported-size request body. The body is discarded
+without multipart parsing, disk staging, or a second Audio request. The
+existing upload byte limit bounds the drain. The integration fixture
+keeps the real 11 MiB duplicate requests and the actual upstream
+disconnect. The fault now asserts that Audio received the request in
+full and has sent no response headers before destroying the 201 response.
+Each recovery request identifies its phase and reports only a sanitized
+transport code and fixture counters.
+
+The original hosted log cannot distinguish the two duplicate requests.
+The local reproduction covered both. Incomplete or oversized duplicate
+requests can still close before a complete 409 exchange. The bounded drain
+covers supported-size duplicate uploads, and the change leaves unrelated
+early error paths and APP-11 search behavior alone.
+
+| Follow-up validation | Result |
+| --- | --- |
+| App HTTP integration, including APP-11 search | 64 passed |
+| Web unit tests | 20 passed |
+| Production Chromium Playwright suite | 23 passed |
+| Workspace lint, typecheck and build | 4 successful workspace tasks each |
+| Git diff check | Clean |
+| Full App–Audio integration on fresh disposable databases | 10 consecutive Linux runs passed, 0 failures |
+| Additional Ubuntu 24.04 container run on a fresh database | 1 passed, 0 failures |
+
+Each corrected run built and started production Next.js and exercised both
+real services with a synthetic provider. Each used a new App database and
+a separate Audio database. The Ubuntu container used FFmpeg 6.1.1 and host
+Linux networking. It matched the hosted user-space versions without
+replicating the hosted runner kernel or load.

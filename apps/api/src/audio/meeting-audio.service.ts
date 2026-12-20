@@ -13,7 +13,7 @@ import {
   ConfirmedUploadRejection,
   unavailable,
 } from "./audio-client.js";
-import { receiveUpload } from "./upload-input.js";
+import { discardDuplicateUpload, receiveUpload } from "./upload-input.js";
 
 @Injectable()
 export class MeetingAudioService {
@@ -81,7 +81,10 @@ export class MeetingAudioService {
     const table = this.prisma.client.meetingAudio;
     const duplicate = () =>
       new AppError(409, "AUDIO_ALREADY_ATTACHED", "Meeting đã có tệp audio.");
-    if (await table.findUnique({ where: { meetingId } })) throw duplicate();
+    if (await table.findUnique({ where: { meetingId } })) {
+      await discardDuplicateUpload(request);
+      throw duplicate();
+    }
 
     if (this.staging >= 2) throw new ConfirmedUploadRejection();
     this.staging++;
