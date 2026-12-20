@@ -48,80 +48,107 @@ export class RetentionCleanupService
 
   async runOnce() {
     const now = new Date();
-    let currentMeetingId: string | undefined;
-    return this.prisma.client
-      .$transaction(async (tx) => {
-        const batch = await tx.$queryRaw<
-          { meetingId: string; audioId: string }[]
-        >`
-        SELECT "meetingId", "audioId" FROM "MeetingAudio"
-        WHERE "audioId" IS NOT NULL AND "retentionPurgedAt" IS NULL
+    const db = this.prisma.client;
+    const batch = await db.$queryRaw<{ meetingId: string; audioId: string }[]>`
+      SELECT "meetingId", "audioId" FROM "MeetingAudio"
+      WHERE "audioId" IS NOT NULL AND "retentionPurgedAt" IS NULL
+        AND ("sourceUnavailableAt" IS NOT NULL OR "expiresAt" <= (${now}::timestamptz AT TIME ZONE 'UTC'))
+      ORDER BY GREATEST(LEAST("expiresAt", "sourceUnavailableAt"), "retentionLastFailedAt"), "meetingId"
+      LIMIT ${batchSize}`.catch((error: unknown) => {
+      this.logger.error("Retention candidate selection failed; will retry.");
+      throw error;
+    });
+
+    let attachments = 0;
+    let revisions = 0;
+    for (const { meetingId, audioId } of batch) {
+      try {
+        const result = await this.purgeAttachment(meetingId, audioId);
+        if (result !== null) {
+          attachments++;
+          revisions += result;
+        }
+      } catch {
+        this.logger.error(
+          `Retention cleanup failed for meeting ${meetingId}; will retry.`,
+        );
+        // Record the failed attempt outside the rolled back purge transaction.
+        try {
+          await db.meetingAudio.updateMany({
+            where: { meetingId, audioId, retentionPurgedAt: null },
+            data: { retentionLastFailedAt: new Date() },
+          });
+        } catch {
+          this.logger.error(
+            `Could not record retention retry order for meeting ${meetingId}.`,
+          );
+        }
+      }
+    }
+    return { attachments, revisions };
+  }
+
+  private purgeAttachment(meetingId: string, audioId: string) {
+    return this.prisma.client.$transaction(async (tx) => {
+      const now = new Date();
+      const [eligible] = await tx.$queryRaw<{ meetingId: string }[]>`
+        SELECT "meetingId" FROM "MeetingAudio"
+        WHERE "meetingId" = ${meetingId} AND "audioId" = ${audioId}
+          AND "retentionPurgedAt" IS NULL
           AND ("sourceUnavailableAt" IS NOT NULL OR "expiresAt" <= (${now}::timestamptz AT TIME ZONE 'UTC'))
-        ORDER BY "expiresAt", "meetingId"
-        LIMIT ${batchSize} FOR UPDATE SKIP LOCKED`;
-        let revisions = 0;
-        for (const { meetingId, audioId } of batch) {
-          currentMeetingId = meetingId;
-          const source = { meetingId, sourceAudioId: audioId };
-          await tx.extractionExecution.updateMany({
-            where: {
-              meetingId,
-              status: { in: ["ready", "waiting", "running"] },
-            },
+        FOR UPDATE SKIP LOCKED`;
+      if (!eligible) return null;
+      const source = { meetingId, sourceAudioId: audioId };
+      await tx.extractionExecution.updateMany({
+        where: {
+          meetingId,
+          status: { in: ["ready", "waiting", "running"] },
+        },
+        data: {
+          status: "failed",
+          leaseUntil: null,
+          errorCode: "EXTRACTION_SOURCE_EXPIRED",
+        },
+      });
+      const job = await tx.processingJob.findUnique({
+        where: { meetingId },
+        include: {
+          transcriptRevision: {
+            select: { meetingId: true, sourceAudioId: true },
+          },
+        },
+      });
+      if (job) {
+        const active = ["queued", "running"].includes(job.status);
+        const pinned =
+          job.transcriptRevision?.meetingId === meetingId &&
+          job.transcriptRevision.sourceAudioId === audioId;
+        if (active || pinned) {
+          await tx.processingJob.update({
+            where: { id: job.id },
             data: {
-              status: "failed",
-              leaseUntil: null,
-              errorCode: "EXTRACTION_SOURCE_EXPIRED",
+              ...(pinned && { transcriptRevisionId: null }),
+              ...(active && {
+                status: "failed",
+                pending: null,
+                handoffRetryAt: null,
+                errorCode: job.audioCompleted
+                  ? "EXTRACTION_SOURCE_EXPIRED"
+                  : "AUDIO_EXPIRED",
+              }),
+              version: { increment: 1 },
             },
-          });
-          const job = await tx.processingJob.findUnique({
-            where: { meetingId },
-            include: {
-              transcriptRevision: {
-                select: { meetingId: true, sourceAudioId: true },
-              },
-            },
-          });
-          if (job) {
-            const active = ["queued", "running"].includes(job.status);
-            const pinned =
-              job.transcriptRevision?.meetingId === meetingId &&
-              job.transcriptRevision.sourceAudioId === audioId;
-            if (active || pinned) {
-              await tx.processingJob.update({
-                where: { id: job.id },
-                data: {
-                  ...(pinned && { transcriptRevisionId: null }),
-                  ...(active && {
-                    status: "failed",
-                    pending: null,
-                    handoffRetryAt: null,
-                    errorCode: job.audioCompleted
-                      ? "EXTRACTION_SOURCE_EXPIRED"
-                      : "AUDIO_EXPIRED",
-                  }),
-                  version: { increment: 1 },
-                },
-              });
-            }
-          }
-          revisions += (
-            await tx.transcriptRevision.deleteMany({ where: source })
-          ).count;
-          await tx.meetingAudio.update({
-            where: { meetingId },
-            data: { retentionPurgedAt: now },
           });
         }
-        return { attachments: batch.length, revisions };
-      })
-      .catch((error: unknown) => {
-        this.logger.error(
-          currentMeetingId
-            ? `Retention batch failed at meeting ${currentMeetingId}; will retry.`
-            : "Retention batch selection failed; will retry.",
-        );
-        throw error;
+      }
+      const { count } = await tx.transcriptRevision.deleteMany({
+        where: source,
       });
+      await tx.meetingAudio.update({
+        where: { meetingId },
+        data: { retentionPurgedAt: now, retentionLastFailedAt: null },
+      });
+      return count;
+    });
   }
 }

@@ -476,7 +476,8 @@ test("failed cleanup rolls back, then startup recovers without a browser request
   try {
     await db.$executeRaw`CREATE TRIGGER reject_test_retention_delete BEFORE DELETE ON "TranscriptRevision" FOR EACH ROW EXECUTE FUNCTION reject_test_retention_delete()`;
     await expire(meetingId);
-    await assert.rejects(cleanup.runOnce(), /synthetic retention failure/);
+    assert.deepEqual(await cleanup.runOnce(), { attachments: 0, revisions: 0 });
+    assert.ok((await attachment(meetingId)).retentionLastFailedAt);
     assert.equal(await revisions(meetingId), 2);
     assert.equal((await attachment(meetingId)).retentionPurgedAt, null);
     assert.equal(
@@ -497,4 +498,157 @@ test("failed cleanup rolls back, then startup recovers without a browser request
     await delay(20);
   assert.ok((await attachment(meetingId)).retentionPurgedAt);
   assert.equal(await revisions(meetingId), 0);
+});
+
+test("one persistent delete failure cannot block a backlog, and retry preserves provenance", async () => {
+  const poison = await seed();
+  const job = await db.processingJob.create({
+    data: {
+      meetingId: poison.meetingId,
+      status: "completed",
+      pending: null,
+      transcriptRevisionId: poison.revisions[0].id,
+    },
+  });
+  const execution = await db.extractionExecution.create({
+    data: {
+      meetingId: poison.meetingId,
+      processingJobId: job.id,
+      transcriptRevisionId: poison.revisions[0].id,
+      configKey: "isolation-test",
+      contractVersion: "1.0",
+      requestedModules: [],
+      outputLanguage: "vi",
+      status: "completed",
+      completedAt: new Date(),
+      response: { transcript_revision_id: poison.revisions[0].id },
+    },
+  });
+  const before = await (await request(poison.meetingId, "/minutes")).json();
+  await db.meeting.update({
+    where: { id: poison.meetingId },
+    data: { title: "Isolation fault target" },
+  });
+  const backlog = await Promise.all(
+    Array.from({ length: 41 }, (_, i) =>
+      seed({ account: i % 2 ? owner : other, revisionCount: 1 }),
+    ),
+  );
+  await expire(poison.meetingId);
+  await db.meetingAudio.updateMany({
+    where: { meetingId: { in: backlog.map(({ meetingId }) => meetingId) } },
+    data: { expiresAt: new Date(1000) },
+  });
+  await db.$executeRaw`CREATE FUNCTION reject_isolation_delete() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN
+    IF EXISTS (SELECT 1 FROM "Meeting" WHERE id = OLD."meetingId" AND title = 'Isolation fault target') THEN RAISE EXCEPTION 'isolated fixture failure'; END IF;
+    RETURN OLD;
+  END $$`;
+  try {
+    await db.$executeRaw`CREATE TRIGGER reject_isolation_delete BEFORE DELETE ON "TranscriptRevision" FOR EACH ROW EXECUTE FUNCTION reject_isolation_delete()`;
+
+    assert.deepEqual(await cleanup.runOnce(), {
+      attachments: 19,
+      revisions: 19,
+    });
+    assert.equal((await attachment(poison.meetingId)).retentionPurgedAt, null);
+    assert.ok((await attachment(poison.meetingId)).retentionLastFailedAt);
+    assert.equal(await revisions(poison.meetingId), 2);
+    assert.deepEqual(
+      await db.processingJob.findUnique({ where: { id: job.id } }),
+      job,
+    );
+    await expectError(
+      await request(poison.meetingId, "/transcript"),
+      410,
+      "AUDIO_EXPIRED",
+    );
+    assert.deepEqual(await search(`ban ghi ${poison.audioId}`), []);
+
+    const failureTime = (await attachment(poison.meetingId))
+      .retentionLastFailedAt;
+    assert.deepEqual(await cleanup.runOnce(), {
+      attachments: 20,
+      revisions: 20,
+    });
+    assert.deepEqual(
+      (await attachment(poison.meetingId)).retentionLastFailedAt,
+      failureTime,
+    );
+
+    const concurrent = await Promise.all([
+      cleanup.runOnce(),
+      cleanup.runOnce(),
+    ]);
+    assert.equal(
+      concurrent.reduce((sum, result) => sum + result.attachments, 0),
+      2,
+    );
+    assert.equal(
+      concurrent.reduce((sum, result) => sum + result.revisions, 0),
+      2,
+    );
+    for (const item of backlog) {
+      assert.ok((await attachment(item.meetingId)).retentionPurgedAt);
+      assert.equal(await revisions(item.meetingId), 0);
+    }
+    assert.equal(await revisions(poison.meetingId), 2);
+    assert.deepEqual(
+      await (await request(poison.meetingId, "/minutes")).json(),
+      before,
+    );
+  } finally {
+    await db.$executeRaw`DROP FUNCTION reject_isolation_delete() CASCADE`;
+  }
+  assert.deepEqual(await cleanup.runOnce(), { attachments: 1, revisions: 2 });
+  assert.equal(await revisions(poison.meetingId), 0);
+  assert.equal(
+    (await attachment(poison.meetingId)).retentionLastFailedAt,
+    null,
+  );
+  assert.equal(
+    (await db.processingJob.findUniqueOrThrow({ where: { id: job.id } }))
+      .transcriptRevisionId,
+    null,
+  );
+  assert.deepEqual(
+    await db.extractionExecution.findUnique({ where: { id: execution.id } }),
+    execution,
+  );
+  assert.deepEqual(
+    await (await request(poison.meetingId, "/minutes")).json(),
+    before,
+  );
+});
+
+test("cleanup revalidates a discovered candidate before deleting under the lock", async () => {
+  const { meetingId } = await seed();
+  await expire(meetingId);
+  const selected = Promise.withResolvers();
+  const release = Promise.withResolvers();
+  const stale = new RetentionCleanupService({
+    client: {
+      async $queryRaw(...args) {
+        const batch = await db.$queryRaw(...args);
+        selected.resolve(batch);
+        await release.promise;
+        return batch;
+      },
+      $transaction: db.$transaction.bind(db),
+    },
+  });
+  const running = stale.runOnce();
+  try {
+    assert.ok(
+      (await selected.promise).some((row) => row.meetingId === meetingId),
+    );
+    await db.meetingAudio.update({
+      where: { meetingId },
+      data: { expiresAt: future },
+    });
+  } finally {
+    release.resolve();
+  }
+  assert.deepEqual(await running, { attachments: 0, revisions: 0 });
+  assert.equal(await revisions(meetingId), 2);
+  assert.equal((await attachment(meetingId)).retentionPurgedAt, null);
 });

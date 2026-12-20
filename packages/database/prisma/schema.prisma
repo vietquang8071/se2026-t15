@@ -59,6 +59,7 @@ model MeetingAudio {
   uploadId      String?   @unique
   sourceUnavailableAt DateTime?
   retentionPurgedAt DateTime?
+  retentionLastFailedAt DateTime?
   retentionDays Int
   expiresAt     DateTime?
   createdAt     DateTime  @default(now())

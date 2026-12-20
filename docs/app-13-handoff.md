@@ -52,15 +52,16 @@ pending attached rows. Existing deadlines and data are preserved. There are
 no content indexes or duplicate searchable transcript fields.
 
 The App schedules a startup pass and runs again 60 seconds after each pass.
-A transaction locks up to 20 eligible attachment rows using
-`FOR UPDATE SKIP LOCKED`. A row qualifies when it has an Audio ID and its
-deadline has passed or the upstream terminal marker is set. It must lack a
-purge marker. The transaction marks ready, waiting and running extraction
-executions failed with `EXTRACTION_SOURCE_EXPIRED`, clears their lease,
-updates active processing to a terminal error and clears the FK when it
-points to a revision that will be removed. It deletes only revisions matching
-both meeting and Audio ID, then records `retentionPurgedAt`. Completed minutes
-and their scalar provenance IDs are untouched by these writes.
+A pass selects up to 20 candidates. An attachment qualifies when it has an
+Audio ID, has no purge marker and its deadline has passed or the upstream
+terminal marker is set. Each candidate runs in its own transaction. That
+transaction rechecks identity and eligibility under `FOR UPDATE SKIP LOCKED`.
+A changed, purged or locked attachment is skipped. The transaction marks
+ready, waiting and running extraction executions failed, clears their lease,
+updates active processing to a terminal error and clears the FK to any
+revision it will remove. It deletes only revisions matching both meeting
+and Audio ID, then records `retentionPurgedAt`. Completed minutes and their
+scalar provenance IDs are preserved.
 
 Import, edits, handoff, processing mutations and extraction transactions share
 the attachment lock. Audio and LLM calls happen outside transactions. Before
@@ -72,14 +73,26 @@ but a database check under lock and the existing lease/attempt predicates
 prevent publication after expiry or cleanup. Completed execution payloads
 remain readable after their source is deleted.
 
-Shutdown cancels the timer and waits for the active batch before Prisma
-disconnects. Failed transactions roll back the FK and deletion together.
-The next pass retries the unmarked rows. A failed restart loses no eligibility.
-App logs aggregate counts and the last attempted meeting ID on batch failure,
-without logging transcript text, credentials or payloads. Normal physical delay is about 60 seconds plus batch
-runtime. A backlog drains at up to 20 per pass per instance. Lock contention,
-database errors, or a permanently invalid FK can delay a batch. Logical denial
-does not wait for physical cleanup or for a running LLM call.
+Shutdown cancels the timer and waits for the active pass before Prisma
+disconnects. A failed attachment transaction rolls back the FK and deletion
+together while other candidates continue. The additive
+`20261220110000_retention_retry_order` migration adds a nullable
+`retentionLastFailedAt`. After rollback, App records the failure time in a
+separate update scoped to the same attachment identity. Ordering uses the
+later of the attachment's original eligibility time and its last failure
+time, then meeting ID. This puts failed work behind older eligible work
+while keeping it eligible, including after restart. Successful purge
+clears the failure timestamp.
+
+Normal physical delay is about 60 seconds plus pass runtime. A pass
+attempts at most 20 candidates per instance. Concurrent passes can select
+some of the same candidates, and lock contention can reduce work completed
+in a pass. A database outage can prevent candidate selection or recording
+retry order. The scheduler retries on the next pass. A permanent constraint
+failure still requires operator repair of the affected attachment. Logical
+denial stays independent of physical cleanup. App logs aggregate purge
+counts and failed meeting IDs without transcript text, credentials or
+payloads.
 
 ## Early upstream deletion
 
@@ -108,7 +121,7 @@ Use the [reconciliation runbook](app-audio-reconciliation-followup.md#operator-r
 
 | Criterion | Implementation evidence |
 | --- | --- |
-| Idempotent purge of expired revisions and search copies | Bounded attachment transaction deletes both revisions and leaves a durable purge marker. Concurrent and repeated cleanup tests verify a single deletion. APP-11 has no extra search copies. |
+| Idempotent purge of expired revisions and search copies | Per-attachment transactions delete both revisions and leave a durable purge marker. Concurrent and repeated cleanup tests verify a single deletion, and targeted fault injection verifies that unrelated cleanup continues. APP-11 has no extra search copies. |
 | Preserve metadata and minutes and disable expired links | App HTTP tests check unchanged payload and provenance, metadata after cleanup, and expired evidence with neither segment nor timestamp in search. Playwright exercises disabled evidence and retained minutes after reload. |
 | Define early deletion and retry | Asset-scoped terminal evidence marks source loss while transient failures preserve the source. A forced PostgreSQL delete failure verifies rollback of the FK and restart recovery. |
 | Test expired vs unexpired, ownership and retention | Disposable PostgreSQL tests cover 30/60 days, isolation, exact equality, search before and after deletion, an Audio response barrier, an edit waiting on a row lock, and extraction races. |
@@ -127,7 +140,7 @@ Use the [reconciliation runbook](app-audio-reconciliation-followup.md#operator-r
 - Verify retained provenance and cleanup counts across App and Audio, then
   record staging acceptance before closing issue #55.
 
-## Local validation
+## Initial APP-13 local validation
 
 Node 24.24.0 and pnpm 11.1.1 ran against disposable PostgreSQL 17
 databases. App–Audio integration and Chromium used production Next.js
@@ -148,3 +161,29 @@ migrations on fresh HTTP, browser and integration databases.
 Existing CI discovers the new HTTP tests through its shared test command.
 Audio production code did not change. Hosted CI and staging acceptance
 remain pending.
+
+## Failure isolation follow-up
+
+Reviewed head `a913cdc195c8b1c5e8d3d6a28c00aa1a570beb54` aborted a batch
+when a PostgreSQL trigger rejected deletion of one meeting's revision.
+The corrected regression holds that fault across multiple passes and
+verifies that 41 other attachments are cleaned across both owners.
+The failed attachment retains its revisions, processing FK, and completed
+minutes during the fault. Its recorded retry position stays unchanged
+while older candidates fill the next pass. After the trigger is removed,
+a later pass cleans it and preserves the minutes and pinned provenance.
+A separate barrier between selection and locking verifies that an
+attachment made unexpired after discovery is skipped.
+
+| Follow-up validation | Result |
+| --- | --- |
+| Retention and extraction lifecycle suites | 22 passed |
+| Complete App HTTP suite | 71 passed |
+| Real App–Audio integration | 2 passed |
+| Prisma schema validation and fresh migration deployment | Passed, including migration 14 |
+| Workspace lint, typecheck and build | 4 successful tasks each |
+| Git diff check | Clean |
+
+The first full HTTP attempt overlapped a workspace rebuild and some test
+processes could not open `dist/main.js`. The full rerun used a fresh database
+after the rebuild completed.
