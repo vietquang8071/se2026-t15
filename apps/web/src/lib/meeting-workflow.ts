@@ -49,6 +49,9 @@ const messages: Record<string, string> = {
   EXTRACTION_SOURCE_EXPIRED: "Nguồn tạo biên bản không còn khả dụng.",
   AUDIO_EXPIRED: "Bản ghi và bản chép lời đã hết hạn.",
   AUDIO_NOT_FOUND: "Không tìm thấy bản ghi nguồn.",
+  AUDIO_UPLOAD_REQUEST_INVALID:
+    "Không thể gửi bản ghi. Liên hệ bộ phận hỗ trợ.",
+  AUDIO_JOB_NOT_FOUND: "Không tìm thấy lượt xử lý. Liên hệ bộ phận hỗ trợ.",
   SERVICE_UNAVAILABLE: "Dịch vụ tạm thời không khả dụng.",
   MINUTES_NOT_READY: "Biên bản chưa sẵn sàng.",
   REVISION_CONFLICT: "Đã có phiên bản mới hơn. Bản nháp vẫn được giữ.",

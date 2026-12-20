@@ -235,7 +235,9 @@ test(
       );
     }
     rejection = "INVALID_MULTIPART";
-    await expectError(await upload(cookie, "30"), 503, "SERVICE_UNAVAILABLE");
+    const upstreamMalformed = await upload(cookie, "30");
+    assert.equal((await upstreamMalformed.clone().json()).upload_rejected, true);
+    await expectError(upstreamMalformed, 502, "AUDIO_UPLOAD_REQUEST_INVALID");
     assert.equal(
       await db.meetingAudio.findUnique({ where: { meetingId: id } }),
       null,

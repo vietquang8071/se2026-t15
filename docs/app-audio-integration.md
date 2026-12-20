@@ -240,3 +240,15 @@ The offline `pnpm --filter @meeting-minutes/audio test:app-integration`
 rerun reported 1 passed, zero failed and zero skipped. Local
 `actionlint .github/workflows/ci.yml` passed and the workflow stayed
 unchanged.
+
+### App error classification
+
+| Audio response | App response | Client action |
+| --- | --- | --- |
+| 400 `INVALID_MULTIPART` | 502 `AUDIO_UPLOAD_REQUEST_INVALID` with `upload_rejected: true` | Upload reservation is released. Report the integration error to support. |
+| 404 `JOB_NOT_FOUND` on job lookup | 502 `AUDIO_JOB_NOT_FOUND` | Stop automatic polling and processing mutations. Support checks the Audio job referenced by App. |
+| Network failure or unclassified 5xx | 503 `SERVICE_UNAVAILABLE` | Read retries remain bounded. Upload stays reserved if its outcome is unknown. |
+
+Local App 404 `JOB_NOT_FOUND` still means processing has never started.
+Existing busy, conflict and expiry semantics remain in effect. App emits its
+own messages and does not forward the upstream error body.

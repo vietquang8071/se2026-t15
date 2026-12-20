@@ -42,7 +42,7 @@ export class AmbiguousUploadError extends AppError {
 }
 
 export class ConfirmedUploadRejection extends AppError {
-  constructor(response?: Response) {
+  constructor(response?: Response, invalidMultipart = false) {
     const header = response?.headers.get("retry-after");
     const date = header ? new Date(header) : undefined;
     const dateDelay =
@@ -50,11 +50,15 @@ export class ConfirmedUploadRejection extends AppError {
         ? Math.max(0, Math.ceil((date.getTime() - Date.now()) / 1000))
         : undefined;
     super(
-      503,
-      "SERVICE_UNAVAILABLE",
-      "Dịch vụ audio chưa sẵn sàng.",
+      invalidMultipart ? 502 : 503,
+      invalidMultipart ? "AUDIO_UPLOAD_REQUEST_INVALID" : "SERVICE_UNAVAILABLE",
+      invalidMultipart
+        ? "Không thể gửi bản ghi sang dịch vụ audio."
+        : "Dịch vụ audio chưa sẵn sàng.",
       [],
-      unavailable(response).retryAfter ?? dateDelay,
+      invalidMultipart
+        ? undefined
+        : (unavailable(response).retryAfter ?? dateDelay),
     );
   }
 
@@ -373,7 +377,10 @@ export class AudioClient {
           ([known, status]) => code === known && status === response.status,
         )
       )
-        throw new ConfirmedUploadRejection(response);
+        throw new ConfirmedUploadRejection(
+          response,
+          code === "INVALID_MULTIPART",
+        );
       throw new AmbiguousUploadError(response);
     }
     const id = data?.audio_id;
@@ -437,6 +444,13 @@ export class AudioClient {
       `/api/audio/jobs/${encodeURIComponent(jobId)}`,
     );
     const data = await audioJson(response);
+    if (response.status === 404 && errorCode(data) === "JOB_NOT_FOUND") {
+      throw new AppError(
+        502,
+        "AUDIO_JOB_NOT_FOUND",
+        "Không tìm thấy lượt xử lý tại dịch vụ audio.",
+      );
+    }
     if (!response.ok || data?.job_id !== jobId || data.audio_id !== audioId) {
       throw audioAccessError(response, data);
     }

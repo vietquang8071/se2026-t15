@@ -73,6 +73,11 @@ export function MediaUpload({
       if (!request.signal.aborted) attached({ ...result, status: "attached" });
     } catch (error) {
       if (request.signal.aborted || redirectIfSignedOut(error)) return;
+      if (errorCode(error) === "AUDIO_UPLOAD_REQUEST_INVALID") {
+        setFile(undefined);
+        setMessage(workflowMessage(errorCode(error), ""));
+        return;
+      }
       const rejected = confirmedUploadRejection(error);
       const outcome = rejected ? "rejected" : "unknown";
       setRecovery(outcome);

@@ -88,6 +88,7 @@ export function useProcessing(
             "Không thể kiểm tra tiến độ. Kiểm tra kết nối.",
           ),
         );
+        if (errorCode(error) === "AUDIO_JOB_NOT_FOUND") return;
         if (++failures >= 5) setPaused(true);
         else
           schedule(
