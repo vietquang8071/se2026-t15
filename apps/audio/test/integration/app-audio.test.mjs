@@ -122,6 +122,8 @@ test(
           const send = res.json.bind(res);
           res.json = (payload) => {
             if (res.statusCode !== 201) return send(payload);
+            assert.equal(req.complete, true);
+            assert.equal(res.headersSent, false);
             dropUploadResponse = false;
             droppedAudioId = payload.audio_id;
             // The real controller only serializes its 201 after upload commits.
@@ -537,26 +539,55 @@ test(
     await t.test(
       "reconciles one real Audio commit after the 201 is lost",
       async () => {
-        const createdRecovery = await fetch(`${webOrigin}/api/meetings`, {
-          method: "POST",
-          headers: { ...json, Cookie: owner },
-          body: JSON.stringify({
-            title: "Lost Audio response",
-            anchor_date: "2026-12-11",
-          }),
-        });
+        async function request(label, url, options) {
+          try {
+            return await fetch(url, options);
+          } catch (error) {
+            const code = error.cause?.code;
+            const reason =
+              typeof code === "string" && /^[A-Z0-9_]{1,40}$/.test(code)
+                ? code
+                : "fetch failed";
+            throw new Error(
+              `${label}: ${reason}; Audio POST count=${audioUploadPosts}, 201 dropped=${droppedAudioId !== undefined}`,
+            );
+          }
+        }
+        const createdRecovery = await request(
+          "create recovery meeting",
+          `${webOrigin}/api/meetings`,
+          {
+            method: "POST",
+            headers: { ...json, Cookie: owner },
+            body: JSON.stringify({
+              title: "Lost Audio response",
+              anchor_date: "2026-12-11",
+            }),
+          },
+        );
         assert.equal(createdRecovery.status, 201);
         const { id: recoveryId } = await createdRecovery.json();
         const endpoint = `${webOrigin}/api/meetings/${recoveryId}`;
-        const uploadAgain = () =>
-          fetch(`${endpoint}/audio`, { method: "POST", headers, body });
-        const attachment = () => fetch(`${endpoint}/audio`, { headers });
+        const uploadAgain = (label) =>
+          request(label, `${endpoint}/audio`, {
+            method: "POST",
+            headers,
+            body,
+          });
+        const attachment = (label) =>
+          request(label, `${endpoint}/audio`, { headers });
         const countBefore = await audio.db.audioAsset.count();
         const postsBefore = audioUploadPosts;
 
         dropUploadResponse = true;
-        const lost = await uploadAgain();
-        assert.equal(lost.status, 503);
+        const lost = await uploadAgain(
+          "initial upload with lost Audio response",
+        );
+        assert.equal(
+          lost.status,
+          503,
+          "initial upload with lost Audio response",
+        );
         const error = await lost.json();
         assert.equal(error.code, "SERVICE_UNAVAILABLE");
         assert.equal(error.upload_rejected, undefined);
@@ -570,20 +601,26 @@ test(
         const asset = await audio.db.audioAsset.findUniqueOrThrow({
           where: { id: reserved.uploadId },
         });
-        const blocked = await uploadAgain();
-        assert.equal(blocked.status, 409);
+        const blocked = await uploadAgain("duplicate upload while reserved");
+        assert.equal(blocked.status, 409, "duplicate upload while reserved");
         assert.equal((await blocked.json()).code, "AUDIO_ALREADY_ATTACHED");
 
-        const denied = await fetch(`${endpoint}/audio`, {
-          headers: { Cookie: other },
-        });
+        const denied = await request(
+          "outsider attachment lookup",
+          `${endpoint}/audio`,
+          {
+            headers: { Cookie: other },
+          },
+        );
         assert.equal(denied.status, 404);
         await denied.body.cancel();
         const source = join(storage, asset.sourceKey);
         const aside = join(storage, asset.id, "source-away");
         await rename(source, aside);
         try {
-          const unavailable = await attachment();
+          const unavailable = await attachment(
+            "reconcile while source is missing",
+          );
           assert.equal(unavailable.status, 200);
           assert.deepEqual(await unavailable.json(), { status: "reserved" });
           assert.equal(
@@ -599,22 +636,29 @@ test(
         }
 
         for (const response of await Promise.all([
-          attachment(),
-          attachment(),
+          attachment("first concurrent reconciliation"),
+          attachment("second concurrent reconciliation"),
         ])) {
           assert.equal(response.status, 200);
           const observed = await response.json();
           assert.equal(observed.status, "attached");
           assert.equal(observed.expires_at, asset.expiresAt.toISOString());
         }
-        assert.equal((await (await attachment()).json()).status, "attached");
+        assert.equal(
+          (await (await attachment("repeat reconciliation")).json()).status,
+          "attached",
+        );
         const attached = await db.meetingAudio.findUniqueOrThrow({
           where: { meetingId: recoveryId },
         });
         assert.equal(attached.audioId, asset.id);
-        const media = await fetch(`${endpoint}/media`, {
-          headers: { ...headers, Range: "bytes=0-1023" },
-        });
+        const media = await request(
+          "read reconciled media range",
+          `${endpoint}/media`,
+          {
+            headers: { ...headers, Range: "bytes=0-1023" },
+          },
+        );
         assert.equal(media.status, 206);
         assert.equal(media.headers.get("Content-Type"), "audio/wav");
         assert.equal(
@@ -625,8 +669,14 @@ test(
           Buffer.from(await media.arrayBuffer()),
           original.subarray(0, 1024),
         );
-        const repeated = await uploadAgain();
-        assert.equal(repeated.status, 409);
+        const repeated = await uploadAgain(
+          "duplicate upload after reconciliation",
+        );
+        assert.equal(
+          repeated.status,
+          409,
+          "duplicate upload after reconciliation",
+        );
         assert.equal((await repeated.json()).code, "AUDIO_ALREADY_ATTACHED");
         assert.equal(audioUploadPosts, postsBefore + 1);
         assert.equal(await audio.db.audioAsset.count(), countBefore + 1);

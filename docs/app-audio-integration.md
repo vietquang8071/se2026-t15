@@ -246,3 +246,13 @@ unchanged.
 Local App 404 `JOB_NOT_FOUND` still means processing has never started.
 Existing busy, conflict and expiry semantics remain in effect. App emits its
 own messages and does not forward the upstream error body.
+
+### Search and source retention
+
+APP-11 reads App PostgreSQL only. Transcript search and search evidence
+navigation require a current App attachment with matching Audio identity and
+an expiry strictly after the search request's evaluation time. Retained
+minutes remain searchable by their stored content, with the original
+extraction revision retained for provenance and expired evidence marked
+unavailable. Search makes no Audio requests and adds no transcript copies
+or content indexes. See the [APP-13 handoff](app-11-handoff.md#app-13-handoff).

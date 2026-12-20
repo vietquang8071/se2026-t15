@@ -335,7 +335,7 @@ test("rejects duplicate, unknown and invalid list parameters", async () => {
     ["limit=%201", "limit"],
     ["limit=1%0A", "limit"],
     ["limit=1&limit=1", "limit"],
-    ["q=title", "q"],
+    ["q=title&q=title", "q"],
     ["?limit=1", "?limit"],
     ["__proto__=1", "__proto__"],
     ["limit%5B%5D=1", "limit[]"],

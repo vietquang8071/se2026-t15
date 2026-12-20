@@ -162,3 +162,16 @@ and a synthetic transcription provider.
 - Exercise the lost-response drill with approved staging fixtures, confirm
   one Audio asset, and rehearse the runbook with an unresolved reservation.
 - Record staging evidence and obtain acceptance before closing the issues.
+
+## APP-11 hosted integration follow-up
+
+The real lost-response scenario exposed a second failure path. The Audio
+disconnect still mapped to App 503 and reconciliation worked, but returning
+409 for a known duplicate while the client was writing a large multipart
+body could reset the downstream connection. App now discards a supported-size
+duplicate request before returning the same 409 and never stages or sends
+a second upload to Audio. The integration continues to require one
+committed asset, a retained reservation, owner-only reconciliation,
+readable source media, and duplicate rejection before and after attachment.
+See the [APP-11 hosted CI follow-up](app-11-handoff.md#hosted-ci-follow-up-for-pr-66)
+for diagnostics and validation.

@@ -13,6 +13,22 @@ const tooLarge = () =>
 const invalid = () =>
   new AppError(400, "VALIDATION_ERROR", "Multipart không hợp lệ.");
 
+export async function discardDuplicateUpload(request: Request) {
+  if (
+    request.complete ||
+    Number(request.headers["content-length"]) > requestLimit
+  )
+    return;
+
+  // Let the proxy finish forwarding a supported-size request before we send 409.
+  // This path does not parse, stage or forward a second copy of the recording.
+  let bytes = 0;
+  for await (const chunk of request.iterator({ destroyOnReturn: false })) {
+    bytes += (chunk as Buffer).byteLength;
+    if (bytes > requestLimit) break;
+  }
+}
+
 export async function receiveUpload(
   request: Request,
   path: string,

@@ -11,6 +11,7 @@ Tài liệu này định nghĩa payload tạo meeting và xem chi tiết. [Hợp
 | Method | Route | Thành công | Chức năng |
 |---|---|---|---|
 | POST | `/api/meetings` | `201 Created` | Tạo và lưu metadata meeting |
+| GET | `/api/meetings` | `200 OK` | [Lịch sử và tìm kiếm theo chủ sở hữu](app-11-handoff.md#api-contract) |
 | GET | `/api/meetings/{id}` | `200 OK` | Đọc metadata đã lưu |
 
 - API local mặc định: `http://localhost:3001`; web: `http://localhost:3000`. Port API có thể thay bằng `API_PORT` theo [README](../README.md).
