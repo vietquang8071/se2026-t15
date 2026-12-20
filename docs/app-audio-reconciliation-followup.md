@@ -105,6 +105,50 @@ review. App does not treat an empty inventory as permission to clear state.
 Roll out Audio header support before App sends the header. Mixed-version
 deployments could return a different ID, which App classifies as ambiguous.
 
+## PR #65 review follow-up
+
+On reviewed head `97b2ce95f3698c13c314b4306b0cb37dcfaebb61`, a controlled
+fault ran the real PostgreSQL insert and threw before returning its result.
+The upload returned 500 and the Audio row existed, but reading its source
+failed with `ENOENT`. The catch block had removed the directory despite
+the successful insert.
+
+Audio now inserts the row and renames the staged source within an explicit
+transaction callback. A failure before the callback completes cannot have
+committed and removes the directory created by that attempt. Once the
+callback can return to the commit phase, an error preserves the source and
+logs `audio_upload_commit_unknown` with its asset ID. Startup orphan cleanup
+waits for unresolved inserts and rechecks for a committed row before deleting
+the directory. Exclusive directory creation and the Audio primary key still
+protect against duplicate IDs.
+
+Audio metadata now verifies that it can open the source and that the source
+is a nonempty regular file of the recorded size when size is available.
+Missing or unusable media returns `MEDIA_NOT_FOUND`. App's existing
+reconciliation keeps such a reservation unresolved. A readable source can
+become unavailable after this check through expiry, deletion or storage
+failure. The metadata check does not verify content hashes or guarantee
+durability through storage loss.
+
+The real App–Audio test drops the response in the Audio controller's
+response path after the 201 data is available. It verifies the committed
+asset count and App reservation, owner isolation, no attachment while the
+source is temporarily missing, concurrent and repeated reconciliation,
+byte-identical HTTP range playback, and duplicate upload rejection. The
+test uses production Next.js, real services, disposable PostgreSQL 17,
+and a synthetic transcription provider.
+
+| Review validation | Result |
+| --- | --- |
+| Lost database acknowledgement on reviewed head | Failed with `ENOENT` after confirming one committed row |
+| `pnpm --filter @meeting-minutes/audio test:http` | 23 passed, including lost commit acknowledgement, confirmed insert rejection, and startup cleanup racing an unresolved insert |
+| `pnpm --filter @meeting-minutes/audio test:app-integration` | 2 passed, including the lost 201 subtest |
+| `pnpm --filter @meeting-minutes/audio test:audio` | 53 passed |
+| `pnpm --filter @meeting-minutes/api test:http` | 60 passed |
+| `pnpm --filter @meeting-minutes/web test` | 20 passed |
+| `pnpm lint`, `pnpm typecheck`, `pnpm build` | 4 successful workspace tasks each |
+| `git diff --check` | Clean |
+
 ## Monday, December 21, 2026 integration and smoke tests
 
 - Confirm with the Audio owner the header contract, deployment order, error

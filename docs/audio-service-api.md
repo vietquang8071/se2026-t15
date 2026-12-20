@@ -36,6 +36,9 @@ dùng UUID này làm `audio_id`. Giá trị sai trả `400 INVALID_UPLOAD_ID`.
 Nếu bỏ header, Audio tự tạo ID như trước. Sau khi mất phản hồi upload,
 đọc metadata theo UUID đã gửi. Header không cho phép gửi lại upload để
 thay thế asset hoặc xem 404 là xác nhận từ chối.
+Metadata chỉ xác nhận asset khi file nguồn mở được, là file thường và có
+kích thước phù hợp. Nếu nguồn bị thiếu hoặc không đọc được, endpoint metadata
+trả `404 MEDIA_NOT_FOUND` để App giữ trạng thái chờ đối soát.
 
 Response minh họa:
 
