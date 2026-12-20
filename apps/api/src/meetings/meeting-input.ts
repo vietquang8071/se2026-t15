@@ -90,8 +90,12 @@ export function parseMeeting(body: unknown) {
   return { title, anchorDate, participants };
 }
 
-function parseCursor(token: string) {
-  if (token.length > 512 || !/^[A-Za-z0-9_-]+$/.test(token)) return undefined;
+function parseCursor(token: string, scope: string | undefined) {
+  if (
+    token.length > (scope === undefined ? 512 : 4096) ||
+    !/^[A-Za-z0-9_-]+$/.test(token)
+  )
+    return undefined;
   const bytes = Buffer.from(token, "base64url");
   if (bytes.toString("base64url") !== token) return undefined;
   let data: unknown;
@@ -100,10 +104,16 @@ function parseCursor(token: string) {
   } catch {
     return undefined;
   }
-  if (!data || typeof data !== "object" || Object.keys(data).length !== 2) {
+  if (
+    !data ||
+    typeof data !== "object" ||
+    Object.keys(data).length !== (scope === undefined ? 2 : 3)
+  ) {
     return undefined;
   }
   if (!("anchor_date" in data) || !("id" in data)) return undefined;
+  if (scope !== undefined && (!("scope" in data) || data.scope !== scope))
+    return undefined;
   const anchorDate = parseAnchorDate(data.anchor_date);
   const id = data.id;
   if (
@@ -120,7 +130,10 @@ export function parseMeetingPage(query: URLSearchParams) {
   const errors: FieldError[] = [];
   const seen = new Set<string>();
   let limit = 20;
-  let cursor: ReturnType<typeof parseCursor>;
+  let cursorToken: string | undefined;
+  let q: string | undefined;
+  let from: Date | undefined;
+  let to: Date | undefined;
   for (const [field, value] of query) {
     if (seen.has(field)) {
       errors.push({ field, message: "Tham số chỉ được xuất hiện một lần." });
@@ -138,13 +151,47 @@ export function parseMeetingPage(query: URLSearchParams) {
         }
         break;
       case "cursor":
-        cursor = parseCursor(value);
-        if (!cursor) errors.push({ field, message: "Cursor không hợp lệ." });
+        cursorToken = value;
         break;
+      case "q":
+        if (value.trim()) {
+          q = trimmedText(value, 200)?.normalize("NFC").replace(/\s+/gu, " ");
+          if (!q || [...q].length > 200)
+            errors.push({
+              field,
+              message: "Từ khóa phải là văn bản hợp lệ, tối đa 200 ký tự.",
+            });
+        }
+        break;
+      case "from":
+      case "to": {
+        const date = parseAnchorDate(value);
+        if (!date)
+          errors.push({
+            field,
+            message: "Ngày phải có dạng YYYY-MM-DD và tồn tại trong lịch.",
+          });
+        if (field === "from") from = date;
+        else to = date;
+        break;
+      }
       default:
         errors.push({ field, message: "Tham số này không được hỗ trợ." });
     }
   }
+  if (from && to && from > to)
+    errors.push({
+      field: "to",
+      message: "Ngày kết thúc phải bằng hoặc sau ngày bắt đầu.",
+    });
+  const scope =
+    q || from || to
+      ? JSON.stringify([q ?? null, from ?? null, to ?? null])
+      : undefined;
+  const cursor =
+    cursorToken === undefined ? undefined : parseCursor(cursorToken, scope);
+  if (cursorToken !== undefined && !cursor)
+    errors.push({ field: "cursor", message: "Cursor không hợp lệ." });
   if (errors.length) throw validationError(errors);
-  return { limit, cursor };
+  return { limit, cursor, q, from, to, scope };
 }

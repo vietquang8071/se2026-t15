@@ -104,7 +104,7 @@ thuộc tài khoản khác hoặc chưa có chủ sở hữu đều trả
 
 `GET /api/meetings?limit=20&cursor=...` trả `200` với tối đa 20 meeting thuộc
 chủ sở hữu hiện tại. `limit` mặc định 20, nhận số nguyên thập phân từ 1 đến
-20. Sắp xếp `anchor_date DESC, id DESC`. Cursor opaque do API cấp, encoding
+20. Sắp xếp `anchor_date DESC, id DESC`. Cursor lịch sử không lọc do API cấp, encoding
 base64url của UTF-8 JSON với khóa `anchor_date` và `id` của phần tử cuối
 trang. Trang sau lấy các khóa đứng sau cặp đó theo cùng thứ tự và áp dụng
 lại điều kiện chủ sở hữu. Chỉ trả cursor khi còn dữ liệu. Cursor sai định
@@ -128,7 +128,7 @@ dạng hoặc giá trị, query field lạ hoặc lặp, và `limit` ngoài gi�
 ```
 
 Mỗi item dùng đúng metadata Create/Detail. Danh sách rỗng trả
-`{"items":[],"next_cursor":null}`. `q`, `from` và `to` được bổ sung tại APP-11.
+`{"items":[],"next_cursor":null}`. Xem [tìm kiếm và bộ lọc APP-11](app-11-handoff.md#api-contract).
 
 ## 4. Cấu hình local và staging
 
@@ -276,27 +276,23 @@ trong lỗi 503 xác nhận lần gọi này bị từ chối trước khi tạo
 reservation của lần gọi. Web đối soát GET audio, đợi hết `Retry-After` và chỉ
 cho gửi lại khi chủ động chọn tải lên và trạng thái là `absent`. Thiếu cờ này,
 một lần đọc `absent` chưa xác nhận kết quả của upload bị gián đoạn. App trả `410 AUDIO_EXPIRED` khi truy cập
-media, transcript hoặc xử lý tại/sau `expires_at`. Metadata vẫn mở được. APP-13 sẽ giữ quyền đọc biên bản đã lưu và loại
-kết quả tìm khớp từ transcript hết hạn.
+media, transcript hoặc xử lý tại/sau `expires_at`. Metadata vẫn mở được. APP-11 loại transcript khỏi tìm kiếm tại hạn lưu và vẫn tìm được trong biên bản. APP-13 phụ trách dọn dữ liệu vật lý.
 
-APP-11 mở rộng `GET /api/meetings?q=&from=&to=&cursor=&limit=`. `q` sau
-trim có tối đa 200 Unicode code point. Bỏ `q` hoặc để rỗng để xem lịch sử.
-`from` và `to` là ngày lịch `YYYY-MM-DD` hợp lệ, xét cả ngày biên.
-`from` sau `to` trả `400 VALIDATION_ERROR`. Tìm có dấu và không dấu trong
-title, transcript còn hạn, Summary và Action Items. Giữ thứ tự, giới hạn và
-envelope phân trang của mục 3. Khi có từ khóa, mỗi meeting khớp trả một item
-gồm metadata và field `match` có `source` (`title`, `transcript`,
-`summary`, `action_items`), `snippet`, `transcript_revision_id`,
-`segment_id` và `item_id`. Các ID không áp dụng trả `null`. Đổi từ khóa
-hoặc bộ lọc bắt đầu lại từ trang đầu.
+APP-11 mở rộng `GET /api/meetings?q=&from=&to=&cursor=&limit=`. Từ khóa
+có tối đa 200 Unicode code point sau trim. Tìm theo cụm ký tự liên tiếp, có
+dấu hoặc không dấu, trong tiêu đề, transcript hiện hành còn hạn và bốn module
+biên bản đã lưu. Các dấu như `%` và `_` được tìm theo nghĩa ký tự. Bỏ `q` hoặc
+để rỗng để xem lịch sử. `from` và `to` độc lập, nhận ngày lịch `YYYY-MM-DD`
+và gồm cả hai ngày biên. Khoảng đảo ngược hoặc cursor sai bộ lọc trả
+`400 VALIDATION_ERROR`. Giữ thứ tự và envelope phân trang của mục 3.
 
-Web mở `/meetings/{id}?revision_id={revision_id}&segment_id={segment_id}`
-từ đoạn khớp hoặc evidence. Với Action Item có thể thêm `item_id` để chọn
-item. Encode từng giá trị URL. App kiểm tra revision và segment trong cùng
-meeting, Web chọn segment trong revision tương ứng và seek theo `start` của
-timeline nguồn. Nếu đoạn nguồn hết hạn hoặc thiếu, Web hiển thị trạng thái
-không thể mở nguồn và giữ nội dung được phép đọc. Render snippet, transcript
-và nội dung LLM dưới dạng dữ liệu văn bản.
+Khi có từ khóa, mỗi meeting có đúng một `match` theo thứ tự ưu tiên
+`title`, `transcript`, `summary`, `action_items`, `decision_log`, `open_issues`.
+`match` chứa snippet văn bản, ID biên bản và item nếu áp dụng, revision đã
+ghim, segment, mốc giây và trạng thái nguồn. Khi nguồn không mở được, API
+giữ revision để truy vết biên bản và không trả segment hoặc mốc giây để mở
+nguồn. Bắt đầu lại từ trang đầu khi đổi từ khóa hoặc bộ lọc. Xem
+[kiểu dữ liệu, ví dụ và hướng dẫn APP-12](app-11-handoff.md#api-contract).
 
 ### Ranh giới và bàn giao nội bộ
 
