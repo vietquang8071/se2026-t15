@@ -23,7 +23,9 @@ test(
   { timeout: 25000 },
   async (t) => {
     const key = "synthetic-internal-audio-service-key";
-    const uploadId = randomUUID();
+    let uploadId;
+    const committed = new Map();
+    let lookups = 0;
     const expiry = "2027-01-08T00:00:00.000Z";
     const received = [];
     let rejection;
@@ -33,6 +35,17 @@ test(
     const temporary = await mkdtemp(join(tmpdir(), "app-upload-fixture-"));
     t.after(() => rm(temporary, { recursive: true, force: true }));
     const upstream = createServer(async (req, res) => {
+      if (req.method === "GET") {
+        lookups++;
+        const asset = committed.get(req.url.split("/").at(-1));
+        res.writeHead(asset ? 200 : 404, {
+          "Content-Type": "application/json",
+        });
+        res.end(
+          JSON.stringify(asset ?? { error: { code: "AUDIO_NOT_FOUND" } }),
+        );
+        return;
+      }
       if (req.method === "DELETE") {
         assert.equal(req.url, `/api/audio/${uploadId}`);
         assert.equal(req.headers["x-api-key"], key);
@@ -40,6 +53,8 @@ test(
         res.writeHead(204).end();
         return;
       }
+      uploadId = req.headers["x-audio-upload-id"];
+      assert.match(uploadId, /^[0-9a-f-]{36}$/);
       const chunks = [];
       for await (const chunk of req) chunks.push(chunk);
       const form = await new Response(Buffer.concat(chunks), {
@@ -50,6 +65,19 @@ test(
         retention: form.get("retention_days"),
         bytes: await form.get("file").text(),
       });
+      if (rejection === "COMMITTED") {
+        committed.set(uploadId, {
+          audio_id: uploadId,
+          retention_days: Number(form.get("retention_days")),
+          expires_at: expiry,
+        });
+        req.socket.destroy();
+        return;
+      }
+      if (rejection === "UPSTREAM_5XX") {
+        res.writeHead(502, { "Retry-After": "4" }).end("private gateway data");
+        return;
+      }
       if (rejection === "TIMEOUT") return;
       if (rejection === "CONNECTION") {
         req.socket.destroy();
@@ -236,7 +264,10 @@ test(
     }
     rejection = "INVALID_MULTIPART";
     const upstreamMalformed = await upload(cookie, "30");
-    assert.equal((await upstreamMalformed.clone().json()).upload_rejected, true);
+    assert.equal(
+      (await upstreamMalformed.clone().json()).upload_rejected,
+      true,
+    );
     await expectError(upstreamMalformed, 502, "AUDIO_UPLOAD_REQUEST_INVALID");
     assert.equal(
       await db.meetingAudio.findUnique({ where: { meetingId: id } }),
@@ -246,11 +277,13 @@ test(
       received.map(({ retention }) => retention),
       ["30", "30", "30"],
     );
-    for (const code of ["TIMEOUT", "CONNECTION", "MALFORMED"]) {
+    for (const code of ["TIMEOUT", "CONNECTION", "MALFORMED", "UPSTREAM_5XX"]) {
       rejection = code;
       const meetingId = await newMeeting();
       const ambiguous = await upload(cookie, "60", { meetingId });
       assert.equal((await ambiguous.clone().json()).upload_rejected, undefined);
+      if (code === "UPSTREAM_5XX")
+        assert.equal(ambiguous.headers.get("retry-after"), "4");
       await expectError(ambiguous, 503, "SERVICE_UNAVAILABLE");
       assert.deepEqual(await (await attachment(cookie, meetingId)).json(), {
         status: "reserved",
@@ -263,6 +296,53 @@ test(
       );
       assert.equal(received.length, requestCount);
     }
+    rejection = "COMMITTED";
+    const recoveryMeeting = await newMeeting();
+    await expectError(
+      await upload(cookie, "60", { meetingId: recoveryMeeting }),
+      503,
+      "SERVICE_UNAVAILABLE",
+    );
+    const beforeLookup = lookups;
+    await expectError(
+      await attachment(outsider, recoveryMeeting),
+      404,
+      "MEETING_NOT_FOUND",
+    );
+    assert.equal(lookups, beforeLookup);
+    const writes = received.length;
+    const reconciled = await Promise.all([
+      attachment(cookie, recoveryMeeting),
+      attachment(cookie, recoveryMeeting),
+      attachment(cookie, recoveryMeeting),
+    ]);
+    for (const response of reconciled) {
+      assert.equal(response.status, 200);
+      const state = await response.json();
+      assert.equal(state.status, "attached");
+      assert.equal(state.expires_at, expiry);
+    }
+    assert.equal(
+      (
+        await db.meetingAudio.findUnique({
+          where: { meetingId: recoveryMeeting },
+        })
+      ).audioId,
+      uploadId,
+    );
+    const afterLookup = lookups;
+    assert.equal(
+      (await (await attachment(cookie, recoveryMeeting)).json()).status,
+      "attached",
+    );
+    assert.equal(lookups, afterLookup);
+    await expectError(
+      await upload(cookie, "60", { meetingId: recoveryMeeting }),
+      409,
+      "AUDIO_ALREADY_ATTACHED",
+    );
+    assert.equal(received.length, writes);
+    assert.equal(committed.size, 1);
     rejection = undefined;
     failPersistenceFor = await newMeeting();
     await expectError(

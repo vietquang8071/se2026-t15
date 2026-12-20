@@ -14,10 +14,7 @@ import { PrismaService } from "../prisma.service.js";
 import { inspectAudio } from "./audio-inspection.js";
 import type { AudioMetadata } from "./audio-inspection.js";
 import { AudioServiceError, positiveNumber } from "./audio-types.js";
-import type {
-  AudioTranscript,
-  TranscriptionOptions,
-} from "./audio-types.js";
+import type { AudioTranscript, TranscriptionOptions } from "./audio-types.js";
 import { prepareAudio } from "./audio-media.js";
 import { activeSttProvider } from "./audio-provider.js";
 import type { SpeechDiarizationProvider } from "./audio-provider.js";
@@ -210,6 +207,7 @@ export class AudioService implements OnModuleInit, OnModuleDestroy {
     file: Express.Multer.File,
     retention: unknown,
     signal?: AbortSignal,
+    id: string = randomUUID(),
   ) {
     const startedAt = Date.now();
     try {
@@ -228,7 +226,6 @@ export class AudioService implements OnModuleInit, OnModuleDestroy {
           signal,
         },
       );
-      const id = randomUUID();
       const directory = join(this.root, id);
       await mkdir(directory);
       try {

@@ -181,7 +181,8 @@ async function handle(req, res) {
     }).formData();
     const file = form.get("file");
     const video = file.name.endsWith(".mp4");
-    const asset = randomUUID();
+    const asset = req.headers["x-audio-upload-id"];
+    assert.match(asset, /^[0-9a-f-]{36}$/);
     const retention_days = Number(form.get("retention_days"));
     const uploaded = Buffer.from(await file.arrayBuffer());
     assert.deepEqual(uploaded, video ? mp4 : wav);
@@ -194,6 +195,8 @@ async function handle(req, res) {
         { "Retry-After": "3" },
       );
     }
+    if (file.name === "invalid-multipart.wav")
+      return send(res, 400, { error: { code: "INVALID_MULTIPART" } });
     if (file.name === "ambiguous.wav") {
       req.socket.destroy();
       return;
@@ -224,6 +227,8 @@ async function handle(req, res) {
   if (!action)
     return send(res, 200, { audio_id, job_id, process_preconditions: true });
   if (asset === "jobs") {
+    if (item.name === "missing-job.wav")
+      return send(res, 404, { error: { code: "JOB_NOT_FOUND" } });
     if (item.state === "cooldown") {
       item.state = "running";
       return send(

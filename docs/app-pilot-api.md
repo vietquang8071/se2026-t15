@@ -263,6 +263,7 @@ trước khi nhận việc.
 
 Ngoài lỗi chung ở mục 1 và lỗi session/ownership, App dùng `404 AUDIO_NOT_FOUND`
 khi phiên chưa có file, `404 JOB_NOT_FOUND` khi chưa tạo lượt xử lý,
+`502 AUDIO_JOB_NOT_FOUND` khi Audio báo mất job đã được App tham chiếu,
 `409 AUDIO_ALREADY_ATTACHED` khi phiên đã có file,
 `409 RETRY_NOT_ALLOWED` khi lỗi hoặc trạng thái hiện tại không cho retry,
 và `409 TRANSCRIPT_NOT_READY` hoặc `409 MINUTES_NOT_READY` cho kết quả

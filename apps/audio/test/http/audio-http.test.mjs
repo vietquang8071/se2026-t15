@@ -4,7 +4,7 @@ import { after, before, test } from "node:test";
 import { mkdtemp, readFile, readdir, rm, access } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { randomBytes } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
 import pg from "pg";
 import { NestFactory } from "@nestjs/core";
@@ -82,12 +82,38 @@ async function upload(
   path = fixtures.wav,
   filename = "meeting.wav",
   retention = "30",
+  uploadId,
 ) {
   const form = new FormData();
   form.set("file", new Blob([await readFile(path)]), filename);
   if (retention !== undefined) form.set("retention_days", retention);
-  return request("/api/audio", { method: "POST", body: form });
+  return request("/api/audio", {
+    method: "POST",
+    body: form,
+    headers: uploadId ? { "X-Audio-Upload-Id": uploadId } : undefined,
+  });
 }
+test("caller-provided upload identity is validated and cannot replace a source", async () => {
+  const invalid = await upload(fixtures.wav, "identity.wav", "30", "invalid");
+  assert.equal(invalid.status, 400);
+  assert.equal((await invalid.json()).error.code, "INVALID_UPLOAD_ID");
+
+  const id = randomUUID();
+  const initial = await upload(fixtures.wav, "identity.wav", "30", id);
+  assert.equal(initial.status, 201);
+  assert.equal((await initial.json()).audio_id, id);
+  const duplicate = await upload(fixtures.wav, "different.wav", "60", id);
+  assert.equal(duplicate.status, 500);
+  const metadata = await request(`/api/audio/${id}`);
+  assert.equal(metadata.status, 200);
+  assert.equal((await metadata.json()).retention_days, 30);
+  assert.equal((await request(`/api/audio/${id}/media`)).status, 200);
+  assert.equal(
+    (await request(`/api/audio/${id}`, { method: "DELETE" })).status,
+    204,
+  );
+});
+
 async function poll(id) {
   for (let i = 0; i < 100; i++) {
     const result = await (await request(`/api/audio/jobs/${id}`)).json();
@@ -808,7 +834,10 @@ test("bounded worker pool runs two jobs concurrently and DELETE cancels only the
     await Promise.race([
       bothStarted,
       new Promise((_, reject) =>
-        setTimeout(() => reject(new Error("jobs did not run concurrently")), 10_000),
+        setTimeout(
+          () => reject(new Error("jobs did not run concurrently")),
+          10_000,
+        ),
       ),
     ]);
     assert.equal(maxInFlight, 2);

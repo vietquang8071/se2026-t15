@@ -22,6 +22,7 @@ export function MediaUpload({
   attached: (value: Attachment) => void;
 }) {
   const [file, setFile] = useState<File>();
+  const [uploadBlocked, setUploadBlocked] = useState(false);
   const [days, setDays] = useState<30 | 60>(30);
   const [busy, setBusy] = useState(false);
   const [recovery, setRecovery] = useState<"rejected" | "unknown">();
@@ -53,7 +54,7 @@ export function MediaUpload({
   }
 
   async function upload() {
-    if (!file || active.current || recovery || retryAt) return;
+    if (!file || active.current || recovery || retryAt || uploadBlocked) return;
     if (
       !/\.(wav|mp3|m4a|webm|mp4)$/i.test(file.name) ||
       file.size > 100_000_000 ||
@@ -74,7 +75,7 @@ export function MediaUpload({
     } catch (error) {
       if (request.signal.aborted || redirectIfSignedOut(error)) return;
       if (errorCode(error) === "AUDIO_UPLOAD_REQUEST_INVALID") {
-        setFile(undefined);
+        setUploadBlocked(true);
         setMessage(workflowMessage(errorCode(error), ""));
         return;
       }
@@ -109,7 +110,7 @@ export function MediaUpload({
         <input
           type="file"
           accept=".wav,.mp3,.m4a,.webm,.mp4"
-          disabled={busy || !!recovery}
+          disabled={busy || !!recovery || uploadBlocked}
           onChange={(event) => {
             setFile(event.target.files?.[0]);
             setMessage("");
@@ -125,7 +126,7 @@ export function MediaUpload({
         Thời gian lưu{" "}
         <select
           value={days}
-          disabled={busy || !!recovery}
+          disabled={busy || !!recovery || uploadBlocked}
           onChange={(event) => setDays(event.target.value === "60" ? 60 : 30)}
         >
           <option value={30}>30 ngày</option>
@@ -135,7 +136,7 @@ export function MediaUpload({
       <button
         type="button"
         onClick={upload}
-        disabled={!file || busy || !!recovery || !!retryAt}
+        disabled={!file || busy || !!recovery || !!retryAt || uploadBlocked}
       >
         Tải lên
       </button>
