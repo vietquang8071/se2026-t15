@@ -4,6 +4,7 @@ import { MeetingAudioService } from "./audio/meeting-audio.service.js";
 import { MeetingMediaService } from "./audio/meeting-media.service.js";
 import { MeetingTranscriptService } from "./audio/meeting-transcript.service.js";
 import { ProcessingService } from "./audio/processing.service.js";
+import { RetentionCleanupService } from "./audio/retention-cleanup.service.js";
 import { AppConfig } from "./app.config.js";
 import { AppController } from "./app.controller.js";
 import { AuthController } from "./auth/auth.controller.js";
@@ -29,6 +30,7 @@ import { PrismaService } from "./prisma.service.js";
     MeetingsService,
     AudioClient,
     MeetingAudioService,
+    RetentionCleanupService,
     MeetingMediaService,
     MeetingTranscriptService,
     ProcessingService,

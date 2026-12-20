@@ -121,19 +121,25 @@ function errorCode(data: Record<string, unknown> | null) {
     : undefined;
 }
 
+export class AudioSourceGone extends AppError {}
+
 export function audioAccessError(
   response: Response,
   data: Record<string, unknown> | null,
+  assetScoped = false,
 ) {
   const code = errorCode(data);
   if (response.status === 410 && code === "AUDIO_EXPIRED") {
-    return new AppError(410, "AUDIO_EXPIRED", "Tệp audio đã hết hạn.");
+    const ErrorType = assetScoped ? AudioSourceGone : AppError;
+    return new ErrorType(410, "AUDIO_EXPIRED", "Tệp audio đã hết hạn.");
   }
   if (
     response.status === 404 &&
     (code === "AUDIO_NOT_FOUND" || code === "MEDIA_NOT_FOUND")
   ) {
-    return new AppError(404, "AUDIO_NOT_FOUND", "Không tìm thấy tệp audio.");
+    const ErrorType =
+      assetScoped && code === "AUDIO_NOT_FOUND" ? AudioSourceGone : AppError;
+    return new ErrorType(404, "AUDIO_NOT_FOUND", "Không tìm thấy tệp audio.");
   }
   if (response.status === 409 && code === "TRANSCRIPT_NOT_READY") {
     return new AppError(
@@ -433,7 +439,7 @@ export class AudioClient {
       data.process_preconditions !== true ||
       (data.job_id !== null && !isAudioId(data.job_id))
     ) {
-      throw audioAccessError(response, data);
+      throw audioAccessError(response, data, true);
     }
     return data.job_id;
   }
@@ -460,7 +466,7 @@ export class AudioClient {
         data.status !== "running" &&
         data.status !== "completed")
     ) {
-      throw audioAccessError(response, data);
+      throw audioAccessError(response, data, true);
     }
   }
 
@@ -508,7 +514,7 @@ export class AudioClient {
       throw unavailable(response);
     });
     if (!response.ok) {
-      throw audioAccessError(response, data);
+      throw audioAccessError(response, data, true);
     }
     return validateUpstreamTranscript(audioId, data);
   }

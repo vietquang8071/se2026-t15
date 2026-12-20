@@ -236,17 +236,12 @@ test(
     );
     assert.equal(accepted, 2);
     remote = { status: "completed", progress: 100, attempts: 2, error: null };
-    for (const [status, code] of [
-      [410, "AUDIO_EXPIRED"],
-      [409, "TRANSCRIPT_NOT_READY"],
-    ]) {
-      accessFailure = {
-        path: `/api/audio/${audioId}/transcript`,
-        status,
-        code,
-      };
-      await expectError(await request(), status, code);
-    }
+    accessFailure = {
+      path: `/api/audio/${audioId}/transcript`,
+      status: 409,
+      code: "TRANSCRIPT_NOT_READY",
+    };
+    await expectError(await request(), 409, "TRANSCRIPT_NOT_READY");
     accessFailure = undefined;
     await expectError(await request(), 503, "SERVICE_UNAVAILABLE");
     assert.equal(

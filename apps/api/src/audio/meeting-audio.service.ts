@@ -10,9 +10,11 @@ import { PrismaService } from "../prisma.service.js";
 import {
   AmbiguousUploadError,
   AudioClient,
+  AudioSourceGone,
   ConfirmedUploadRejection,
   unavailable,
 } from "./audio-client.js";
+import { requireActiveSource } from "./source-retention.js";
 import { discardDuplicateUpload, receiveUpload } from "./upload-input.js";
 
 @Injectable()
@@ -48,7 +50,10 @@ export class MeetingAudioService {
     if (!asset) return { status: "absent" as const };
     if (!asset.audioId || !asset.expiresAt)
       return { status: "reserved" as const };
-    const expiresIn = Math.max(0, asset.expiresAt.getTime() - Date.now());
+    const expiresIn =
+      asset.sourceUnavailableAt || asset.retentionPurgedAt
+        ? 0
+        : Math.max(0, asset.expiresAt.getTime() - Date.now());
     return {
       status: expiresIn === 0 ? ("expired" as const) : ("attached" as const),
       expires_at: asset.expiresAt.toISOString(),
@@ -59,16 +64,38 @@ export class MeetingAudioService {
 
   async activeAudio(ownerId: string, meetingId: string) {
     await this.meetings.detail(ownerId, meetingId);
-    const asset = await this.prisma.client.meetingAudio.findUnique({
-      where: { meetingId },
-    });
-    if (!asset?.audioId || !asset.expiresAt) {
-      throw new AppError(404, "AUDIO_NOT_FOUND", "Meeting chưa có tệp audio.");
+    return (await this.activeSource(meetingId)).audioId;
+  }
+
+  async activeSource(meetingId: string, expectedId?: string) {
+    return requireActiveSource(
+      await this.prisma.client.meetingAudio.findUnique({
+        where: { meetingId },
+      }),
+      expectedId,
+    );
+  }
+
+  async recordSourceLoss(meetingId: string, audioId: string, error: unknown) {
+    if (error instanceof AudioSourceGone) {
+      await this.prisma.client.meetingAudio.updateMany({
+        where: { meetingId, audioId, sourceUnavailableAt: null },
+        data: { sourceUnavailableAt: new Date() },
+      });
     }
-    if (asset.expiresAt <= new Date()) {
-      throw new AppError(410, "AUDIO_EXPIRED", "Tệp audio đã hết hạn.");
+  }
+
+  async observeSource<T>(
+    meetingId: string,
+    audioId: string,
+    operation: Promise<T>,
+  ): Promise<T> {
+    try {
+      return await operation;
+    } catch (error) {
+      await this.recordSourceLoss(meetingId, audioId, error);
+      throw error;
     }
-    return asset.audioId;
   }
 
   async upload(

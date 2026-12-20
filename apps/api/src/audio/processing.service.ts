@@ -5,6 +5,8 @@ import { PrismaService } from "../prisma.service.js";
 import { AudioClient } from "./audio-client.js";
 import { MeetingAudioService } from "./meeting-audio.service.js";
 
+import { lockAttachment, requireActiveSource } from "./source-retention.js";
+
 const maxHandoffFailures = 3;
 const processingErrorMessage: Record<string, string> = {
   SERVICE_UNAVAILABLE: "Dịch vụ phiên âm tạm thời không khả dụng.",
@@ -84,12 +86,14 @@ export class ProcessingService {
 
   async start(ownerId: string, meetingId: string) {
     const audioId = await this.attachments.activeAudio(ownerId, meetingId);
-    const jobs = this.prisma.client.processingJob;
-    await jobs.createMany({
-      data: { meetingId },
-      skipDuplicates: true,
+    const job = await this.prisma.client.$transaction(async (tx) => {
+      requireActiveSource(await lockAttachment(tx, meetingId), audioId);
+      await tx.processingJob.createMany({
+        data: { meetingId },
+        skipDuplicates: true,
+      });
+      return tx.processingJob.findUniqueOrThrow({ where: { meetingId } });
     });
-    const job = await jobs.findUniqueOrThrow({ where: { meetingId } });
     return job.pending
       ? this.dispatch(job, audioId)
       : this.finish(job, audioId);
@@ -109,36 +113,62 @@ export class ProcessingService {
 
   async retry(ownerId: string, meetingId: string) {
     const audioId = await this.attachments.activeAudio(ownerId, meetingId);
-    const jobs = this.prisma.client.processingJob;
-    const job = await jobs.findUnique({ where: { meetingId } });
-    if (!job)
-      throw new AppError(404, "JOB_NOT_FOUND", "Không tìm thấy lượt xử lý.");
-    const denied = () =>
-      new AppError(409, "RETRY_NOT_ALLOWED", "Không thể chạy lại lượt xử lý.");
-    if (job.audioCompleted || !canRetry(job)) throw denied();
+    const pending = await this.prisma.client.$transaction(async (tx) => {
+      requireActiveSource(await lockAttachment(tx, meetingId), audioId);
+      const jobs = tx.processingJob;
+      const job = await jobs.findUnique({ where: { meetingId } });
+      if (!job)
+        throw new AppError(404, "JOB_NOT_FOUND", "Không tìm thấy lượt xử lý.");
+      const denied = () =>
+        new AppError(
+          409,
+          "RETRY_NOT_ALLOWED",
+          "Không thể chạy lại lượt xử lý.",
+        );
+      if (job.audioCompleted || !canRetry(job)) throw denied();
 
-    const { count } = await jobs.updateMany({
-      where: { id: job.id, version: job.version },
-      data: {
-        status: "queued",
-        progress: 0,
-        errorCode: null,
-        pending: String(job.attempts),
-        version: { increment: 1 },
-      },
+      const { count } = await jobs.updateMany({
+        where: { id: job.id, version: job.version },
+        data: {
+          status: "queued",
+          progress: 0,
+          errorCode: null,
+          pending: String(job.attempts),
+          version: { increment: 1 },
+        },
+      });
+      if (!count) throw denied();
+      return jobs.findUniqueOrThrow({ where: { id: job.id } });
     });
-    if (!count) throw denied();
-    return this.dispatch(
-      await jobs.findUniqueOrThrow({ where: { id: job.id } }),
-      audioId,
-    );
+    return this.dispatch(pending, audioId);
   }
 
   private async snapshot(job: Job, audioId: string) {
-    const id = job.upstreamId ?? (await this.audio.processingJobId(audioId));
-    return id
-      ? { id, remote: await this.audio.processingJob(audioId, id) }
-      : null;
+    const id =
+      job.upstreamId ??
+      (await this.attachments.observeSource(
+        job.meetingId,
+        audioId,
+        this.audio.processingJobId(audioId),
+      ));
+    if (!id) return null;
+    try {
+      return { id, remote: await this.audio.processingJob(audioId, id) };
+    } catch (error) {
+      // A job response alone cannot prove the state of this attachment.
+      if (error instanceof AppError && [404, 410].includes(error.getStatus())) {
+        try {
+          await this.audio.processingJobId(audioId);
+        } catch (confirmation) {
+          await this.attachments.recordSourceLoss(
+            job.meetingId,
+            audioId,
+            confirmation,
+          );
+        }
+      }
+      throw error;
+    }
   }
 
   private needsDispatch(
@@ -155,8 +185,18 @@ export class ProcessingService {
   private async dispatch(job: Job, audioId: string) {
     const snapshot = await this.snapshot(job, audioId);
     if (job.pending && this.needsDispatch(job, snapshot)) {
-      if (job.upstreamId) await this.audio.processingJobId(audioId);
-      await this.audio.process(audioId, job.pending);
+      if (job.upstreamId)
+        await this.attachments.observeSource(
+          job.meetingId,
+          audioId,
+          this.audio.processingJobId(audioId),
+        );
+      await this.attachments.activeSource(job.meetingId, audioId);
+      await this.attachments.observeSource(
+        job.meetingId,
+        audioId,
+        this.audio.process(audioId, job.pending),
+      );
       return this.observe(job, audioId);
     }
     return this.persistObservation(job, audioId, snapshot);
@@ -175,25 +215,27 @@ export class ProcessingService {
     audioId: string,
     snapshot: Awaited<ReturnType<ProcessingService["snapshot"]>>,
   ) {
-    const jobs = this.prisma.client.processingJob;
-    if (snapshot && !this.needsDispatch(job, snapshot)) {
-      await jobs.updateMany({
-        where: { id: job.id, version: job.version },
-        data: {
-          upstreamId: snapshot.id,
-          ...processingState(snapshot.remote),
-          pending: null,
-          version: { increment: 1 },
-        },
-      });
-    }
-    return this.finish(
-      await jobs.findUniqueOrThrow({ where: { id: job.id } }),
-      audioId,
-    );
+    const updated = await this.prisma.client.$transaction(async (tx) => {
+      requireActiveSource(await lockAttachment(tx, job.meetingId), audioId);
+      const jobs = tx.processingJob;
+      if (snapshot && !this.needsDispatch(job, snapshot)) {
+        await jobs.updateMany({
+          where: { id: job.id, version: job.version },
+          data: {
+            upstreamId: snapshot.id,
+            ...processingState(snapshot.remote),
+            pending: null,
+            version: { increment: 1 },
+          },
+        });
+      }
+      return jobs.findUniqueOrThrow({ where: { id: job.id } });
+    });
+    return this.finish(updated, audioId);
   }
 
   private async finish(job: Job, audioId: string) {
+    await this.attachments.activeSource(job.meetingId, audioId);
     if (
       !job.audioCompleted ||
       job.transcriptRevisionId ||
@@ -228,6 +270,7 @@ export class ProcessingService {
         (error.getStatus() === 503 && code === "SERVICE_UNAVAILABLE") ||
         (error.getStatus() === 409 && code === "TRANSCRIPT_NOT_READY");
       if (!malformed && !recoverable) throw error;
+      await this.attachments.activeSource(job.meetingId, audioId);
 
       const failures = job.handoffFailures + Number(recoverable);
       const exhausted = failures >= maxHandoffFailures;

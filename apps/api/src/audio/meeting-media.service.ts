@@ -22,16 +22,29 @@ async function* mediaChunks(
   body: NonNullable<globalThis.Response["body"]>,
   controller: AbortController,
   idleMs: number,
+  expiresAt: Date,
 ) {
   const reader = body.getReader();
   try {
     while (true) {
       // Arm only while waiting for upstream bytes. The writable side supplies backpressure.
-      const timer = setTimeout(() => controller.abort(), idleMs);
+      const remaining = +expiresAt - Date.now();
+      if (remaining <= 0) {
+        controller.abort();
+        return;
+      }
+      const timer = setTimeout(
+        () => controller.abort(),
+        Math.min(idleMs, remaining),
+      );
       const { done, value } = await reader
         .read()
         .finally(() => clearTimeout(timer));
       if (done) return;
+      if (+expiresAt <= Date.now()) {
+        controller.abort();
+        return;
+      }
       yield value;
     }
   } finally {
@@ -71,6 +84,12 @@ export class MeetingMediaService {
         controller.signal,
       );
       const { status, headers, body } = upstream;
+      const { expiresAt } = await this.attachments
+        .activeSource(meetingId, audioId)
+        .catch(async (error: unknown) => {
+          await body?.cancel().catch(() => undefined);
+          throw error;
+        });
       const range = headers.get("Content-Range") ?? "";
       if (status === 416 && /^bytes \*\/\d+$/.test(range)) {
         await body?.cancel().catch(() => undefined);
@@ -80,7 +99,13 @@ export class MeetingMediaService {
       if (status === 404 || status === 410) {
         const timer = setTimeout(() => controller.abort(), idleMs);
         try {
-          throw audioAccessError(upstream, await audioJson(upstream));
+          const error = audioAccessError(
+            upstream,
+            await audioJson(upstream),
+            true,
+          );
+          await this.attachments.recordSourceLoss(meetingId, audioId, error);
+          throw error;
         } finally {
           clearTimeout(timer);
         }
@@ -113,7 +138,7 @@ export class MeetingMediaService {
       if (status === 206) response.set("Content-Range", range);
       response.flushHeaders();
       await pipeline(
-        Readable.from(mediaChunks(body, controller, idleMs), {
+        Readable.from(mediaChunks(body, controller, idleMs, expiresAt), {
           objectMode: false,
         }),
         response,

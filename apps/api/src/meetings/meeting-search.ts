@@ -63,7 +63,8 @@ export function searchMeetingRows(
     FROM "Meeting" m
     CROSS JOIN criteria c
     LEFT JOIN "MeetingAudio" audio ON audio."meetingId" = m.id
-      AND audio."audioId" IS NOT NULL AND audio."expiresAt" > c.as_of
+      AND audio."audioId" IS NOT NULL AND audio."sourceUnavailableAt" IS NULL
+      AND audio."retentionPurgedAt" IS NULL AND audio."expiresAt" > c.as_of
     CROSS JOIN LATERAL (
       -- Select the effective revision and the currently readable minutes record.
       WITH latest AS (

@@ -38,7 +38,7 @@ test(
         res.end(
           JSON.stringify({
             error: {
-              code: mode === "expired" ? "AUDIO_EXPIRED" : "AUDIO_NOT_FOUND",
+              code: mode === "expired" ? "AUDIO_EXPIRED" : "MEDIA_NOT_FOUND",
               detail: "internal",
             },
           }),
@@ -231,10 +231,10 @@ test(
     await assert.rejects(stalled.arrayBuffer());
     await stalledClosed;
 
-    mode = "expired";
-    await expectError(await request(owner.cookie), 410, "AUDIO_EXPIRED");
     mode = "missing";
     await expectError(await request(owner.cookie), 404, "AUDIO_NOT_FOUND");
+    mode = "expired";
+    await expectError(await request(owner.cookie), 410, "AUDIO_EXPIRED");
     const previousCalls = calls;
     await db.meetingAudio.update({
       where: { meetingId: meeting.id },

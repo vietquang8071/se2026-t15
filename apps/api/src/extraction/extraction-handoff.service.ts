@@ -5,6 +5,10 @@ import {
   MeetingTranscriptService,
   serializeRevision,
 } from "../audio/meeting-transcript.service.js";
+import {
+  lockAttachment,
+  requireActiveSource,
+} from "../audio/source-retention.js";
 import { AppError } from "../http/app-error.js";
 import { PrismaService } from "../prisma.service.js";
 import {
@@ -47,8 +51,8 @@ export class ExtractionHandoffService {
     await this.transcripts.ensureBaseRevision(meetingId, audioId);
 
     return this.prisma.client.$transaction(async (tx) => {
-      // Share the edit lock so "latest" is defined at the point of pinning.
-      await tx.$queryRaw`SELECT id FROM "Meeting" WHERE id = ${meetingId} FOR UPDATE`;
+      const attachment = await lockAttachment(tx, meetingId);
+      requireActiveSource(attachment, audioId);
       const job = await tx.processingJob.findUniqueOrThrow({
         where: { meetingId },
       });
@@ -59,19 +63,6 @@ export class ExtractionHandoffService {
       )
         return job;
 
-      const attachment = await tx.meetingAudio.findUnique({
-        where: { meetingId },
-      });
-      if (attachment?.audioId !== audioId || !attachment.expiresAt) {
-        throw new AppError(
-          404,
-          "AUDIO_NOT_FOUND",
-          "Meeting chưa có tệp audio.",
-        );
-      }
-      if (attachment.expiresAt <= new Date()) {
-        throw new AppError(410, "AUDIO_EXPIRED", "Tệp audio đã hết hạn.");
-      }
       const meeting = await tx.meeting.findUniqueOrThrow({
         where: { id: meetingId },
       });
@@ -80,6 +71,7 @@ export class ExtractionHandoffService {
         orderBy: { revisionNumber: "desc" },
       });
       const request = prepare(meeting, revision, job.id);
+      requireActiveSource(attachment, audioId);
       // A terminal failure can commit while this transaction is preparing the request.
       await tx.processingJob.updateMany({
         where: { id: job.id, status: "running", transcriptRevisionId: null },
@@ -107,6 +99,7 @@ export class ExtractionHandoffService {
       where: { meetingId },
       include: { meeting: true, transcriptRevision: true },
     });
+    await this.attachments.activeSource(meetingId, audioId);
     const revision = job?.transcriptRevision;
     if (
       !revision ||

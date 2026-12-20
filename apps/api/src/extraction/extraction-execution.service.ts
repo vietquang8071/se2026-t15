@@ -1,4 +1,5 @@
 import { Injectable } from "@nestjs/common";
+import { lockAttachment } from "../audio/source-retention.js";
 import { AppError } from "../http/app-error.js";
 import { MeetingsService } from "../meetings/meetings.service.js";
 import { PrismaService } from "../prisma.service.js";
@@ -63,7 +64,7 @@ function ownership(execution: Execution, now: Date) {
   };
 }
 
-async function lockSource(
+async function sourceExpiry(
   tx: Pick<PrismaService["client"], "$queryRaw">,
   meetingId: string,
   revisionId: string,
@@ -72,7 +73,7 @@ async function lockSource(
     SELECT a."expiresAt" FROM "MeetingAudio" a
     JOIN "TranscriptRevision" r ON r."meetingId" = a."meetingId" AND r."sourceAudioId" = a."audioId"
     WHERE a."meetingId" = ${meetingId} AND r.id = ${revisionId}
-    FOR UPDATE OF a`;
+      AND a."sourceUnavailableAt" IS NULL AND a."retentionPurgedAt" IS NULL`;
   return audio?.expiresAt;
 }
 
@@ -93,7 +94,7 @@ export class ExtractionExecutionService {
     };
     const jobs = await this.prisma.client.processingJob.findMany({
       where: pending,
-      select: { id: true },
+      select: { id: true, meetingId: true },
       orderBy: [{ updatedAt: "asc" }, { id: "asc" }],
       take: 20,
     });
@@ -105,6 +106,7 @@ export class ExtractionExecutionService {
     ]);
     for (const candidate of jobs) {
       await this.prisma.client.$transaction(async (tx) => {
+        await lockAttachment(tx, candidate.meetingId);
         // Both enqueuing and rejecting an unqueued pin use this lock.
         await tx.$queryRaw`SELECT id FROM "ProcessingJob" WHERE id = ${candidate.id} FOR UPDATE`;
         const job = await tx.processingJob.findFirst({
@@ -117,7 +119,7 @@ export class ExtractionExecutionService {
           },
         });
         if (!job?.transcriptRevisionId) return;
-        const sourceExpiresAt = await lockSource(
+        const sourceExpiresAt = await sourceExpiry(
           tx,
           job.meetingId,
           job.transcriptRevisionId,
@@ -160,23 +162,31 @@ export class ExtractionExecutionService {
     });
     const candidates = await this.prisma.client.extractionExecution.findMany({
       where: eligible(new Date()),
-      select: { id: true, attempts: true },
+      select: { id: true, meetingId: true, attempts: true },
       orderBy: [{ eligibleAt: "asc" }, { id: "asc" }],
       take: 20,
     });
     for (const candidate of candidates) {
       const claimed = await this.prisma.client.$transaction(async (tx) => {
+        await lockAttachment(tx, candidate.meetingId);
         await tx.$queryRaw`SELECT id FROM "ExtractionExecution" WHERE id = ${candidate.id} FOR UPDATE`;
         const now = new Date();
         const job = await tx.extractionExecution.findFirst({
           where: { ...candidate, ...eligible(now) },
         });
         if (!job) return null;
+        const expiresAt = await sourceExpiry(
+          tx,
+          job.meetingId,
+          job.transcriptRevisionId,
+        );
+        const sourceExpired = !expiresAt || expiresAt <= new Date();
         const attemptsExhausted = job.attempts >= maxAttempts;
         const windowExpired = recoveryWindowClosed(job.firstClaimedAt, +now);
-        if (attemptsExhausted || windowExpired) {
-          const errorCode =
-            job.status === "running"
+        if (sourceExpired || attemptsExhausted || windowExpired) {
+          const errorCode = sourceExpired
+            ? "EXTRACTION_SOURCE_EXPIRED"
+            : job.status === "running"
               ? "EXTRACTION_ABANDONED"
               : attemptsExhausted
                 ? "LLM_RETRY_EXHAUSTED"
@@ -213,8 +223,8 @@ export class ExtractionExecutionService {
   }
 
   async hasActiveSource(execution: Execution) {
-    // This single statement releases its row lock before the caller dispatches.
-    const expiresAt = await lockSource(
+    // The caller dispatches without a transaction. Completion checks again under lock.
+    const expiresAt = await sourceExpiry(
       this.prisma.client,
       execution.meetingId,
       execution.transcriptRevisionId,
@@ -226,9 +236,17 @@ export class ExtractionExecutionService {
 
   async fail(execution: Execution, failure: LlmFailure) {
     return this.prisma.client.$transaction(async (tx) => {
+      await lockAttachment(tx, execution.meetingId);
       // Sample the lease and retry deadline after any wait for the row lock.
       await tx.$queryRaw`SELECT id FROM "ExtractionExecution" WHERE id = ${execution.id} FOR UPDATE`;
       const now = new Date();
+      const expiresAt = await sourceExpiry(
+        tx,
+        execution.meetingId,
+        execution.transcriptRevisionId,
+      );
+      if (!expiresAt || expiresAt <= now)
+        failure = new LlmFailure("EXTRACTION_SOURCE_EXPIRED");
       const next = retryTime(execution, failure, now);
       const code =
         next || !failure.retryable
@@ -260,8 +278,9 @@ export class ExtractionExecutionService {
   async complete(execution: Execution, response: ValidatedResponse) {
     const payload = JSON.parse(JSON.stringify(response));
     return this.prisma.client.$transaction(async (tx) => {
+      await lockAttachment(tx, execution.meetingId);
       await tx.$queryRaw`SELECT id FROM "ExtractionExecution" WHERE id = ${execution.id} FOR UPDATE`;
-      const sourceExpiresAt = await lockSource(
+      const sourceExpiresAt = await sourceExpiry(
         tx,
         execution.meetingId,
         execution.transcriptRevisionId,
