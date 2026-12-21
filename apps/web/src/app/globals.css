@@ -1817,13 +1817,47 @@ a {
   list-style: none;
 }
 
-.pilot-meetings li {
+.meeting-search {
+  margin-block-end: 1rem;
+}
+
+.meeting-search-dates {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 135px), 1fr));
+  gap: 10px;
+}
+
+.meeting-search-actions,
+.meeting-result-heading {
   display: flex;
   flex-wrap: wrap;
-  justify-content: space-between;
   gap: 6px 14px;
+}
+
+.meeting-result-heading {
+  justify-content: space-between;
+}
+
+.pilot-meetings li {
+  display: grid;
+  gap: 6px;
   padding: 12px 0;
   border-bottom: 1px solid var(--border);
+}
+
+.pilot-meetings p {
+  margin: 0;
+}
+
+.meeting-search :focus-visible,
+.pilot-meetings :focus-visible,
+.workspace-minutes-content [aria-current="true"] {
+  outline: 2px solid #2969bd;
+  outline-offset: 2px;
+}
+
+.workspace-minutes-content > * + * {
+  margin-block-start: 0.75rem;
 }
 
 .pilot-meetings a {

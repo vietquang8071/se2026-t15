@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { Suspense, useState } from "react";
 import AccountWorkspace from "./account-workspace";
 import CreateMeeting from "./create-meeting";
 import MeetingHistory from "./meeting-history";
@@ -15,7 +15,9 @@ export default function PilotHome() {
         <CreateMeeting
           onCreated={() => setHistoryVersion((version) => version + 1)}
         />
-        <MeetingHistory key={historyVersion} />
+        <Suspense fallback={<p role="status">Đang mở lịch sử cuộc họp…</p>}>
+          <MeetingHistory key={historyVersion} />
+        </Suspense>
       </div>
     </AccountWorkspace>
   );

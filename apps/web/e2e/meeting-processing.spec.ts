@@ -944,3 +944,258 @@ test("missing upstream job stops polling and hides processing mutations", async 
     await expect(page.getByRole("button", { name })).toHaveCount(0);
   }
 });
+
+async function findSearchMatch(
+  page: Page,
+  query: string,
+  title: string,
+  label: string,
+) {
+  await page.goto(`/?q=${encodeURIComponent(query)}`);
+  const link = page.getByRole("link", { name: title });
+  await expect(link).toBeVisible();
+  await expect(page.getByRole("listitem").filter({ has: link })).toContainText(
+    label,
+  );
+  return link;
+}
+
+test("search opens the exact transcript revision and all four saved minutes modules", async ({
+  page,
+  browser,
+}) => {
+  const title = "Planning";
+  const id = await openMeeting(page, title);
+  await complete(page);
+  await expect(
+    page.getByRole("heading", { name: "Tóm tắt cuộc họp" }),
+  ).toBeVisible();
+  runFixture("search-modules", id);
+  const origin = new URL(page.url()).origin;
+  const endpoint = `/api/meetings/${id}/transcript`;
+  const first = await (await page.request.get(endpoint)).json();
+  const link = await findSearchMatch(page, "toi se gui", title, "Bản chép lời");
+  const transcriptHref = (await link.getAttribute("href"))!;
+  expect(new URL(transcriptHref, origin).searchParams.get("revision")).toBe(
+    first.revision_id,
+  );
+  const revised = await page.request.post(`${endpoint}/revisions`, {
+    headers: { Origin: origin },
+    data: {
+      base_revision_id: first.revision_id,
+      segment_edits: [
+        { segment_id: "seg-a1", text: "Phiên bản thay thế từ thiết bị khác" },
+      ],
+    },
+  });
+  expect(revised.status()).toBe(201);
+  await link.click();
+  await expect(
+    page.getByText("Phiên bản 1 · Chỉ đọc", { exact: false }),
+  ).toBeVisible();
+  await expect(page.locator('[data-segment-id="seg-a1"]')).toHaveAttribute(
+    "aria-current",
+    "true",
+  );
+  await expect(page.locator('[data-segment-id="seg-a1"]')).toContainText(
+    "Tôi sẽ gửi",
+  );
+  const audio = page.locator("audio");
+  await expect(audio).toBeVisible();
+  await expect
+    .poll(() =>
+      audio.evaluate((player: HTMLAudioElement) => player.currentTime),
+    )
+    .toBeCloseTo(12.5);
+  expect(
+    await audio.evaluate((player: HTMLAudioElement) => player.paused),
+  ).toBe(true);
+
+  for (const [query, label, heading, item] of [
+    ["ghi nhan cam ket", "Tóm tắt cuộc họp", "Tóm tắt cuộc họp", null],
+    ["2026-10-09", "Công việc", "ACT-001 · Gửi bản ghi chú", "ACT-001"],
+    [
+      "tiep tuc ra soat",
+      "Quyết định",
+      "DEC-001 · Tiếp tục rà soát tiến độ",
+      "DEC-001",
+    ],
+    [
+      "kiem chung ngan sach",
+      "Vấn đề còn mở",
+      "ISS-001 · Ai kiểm chứng ngân sách?",
+      "ISS-001",
+    ],
+  ] as const) {
+    const match = await findSearchMatch(page, query, title, label);
+    const url = new URL((await match.getAttribute("href"))!, origin);
+    expect(url.searchParams.get("item")).toBe(item);
+    await match.click();
+    const selected = page.locator(
+      '.workspace-minutes-content section[aria-current="true"]',
+    );
+    await expect(
+      selected.getByRole("heading", { name: heading, exact: true }),
+    ).toBeVisible();
+    await expect(selected).toBeFocused();
+    await expect(page.locator("audio, video")).toHaveCount(0);
+    await page.goBack();
+    await expect(page.getByRole("searchbox")).toHaveValue(query);
+  }
+
+  const other = await browser.newContext({ baseURL: origin });
+  try {
+    const account = await other.request.post("/api/auth/register", {
+      headers: { Origin: origin },
+      data: {
+        email: `browser-${randomUUID()}@example.test`,
+        name: "Khác chủ sở hữu",
+        password: "synthetic-browser-password",
+        pilot_code: "synthetic-browser-pilot-code",
+      },
+    });
+    expect(account.status()).toBe(201);
+    const hidden = await other.request.get("/api/meetings?q=toi+se+gui");
+    expect(await hidden.json()).toEqual({ items: [], next_cursor: null });
+    const intruder = await other.newPage();
+    await intruder.goto(transcriptHref);
+    await expect(
+      intruder.getByRole("heading", { name: "Không tìm thấy cuộc họp" }),
+    ).toBeVisible();
+    expect(
+      (
+        await other.request.get(`${endpoint}?revision_id=${first.revision_id}`)
+      ).status(),
+    ).toBe(404);
+  } finally {
+    await other.close();
+  }
+});
+
+test("stale minutes fall back without selecting another item and expiry preserves readable results", async ({
+  page,
+}) => {
+  const title = "Planning";
+  const id = await openMeeting(page, title);
+  await complete(page);
+  await expect(
+    page.getByRole("heading", { name: "Tóm tắt cuộc họp" }),
+  ).toBeVisible();
+  runFixture("search-modules", id);
+  const issue = await findSearchMatch(
+    page,
+    "kiem chung ngan sach",
+    title,
+    "Vấn đề còn mở",
+  );
+  runFixture("remove-search-item", id);
+  await issue.click();
+  const selected = page.locator(
+    '.workspace-minutes-content section[aria-current="true"]',
+  );
+  await expect(
+    page.getByText("Kết quả đã thay đổi.", { exact: false }),
+  ).toBeVisible();
+  await expect(
+    selected.getByRole("heading", { name: "Vấn đề còn mở" }),
+  ).toBeVisible();
+  await expect(selected.getByText("Không có mục nào.")).toBeVisible();
+  const transcript = await findSearchMatch(
+    page,
+    "toi se gui",
+    title,
+    "Bản chép lời",
+  );
+  const transcriptHref = (await transcript.getAttribute("href"))!;
+  const action = await findSearchMatch(page, "2026-10-09", title, "Công việc");
+  const sourceRequests: string[] = [];
+  page.on("request", (request) => {
+    const path = new URL(request.url()).pathname;
+    if (
+      path.startsWith(`/api/meetings/${id}/`) &&
+      /\/(media|transcript)(\/|$)/.test(path)
+    )
+      sourceRequests.push(path);
+  });
+  runFixture("purge-source", id);
+  await action.click();
+  await expect(
+    selected.getByRole("heading", { name: "ACT-001 · Gửi bản ghi chú" }),
+  ).toBeVisible();
+  await expect(
+    selected.getByRole("button", { name: "Nguồn seg-a1" }).first(),
+  ).toBeDisabled();
+  await expect(
+    page.getByText("Bản ghi và bản chép lời đã hết hạn."),
+  ).toBeVisible();
+  await page.reload();
+  await expect(
+    selected.getByRole("heading", { name: "ACT-001 · Gửi bản ghi chú" }),
+  ).toBeVisible();
+  await expect(
+    selected.getByRole("button", { name: "Nguồn seg-a1" }).first(),
+  ).toBeDisabled();
+  await page.goto(transcriptHref);
+  await expect(
+    page.getByText("Nguồn của kết quả tìm kiếm không còn khả dụng."),
+  ).toBeVisible();
+  await expect(page.locator("audio, video, [data-segment-id]")).toHaveCount(0);
+  expect(sourceRequests).toEqual([]);
+});
+
+test("confirmed upstream source loss fences a delayed revision response", async ({
+  page,
+}) => {
+  const title = "Planning";
+  const id = await openMeeting(page, title);
+  await complete(page);
+  await expect(
+    page.getByRole("heading", { name: "Tóm tắt cuộc họp" }),
+  ).toBeVisible();
+  const search = await findSearchMatch(
+    page,
+    "toi se gui",
+    title,
+    "Bản chép lời",
+  );
+  const held = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  const finished = Promise.withResolvers<void>();
+  await page.route(
+    (url) =>
+      url.pathname === `/api/meetings/${id}/transcript` &&
+      url.searchParams.has("revision_id"),
+    async (route) => {
+      const response = await route.fetch();
+      expect(response.ok()).toBe(true);
+      held.resolve();
+      await release.promise;
+      await route.fulfill({ response }).catch(() => {});
+      finished.resolve();
+    },
+  );
+  const mediaPaths: string[] = [];
+  page.on("request", (request) => {
+    if (new URL(request.url()).pathname === `/api/meetings/${id}/media`)
+      mediaPaths.push(request.url());
+  });
+  await search.click();
+  await held.promise;
+  // Remove the actual offline upstream asset, then let App confirm the asset-scoped 404.
+  runFixture("confirmed-source-loss", id);
+  expect(
+    (
+      await page.request.get(`/api/meetings/${id}/media`, {
+        headers: { Range: "bytes=0-0" },
+      })
+    ).status(),
+  ).toBe(404);
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await expect(
+    page.getByText("Nguồn của kết quả tìm kiếm không còn khả dụng."),
+  ).toBeVisible();
+  release.resolve();
+  await finished.promise;
+  await expect(page.locator("audio, video, [data-segment-id]")).toHaveCount(0);
+  expect(mediaPaths).toEqual([]);
+});

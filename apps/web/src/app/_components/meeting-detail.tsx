@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { AppApiError, connectionMessage, requestApp } from "@/lib/app-api";
+import type { MatchTarget } from "@/lib/meeting-search";
 import type { Meeting } from "@/lib/app-api";
 import { redirectIfSignedOut } from "./account-workspace";
 import MeetingWorkspace from "./meeting/workspace";
@@ -14,7 +15,17 @@ type DetailState =
   | { type: "missing" }
   | { type: "error"; message: string };
 
-export default function MeetingDetail({ id }: { id: string }) {
+export default function MeetingDetail({
+  id,
+  backHref,
+  detailHref,
+  match,
+}: {
+  id: string;
+  backHref: string;
+  detailHref: string;
+  match?: MatchTarget;
+}) {
   const [state, setState] = useState<DetailState>({ type: "loading" });
   const [attempt, setAttempt] = useState(0);
 
@@ -52,7 +63,7 @@ export default function MeetingDetail({ id }: { id: string }) {
 
   return (
     <>
-      <Link className="pilot-back" href="/">
+      <Link className="pilot-back" href={backHref}>
         ← Lịch sử cuộc họp
       </Link>
       {state.type === "loading" && <p role="status">Đang tải cuộc họp…</p>}
@@ -99,7 +110,12 @@ export default function MeetingDetail({ id }: { id: string }) {
               </dd>
             </dl>
           </article>
-          <MeetingWorkspace key={id} id={id} />
+          <MeetingWorkspace
+            key={id}
+            id={id}
+            match={match}
+            detailHref={detailHref}
+          />
         </>
       )}
     </>

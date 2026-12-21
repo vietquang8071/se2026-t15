@@ -1,4 +1,9 @@
-import type { ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
+import {
+  matchLabels,
+  resolveMinutesMatch,
+  type MatchTarget,
+} from "@/lib/meeting-search";
 import type { Minutes, Reviewed, Source } from "@/lib/meeting-api";
 import { moduleState, type SourceTarget } from "@/lib/meeting-workflow";
 
@@ -32,15 +37,20 @@ function Module({
   title,
   items,
   children,
+  selected,
 }: {
   title: string;
+  selected?: boolean;
   items?: readonly unknown[] | null;
   children: ReactNode;
 }) {
   const state = moduleState(items === undefined ? [children] : items);
   if (state === "unrequested") return null;
   return (
-    <section>
+    <section
+      aria-current={selected ? "true" : undefined}
+      tabIndex={selected ? -1 : undefined}
+    >
       <h3>{title}</h3>
       {state === "empty" ? <p>Không có mục nào.</p> : children}
     </section>
@@ -52,14 +62,28 @@ export function MinutesViewer({
   latest,
   available,
   navigate,
+  match,
 }: {
   minutes: Minutes;
+  match?: Exclude<MatchTarget, { source: "transcript" }>;
   latest?: string;
   available: boolean;
   navigate: (target: SourceTarget) => void;
 }) {
   const { meeting_summary, action_items, decision_log, open_issues } =
     minutes.modules;
+  const selection = match && resolveMinutesMatch(minutes, match);
+  const matchRoot = useRef<HTMLDivElement>(null);
+  const selectedModule = selection?.module;
+  const selectedItem = selection?.item;
+  useEffect(() => {
+    if (!selectedModule) return;
+    const section = matchRoot.current?.querySelector<HTMLElement>(
+      '[aria-current="true"]',
+    );
+    section?.focus();
+  }, [selectedModule, selectedItem]);
+
   function references(source: Source) {
     if (!source.source_segment_ids.length) return null;
     return (
@@ -68,7 +92,7 @@ export function MinutesViewer({
           <button
             key={segmentId}
             type="button"
-            disabled={!available}
+            disabled={!available || selection?.evidenceUnavailable}
             onClick={() =>
               navigate({
                 meetingId: minutes.meeting_id,
@@ -84,7 +108,18 @@ export function MinutesViewer({
     );
   }
   return (
-    <>
+    <div ref={matchRoot} className="workspace-minutes-content">
+      {selection?.stale && (
+        <p role="status">
+          Kết quả đã thay đổi.{" "}
+          {selectedModule
+            ? "Đang hiển thị mục biên bản hiện có."
+            : "Đang hiển thị biên bản hiện có."}
+        </p>
+      )}
+      {selection?.evidenceUnavailable && (
+        <p role="status">Dẫn nguồn của kết quả tìm kiếm không còn khả dụng.</p>
+      )}
       <p>
         Phiên bản nguồn <code>{minutes.transcript_revision_id}</code>
       </p>
@@ -92,7 +127,10 @@ export function MinutesViewer({
         <p>Biên bản được tạo từ phiên bản bản chép lời trước đó.</p>
       )}
       {meeting_summary && (
-        <Module title="Tóm tắt cuộc họp">
+        <Module
+          title={matchLabels.summary}
+          selected={selectedModule === "summary"}
+        >
           <p>{meeting_summary.overview}</p>
           <Review value={meeting_summary} />
           {references(meeting_summary)}
@@ -107,9 +145,25 @@ export function MinutesViewer({
         </Module>
       )}
       {
-        <Module title="Công việc" items={action_items}>
+        <Module
+          title={matchLabels.action_items}
+          items={action_items}
+          selected={selectedModule === "action_items" && !selectedItem}
+        >
           {action_items?.map((item) => (
-            <section key={item.id}>
+            <section
+              key={item.id}
+              aria-current={
+                selectedModule === "action_items" && selectedItem === item.id
+                  ? "true"
+                  : undefined
+              }
+              tabIndex={
+                selectedModule === "action_items" && selectedItem === item.id
+                  ? -1
+                  : undefined
+              }
+            >
               <h4>
                 {item.id} · {item.task}
               </h4>
@@ -139,9 +193,25 @@ export function MinutesViewer({
         </Module>
       }
       {
-        <Module title="Quyết định" items={decision_log}>
+        <Module
+          title={matchLabels.decision_log}
+          items={decision_log}
+          selected={selectedModule === "decision_log" && !selectedItem}
+        >
           {decision_log?.map((item) => (
-            <section key={item.id}>
+            <section
+              key={item.id}
+              aria-current={
+                selectedModule === "decision_log" && selectedItem === item.id
+                  ? "true"
+                  : undefined
+              }
+              tabIndex={
+                selectedModule === "decision_log" && selectedItem === item.id
+                  ? -1
+                  : undefined
+              }
+            >
               <h4>
                 {item.id} · {item.decision}
               </h4>
@@ -157,9 +227,25 @@ export function MinutesViewer({
         </Module>
       }
       {
-        <Module title="Vấn đề còn mở" items={open_issues}>
+        <Module
+          title={matchLabels.open_issues}
+          items={open_issues}
+          selected={selectedModule === "open_issues" && !selectedItem}
+        >
           {open_issues?.map((item) => (
-            <section key={item.id}>
+            <section
+              key={item.id}
+              aria-current={
+                selectedModule === "open_issues" && selectedItem === item.id
+                  ? "true"
+                  : undefined
+              }
+              tabIndex={
+                selectedModule === "open_issues" && selectedItem === item.id
+                  ? -1
+                  : undefined
+              }
+            >
               <h4>
                 {item.id} · {item.issue_or_question}
               </h4>
@@ -174,6 +260,6 @@ export function MinutesViewer({
           ))}
         </Module>
       }
-    </>
+    </div>
   );
 }
