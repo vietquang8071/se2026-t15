@@ -70,7 +70,7 @@ export function parseRetryAfter(value: string | null, now = Date.now()) {
   return Number.isFinite(delay) ? Math.max(0, delay) : undefined;
 }
 
-export async function requestApp<T>(
+export async function requestAppResponse(
   path: `/api/${string}`,
   {
     method = "GET",
@@ -83,7 +83,7 @@ export async function requestApp<T>(
     timeoutMs?: number;
     signal?: AbortSignal;
   } = {},
-): Promise<T> {
+): Promise<Response> {
   const timeout = AbortSignal.timeout(timeoutMs);
   const multipart = body instanceof FormData;
   const response = await fetch(path, {
@@ -112,6 +112,14 @@ export async function requestApp<T>(
       envelope?.upload_rejected === true,
     );
   }
+  return response;
+}
+
+export async function requestApp<T>(
+  path: Parameters<typeof requestAppResponse>[0],
+  options?: Parameters<typeof requestAppResponse>[1],
+): Promise<T> {
+  const response = await requestAppResponse(path, options);
   return response.status === 204 ? (undefined as T) : response.json();
 }
 

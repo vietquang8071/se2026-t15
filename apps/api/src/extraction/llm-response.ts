@@ -78,19 +78,44 @@ interface Artifact extends Source, Review {
   due_date_resolution?: Temporal | null;
 }
 
+interface Action extends Artifact {
+  task: string;
+  owner: string | null;
+  priority: string | null;
+  context: string | null;
+}
+
+interface Decision extends Artifact {
+  decision: string;
+  rationale: string | null;
+  alternatives_considered: string | null;
+}
+
+interface OpenIssue extends Artifact {
+  issue_or_question: string;
+  raised_by: string | null;
+  blocker_severity: string | null;
+}
+
+interface KeyTopic extends Source, Review {
+  topic: string;
+  brief_discussion: string;
+}
+
 interface Summary extends Source, Review {
   title: string;
   date: string;
   duration_minutes: number;
   participants: string[];
-  key_topics: (Source & Review)[];
+  overview: string;
+  key_topics: KeyTopic[];
 }
 
 type Modules = {
   meeting_summary: Summary | null;
-  action_items: Artifact[] | null;
-  decision_log: Artifact[] | null;
-  open_issues: Artifact[] | null;
+  action_items: Action[] | null;
+  decision_log: Decision[] | null;
+  open_issues: OpenIssue[] | null;
   follow_up_items: null;
   timeline_events: null;
 };

@@ -315,7 +315,12 @@ export class ExtractionExecutionService {
   }
 
   async getMinutes(ownerId: string, meetingId: string): Promise<MinutesView> {
-    await this.meetings.detail(ownerId, meetingId);
+    const { minutes } = await this.getMinutesWithMeeting(ownerId, meetingId);
+    return minutes;
+  }
+
+  async getMinutesWithMeeting(ownerId: string, meetingId: string) {
+    const meeting = await this.meetings.detail(ownerId, meetingId);
     const result = await this.prisma.client.extractionExecution.findFirst({
       where: { meetingId, status: "completed", meeting: { ownerId } },
       orderBy: [{ completedAt: "desc" }, { id: "desc" }],
@@ -323,11 +328,12 @@ export class ExtractionExecutionService {
     });
     if (!result?.response)
       throw new AppError(409, "MINUTES_NOT_READY", "Biên bản chưa sẵn sàng.");
-    return {
+    const minutes: MinutesView = {
       ...(result.response as unknown as ValidatedResponse),
       minutes_id: result.id,
       persisted_at: result.completedAt,
     };
+    return { meeting, minutes };
   }
 }
 

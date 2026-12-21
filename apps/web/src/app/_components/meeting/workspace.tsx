@@ -26,6 +26,7 @@ import {
 } from "@/lib/meeting-workflow";
 import { redirectIfSignedOut } from "../account-workspace";
 import { MediaUpload, SourceMediaPlayer, type Seek } from "./media";
+import { MinutesActions } from "./minutes-actions";
 import { MinutesViewer } from "./minutes";
 import { TranscriptEditor, TranscriptViewer } from "./transcript";
 import { useProcessing } from "./use-processing";
@@ -149,13 +150,20 @@ function MinutesPanel({
     <section className="pilot-card">
       <h2>Biên bản</h2>
       {minutes ? (
-        <MinutesViewer
-          minutes={minutes}
-          latest={latest}
-          available={available}
-          navigate={navigate}
-          match={match}
-        />
+        <>
+          <MinutesActions
+            key={minutes.minutes_id}
+            api={api}
+            minutes={minutes}
+          />
+          <MinutesViewer
+            minutes={minutes}
+            latest={latest}
+            available={available}
+            navigate={navigate}
+            match={match}
+          />
+        </>
       ) : (
         <p role="status">{error || "Đang tải biên bản…"}</p>
       )}

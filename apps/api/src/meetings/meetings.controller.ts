@@ -7,6 +7,7 @@ import {
   Post,
   Req,
   Res,
+  StreamableFile,
   UseGuards,
 } from "@nestjs/common";
 import type { Request, Response } from "express";
@@ -26,6 +27,10 @@ import {
 } from "../extraction/extraction-execution.service.js";
 import { requireJson } from "../http/app-http.js";
 import { parseMeeting, parseMeetingPage } from "./meeting-input.js";
+import {
+  formatMinutesMarkdown,
+  markdownDisposition,
+} from "./minutes-markdown.js";
 import { MeetingsService } from "./meetings.service.js";
 
 @Controller("api/meetings")
@@ -86,6 +91,21 @@ export class MeetingsController {
     @Param("id") id: string,
   ): Promise<MinutesView> {
     return this.extraction.getMinutes(user.id, id);
+  }
+
+  @Get(":id/minutes/export")
+  async exportMinutes(@CurrentUser() user: AuthUser, @Param("id") id: string) {
+    const { meeting, minutes } = await this.extraction.getMinutesWithMeeting(
+      user.id,
+      id,
+    );
+    return new StreamableFile(
+      Buffer.from(formatMinutesMarkdown(meeting, minutes), "utf8"),
+      {
+        type: "text/markdown; charset=utf-8",
+        disposition: markdownDisposition(meeting.title),
+      },
+    );
   }
 
   @Get(":id/media")
