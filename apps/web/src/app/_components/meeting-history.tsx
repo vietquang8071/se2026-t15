@@ -5,6 +5,7 @@ import { useSearchParams } from "next/navigation";
 import {
   useCallback,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   type FormEvent,
@@ -33,26 +34,47 @@ import { Button } from "./ui";
 export default function MeetingHistory() {
   const params = useSearchParams();
   const scope = searchParams(readMeetingSearch(params)).toString();
-  return <SearchHistory key={scope} scope={scope} />;
+  return <SearchHistory scope={scope} />;
 }
 
 function SearchHistory({ scope }: { scope: string }) {
-  const [submitted] = useState(() =>
-    readMeetingSearch(new URLSearchParams(scope)),
+  const submitted = useMemo(
+    () => readMeetingSearch(new URLSearchParams(scope)),
+    [scope],
   );
-  const [draft, setDraft] = useState(submitted);
-  const [validation, setValidation] = useState("");
+  const [observedScope, setObservedScope] = useState(scope);
+  const [form, setForm] = useState({ scope, draft: submitted, validation: "" });
+  const { draft, validation } = form;
   const invalidScope = validateMeetingSearch(submitted);
+
+  if (scope !== observedScope) {
+    setObservedScope(scope);
+    // A local submission can reach the address bar before the router commits.
+    // Keep edits made in that interval. External history changes restore the URL.
+    if (scope !== form.scope) {
+      setForm({ scope, draft: submitted, validation: "" });
+    }
+  }
+
+  function edit(field: keyof MeetingSearch, value: string) {
+    setForm((current) => ({
+      ...current,
+      draft: { ...current.draft, [field]: value },
+    }));
+  }
 
   function submit(next: MeetingSearch) {
     const search = { ...next, q: next.q.trim() };
     const error = validateMeetingSearch(search);
-    setDraft(next);
-    setValidation(error);
-    if (!error) {
-      const params = searchParams(search);
-      if (params.toString() !== scope)
-        window.history.pushState(null, "", historyHref(params));
+    if (error) {
+      setForm((current) => ({ ...current, draft: next, validation: error }));
+      return;
+    }
+    const params = searchParams(search);
+    setForm({ scope: params.toString(), draft: search, validation: "" });
+    const href = historyHref(params);
+    if (href !== window.location.pathname + window.location.search) {
+      window.history.pushState(null, "", href);
     }
   }
 
@@ -76,7 +98,7 @@ function SearchHistory({ scope }: { scope: string }) {
             className="text-input"
             type="search"
             value={draft.q}
-            onChange={(event) => setDraft({ ...draft, q: event.target.value })}
+            onChange={(event) => edit("q", event.target.value)}
           />
         </label>
         <div className="meeting-search-dates">
@@ -86,9 +108,7 @@ function SearchHistory({ scope }: { scope: string }) {
               className="text-input"
               type="date"
               value={draft.from}
-              onChange={(event) =>
-                setDraft({ ...draft, from: event.target.value })
-              }
+              onChange={(event) => edit("from", event.target.value)}
             />
           </label>
           <label className="field">
@@ -97,9 +117,7 @@ function SearchHistory({ scope }: { scope: string }) {
               className="text-input"
               type="date"
               value={draft.to}
-              onChange={(event) =>
-                setDraft({ ...draft, to: event.target.value })
-              }
+              onChange={(event) => edit("to", event.target.value)}
             />
           </label>
         </div>
@@ -132,11 +150,11 @@ function SearchHistory({ scope }: { scope: string }) {
       </form>
       {!invalidScope && (
         <SearchResults
+          key={scope}
           search={submitted}
-          onOpenMeeting={() => {
-            setDraft(submitted);
-            setValidation("");
-          }}
+          onOpenMeeting={() =>
+            setForm({ scope, draft: submitted, validation: "" })
+          }
         />
       )}
     </section>

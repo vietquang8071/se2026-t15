@@ -67,13 +67,87 @@ test("real title search applies inclusive dates, restores history and safely dis
   await page.goto("/");
   await expect(history(page).getByRole("link")).toHaveCount(3);
 
+  const waitForScope = (params: Record<string, string>) =>
+    page.waitForResponse((response) => {
+      const url = new URL(response.url());
+      return (
+        listing(url) &&
+        url.searchParams.get("limit") === "20" &&
+        url.searchParams.size === Object.keys(params).length + 1 &&
+        Object.entries(params).every(
+          ([key, value]) => url.searchParams.get(key) === value,
+        )
+      );
+    });
+  const accented = waitForScope({ q: "ĐƯỜNG SẮT" });
   await submit(page, "ĐƯỜNG SẮT");
+  expect((await accented).status()).toBe(200);
   await expect(history(page).getByRole("link")).toHaveCount(2);
-  await submit(page, "duong sat");
+
+  const oldResult = history(page).getByRole("link", { name: title });
+  const oldHref = `/meetings/${id}?${new URLSearchParams({ q: "ĐƯỜNG SẮT" })}`;
+  await expect(oldResult).toHaveAttribute("href", oldHref);
+
+  // Hold the task that commits Next's URL transition while the old, equally
+  // sized result set is still visible and the user edits the dates.
+  await page.evaluate(() => {
+    const push = window.history.pushState;
+    const post = MessagePort.prototype.postMessage;
+    const queued: (() => void)[] = [];
+    window.history.pushState = function (data, title, url) {
+      window.history.pushState = push;
+      MessagePort.prototype.postMessage = function (...args) {
+        queued.push(() => Reflect.apply(post, this, args));
+      };
+      document.addEventListener(
+        "release-search-scope",
+        () => {
+          MessagePort.prototype.postMessage = post;
+          for (const dispatch of queued) dispatch();
+        },
+        { once: true },
+      );
+      return push.call(this, data, title, url);
+    };
+  });
+  const from = page.getByLabel("Từ ngày", { exact: true });
+  const to = page.getByLabel("Đến ngày", { exact: true });
+  const unaccented = waitForScope({ q: "duong sat" });
+  try {
+    await submit(page, "duong sat");
+    await expect(page).toHaveURL("/?q=duong+sat");
+    await expect(history(page).getByRole("link")).toHaveCount(2);
+    await expect(oldResult).toHaveAttribute("href", oldHref);
+    await from.fill("2028-02-29");
+    await to.fill("2028-02-29");
+  } finally {
+    await page.evaluate(() =>
+      document.dispatchEvent(new Event("release-search-scope")),
+    );
+  }
+  const unaccentedResponse = await unaccented;
+  expect(unaccentedResponse.status()).toBe(200);
+  expect(
+    (await unaccentedResponse.json()).items.map(
+      (item: { title: string }) => item.title,
+    ),
+  ).toEqual(["Đường sắt tháng ba", title]);
   await expect(history(page).getByRole("link")).toHaveCount(2);
-  await page.getByLabel("Từ ngày", { exact: true }).fill("2028-02-29");
-  await page.getByLabel("Đến ngày", { exact: true }).fill("2028-02-29");
+  await expect(from).toHaveValue("2028-02-29");
+  await expect(to).toHaveValue("2028-02-29");
+
+  const filtered = waitForScope({
+    q: "duong sat",
+    from: "2028-02-29",
+    to: "2028-02-29",
+  });
   await page.getByRole("button", { name: "Tìm kiếm" }).click();
+  await expect(page).toHaveURL("/?q=duong+sat&from=2028-02-29&to=2028-02-29");
+  const filteredResponse = await filtered;
+  expect(filteredResponse.status()).toBe(200);
+  expect((await filteredResponse.json()).items).toEqual([
+    expect.objectContaining({ id, title, anchor_date: "2028-02-29" }),
+  ]);
   await expect(history(page).getByRole("link")).toHaveCount(1);
   await expect(history(page).getByText(`Tiêu đề · ${title}`)).toBeVisible();
   await expect(history(page).locator("img")).toHaveCount(0);
