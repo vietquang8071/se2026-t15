@@ -16,8 +16,24 @@ export type Meeting = MeetingInput & {
   updated_at: string;
 };
 
+export type MinutesMatchSource =
+  "summary" | "action_items" | "decision_log" | "open_issues";
+
+export type MeetingMatch = {
+  source: "title" | "transcript" | MinutesMatchSource;
+  snippet: string;
+  minutes_id: string | null;
+  item_id: string | null;
+  transcript_revision_id: string | null;
+  segment_id: string | null;
+  start_seconds: number | null;
+  source_available: boolean | null;
+};
+
+export type MeetingResult = Meeting & { match?: MeetingMatch };
+
 export type MeetingPage = {
-  items: Meeting[];
+  items: MeetingResult[];
   next_cursor: string | null;
 };
 

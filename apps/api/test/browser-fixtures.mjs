@@ -13,6 +13,14 @@ assert.match(
 
 const browserEmail =
   /^browser-[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}@example\.test$/;
+const loopbackIdentifiers = ["ip:127.0.0.1", "ip:::ffff:127.0.0.1"];
+
+function throttleKeys(identifiers) {
+  return identifiers.map((value) =>
+    createHash("sha256").update(value).digest("hex"),
+  );
+}
+
 const [operation, email] = process.argv.slice(2);
 const db = createPrismaClient(databaseUrl);
 try {
@@ -23,14 +31,52 @@ try {
       data: { expiresAt: new Date(0) },
     });
     assert.ok(updated.count > 0);
-  } else if (operation === "expire-source" || operation === "four-module") {
+  } else if (
+    [
+      "expire-source",
+      "delete-meeting",
+      "purge-source",
+      "confirmed-source-loss",
+      "four-module",
+      "search-modules",
+      "remove-search-item",
+    ].includes(operation)
+  ) {
     const meeting = await db.meeting.findFirstOrThrow({
       where: { id: email, owner: { email: { startsWith: "browser-" } } },
     });
-    if (operation === "expire-source") {
+    if (operation === "delete-meeting") {
+      await db.meeting.delete({ where: { id: meeting.id } });
+    } else if (operation === "expire-source") {
       await db.meetingAudio.update({
         where: { meetingId: meeting.id },
         data: { expiresAt: new Date(0) },
+      });
+    } else if (operation === "confirmed-source-loss") {
+      const { audioId } = await db.meetingAudio.findUniqueOrThrow({
+        where: { meetingId: meeting.id },
+      });
+      const { origin } = JSON.parse(
+        readFileSync(process.env.APP_E2E_FIXTURES, "utf8"),
+      );
+      const params = new URLSearchParams({ asset: audioId, status: "deleted" });
+      const response = await fetch(`${origin}/control?${params}`, {
+        method: "POST",
+      });
+      assert.equal(response.status, 200);
+    } else if (operation === "purge-source") {
+      await db.$transaction(async (tx) => {
+        await tx.meetingAudio.update({
+          where: { meetingId: meeting.id },
+          data: { expiresAt: new Date(0), retentionPurgedAt: new Date() },
+        });
+        await tx.processingJob.updateMany({
+          where: { meetingId: meeting.id },
+          data: { transcriptRevisionId: null },
+        });
+        await tx.transcriptRevision.deleteMany({
+          where: { meetingId: meeting.id },
+        });
       });
     } else {
       const execution = await db.extractionExecution.findFirstOrThrow({
@@ -56,7 +102,9 @@ try {
       });
       request.request_id = result.request_id;
       request.transcript.revision_id = execution.transcriptRevisionId;
-      result.requested_modules.push("decision_log", "open_issues");
+      if (operation !== "remove-search-item") {
+        result.requested_modules.push("decision_log", "open_issues");
+      }
       request.extraction.requested_modules = result.requested_modules;
       result.modules.decision_log = [
         {
@@ -70,13 +118,33 @@ try {
           review_reasons: [],
         },
       ];
-      result.modules.open_issues = [];
+      result.modules.open_issues =
+        operation === "search-modules"
+          ? [
+              {
+                id: "ISS-001",
+                issue_or_question: "Ai kiểm chứng ngân sách?",
+                raised_by: null,
+                status: "Unresolved",
+                blocker_severity: null,
+                source_timestamp: "00:00:18.300",
+                source_segment_ids: ["seg-a2"],
+                needs_review: false,
+                review_reasons: [],
+              },
+            ]
+          : [];
       validateExtractionResponse(request, result);
       await db.extractionExecution.update({
         where: { id: execution.id },
         data: { response: result, requestedModules: result.requested_modules },
       });
     }
+  } else if (operation === "reset-loopback-throttle") {
+    // Keep independent browser spec files within the fixture's shared IP quota.
+    await db.authThrottle.deleteMany({
+      where: { key: { in: throttleKeys(loopbackIdentifiers) } },
+    });
   } else if (operation === "reset") {
     await db.$transaction(async (tx) => {
       const candidates = await tx.user.findMany({
@@ -92,14 +160,12 @@ try {
 
       // The isolated browser fixture runs the rewrite over IPv4 loopback.
       const identifiers = [
-        "ip:127.0.0.1",
-        "ip:::ffff:127.0.0.1",
+        ...loopbackIdentifiers,
         ...accounts.map((account) => `email:${account.email}`),
       ];
-      const keys = identifiers.map((value) =>
-        createHash("sha256").update(value).digest("hex"),
-      );
-      await tx.authThrottle.deleteMany({ where: { key: { in: keys } } });
+      await tx.authThrottle.deleteMany({
+        where: { key: { in: throttleKeys(identifiers) } },
+      });
     });
   } else {
     throw new Error("Specify the browser fixture operation.");

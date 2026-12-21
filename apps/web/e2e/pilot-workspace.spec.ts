@@ -175,9 +175,13 @@ test("private data stays hidden until session validation and failed reads can be
   );
   await expect(page).toHaveURL("/");
 
-  await page.route("**/api/meetings", (route) => route.abort("failed"), {
-    times: 1,
-  });
+  await page.route(
+    "**/api/meetings?limit=20",
+    (route) => route.abort("failed"),
+    {
+      times: 1,
+    },
+  );
   await page.getByRole("button", { name: "Thử lại" }).click();
   await expect(page.getByRole("main").getByRole("alert")).toContainText(
     "Kiểm tra kết nối",
@@ -214,10 +218,13 @@ test("pending creation blocks duplicate submissions and loads the next history p
   });
 
   await enterMeeting(page, "Họp tạo một lần");
-  await page.locator("form").evaluate((form: HTMLFormElement) => {
-    form.requestSubmit();
-    form.requestSubmit();
-  });
+  await page
+    .locator("form")
+    .filter({ has: page.getByLabel("Tiêu đề") })
+    .evaluate((form: HTMLFormElement) => {
+      form.requestSubmit();
+      form.requestSubmit();
+    });
   await expect(page.getByRole("button", { name: "Đang tạo…" })).toBeDisabled();
   await expect(page.getByLabel("Tiêu đề")).toBeDisabled();
   firstReads.resolve();

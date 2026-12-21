@@ -1,4 +1,12 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import Link from "next/link";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import {
   meetingApi,
   type Attachment,
@@ -7,6 +15,7 @@ import {
   type Segment,
   type Transcript,
 } from "@/lib/meeting-api";
+import type { MatchTarget } from "@/lib/meeting-search";
 import {
   errorCode,
   resolveSegment,
@@ -96,9 +105,11 @@ function MinutesPanel({
   latest,
   available,
   navigate,
+  match,
 }: {
   api: Api;
   completed: boolean;
+  match?: Exclude<MatchTarget, { source: "transcript" }>;
   sourceUnavailable: boolean;
   latest?: string;
   available: boolean;
@@ -123,13 +134,17 @@ function MinutesPanel({
       })
       .catch((failure) => {
         if (request.signal.aborted || redirectIfSignedOut(failure)) return;
+        const code = errorCode(failure);
+        if (code === "MINUTES_NOT_READY") setMinutes(undefined);
         setError(
-          workflowMessage(errorCode(failure), "Không thể tải biên bản."),
+          match && code === "MINUTES_NOT_READY"
+            ? "Biên bản khớp không còn khả dụng."
+            : workflowMessage(code, "Không thể tải biên bản."),
         );
         setSettled(trigger);
       });
     return () => request.abort();
-  }, [api, trigger]);
+  }, [api, match, trigger]);
   return (
     <section className="pilot-card">
       <h2>Biên bản</h2>
@@ -139,6 +154,7 @@ function MinutesPanel({
           latest={latest}
           available={available}
           navigate={navigate}
+          match={match}
         />
       ) : (
         <p role="status">{error || "Đang tải biên bản…"}</p>
@@ -164,6 +180,7 @@ function SourceWorkspace({
   onCompleted,
   verifyingSource,
   target,
+  waitForTarget,
 }: {
   api: Api;
   meetingId: string;
@@ -172,8 +189,14 @@ function SourceWorkspace({
   onCompleted: (completed: boolean) => void;
   verifyingSource: boolean;
   target: SourceTarget | null;
+  waitForTarget: boolean;
 }) {
-  const processing = useProcessing(api, onError);
+  const [verifiedTarget, setVerifiedTarget] = useState<SourceTarget>();
+  const processing = useProcessing(
+    api,
+    onError,
+    !waitForTarget || !!verifiedTarget,
+  );
   const job = processing.job;
   const [latest, setLatest] = useState<Transcript>();
   const [historical, setHistorical] = useState<Transcript>();
@@ -212,7 +235,13 @@ function SourceWorkspace({
   }, [status, onCompleted]);
 
   useEffect(() => {
-    if (!processing.ready || !status || (stage !== "extraction" && !noSpeech))
+    if (
+      verifyingSource ||
+      (waitForTarget && !verifiedTarget) ||
+      !processing.ready ||
+      !status ||
+      (stage !== "extraction" && !noSpeech)
+    )
       return;
     const request = new AbortController();
     api
@@ -242,10 +271,13 @@ function SourceWorkspace({
     reload,
     stage,
     status,
+    verifiedTarget,
+    verifyingSource,
+    waitForTarget,
   ]);
 
   useEffect(() => {
-    if (!latest) return;
+    if (!latest || verifyingSource) return;
     onLatest(latest.revision_id);
     const request = new AbortController();
     api
@@ -262,7 +294,7 @@ function SourceWorkspace({
           setSourceMessage("Không thể tải danh sách phiên bản.");
       });
     return () => request.abort();
-  }, [api, historyRefresh, latest, onError, onLatest]);
+  }, [api, historyRefresh, latest, onError, onLatest, verifyingSource]);
 
   const jump = useCallback((segment: Segment) => {
     setSegmentId(segment.id);
@@ -276,8 +308,8 @@ function SourceWorkspace({
     setNavigation({ revision: target.revisionId, target });
   }, [meetingId, target]);
 
-  useEffect(() => {
-    if (!navigation) return;
+  useLayoutEffect(() => {
+    if (!navigation || verifyingSource) return;
     const request = new AbortController();
     async function open() {
       if (!navigation) return;
@@ -289,6 +321,14 @@ function SourceWorkspace({
           navigation.revision || undefined,
         );
         if (request.signal.aborted) return;
+        const segment =
+          navigation.target && resolveSegment(revision, navigation.target);
+        if (navigation.target && !segment) {
+          setSourceMessage(
+            "Không tìm thấy đoạn dẫn nguồn trong phiên bản này.",
+          );
+          if (waitForTarget) return;
+        }
         // An explicit revision remains read-only even if it also happens to be latest.
         setSelection(navigation.revision);
         setHistorical(navigation.revision ? revision : undefined);
@@ -299,13 +339,9 @@ function SourceWorkspace({
         }
         setSegmentId(undefined);
         setActive(undefined);
-        if (navigation.target && revision) {
-          const segment = resolveSegment(revision, navigation.target);
-          if (segment) jump(segment);
-          else
-            setSourceMessage(
-              "Không tìm thấy đoạn dẫn nguồn trong phiên bản này.",
-            );
+        if (navigation.target && segment) {
+          setVerifiedTarget(navigation.target);
+          jump(segment);
         }
       } catch (error) {
         if (!request.signal.aborted && !navigation.revision)
@@ -332,7 +368,15 @@ function SourceWorkspace({
       clearTimeout(timer);
       request.abort();
     };
-  }, [api, jump, navigation, observeLatest, onError]);
+  }, [
+    api,
+    jump,
+    navigation,
+    observeLatest,
+    onError,
+    verifyingSource,
+    waitForTarget,
+  ]);
 
   const onTime = useCallback(
     (time: number) => {
@@ -349,14 +393,16 @@ function SourceWorkspace({
       hidden={verifyingSource}
       style={verifyingSource ? undefined : { display: "contents" }}
     >
-      {!verifyingSource && (
+      {!verifyingSource && (!waitForTarget || verifiedTarget) && (
         <section className="pilot-card">
-          <SourceMediaPlayer
-            api={api}
-            target={seek}
-            onTime={onTime}
-            onError={onError}
-          />
+          {(!waitForTarget || target === verifiedTarget) && (
+            <SourceMediaPlayer
+              api={api}
+              target={seek}
+              onTime={onTime}
+              onError={onError}
+            />
+          )}
           <ProcessingPanel state={processing} />
         </section>
       )}
@@ -464,14 +510,27 @@ function SourceWorkspace({
   );
 }
 
-export default function MeetingWorkspace({ id }: { id: string }) {
+export default function MeetingWorkspace({
+  id,
+  match,
+  detailHref,
+}: {
+  id: string;
+  match?: MatchTarget;
+  detailHref: string;
+}) {
   const api = useMemo(() => meetingApi(id), [id]);
   const [attachment, setAttachment] = useState<Attachment>();
   const [message, setMessage] = useState("");
   const [lost, setLost] = useState("");
   const [latest, setLatest] = useState<string>();
   const [completed, setCompleted] = useState(false);
-  const [target, setTarget] = useState<SourceTarget | null>(null);
+  const [target, setTarget] = useState<SourceTarget | null>(
+    match?.source === "transcript" ? match.target : null,
+  );
+  const transcriptMatch = match?.source === "transcript";
+  const minutesMatch = transcriptMatch ? undefined : match;
+  const showSource = !match || !!target;
   const [verifyingSource, setVerifyingSource] = useState(false);
   const knownAttachment = useRef<Attachment>(undefined);
   const sourceUnavailable = useRef(false);
@@ -640,11 +699,20 @@ export default function MeetingWorkspace({ id }: { id: string }) {
           )}
         </div>
       )}
-      {attached && (
+      {transcriptMatch && attachment && (!attached || !match.target) && (
+        <p role="status">Nguồn của kết quả tìm kiếm không còn khả dụng.</p>
+      )}
+      {match && (
+        <Link className="pilot-back" href={detailHref}>
+          Mở chi tiết cuộc họp
+        </Link>
+      )}
+      {attached && showSource && (
         <SourceWorkspace
           api={api}
           meetingId={id}
           target={target}
+          waitForTarget={!!match}
           onError={onError}
           onLatest={setLatest}
           onCompleted={setCompleted}
@@ -658,6 +726,7 @@ export default function MeetingWorkspace({ id }: { id: string }) {
         latest={latest}
         available={!!available}
         navigate={setTarget}
+        match={minutesMatch}
       />
     </div>
   );

@@ -158,8 +158,13 @@ async function handle(req, res) {
     });
   }
   if (url.pathname === "/control" && req.method === "POST") {
-    const item = assets.get(url.searchParams.get("asset"));
+    const asset = url.searchParams.get("asset");
+    const item = assets.get(asset);
     if (!item) return send(res, 404, {});
+    if (url.searchParams.get("status") === "deleted") {
+      assets.delete(asset);
+      return send(res, 200, {});
+    }
     assert.ok(
       [
         "completed",

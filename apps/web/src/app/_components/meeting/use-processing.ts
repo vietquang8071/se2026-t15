@@ -12,6 +12,7 @@ import { redirectIfSignedOut } from "../account-workspace";
 export function useProcessing(
   api: ReturnType<typeof meetingApi>,
   unavailable: (error: unknown) => boolean,
+  enabled = true,
 ) {
   const [job, setJob] = useState<Processing | null>(null);
   const [ready, setReady] = useState(false);
@@ -35,7 +36,7 @@ export function useProcessing(
   }, [until]);
 
   useEffect(() => {
-    if (busy || paused) return;
+    if (!enabled || busy || paused) return;
     const request = new AbortController();
     read.current = request;
     let timer: ReturnType<typeof setTimeout>;
@@ -101,7 +102,7 @@ export function useProcessing(
       request.abort();
       clearTimeout(timer);
     };
-  }, [api, attempt, busy, paused, unavailable]);
+  }, [api, attempt, busy, enabled, paused, unavailable]);
 
   async function dispatch(retry: boolean) {
     if (mutation.current || Date.now() < cooldown.current) return;

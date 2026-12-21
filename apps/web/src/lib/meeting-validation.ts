@@ -4,6 +4,15 @@ export type MeetingErrors = Partial<Record<keyof MeetingInput, string>>;
 
 const invalidText = /[\0\p{Cs}]/u;
 
+export function isCalendarDate(value: string) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value) || value.startsWith("0000"))
+    return false;
+  const date = new Date(`${value}T00:00:00.000Z`);
+  return (
+    Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value
+  );
+}
+
 export function parseMeetingForm(
   rawTitle: string,
   anchorDate: string,
@@ -19,14 +28,7 @@ export function parseMeetingForm(
     errors.title = "Tiêu đề phải từ 1 đến 200 ký tự hợp lệ.";
   }
 
-  const date = new Date(`${anchorDate}T00:00:00.000Z`);
-  if (
-    !/^\d{4}-\d{2}-\d{2}$/.test(anchorDate) ||
-    anchorDate.length !== 10 ||
-    anchorDate.startsWith("0000") ||
-    !Number.isFinite(date.getTime()) ||
-    date.toISOString().slice(0, 10) !== anchorDate
-  ) {
+  if (!isCalendarDate(anchorDate)) {
     errors.anchor_date = "Chọn ngày họp hợp lệ.";
   }
 
