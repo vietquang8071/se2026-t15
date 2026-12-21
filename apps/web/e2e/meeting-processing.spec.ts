@@ -1199,3 +1199,148 @@ test("confirmed upstream source loss fences a delayed revision response", async 
   await expect(page.locator("audio, video, [data-segment-id]")).toHaveCount(0);
   expect(mediaPaths).toEqual([]);
 });
+
+test("exports Markdown and copies the saved Summary, including after purge from an APP-12 result", async ({
+  page,
+  context,
+}) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  const title = "Họp Đường sắt";
+  const id = await openMeeting(page, title);
+  await complete(page);
+  const download = page.getByRole("button", { name: "Tải Markdown" });
+  const copy = page.getByRole("button", { name: "Sao chép tóm tắt" });
+  await expect(download).toBeVisible();
+  await expect(copy).toBeVisible();
+  const endpoint = `**/api/meetings/${id}/minutes/export`;
+  const received = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  let failedRequests = 0;
+  await page.route(endpoint, async (route) => {
+    failedRequests++;
+    received.resolve();
+    await release.promise;
+    await route.fulfill({ status: 503, json: { code: "SERVICE_UNAVAILABLE" } });
+  });
+  try {
+    await download.click();
+    await received.promise;
+    await expect(download).toBeDisabled();
+    await download.evaluate((button: HTMLButtonElement) => button.click());
+  } finally {
+    release.resolve();
+  }
+  await expect(
+    page.getByText("Dịch vụ tạm thời không khả dụng.", { exact: true }),
+  ).toHaveAttribute("role", "alert");
+  await expect(download).toBeEnabled();
+  expect(failedRequests).toBe(1);
+  await page.unroute(endpoint);
+
+  async function saveMarkdown() {
+    const pending = page.waitForEvent("download");
+    await download.click();
+    const file = await pending;
+    expect(file.suggestedFilename()).toBe("bien-ban-Họp-Đường-sắt.md");
+    const path = await file.path();
+    expect(path).toBeTruthy();
+    await expect(page.getByText("Đã bắt đầu tải Markdown.")).toBeVisible();
+    return readFileSync(path!, "utf8");
+  }
+
+  const original = await saveMarkdown();
+  expect(original).toContain("## Tóm tắt cuộc họp");
+  expect(original).toContain("## Công việc");
+  expect(original).not.toContain("## Quyết định");
+  await expect(page.getByRole("heading", { name: title })).toBeVisible();
+
+  const expectedSummary = [
+    "Tóm tắt cuộc họp",
+    "Cuộc họp rà soát tiến độ và ghi nhận cam kết gửi bản ghi chú.",
+    "Chủ đề chính",
+    "Chủ đề: Rà soát tiến độ\nThảo luận: Nhóm rà lại tiến độ hiện tại.",
+  ].join("\n\n");
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page.evaluate(() => {
+    const write = navigator.clipboard.writeText.bind(navigator.clipboard);
+    navigator.clipboard.writeText = async (text) => {
+      await new Promise<void>((resolve) => {
+        window.addEventListener("release-copy-summary", () => resolve(), {
+          once: true,
+        });
+      });
+      await write(text);
+    };
+  });
+  await copy.click();
+  await expect(copy).toBeDisabled();
+  await expect(page.getByText("Đã sao chép tóm tắt.")).toHaveCount(0);
+  await page.evaluate(() =>
+    window.dispatchEvent(new Event("release-copy-summary")),
+  );
+  await expect(page.getByText("Đã sao chép tóm tắt.")).toBeVisible();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
+    expectedSummary,
+  );
+
+  await page.evaluate(() => {
+    navigator.clipboard.writeText = async () => {
+      throw new DOMException("Synthetic clipboard denial", "NotAllowedError");
+    };
+  });
+  await copy.click();
+  await expect(
+    page.getByText("Không thể sao chép tự động.", { exact: false }),
+  ).toHaveAttribute("role", "alert");
+  const fallback = page.getByLabel("Tóm tắt để sao chép");
+  await expect(fallback).toHaveValue(expectedSummary);
+  await fallback.focus();
+  await expect(fallback).toBeFocused();
+  await expect(page.getByText("Đã sao chép tóm tắt.")).toHaveCount(0);
+
+  runFixture("search-modules", id);
+  const issue = await findSearchMatch(
+    page,
+    "kiem chung ngan sach",
+    title,
+    "Vấn đề còn mở",
+  );
+  const sourceRequests: string[] = [];
+  page.on("request", (request) => {
+    const path = new URL(request.url()).pathname;
+    if (
+      path.startsWith(`/api/meetings/${id}/`) &&
+      /\/(media|transcript)(\/|$)/.test(path)
+    ) {
+      sourceRequests.push(path);
+    }
+  });
+  runFixture("purge-source", id);
+  await issue.click();
+  await expect(
+    page.getByText("Bản ghi và bản chép lời đã hết hạn."),
+  ).toBeVisible();
+  await expect(
+    page.locator('.workspace-minutes-content section[aria-current="true"]'),
+  ).toContainText("Ai kiểm chứng ngân sách?");
+  for (const width of [360, 768, 1024]) {
+    await page.setViewportSize({ width, height: 800 });
+    await expect(download).toBeVisible();
+    await expect(copy).toBeVisible();
+    await expect
+      .poll(() =>
+        page.evaluate(
+          () =>
+            document.documentElement.scrollWidth <=
+            document.documentElement.clientWidth,
+        ),
+      )
+      .toBe(true);
+    const retained = await saveMarkdown();
+    expect(retained).toContain("## Quyết định");
+    expect(retained).toContain("## Vấn đề còn mở");
+    expect(retained).toContain("Ai kiểm chứng ngân sách?");
+  }
+  expect(sourceRequests).toEqual([]);
+  expect((await stats({ meeting: id })).extractions).toBe(1);
+});

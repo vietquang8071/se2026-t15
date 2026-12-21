@@ -1971,3 +1971,8 @@ a {
   gap: 0.35rem;
   margin-block: 0.35rem;
 }
+
+.workspace-copy-summary {
+  width: 100%;
+  resize: vertical;
+}

@@ -1,4 +1,4 @@
-import { AppApiError, requestApp } from "./app-api.ts";
+import { AppApiError, requestApp, requestAppResponse } from "./app-api.ts";
 
 export type Attachment =
   | { status: "absent" | "reserved" }
@@ -152,6 +152,8 @@ export function meetingApi(id: string) {
       ),
     minutes: (signal: AbortSignal) =>
       requestApp<Minutes>(`${root}/minutes`, { signal }),
+    exportMinutes: (signal: AbortSignal) =>
+      requestAppResponse(`${root}/minutes/export`, { signal }),
     transcript: (signal: AbortSignal, revision?: string) =>
       requestApp<Transcript>(
         revision

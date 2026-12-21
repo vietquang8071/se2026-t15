@@ -189,7 +189,7 @@ với file gửi và xác minh request quá giới hạn nhận 413.
 ## 5. Xử lý nội dung và tìm kiếm
 
 App API đã có audio upload, processing, transcript revisions và media.
-Minutes đã triển khai. Tìm kiếm nội dung và export dưới đây là giao tiếp dự kiến. Tất cả dùng
+App API hỗ trợ biên bản đã lưu, tìm kiếm và tải Markdown. Các route dùng
 session và kiểm tra chủ sở hữu như GET detail trước khi tra hoặc gọi bất kỳ
 dịch vụ nội bộ nào. Tiền tố `M` trong bảng là `/api/meetings/{id}`.
 
@@ -204,7 +204,14 @@ dịch vụ nội bộ nào. Tiền tố `M` trong bảng là `/api/meetings/{id
 | APP-07 | GET/POST `M/transcript/revisions` | GET `200` liệt kê metadata theo thứ tự revision. POST `201` tạo revision mới từ speaker/text edits với `base_revision_id` bắt buộc. Chi tiết trong [App–Audio](app-audio-integration.md#app-07-immutable-transcript-revisions) |
 | APP-08 | GET `M/minutes` | Trả `200` với envelope LLM v1 đã lưu, `minutes_id` và `persisted_at`. Phiên thuộc caller chưa có biên bản trả `409 MINUTES_NOT_READY`. Biên bản vẫn đọc được sau khi nguồn hết hạn. |
 | APP-09 | GET `M/media` | Stream media nguồn. Chuyển tiếp single `Range`, status `200` hoặc `206` và các header media. Khi Audio trả `416`, giữ `Content-Range: bytes */{size}` và body rỗng |
-| APP-14 (dự kiến) | GET `M/export?format=md` | Trả `200` với Markdown UTF-8 tiếng Việt, `Content-Type: text/markdown; charset=utf-8` và `Content-Disposition: attachment`. Web copy từ Summary đã lưu |
+| APP-14 | GET `M/minutes/export` | Trả `200` với Markdown UTF-8 từ biên bản đã lưu, `Content-Type: text/markdown; charset=utf-8`, `Content-Disposition: attachment` và `Cache-Control: private, no-store`. Tên tệp có `filename` ASCII và `filename*` UTF-8. |
+
+Route tải Markdown dùng cùng biên bản hoàn tất hiện hành và lỗi như
+`GET M/minutes`. Thiếu session trả `401 AUTH_REQUIRED`. Meeting thiếu
+hoặc thuộc tài khoản khác trả `404 MEETING_NOT_FOUND`. Nếu chưa có biên bản,
+trả `409 MINUTES_NOT_READY`. Nguồn đã hết hạn hoặc bị dọn vẫn cho phép tải
+biên bản đã lưu. Markdown chỉ ghi revision, mốc và ID đoạn nguồn dưới dạng
+văn bản. Web sao chép Summary đã lưu bằng Clipboard API.
 
 Start, poll và retry dùng chung object job. Khi Audio hoàn tất, APP-07
 lưu hoặc tái sử dụng transcript, cố định revision rồi trả
