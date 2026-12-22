@@ -9,12 +9,20 @@ PostgreSQL, apply migrations and run Web with the App API. Open
 `http://localhost:3000/sign-up` and register with the local
 `PILOT_REGISTRATION_CODE` from the root `.env`. Use `/sign-in` to log back in.
 
-The workspace reads your session and meeting history from the API. Open a
-meeting at `/meetings/{id}` to upload a recording, start processing, edit
-the transcript and navigate from saved minutes to the source recording.
-Production processing uses the internal services configured in the App API.
-See the [APP-10 handoff](../../docs/app-10-handoff.md) for recovery, evidence
-revision behavior and retention. The `/demo` route displays sample data.
+The workspace uses a light-default Studio layout (with dark mode toggle) and
+reads your session and meeting history from the API. From `/`, you can create a
+meeting and optionally drop an audio/video file in one step (pausing after
+transcription by default so you can rename speakers or edit transcript lines
+before running AI extraction). Open a meeting at `/meetings/{id}` to play the
+source recording, switch between View and Edit transcript tabs, trigger or
+re-run 4-module extraction on the latest revision, filter/collapse/edit and
+save minutes (with `409 MINUTES_CONFLICT` protection), export Markdown, and
+navigate from evidence chips directly to the source recording. Production
+processing uses the internal services configured in the App API. See the
+[APP-10 handoff](../../docs/app-10-handoff.md) and
+[integration audit report](../../docs/integration-audit-and-issues.md) for
+recovery, evidence revision behavior, and retention. The `/demo` route displays
+sample data without requiring sign-in.
 
 ## API connection
 

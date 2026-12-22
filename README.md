@@ -19,10 +19,10 @@ See the [audio service setup](apps/audio/README.md),
 
 ## Workspace
 
-- `apps/web`: Next.js App Router frontend.
-- `apps/api`: NestJS API with pilot sessions, owned meetings, Audio upload and transcription job control, protected media, immutable transcript revisions, and `GET /health`.
+- `apps/web`: Next.js App Router frontend with light-default/dark Studio UI, one-step home audio upload with optional pre-LLM review pause, view/edit transcript tabs, collapsible 4-module minutes studio, inline minutes editing, and Markdown export.
+- `apps/api`: NestJS API with pilot sessions, owned meetings, Vietnamese search, Audio upload and transcription job control (`pause_before_extraction` review mode), protected media, immutable transcript revisions, speaker-mapped 4-module LLM extraction & re-extraction (`POST /api/meetings/:id/minutes/re-extract`), optimistic-locked minutes editing (`PATCH /api/meetings/:id/minutes`), Markdown export, and `GET /health`.
 - `apps/audio`: Independent NestJS audio API and worker with its own Prisma schema.
-- `apps/llm-service`: Independent FastAPI extraction with OpenRouter integration. Grouped 1+3 supports Summary, Action Items, Decision Log and Open Issues. The App requests Summary and Action Items by default. Four-module staging integration and production activation are pending. [LLM-06 roadmap](docs/llm-06/llm-06-implementation-roadmap.md) Follow-up Items and Timeline Events are Post-MVP and retain their Contract v1 slots.
+- `apps/llm-service`: Independent FastAPI extraction with OpenRouter integration. Grouped 1+3 supports all four MVP modules (Summary, Action Items, Decision Log and Open Issues), requested by default by the App API and configurable via `APP_LLM_REQUESTED_MODULES`. Follow-up Items and Timeline Events are Post-MVP and retain their Contract v1 slots. See [LLM-06 roadmap](docs/llm-06/llm-06-implementation-roadmap.md) and the [integration audit report](docs/integration-audit-and-issues.md).
 - `packages/database`: Prisma schema, PostgreSQL adapter, and shared client factory.
 - `docker-compose.yml`: local PostgreSQL service and persistent volume.
 - `docs/`: product description and feature breakdown.
@@ -57,10 +57,13 @@ or CIDRs. The ingress must sanitize forwarding
 headers. See the [App pilot API contract](docs/app-pilot-api.md#4-cấu-hình-local-và-staging).
 
 Open `/sign-up` to register with the pilot code or `/sign-in` to start a session.
-The workspace lists the signed-in account’s meetings. Open `/meetings/{id}`
-to upload a recording, track processing, review and edit the transcript, and
-read persisted minutes with links to the original recording. The standalone
-sample remains available at `/demo`.
+The workspace lists the signed-in account’s meetings and lets you create a meeting
+with an optional one-step audio/video upload (pausing after transcription by default
+so you can rename speakers or fix transcript segments before calling the LLM).
+Open `/meetings/{id}` to upload or play a recording, track processing, review and
+edit transcript revisions, trigger extraction or re-extraction on the latest
+revision, edit and save persisted 4-module minutes, and export Markdown. The
+standalone sample remains available at `/demo`.
 
 Configure the separate Audio and LLM services through the App API environment.
 See the [frontend README](apps/web/README.md), [App–Audio setup](docs/app-audio-integration.md),

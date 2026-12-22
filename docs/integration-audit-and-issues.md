@@ -8,10 +8,10 @@
 
 ## 1. Tóm tắt hiện trạng triển khai
 
-- **Web (`apps/web`):** Đã nối đủ 19/19 endpoint của App API (auth pilot, lịch sử & tìm kiếm tiếng Việt, tạo cuộc họp, upload WAV/MP3/M4A/WebM/MP4, polling tiến độ, phát audio/video Range, xem/sửa transcript theo revision + conflict 409, gán tên người nói và tạo lại biên bản theo phiên bản mới `POST /minutes/re-extract`, hiển thị biên bản 4 module + dẫn nguồn, xuất Markdown & copy Summary). Toàn bộ giao diện đã được thiết kế lại theo hệ thống ElevenLabs-inspired monochrome studio (light/dark OLED) áp dụng chuẩn `ui-ux-pro-max`. Trang `/demo` đồng bộ đủ 5 định dạng media với dữ liệu minh họa.
-- **App API (`apps/api`):** Đã triển khai `APP-01` → `APP-14` cùng `POST /api/meetings/:id/minutes/re-extract` và ánh xạ tên người nói từ transcript (`speakers[].name`) sang `meeting.participants[].speaker_ids` với PostgreSQL 17, 15 migrations. Mặc định trích xuất đủ 4 module MVP (`meeting_summary`, `action_items`, `decision_log`, `open_issues`) và có thể cấu hình qua `APP_LLM_REQUESTED_MODULES`.
+- **Web (`apps/web`):** Đã nối đủ 20/20 endpoint của App API (auth pilot, lịch sử & tìm kiếm tiếng Việt, tạo cuộc họp kèm kéo thả file 1 bước và tùy chọn dừng rà soát trước LLM, upload WAV/MP3/M4A/WebM/MP4, polling tiến độ kể cả trạng thái `awaiting_review`, phát audio/video Range, tab Xem/Sửa transcript theo revision + conflict 409 + chặn gọi LLM khi còn bản nháp chưa lưu, gán tên người nói và tạo lại biên bản theo phiên bản mới `POST /minutes/re-extract`, xem/lọc/thu gọn biên bản 4 module + dẫn nguồn + chỉnh sửa & lưu biên bản `PATCH /minutes` với phát hiện xung đột `409 MINUTES_CONFLICT`, xuất Markdown & copy Summary). Giao diện thống nhất theo Studio sáng mặc định (chuyển Dark OLED), sidebar sáng đồng bộ trên `/`, `/meetings/[id]` và `/demo`.
+- **App API (`apps/api`):** Đã triển khai `APP-01` → `APP-14` cùng `POST /api/meetings/:id/processing` (`pause_before_extraction`), `POST /api/meetings/:id/minutes/re-extract` (giới hạn trên revision mới nhất), `PATCH /api/meetings/:id/minutes` (`base_minutes_id` + `base_version`, giữ nguyên AI temporal provenance với `due_date_source: "manual"`), và ánh xạ tên người nói từ transcript (`speakers[].name`) sang `meeting.participants[].speaker_ids` với PostgreSQL 17, 17 migrations. Mặc định trích xuất đủ 4 module MVP (`meeting_summary`, `action_items`, `decision_log`, `open_issues`) và có thể cấu hình qua `APP_LLM_REQUESTED_MODULES`.
 - **Audio Service (`apps/audio`):** Độc lập trên port `3002`, DB riêng, FFprobe/FFmpeg kiểm tra 5 định dạng, AssemblyAI STT 3.7 (mặc định) / OpenAI fallback, transcript v2 giữ offset MP4, Range media streaming, export 6 định dạng, cleanup 30/60 ngày.
-- **LLM Service (`apps/llm-service`):** FastAPI + Grouped 1+3 (`DraftExtractionService`), hỗ trợ đủ 4 module MVP, `TemporalResolver` deterministic theo `anchor_date` + timezone, OpenRouter adapter.
+- **LLM Service (`apps/llm-service`):** FastAPI + Grouped 1+3 (`DraftExtractionService`), hỗ trợ đủ 4 module MVP, ánh xạ triệt để `speaker_x` sang tên hiển thị ở cả `action_items.owner` và `open_issues.raised_by`, `TemporalResolver` deterministic theo `anchor_date` + timezone, OpenRouter adapter.
 
 ---
 
@@ -48,20 +48,33 @@
 
 ---
 
-## 4. Kết quả kiểm thử tự động sau khi hoàn thiện Nhóm A, Speaker Re-extraction & UI/UX
+## 3b. Các phát hiện từ đợt Code Review PR #70 (Đã khắc phục toàn bộ)
+
+| Mã    | Mức    | Vị trí                                                                                            | Vấn đề review nêu                                                                                   | Khắc phục & xác minh                                                                                                                                                                                                     |
+| ----- | ------ | ------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| P1-01 | **P1** | `apps/api/src/extraction/minutes-edit-input.ts`, `minutes-markdown.ts`, `minutes.tsx`             | Sửa `due_date` thủ công làm lệch `due_date_resolution` của AI và gây mâu thuẫn trong Markdown.      | **Đã khắc phục & xác minh:** Giữ nguyên `raw_due_expression` và `due_date_resolution` làm provenance gốc của AI, đánh dấu tường minh `due_date_source: "manual"`, cập nhật hiển thị & Markdown export + regression test. |
+| P1-02 | **P1** | `packages/database/prisma/schema.prisma`, `extraction-execution.service.ts`, `minutes-editor.tsx` | `PATCH /minutes` thiếu kiểm soát đồng thời, tab cũ có thể ghi đè lên biên bản mới vừa `re-extract`. | **Đã khắc phục & xác minh:** Thêm `editVersion` (migration `20261222160000_minutes_edit_version`), yêu cầu `base_minutes_id` + `base_version`, trả `409 MINUTES_CONFLICT`, giữ bản nháp trên UI + regression test.       |
+| P1-03 | **P1** | `apps/web/src/lib/minutes-edit.ts`, `minutes-editor.tsx`, `minutes-edit-input.ts`                 | Frontend gửi cả các trường không đổi; backend tự xóa cảnh báo `owner_unconfirmed`/`temporal_*`.     | **Đã khắc phục & xác minh:** Frontend chỉ gửi minimal diff các trường đổi thật (`buildMinutesPatch`); backend chỉ gỡ cờ rà soát khi giá trị đổi khác giá trị cũ + regression tests ở cả API và Web.                      |
+| P2-01 | **P2** | `apps/api/src/extraction/extraction-execution.service.ts`                                         | Gọi `re-extract` cho revision cũ làm lệch giữa `ProcessingJob` và `GET /minutes`.                   | **Đã khắc phục & xác minh:** Chỉ cho phép `re-extract` trên transcript revision mới nhất; revision cũ hơn trả `409 REVISION_CONFLICT` + HTTP regression test.                                                            |
+| P2-02 | **P2** | `apps/web/src/app/_components/create-meeting.tsx`                                                 | Upload/khởi chạy thất bại sau khi tạo cuộc họp, bấm thử lại sẽ tạo cuộc họp trùng.                  | **Đã khắc phục & xác minh:** Lưu trạng thái khôi phục (`meeting`, `uploaded`), bấm thử lại tiếp tục đúng `meeting.id` đã tạo và cung cấp nút **"Tạo cuộc họp khác"** để reset sạch.                                      |
+| P2-03 | **P2** | `apps/web/src/lib/meeting-workflow.ts`, `transcript.tsx`, `workspace.tsx`, `minutes.tsx`          | Có thể bấm tạo biên bản AI khi trình sửa transcript đang còn bản nháp chưa lưu.                     | **Đã khắc phục & xác minh:** Theo dõi `hasTranscriptDraftChanges()`, tự khóa nút tạo/tạo lại biên bản và hiện nhắc lưu hoặc hủy bản nháp trước khi gọi LLM + unit tests.                                                 |
+
+---
+
+## 4. Kết quả kiểm thử tự động sau khi hoàn thiện toàn bộ PR #70
 
 | Bộ kiểm thử                 | Lệnh                                                                                                                          | Kết quả                            |
 | --------------------------- | ----------------------------------------------------------------------------------------------------------------------------- | ---------------------------------- |
 | Workspace Lint              | `pnpm lint`                                                                                                                   | **Đạt** (4/4 packages)             |
 | Workspace Typecheck         | `pnpm typecheck`                                                                                                              | **Đạt** (4/4 packages)             |
 | Workspace Build             | `pnpm build`                                                                                                                  | **Đạt** (4/4 packages)             |
-| Web Unit Tests              | `pnpm --filter @meeting-minutes/web test`                                                                                     | **Đạt** (28/28 tests, 6/6 files)   |
+| Web Unit Tests              | `pnpm --filter @meeting-minutes/web test`                                                                                     | **Đạt** (31/31 tests, 7/7 files)   |
 | Audio Unit & Contract Tests | `pnpm --filter @meeting-minutes/audio test:audio`                                                                             | **Đạt** (53/53 pass)               |
 | Audio HTTP Integration      | `pnpm --filter @meeting-minutes/audio test:http`                                                                              | **Đạt** (23/23 pass)               |
-| App API HTTP Integration    | `API_TEST_DATABASE_URL=... pnpm --filter @meeting-minutes/api test:http`                                                      | **Đạt** (80/80 pass)               |
+| App API HTTP Integration    | `API_TEST_DATABASE_URL=... pnpm --filter @meeting-minutes/api test:http`                                                      | **Đạt** (83/83 pass)               |
 | App ↔ Audio ↔ Next.js       | `API_TEST_DATABASE_URL=... pnpm --filter @meeting-minutes/audio test:app-integration`                                         | **Đạt** (2/2 pass)                 |
 | Web Playwright E2E          | `APP_E2E_DATABASE_URL=... pnpm --filter @meeting-minutes/web test:e2e`                                                        | **Đạt** (34/34 pass trên Chromium) |
-| LLM Service Pytest          | `cd apps/llm-service && uv run --locked --extra test pytest -q`                                                               | **Đạt** (835/835 pass)             |
+| LLM Service Pytest          | `cd apps/llm-service && uv run --locked --extra test pytest -q`                                                               | **Đạt** (836/836 pass)             |
 | App → LLM Contract Handoff  | `node ../api/test/emit-extraction-requests.mjs \| uv run --locked --extra test python -m tests.contract.validate_app_handoff` | **Đạt** (3/3 requests hợp lệ)      |
 | LLM Dataset Validation      | `cd apps/llm-service && uv run --locked --extra test python -m evaluation.runner validate-dataset`                            | **Đạt** (16/16 cases hợp lệ)       |
 
