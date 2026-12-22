@@ -318,6 +318,7 @@ function SourceWorkspace({
   const [active, setActive] = useState<string>();
   const [seek, setSeek] = useState<Seek | null>(null);
   const [editing, setEditing] = useState<Transcript>();
+  const [transcriptTab, setTranscriptTab] = useState<"view" | "edit">("view");
   const [message, setMessage] = useState("");
   const [sourceMessage, setSourceMessage] = useState("");
   const [reload, setReload] = useState(0);
@@ -604,44 +605,82 @@ function SourceWorkspace({
                 </span>
               </p>
               {!historical &&
-                !editing &&
                 !loading &&
                 !latestUnconfirmed &&
                 transcript.segments.length > 0 && (
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    size="sm"
-                    onClick={() => setEditing(transcript)}
+                  <div
+                    className="studio-transcript-tabs"
+                    role="group"
+                    aria-label="Chế độ bản chép lời"
                   >
-                    <Icon name="edit" size={14} /> Chỉnh sửa bản chép lời
-                  </Button>
+                    <button
+                      type="button"
+                      className={`studio-transcript-tab${!(editing && transcriptTab === "edit") ? " is-active" : ""}`}
+                      aria-pressed={!(editing && transcriptTab === "edit")}
+                      onClick={() => setTranscriptTab("view")}
+                    >
+                      Xem bản chép lời
+                    </button>
+                    <button
+                      type="button"
+                      className={`studio-transcript-tab${editing && transcriptTab === "edit" ? " is-active" : ""}`}
+                      aria-pressed={Boolean(
+                        editing && transcriptTab === "edit",
+                      )}
+                      onClick={() => {
+                        if (!editing) setEditing(transcript);
+                        setTranscriptTab("edit");
+                      }}
+                    >
+                      <Icon name="edit" size={13} /> Chỉnh sửa bản chép lời
+                    </button>
+                  </div>
                 )}
             </div>
             {editing && (
-              <div hidden={!!historical}>
+              <div
+                className="studio-editor-panel"
+                hidden={!!historical || transcriptTab !== "edit"}
+              >
                 <TranscriptEditor
                   api={api}
                   initial={editing}
-                  onClose={() => setEditing(undefined)}
+                  onClose={() => {
+                    setEditing(undefined);
+                    setTranscriptTab("view");
+                  }}
                   onLatest={observeLatest}
                   onError={onError}
                   onSaved={(next) => {
                     observeLatest(next);
                     setEditing(undefined);
+                    setTranscriptTab("view");
                     setNavigation({ revision: "" });
                   }}
                 />
               </div>
             )}
-            <TranscriptViewer
-              key={transcript.revision_id}
-              transcript={transcript}
-              active={active}
-              selected={segmentId}
-              seek={jump}
-              clearSelection={() => setSegmentId(undefined)}
-            />
+            <div
+              className={
+                editing && !historical && transcriptTab === "edit"
+                  ? "studio-transcript-reference"
+                  : undefined
+              }
+            >
+              {editing && !historical && transcriptTab === "edit" && (
+                <p className="studio-reference-label">
+                  Bản chép lời tham chiếu
+                </p>
+              )}
+              <TranscriptViewer
+                key={transcript.revision_id}
+                transcript={transcript}
+                active={active}
+                selected={segmentId}
+                seek={jump}
+                clearSelection={() => setSegmentId(undefined)}
+              />
+            </div>
           </>
         )}
         {latestUnconfirmed && !historical && (

@@ -2407,8 +2407,14 @@ a {
 
   .studio-source-column {
     position: sticky;
-    top: 84px;
+    top: 82px;
     align-self: start;
+    max-height: calc(100dvh - 98px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding-right: 4px;
+    scrollbar-width: thin;
+    scrollbar-color: var(--border-strong) transparent;
   }
 }
 
@@ -2514,6 +2520,8 @@ a {
 }
 
 .studio-select {
+  width: 100%;
+  min-width: 0;
   min-height: 38px;
   max-width: 100%;
   padding: 0 12px;
@@ -2523,6 +2531,8 @@ a {
   color: var(--foreground);
   font-size: 13.5px;
   font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
   cursor: pointer;
 }
 
@@ -2700,10 +2710,68 @@ a {
   align-items: center;
   justify-content: space-between;
   gap: 8px 12px;
-  padding: 8px 12px;
+  padding: 6px 10px;
   border-radius: 10px;
   background: var(--surface-subtle);
   border: 1px solid var(--border);
+}
+
+.studio-transcript-tabs {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 3px;
+  border-radius: 9px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+
+.studio-transcript-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 10px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    background-color 140ms ease,
+    color 140ms ease;
+}
+
+.studio-transcript-tab:hover {
+  background: var(--surface-subtle);
+  color: var(--foreground);
+}
+
+.studio-transcript-tab.is-active {
+  background: var(--foreground);
+  color: var(--page);
+}
+
+.studio-transcript-reference {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  padding-top: 10px;
+  border-top: 1px dashed var(--border-strong);
+}
+
+.studio-transcript-reference .workspace-transcript {
+  max-height: 220px;
+}
+
+.studio-reference-label {
+  margin: 0;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--faint);
 }
 
 .studio-revision-meta {
@@ -2840,28 +2908,47 @@ a {
 }
 
 /* Transcript & Speaker Editor */
+.studio-editor-panel {
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+}
+
 .studio-editor-form {
   display: grid;
-  gap: 16px;
-  padding: 16px;
+  gap: 14px;
+  min-width: 0;
+  max-width: 100%;
+  padding: 14px;
   border: 1px solid var(--border-strong);
   border-radius: 14px;
   background: var(--surface-subtle);
+  overflow: hidden;
+}
+
+.studio-editor-form .studio-card-header {
+  display: grid;
+  gap: 4px;
+  margin-bottom: 0;
 }
 
 .studio-editor-form fieldset {
   display: grid;
   gap: 10px;
+  min-width: 0;
+  min-inline-size: 0;
+  max-width: 100%;
   margin: 0;
-  padding: 14px;
+  padding: 12px;
   border: 1px solid var(--border);
   border-radius: 12px;
   background: var(--surface);
+  overflow: hidden;
 }
 
 .studio-editor-form legend {
   padding: 0 6px;
-  font-size: 12px;
+  font-size: 11.5px;
   font-weight: 700;
   letter-spacing: 0.06em;
   text-transform: uppercase;
@@ -2870,27 +2957,38 @@ a {
 
 .studio-speaker-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 145px), 1fr));
   gap: 10px;
+  min-width: 0;
 }
 
 .studio-editor-field {
   display: grid;
   gap: 5px;
+  min-width: 0;
+  max-width: 100%;
   font-size: 12.5px;
   font-weight: 600;
   color: var(--muted);
 }
 
+.studio-editor-field .text-input {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+}
+
 .studio-editor-textarea {
   width: 100%;
-  min-height: 92px;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 88px;
   padding: 10px 12px;
   border: 1px solid var(--border-strong);
   border-radius: 10px;
   background: var(--surface);
   color: var(--foreground);
-  font-size: 14px;
+  font-size: 13.5px;
   line-height: 1.55;
   resize: vertical;
 }
