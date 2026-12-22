@@ -599,13 +599,32 @@ test(
           },
         ]);
 
+        // Re-extracting an older revision is rejected to keep ProcessingJob and GET /minutes consistent.
+        await expectError(
+          await req("minutes/re-extract", "POST", {
+            revision_id: transcript.revision_id,
+          }),
+          409,
+          "REVISION_CONFLICT",
+        );
+
         const minutes = await (await req("minutes")).json();
         assert.equal(minutes.transcript_revision_id, rev2.revision_id);
+        assert.equal(minutes.edit_version, 0);
 
-        // Edit and persist minutes fields, then verify GET, Markdown export, search, validation, and isolation.
+        // Edit and persist minutes fields, then verify optimistic locking, GET, Markdown export, search, validation, and isolation.
         const actionId = minutes.modules.action_items[0].id;
         await expectError(
           await req("minutes", "PATCH", {
+            action_items: [{ id: actionId, owner: "Thiếu version" }],
+          }),
+          400,
+          "VALIDATION_ERROR",
+        );
+        await expectError(
+          await req("minutes", "PATCH", {
+            base_minutes_id: minutes.minutes_id,
+            base_version: minutes.edit_version,
             action_items: [{ id: actionId, due_date: "2026-02-30" }],
           }),
           400,
@@ -620,6 +639,8 @@ test(
               "Content-Type": "application/json",
             },
             body: JSON.stringify({
+              base_minutes_id: minutes.minutes_id,
+              base_version: minutes.edit_version,
               meeting_summary: { overview: "Không được phép" },
             }),
           }),
@@ -628,6 +649,8 @@ test(
         );
 
         const patchedRes = await req("minutes", "PATCH", {
+          base_minutes_id: minutes.minutes_id,
+          base_version: minutes.edit_version,
           meeting_summary: {
             overview: "Tóm tắt đã được biên tập lại cho buổi họp nhóm.",
           },
@@ -651,12 +674,14 @@ test(
         });
         assert.equal(patchedRes.status, 200);
         const patched = await patchedRes.json();
+        assert.equal(patched.edit_version, 1);
         assert.equal(
           patched.modules.meeting_summary.overview,
           "Tóm tắt đã được biên tập lại cho buổi họp nhóm.",
         );
         assert.equal(patched.modules.action_items[0].owner, "Sơn Nguyễn");
         assert.equal(patched.modules.action_items[0].due_date, "2026-10-15");
+        assert.equal(patched.modules.action_items[0].due_date_source, "manual");
         assert.equal(patched.modules.action_items[0].priority, "High");
         assert.equal(
           patched.modules.decision_log[0].decision,
@@ -667,10 +692,32 @@ test(
           minutes.modules.action_items[0].source_segment_ids,
         );
 
+        // Stale base_version or stale base_minutes_id must return 409 MINUTES_CONFLICT.
+        await expectError(
+          await req("minutes", "PATCH", {
+            base_minutes_id: minutes.minutes_id,
+            base_version: 0,
+            meeting_summary: { overview: "Bản nháp cũ" },
+          }),
+          409,
+          "MINUTES_CONFLICT",
+        );
+        await expectError(
+          await req("minutes", "PATCH", {
+            base_minutes_id: "stale-minutes-id",
+            base_version: patched.edit_version,
+            meeting_summary: { overview: "Biên bản phiên bản cũ" },
+          }),
+          409,
+          "MINUTES_CONFLICT",
+        );
+
         const reloaded = await (await req("minutes")).json();
+        assert.equal(reloaded.edit_version, 1);
         assert.equal(reloaded.modules.action_items[0].owner, "Sơn Nguyễn");
         const exported = await (await req("minutes/export")).text();
         assert.ok(exported.includes("Sơn Nguyễn"));
+        assert.ok(exported.includes("Hạn (đã chỉnh sửa)"));
         assert.ok(exported.includes("Chốt mốc báo cáo vào sáng thứ Năm"));
 
         const searched = await fetch(

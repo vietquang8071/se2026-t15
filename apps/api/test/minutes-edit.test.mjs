@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { applyMinutesEdit } from "../dist/extraction/minutes-edit-input.js";
+import {
+  applyMinutesEdit,
+  parseMinutesEditInput,
+} from "../dist/extraction/minutes-edit-input.js";
 import { formatMinutesMarkdown } from "../dist/meetings/minutes-markdown.js";
 
 function sampleMinutes() {
@@ -22,6 +25,8 @@ test("deadline edit marks manual override while keeping AI temporal provenance a
   assert.equal(original.due_date_resolution.resolved_date, "2026-10-09");
 
   const updated = applyMinutesEdit(base, {
+    base_minutes_id: "min-1",
+    base_version: 0,
     action_items: [{ id: original.id, due_date: "2026-10-15" }],
   });
   const edited = updated.modules.action_items[0];
@@ -45,6 +50,8 @@ test("deadline edit marks manual override while keeping AI temporal provenance a
 
   // Restoring to AI resolved date removes manual override flag.
   const reverted = applyMinutesEdit(updated, {
+    base_minutes_id: "min-1",
+    base_version: 1,
     action_items: [{ id: original.id, due_date: "2026-10-09" }],
   });
   assert.equal(reverted.modules.action_items[0].due_date_source, undefined);
@@ -58,6 +65,8 @@ test("review flags remain intact when unchanged owner or deadline is submitted o
   item.review_reasons = ["owner_unconfirmed", "temporal_unresolved"];
 
   const sameOwner = applyMinutesEdit(base, {
+    base_minutes_id: "min-1",
+    base_version: 0,
     meeting_summary: { overview: "Tóm tắt mới" },
     action_items: [{ id: item.id, owner: "Alex", due_date: item.due_date }],
   });
@@ -68,10 +77,20 @@ test("review flags remain intact when unchanged owner or deadline is submitted o
   assert.equal(sameOwner.modules.action_items[0].needs_review, true);
 
   const changedOwner = applyMinutesEdit(base, {
+    base_minutes_id: "min-1",
+    base_version: 0,
     action_items: [{ id: item.id, owner: "Nguyễn Minh Anh" }],
   });
   assert.deepEqual(changedOwner.modules.action_items[0].review_reasons, [
     "temporal_unresolved",
   ]);
   assert.equal(changedOwner.modules.action_items[0].needs_review, true);
+
+  assert.throws(
+    () =>
+      parseMinutesEditInput({
+        meeting_summary: { overview: "Thiếu base_minutes_id" },
+      }),
+    (err) => err?.getStatus?.() === 400,
+  );
 });

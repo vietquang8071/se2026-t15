@@ -38,6 +38,7 @@ type Execution = Awaited<
 type ValidatedResponse = ReturnType<typeof validateExtractionResponse>;
 export interface MinutesView extends ValidatedResponse {
   minutes_id: string;
+  edit_version: number;
   persisted_at: Date | null;
 }
 
@@ -384,27 +385,36 @@ export class ExtractionExecutionService {
       }
       await tx.$queryRaw`SELECT id FROM "ProcessingJob" WHERE id = ${job.id} FOR UPDATE`;
 
-      const revision = revisionId
-        ? await tx.transcriptRevision.findFirst({
-            where: { id: revisionId, meetingId, sourceAudioId: activeAudioId },
-          })
-        : await tx.transcriptRevision.findFirst({
-            where: { meetingId, sourceAudioId: activeAudioId },
-            orderBy: { revisionNumber: "desc" },
-          });
-      if (!revision) {
-        throw revisionId
-          ? new AppError(
-              404,
-              "TRANSCRIPT_REVISION_NOT_FOUND",
-              "Không tìm thấy phiên bản bản chép lời.",
-            )
-          : new AppError(
-              409,
-              "TRANSCRIPT_NOT_READY",
-              "Bản chép lời chưa sẵn sàng.",
-            );
+      const latest = await tx.transcriptRevision.findFirst({
+        where: { meetingId, sourceAudioId: activeAudioId },
+        orderBy: { revisionNumber: "desc" },
+      });
+      if (!latest) {
+        throw new AppError(
+          409,
+          "TRANSCRIPT_NOT_READY",
+          "Bản chép lời chưa sẵn sàng.",
+        );
       }
+      if (revisionId && revisionId !== latest.id) {
+        const exists = await tx.transcriptRevision.findFirst({
+          where: { id: revisionId, meetingId, sourceAudioId: activeAudioId },
+          select: { id: true },
+        });
+        if (!exists) {
+          throw new AppError(
+            404,
+            "TRANSCRIPT_REVISION_NOT_FOUND",
+            "Không tìm thấy phiên bản bản chép lời.",
+          );
+        }
+        throw new AppError(
+          409,
+          "REVISION_CONFLICT",
+          "Chỉ có thể tạo lại biên bản từ phiên bản bản chép lời mới nhất.",
+        );
+      }
+      const revision = latest;
       if (!Array.isArray(revision.segments) || revision.segments.length === 0) {
         throw new AppError(
           422,
@@ -529,10 +539,16 @@ export class ExtractionExecutionService {
     const edit = parseMinutesEditInput(body);
     await this.meetings.detail(ownerId, meetingId);
     return this.prisma.client.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM "Meeting" WHERE id = ${meetingId} FOR UPDATE`;
       const current = await tx.extractionExecution.findFirst({
         where: { meetingId, status: "completed", meeting: { ownerId } },
         orderBy: [{ completedAt: "desc" }, { id: "desc" }],
-        select: { id: true, response: true, completedAt: true },
+        select: {
+          id: true,
+          response: true,
+          completedAt: true,
+          editVersion: true,
+        },
       });
       if (!current?.response) {
         throw new AppError(409, "MINUTES_NOT_READY", "Biên bản chưa sẵn sàng.");
@@ -540,23 +556,43 @@ export class ExtractionExecutionService {
       await tx.$queryRaw`SELECT id FROM "ExtractionExecution" WHERE id = ${current.id} FOR UPDATE`;
       const locked = await tx.extractionExecution.findUniqueOrThrow({
         where: { id: current.id },
-        select: { id: true, response: true, completedAt: true },
+        select: {
+          id: true,
+          response: true,
+          completedAt: true,
+          editVersion: true,
+        },
       });
       if (!locked.response) {
         throw new AppError(409, "MINUTES_NOT_READY", "Biên bản chưa sẵn sàng.");
+      }
+      if (
+        locked.id !== edit.base_minutes_id ||
+        locked.editVersion !== edit.base_version
+      ) {
+        throw new AppError(
+          409,
+          "MINUTES_CONFLICT",
+          "Biên bản đã được cập nhật mới hơn. Vui lòng tải bản mới nhất trước khi lưu.",
+        );
       }
       const updated = applyMinutesEdit(
         locked.response as unknown as ValidatedResponse,
         edit,
       );
-      await tx.extractionExecution.update({
+      const saved = await tx.extractionExecution.update({
         where: { id: locked.id },
-        data: { response: JSON.parse(JSON.stringify(updated)) },
+        data: {
+          response: JSON.parse(JSON.stringify(updated)),
+          editVersion: { increment: 1 },
+        },
+        select: { id: true, completedAt: true, editVersion: true },
       });
       return {
         ...updated,
-        minutes_id: locked.id,
-        persisted_at: locked.completedAt,
+        minutes_id: saved.id,
+        edit_version: saved.editVersion,
+        persisted_at: saved.completedAt,
       };
     });
   }
@@ -571,13 +607,19 @@ export class ExtractionExecutionService {
     const result = await this.prisma.client.extractionExecution.findFirst({
       where: { meetingId, status: "completed", meeting: { ownerId } },
       orderBy: [{ completedAt: "desc" }, { id: "desc" }],
-      select: { id: true, response: true, completedAt: true },
+      select: {
+        id: true,
+        response: true,
+        completedAt: true,
+        editVersion: true,
+      },
     });
     if (!result?.response)
       throw new AppError(409, "MINUTES_NOT_READY", "Biên bản chưa sẵn sàng.");
     const minutes: MinutesView = {
       ...(result.response as unknown as ValidatedResponse),
       minutes_id: result.id,
+      edit_version: result.editVersion,
       persisted_at: result.completedAt,
     };
     return { meeting, minutes };

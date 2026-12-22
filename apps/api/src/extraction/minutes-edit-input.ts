@@ -13,6 +13,8 @@ const PRIORITIES = new Set<Priority>(["High", "Medium", "Low"]);
 const ISO_DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
 
 export interface MinutesEditInput {
+  base_minutes_id: string;
+  base_version: number;
   meeting_summary?: {
     overview?: string;
     key_topics?: Array<{
@@ -150,12 +152,41 @@ function parseDueDate(
 export function parseMinutesEditInput(body: unknown): MinutesEditInput {
   const data = requireObject(body);
   const errors: FieldError[] = unexpectedFields(data, [
+    "base_minutes_id",
+    "base_version",
     "meeting_summary",
     "action_items",
     "decision_log",
     "open_issues",
   ]);
-  const parsed: MinutesEditInput = {};
+  const baseMinutesId = parseRequiredText(
+    data.base_minutes_id,
+    "base_minutes_id",
+    128,
+    errors,
+  );
+  if (data.base_minutes_id === undefined) {
+    errors.push({
+      field: "base_minutes_id",
+      message: "Thiếu mã phiên bản biên bản gốc (base_minutes_id).",
+    });
+  }
+  const baseVersion = data.base_version;
+  if (
+    typeof baseVersion !== "number" ||
+    !Number.isInteger(baseVersion) ||
+    baseVersion < 0
+  ) {
+    errors.push({
+      field: "base_version",
+      message: "Phiên bản chỉnh sửa gốc (base_version) phải là số nguyên >= 0.",
+    });
+  }
+
+  const parsed: MinutesEditInput = {
+    base_minutes_id: baseMinutesId ?? "",
+    base_version: typeof baseVersion === "number" ? baseVersion : -1,
+  };
 
   if (data.meeting_summary !== undefined) {
     const summary = requireObject(data.meeting_summary);
