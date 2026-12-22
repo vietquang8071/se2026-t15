@@ -29,6 +29,7 @@ import Icon from "../icon";
 import { Button } from "../ui";
 import { MediaUpload, SourceMediaPlayer, type Seek } from "./media";
 import { MinutesActions } from "./minutes-actions";
+import { MinutesEditor } from "./minutes-editor";
 import { MinutesViewer } from "./minutes";
 import { TranscriptEditor, TranscriptViewer } from "./transcript";
 import { useProcessing } from "./use-processing";
@@ -220,6 +221,8 @@ function MinutesPanel({
   reextracting?: boolean;
 }) {
   const [minutes, setMinutes] = useState<Minutes>();
+  const [editingMinutes, setEditingMinutes] = useState(false);
+  const [savedNotice, setSavedNotice] = useState("");
   const [attempt, setAttempt] = useState(0);
   const [error, setError] = useState("");
   const trigger = `${attempt}:${completedVersion}:${sourceUnavailable}`;
@@ -232,6 +235,7 @@ function MinutesPanel({
       .then((data) => {
         if (!request.signal.aborted) {
           setMinutes(data);
+          setEditingMinutes(false);
           setError("");
           setSettled(trigger);
         }
@@ -256,23 +260,57 @@ function MinutesPanel({
           <Icon name="document" size={16} /> Biên bản
         </h2>
         {minutes && (
-          <MinutesActions
+          <div className="studio-minutes-header-controls">
+            {!editingMinutes && (
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                onClick={() => {
+                  setSavedNotice("");
+                  setEditingMinutes(true);
+                }}
+              >
+                <Icon name="edit" size={14} /> Chỉnh sửa biên bản
+              </Button>
+            )}
+            <MinutesActions
+              key={minutes.minutes_id}
+              api={api}
+              minutes={minutes}
+            />
+          </div>
+        )}
+      </div>
+      {savedNotice && (
+        <p className="studio-status-banner is-success" role="status">
+          {savedNotice}
+        </p>
+      )}
+      {minutes ? (
+        editingMinutes ? (
+          <MinutesEditor
             key={minutes.minutes_id}
             api={api}
             minutes={minutes}
+            onCancel={() => setEditingMinutes(false)}
+            onSaved={(updated) => {
+              setMinutes(updated);
+              setEditingMinutes(false);
+              setSavedNotice("Đã lưu chỉnh sửa biên bản.");
+            }}
           />
-        )}
-      </div>
-      {minutes ? (
-        <MinutesViewer
-          minutes={minutes}
-          latest={latest}
-          available={available}
-          navigate={navigate}
-          match={match}
-          onReextract={onReextract}
-          reextracting={reextracting}
-        />
+        ) : (
+          <MinutesViewer
+            minutes={minutes}
+            latest={latest}
+            available={available}
+            navigate={navigate}
+            match={match}
+            onReextract={onReextract}
+            reextracting={reextracting}
+          />
+        )
       ) : awaitingReview ? (
         <div className="studio-review-gate" role="status">
           <div className="studio-review-gate-badge">

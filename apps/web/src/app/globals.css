@@ -3134,6 +3134,58 @@ a {
   gap: 8px;
 }
 
+.studio-minutes-header-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.studio-status-banner.is-success {
+  border-color: color-mix(in srgb, var(--success) 35%, var(--border));
+  background: var(--success-soft);
+  color: var(--success);
+}
+
+.studio-minutes-editor {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+}
+
+.studio-minutes-editor-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 14px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+}
+
+.studio-minutes-edit-item {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface-subtle);
+}
+
+.studio-minutes-edit-item .studio-item-id {
+  width: fit-content;
+}
+
+.studio-minutes-edit-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr));
+  gap: 10px;
+  min-width: 0;
+}
+
 .workspace-minutes-content {
   display: grid;
   gap: 16px;
