@@ -223,3 +223,62 @@ test("accepts exact Unicode contract limits, overlapping source segments and lon
   });
   assert.equal(request.transcript.segments[1].start, 0.5);
 });
+
+test("maps renamed transcript speakers into participant speaker_ids without duplicating declared participants", () => {
+  const renamed = {
+    ...revision,
+    revision_id: "revision-2",
+    speakers: [
+      { id: "speaker_1", name: "Minh" },
+      { id: "speaker_2", name: "Chị Lan" },
+      { id: "speaker_3", name: "speaker_3" },
+      { id: "unknown", name: "Chưa xác định" },
+    ],
+    segments: [
+      {
+        id: "seg-1",
+        start: 0.5,
+        end: 2,
+        speaker: "speaker_1",
+        text: "Anh sẽ gửi báo cáo.",
+      },
+      {
+        id: "seg-2",
+        start: 2.1,
+        end: 4,
+        speaker: "speaker_2",
+        text: "Chị chốt lịch nhé.",
+      },
+      {
+        id: "seg-3",
+        start: 4.2,
+        end: 6,
+        speaker: "speaker_3",
+        text: "Vâng ạ.",
+      },
+      {
+        id: "seg-4",
+        start: 6.1,
+        end: 7,
+        speaker: "unknown",
+        text: "Được rồi.",
+      },
+    ],
+  };
+  const request = mapExtractionRequest(
+    { ...meeting, participants: ["Minh", "Hùng"] },
+    renamed,
+    "job-2",
+    temporalExtraction,
+  );
+  assert.deepEqual(request.meeting.participants, [
+    { id: "participant-1", display_name: "Minh", speaker_ids: ["speaker_1"] },
+    { id: "participant-2", display_name: "Hùng", speaker_ids: [] },
+    {
+      id: "participant-3",
+      display_name: "Chị Lan",
+      speaker_ids: ["speaker_2"],
+    },
+  ]);
+  assert.equal(request.transcript.segments[3].speaker_id, null);
+});

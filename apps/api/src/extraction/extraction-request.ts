@@ -75,6 +75,54 @@ function nonBlank(value: unknown, maxLength = Infinity): value is string {
   );
 }
 
+function normalizeParticipantName(value: string) {
+  return value.trim().normalize("NFC").toLocaleLowerCase("vi");
+}
+
+function buildParticipants(
+  declaredParticipants: readonly string[],
+  speakers: readonly UpstreamTranscriptSpeaker[],
+) {
+  const participants = declaredParticipants.map((display_name, index) => ({
+    id: `participant-${index + 1}`,
+    display_name,
+    speaker_ids: [] as string[],
+  }));
+
+  for (const speaker of speakers) {
+    if (speaker.id === "unknown" || typeof speaker.name !== "string") continue;
+    const displayName = speaker.name.trim();
+    if (
+      !displayName ||
+      displayName === speaker.id ||
+      Array.from(displayName).length > 200
+    ) {
+      continue;
+    }
+    const normalized = normalizeParticipantName(displayName);
+    const matching = participants.filter(
+      (participant) =>
+        normalizeParticipantName(participant.display_name) === normalized,
+    );
+    const target =
+      matching.find((participant) => participant.speaker_ids.length === 0) ??
+      matching[0];
+    if (target) {
+      if (!target.speaker_ids.includes(speaker.id)) {
+        target.speaker_ids.push(speaker.id);
+      }
+      continue;
+    }
+    participants.push({
+      id: `participant-${participants.length + 1}`,
+      display_name: displayName,
+      speaker_ids: [speaker.id],
+    });
+  }
+
+  return participants;
+}
+
 export function mapExtractionRequest(
   meeting: {
     id: string;
@@ -176,11 +224,7 @@ export function mapExtractionRequest(
       anchor_date: anchor.toISOString().slice(0, 10),
       timezone: "Asia/Ho_Chi_Minh",
       duration_seconds: revision.duration_sec,
-      participants: meeting.participants.map((display_name, index) => ({
-        id: `participant-${index + 1}`,
-        display_name,
-        speaker_ids: [],
-      })),
+      participants: buildParticipants(meeting.participants, revision.speakers),
     },
     transcript: {
       revision_id: revision.revision_id,
