@@ -25,6 +25,8 @@ import {
   type SourceTarget,
 } from "@/lib/meeting-workflow";
 import { redirectIfSignedOut } from "../account-workspace";
+import Icon from "../icon";
+import { Button } from "../ui";
 import { MediaUpload, SourceMediaPlayer, type Seek } from "./media";
 import { MinutesActions } from "./minutes-actions";
 import { MinutesViewer } from "./minutes";
@@ -35,16 +37,42 @@ type Api = ReturnType<typeof meetingApi>;
 
 function ProcessingPanel({
   state,
+  onReextract,
 }: {
   state: ReturnType<typeof useProcessing>;
+  onReextract?: () => void;
 }) {
   const { job, ready, message, busy, paused, cooling } = state;
+  const sttStep = !job
+    ? ""
+    : job.stage === "extraction"
+      ? " is-done"
+      : job.status === "failed"
+        ? " is-failed"
+        : " is-active";
+  const llmStep = !job
+    ? ""
+    : job.stage === "extraction" && job.status === "completed"
+      ? " is-done"
+      : job.stage === "extraction" && job.status === "failed"
+        ? " is-failed"
+        : job.stage === "extraction"
+          ? " is-active"
+          : "";
+
   return (
-    <section>
-      <h2>Tiến độ xử lý</h2>
+    <section className="studio-processing">
+      <div className="studio-processing-header">
+        <h2>Tiến độ xử lý</h2>
+      </div>
+      <div className="studio-pipeline-steps" aria-hidden="true">
+        <span className="studio-step-pill is-done">1. Bản ghi</span>
+        <span className={`studio-step-pill${sttStep}`}>2. Phiên âm</span>
+        <span className={`studio-step-pill${llmStep}`}>3. Biên bản AI</span>
+      </div>
       {job && (
-        <div role="status">
-          <p>
+        <div className="studio-progress-row" role="status">
+          <p className="studio-progress-label">
             {job.stage === "transcription" ? "Phiên âm" : "Tạo biên bản"} ·{" "}
             {
               {
@@ -56,9 +84,14 @@ function ProcessingPanel({
             }{" "}
             · {job.progress}%
           </p>
-          <progress aria-label="Tiến độ xử lý" max={100} value={job.progress} />
+          <progress
+            className="studio-progress-bar"
+            aria-label="Tiến độ xử lý"
+            max={100}
+            value={job.progress}
+          />
           {job.error && (
-            <p>
+            <p className="studio-status-banner is-alert">
               {workflowMessage(
                 job.error.code,
                 job.stage === "extraction"
@@ -69,57 +102,98 @@ function ProcessingPanel({
           )}
         </div>
       )}
-      {message && <p role="alert">{message}</p>}
+      {message && (
+        <p className="studio-status-banner is-alert" role="alert">
+          {message}
+        </p>
+      )}
       {cooling && (
-        <p role="status">Đang chờ hết thời gian tạm nghỉ của dịch vụ.</p>
+        <p className="studio-status-banner is-warning" role="status">
+          Đang chờ hết thời gian tạm nghỉ của dịch vụ.
+        </p>
       )}
-      {busy && <p role="status">Đang gửi yêu cầu xử lý…</p>}
+      {busy && (
+        <p className="studio-status-banner" role="status">
+          Đang gửi yêu cầu xử lý…
+        </p>
+      )}
       {!ready && !message && !busy && (
-        <p role="status">Đang kiểm tra tiến độ…</p>
+        <p className="studio-status-banner" role="status">
+          Đang kiểm tra tiến độ…
+        </p>
       )}
-      {ready && (!job || job.recovery_available || retryAllowed(job)) && (
-        <button
-          type="button"
-          disabled={busy || cooling}
-          onClick={() => state.dispatch(retryAllowed(job))}
-        >
-          {job?.recovery_available
-            ? "Khôi phục yêu cầu xử lý"
-            : job
-              ? "Thử phiên âm lại"
-              : "Bắt đầu xử lý"}
-        </button>
-      )}
-      {paused && (
-        <button type="button" disabled={cooling} onClick={state.refresh}>
-          Kiểm tra lại tiến độ
-        </button>
-      )}
+      <div className="meeting-search-actions">
+        {ready && (!job || job.recovery_available || retryAllowed(job)) && (
+          <Button
+            type="button"
+            variant="primary"
+            size="sm"
+            disabled={busy || cooling}
+            onClick={() => state.dispatch(retryAllowed(job))}
+          >
+            <Icon name="sparkle" size={14} />
+            {job?.recovery_available
+              ? "Khôi phục yêu cầu xử lý"
+              : job
+                ? "Thử phiên âm lại"
+                : "Bắt đầu xử lý"}
+          </Button>
+        )}
+        {ready &&
+          job?.stage === "extraction" &&
+          job.status === "failed" &&
+          onReextract && (
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              disabled={busy || cooling}
+              onClick={onReextract}
+            >
+              <Icon name="refresh" size={14} /> Thử tạo biên bản lại
+            </Button>
+          )}
+        {paused && (
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
+            disabled={cooling}
+            onClick={state.refresh}
+          >
+            <Icon name="refresh" size={14} /> Kiểm tra lại tiến độ
+          </Button>
+        )}
+      </div>
     </section>
   );
 }
 
 function MinutesPanel({
   api,
-  completed,
+  completedVersion,
   sourceUnavailable,
   latest,
   available,
   navigate,
   match,
+  onReextract,
+  reextracting,
 }: {
   api: Api;
-  completed: boolean;
+  completedVersion: number;
   match?: Exclude<MatchTarget, { source: "transcript" }>;
   sourceUnavailable: boolean;
   latest?: string;
   available: boolean;
   navigate: (target: SourceTarget) => void;
+  onReextract?: (revisionId: string) => void;
+  reextracting?: boolean;
 }) {
   const [minutes, setMinutes] = useState<Minutes>();
   const [attempt, setAttempt] = useState(0);
   const [error, setError] = useState("");
-  const trigger = `${attempt}:${completed}:${sourceUnavailable}`;
+  const trigger = `${attempt}:${completedVersion}:${sourceUnavailable}`;
   const [settled, setSettled] = useState<string>();
   const loading = settled !== trigger;
   useEffect(() => {
@@ -148,7 +222,11 @@ function MinutesPanel({
   }, [api, match, trigger]);
   return (
     <section className="pilot-card">
-      <h2>Biên bản</h2>
+      <div className="studio-card-header">
+        <h2>
+          <Icon name="document" size={16} /> Biên bản
+        </h2>
+      </div>
       {minutes ? (
         <>
           <MinutesActions
@@ -162,19 +240,25 @@ function MinutesPanel({
             available={available}
             navigate={navigate}
             match={match}
+            onReextract={onReextract}
+            reextracting={reextracting}
           />
         </>
       ) : (
-        <p role="status">{error || "Đang tải biên bản…"}</p>
+        <p className="studio-empty-state" role="status">
+          {error || "Đang tải biên bản…"}
+        </p>
       )}
       {!minutes && error && (
-        <button
+        <Button
           type="button"
+          variant="secondary"
+          size="sm"
           disabled={loading}
           onClick={() => setAttempt((value) => value + 1)}
         >
-          Tải lại biên bản
-        </button>
+          <Icon name="refresh" size={14} /> Tải lại biên bản
+        </Button>
       )}
     </section>
   );
@@ -183,18 +267,24 @@ function MinutesPanel({
 function SourceWorkspace({
   api,
   meetingId,
+  expiresAt,
+  reextractSignal,
   onError,
   onLatest,
-  onCompleted,
+  onCompletedChange,
+  onReextractBusy,
   verifyingSource,
   target,
   waitForTarget,
 }: {
   api: Api;
   meetingId: string;
+  expiresAt?: string;
+  reextractSignal: { id: number; revisionId?: string } | null;
   onError: (error: unknown) => boolean;
   onLatest: (id: string) => void;
-  onCompleted: (completed: boolean) => void;
+  onCompletedChange: (completed: boolean) => void;
+  onReextractBusy: (busy: boolean) => void;
   verifyingSource: boolean;
   target: SourceTarget | null;
   waitForTarget: boolean;
@@ -206,6 +296,20 @@ function SourceWorkspace({
     !waitForTarget || !!verifiedTarget,
   );
   const job = processing.job;
+  const lastReextract = useRef<number>(0);
+  const reextractFn = processing.reextract;
+  useEffect(() => {
+    onReextractBusy(
+      processing.busy ||
+        (job?.stage === "extraction" && job.status === "running"),
+    );
+  }, [job?.stage, job?.status, onReextractBusy, processing.busy]);
+  useEffect(() => {
+    if (!reextractSignal || reextractSignal.id === lastReextract.current)
+      return;
+    lastReextract.current = reextractSignal.id;
+    void reextractFn(reextractSignal.revisionId);
+  }, [reextractFn, reextractSignal]);
   const [latest, setLatest] = useState<Transcript>();
   const [historical, setHistorical] = useState<Transcript>();
   const [revisions, setRevisions] = useState<RevisionInfo[]>([]);
@@ -239,8 +343,8 @@ function SourceWorkspace({
   }, []);
 
   useEffect(() => {
-    onCompleted(status === "completed");
-  }, [status, onCompleted]);
+    onCompletedChange(status === "completed");
+  }, [status, onCompletedChange]);
 
   useEffect(() => {
     if (
@@ -397,80 +501,103 @@ function SourceWorkspace({
   );
 
   return (
-    <div
-      hidden={verifyingSource}
-      style={verifyingSource ? undefined : { display: "contents" }}
-    >
+    <div className="studio-column" hidden={verifyingSource}>
       {!verifyingSource && (!waitForTarget || verifiedTarget) && (
         <section className="pilot-card">
           {(!waitForTarget || target === verifiedTarget) && (
             <SourceMediaPlayer
               api={api}
               target={seek}
+              expiresAt={expiresAt}
               onTime={onTime}
               onError={onError}
             />
           )}
-          <ProcessingPanel state={processing} />
+          <ProcessingPanel
+            state={processing}
+            onReextract={() => void processing.reextract(latest?.revision_id)}
+          />
         </section>
       )}
       <section className="pilot-card">
-        <h2>Bản chép lời</h2>
-        {sourceMessage && <p role="alert">{sourceMessage}</p>}
-        {loading && <p role="status">Đang mở phiên bản nguồn…</p>}
+        <div className="studio-transcript-toolbar">
+          <h2>
+            <Icon name="mic" size={16} /> Bản chép lời
+          </h2>
+          {(revisions.length > 0 || selection) && (
+            <label className="studio-select-field">
+              Phiên bản
+              <select
+                className="studio-select"
+                value={selection}
+                onChange={(event) =>
+                  setNavigation({ revision: event.target.value })
+                }
+              >
+                <option value="">Mới nhất</option>
+                {revisions.map((revision) => (
+                  <option
+                    key={revision.revision_id}
+                    value={revision.revision_id}
+                  >
+                    Phiên bản {revision.revision_number}
+                  </option>
+                ))}
+                {historical &&
+                  !revisions.some(
+                    ({ revision_id }) => revision_id === historical.revision_id,
+                  ) && (
+                    <option value={historical.revision_id}>
+                      Phiên bản {historical.revision_number}
+                    </option>
+                  )}
+              </select>
+            </label>
+          )}
+        </div>
+        {sourceMessage && (
+          <p className="studio-status-banner is-alert" role="alert">
+            {sourceMessage}
+          </p>
+        )}
+        {loading && (
+          <p className="studio-status-banner" role="status">
+            Đang mở phiên bản nguồn…
+          </p>
+        )}
         {message && (
           <>
-            <p role="alert">{message}</p>
-            <button
+            <p className="studio-status-banner is-alert" role="alert">
+              {message}
+            </p>
+            <Button
               type="button"
+              variant="secondary"
+              size="sm"
               onClick={() => setReload((value) => value + 1)}
             >
-              Tải lại bản chép lời
-            </button>
+              <Icon name="refresh" size={14} /> Tải lại bản chép lời
+            </Button>
           </>
         )}
         {!transcript && !message && (
-          <p role="status">
+          <p className="studio-empty-state" role="status">
             {noSpeech
               ? "Không phát hiện lời nói trong bản ghi."
               : "Bản chép lời chưa sẵn sàng."}
           </p>
         )}
-        {(revisions.length > 0 || selection) && (
-          <label>
-            Phiên bản{" "}
-            <select
-              value={selection}
-              onChange={(event) =>
-                setNavigation({ revision: event.target.value })
-              }
-            >
-              <option value="">Mới nhất</option>
-              {revisions.map((revision) => (
-                <option key={revision.revision_id} value={revision.revision_id}>
-                  Phiên bản {revision.revision_number}
-                </option>
-              ))}
-              {historical &&
-                !revisions.some(
-                  ({ revision_id }) => revision_id === historical.revision_id,
-                ) && (
-                  <option value={historical.revision_id}>
-                    Phiên bản {historical.revision_number}
-                  </option>
-                )}
-            </select>
-          </label>
-        )}
         {transcript && (
           <>
-            <p>
-              Phiên bản {transcript.revision_number}{" "}
-              {historical
-                ? "· Chỉ đọc"
-                : loading || latestUnconfirmed
-                  ? "· Chưa xác nhận mới nhất"
-                  : "· Mới nhất"}{" "}
+            <p className="studio-revision-meta">
+              <span>
+                Phiên bản {transcript.revision_number}{" "}
+                {historical
+                  ? "· Chỉ đọc"
+                  : loading || latestUnconfirmed
+                    ? "· Chưa xác nhận mới nhất"
+                    : "· Mới nhất"}
+              </span>
               <code>{transcript.revision_id}</code>
             </p>
             <TranscriptViewer
@@ -486,16 +613,30 @@ function SourceWorkspace({
               !loading &&
               !latestUnconfirmed &&
               transcript.segments.length > 0 && (
-                <button type="button" onClick={() => setEditing(transcript)}>
-                  Chỉnh sửa bản chép lời
-                </button>
+                <div>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => setEditing(transcript)}
+                  >
+                    <Icon name="edit" size={14} /> Chỉnh sửa bản chép lời
+                  </Button>
+                </div>
               )}
           </>
         )}
         {latestUnconfirmed && !historical && (
-          <button type="button" onClick={() => setNavigation({ revision: "" })}>
-            Kiểm tra phiên bản mới nhất
-          </button>
+          <div>
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              onClick={() => setNavigation({ revision: "" })}
+            >
+              <Icon name="refresh" size={14} /> Kiểm tra phiên bản mới nhất
+            </Button>
+          </div>
         )}
         {editing && (
           <div hidden={!!historical}>
@@ -532,7 +673,25 @@ export default function MeetingWorkspace({
   const [message, setMessage] = useState("");
   const [lost, setLost] = useState("");
   const [latest, setLatest] = useState<string>();
-  const [completed, setCompleted] = useState(false);
+  const [completedVersion, setCompletedVersion] = useState(0);
+  const [reextractSignal, setReextractSignal] = useState<{
+    id: number;
+    revisionId?: string;
+  } | null>(null);
+  const [reextracting, setReextracting] = useState(false);
+  const wasCompleted = useRef(false);
+  const onCompletedChange = useCallback((isCompleted: boolean) => {
+    if (isCompleted && !wasCompleted.current) {
+      setCompletedVersion((value) => value + 1);
+    }
+    wasCompleted.current = isCompleted;
+  }, []);
+  const triggerReextract = useCallback((revisionId?: string) => {
+    setReextractSignal((current) => ({
+      id: (current?.id ?? 0) + 1,
+      revisionId,
+    }));
+  }, []);
   const [target, setTarget] = useState<SourceTarget | null>(
     match?.source === "transcript" ? match.target : null,
   );
@@ -670,15 +829,23 @@ export default function MeetingWorkspace({
   const attached = attachment?.status === "attached" && !lost;
   const available =
     attached && !verifyingSource && (attachment.expires_in_ms ?? 0) > 0;
+  const expiresAt =
+    attachment?.status === "attached" ? attachment.expires_at : undefined;
   return (
     <div className="meeting-workspace">
-      {!attachment && !message && <p role="status">Đang kiểm tra bản ghi…</p>}
+      {!attachment && !message && (
+        <p className="studio-status-banner" role="status">
+          Đang kiểm tra bản ghi…
+        </p>
+      )}
       {message && (
         <div className="pilot-card">
-          <p role="alert">{message}</p>
-          <button type="button" onClick={refresh}>
-            Kiểm tra lại
-          </button>
+          <p className="studio-status-banner is-alert" role="alert">
+            {message}
+          </p>
+          <Button type="button" variant="secondary" size="sm" onClick={refresh}>
+            <Icon name="refresh" size={14} /> Kiểm tra lại
+          </Button>
         </div>
       )}
       {attachment?.status === "absent" && (
@@ -688,54 +855,80 @@ export default function MeetingWorkspace({
       )}
       {attachment?.status === "reserved" && (
         <section className="pilot-card">
-          <p role="status">Đang chờ xác nhận tệp tải lên.</p>
-          <button type="button" onClick={refresh}>
-            Kiểm tra tệp đính kèm
-          </button>
+          <p className="studio-status-banner is-warning" role="status">
+            Đang chờ xác nhận tệp tải lên.
+          </p>
+          <Button type="button" variant="secondary" size="sm" onClick={refresh}>
+            <Icon name="refresh" size={14} /> Kiểm tra tệp đính kèm
+          </Button>
         </section>
       )}
       {(lost || attachment?.status === "expired") && (
-        <p role="status">{lost || "Bản ghi và bản chép lời đã hết hạn."}</p>
+        <p className="studio-status-banner is-warning" role="status">
+          {lost || "Bản ghi và bản chép lời đã hết hạn."}
+        </p>
       )}
       {verifyingSource && (
-        <div>
-          <p role="status">Đang xác minh bản ghi còn khả dụng.</p>
+        <div className="pilot-card">
+          <p className="studio-status-banner" role="status">
+            Đang xác minh bản ghi còn khả dụng.
+          </p>
           {!message && (
-            <button type="button" onClick={refresh}>
-              Kiểm tra tệp đính kèm
-            </button>
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              onClick={refresh}
+            >
+              <Icon name="refresh" size={14} /> Kiểm tra tệp đính kèm
+            </Button>
           )}
         </div>
       )}
       {transcriptMatch && attachment && (!attached || !match.target) && (
-        <p role="status">Nguồn của kết quả tìm kiếm không còn khả dụng.</p>
+        <p className="studio-status-banner is-warning" role="status">
+          Nguồn của kết quả tìm kiếm không còn khả dụng.
+        </p>
       )}
       {match && (
-        <Link className="pilot-back" href={detailHref}>
-          Mở chi tiết cuộc họp
-        </Link>
+        <div>
+          <Link className="pilot-back" href={detailHref}>
+            <Icon name="layers" size={14} /> Mở chi tiết cuộc họp
+          </Link>
+        </div>
       )}
-      {attached && showSource && (
-        <SourceWorkspace
-          api={api}
-          meetingId={id}
-          target={target}
-          waitForTarget={!!match}
-          onError={onError}
-          onLatest={setLatest}
-          onCompleted={setCompleted}
-          verifyingSource={!available}
-        />
-      )}
-      <MinutesPanel
-        api={api}
-        completed={completed}
-        sourceUnavailable={!!lost || attachment?.status === "expired"}
-        latest={latest}
-        available={!!available}
-        navigate={setTarget}
-        match={minutesMatch}
-      />
+      <div
+        className={`studio-split-grid${attached && showSource ? " has-source" : ""}`}
+      >
+        {attached && showSource && (
+          <SourceWorkspace
+            api={api}
+            meetingId={id}
+            expiresAt={expiresAt}
+            reextractSignal={reextractSignal}
+            target={target}
+            waitForTarget={!!match}
+            onError={onError}
+            onLatest={setLatest}
+            onCompletedChange={onCompletedChange}
+            onReextractBusy={setReextracting}
+            verifyingSource={!available}
+          />
+        )}
+        <div className="studio-column">
+          <MinutesPanel
+            api={api}
+            completedVersion={completedVersion}
+            sourceUnavailable={!!lost || attachment?.status === "expired"}
+            latest={latest}
+            available={!!available}
+            navigate={setTarget}
+            match={minutesMatch}
+            onReextract={triggerReextract}
+            reextracting={reextracting}
+          />
+        </div>
+      </div>
     </div>
   );
 }

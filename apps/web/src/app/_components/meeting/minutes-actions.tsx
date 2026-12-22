@@ -3,6 +3,8 @@ import { connectionMessage } from "@/lib/app-api";
 import type { meetingApi, Minutes } from "@/lib/meeting-api";
 import { markdownFilename, summaryText } from "@/lib/minutes-output";
 import { redirectIfSignedOut } from "../account-workspace";
+import Icon from "../icon";
+import { Button } from "../ui";
 
 type Feedback =
   { kind: "idle" | "pending" } | { kind: "success" | "error"; message: string };
@@ -86,36 +88,44 @@ export function MinutesActions({
   }
 
   return (
-    <div>
+    <div className="studio-actions-bar">
       <div className="workspace-references">
-        <button
+        <Button
           type="button"
+          variant="primary"
+          size="sm"
           disabled={download.kind === "pending"}
           onClick={downloadMarkdown}
         >
-          Tải Markdown
-        </button>
+          <Icon name="download" size={14} /> Tải Markdown
+        </Button>
         {summary && (
-          <button
+          <Button
             type="button"
+            variant="secondary"
+            size="sm"
             disabled={copy.kind === "pending"}
             onClick={copySummary}
           >
-            Sao chép tóm tắt
-          </button>
+            <Icon name="copy" size={14} /> Sao chép tóm tắt
+          </Button>
         )}
       </div>
-      <p role="status">
+      <p className="studio-actions-feedback" role="status">
         {download.kind === "pending"
           ? "Đang chuẩn bị Markdown…"
           : download.kind === "success"
             ? download.message
             : ""}
       </p>
-      {download.kind === "error" && <p role="alert">{download.message}</p>}
+      {download.kind === "error" && (
+        <p className="studio-status-banner is-alert" role="alert">
+          {download.message}
+        </p>
+      )}
       {summary && (
         <>
-          <p role="status">
+          <p className="studio-actions-feedback" role="status">
             {copy.kind === "pending"
               ? "Đang sao chép tóm tắt…"
               : copy.kind === "success"
@@ -124,8 +134,12 @@ export function MinutesActions({
           </p>
           {copy.kind === "error" && (
             <>
-              <p role="alert">{copy.message}</p>
-              <label htmlFor={fallbackId}>Tóm tắt để sao chép</label>
+              <p className="studio-status-banner is-warning" role="alert">
+                {copy.message}
+              </p>
+              <label className="studio-editor-field" htmlFor={fallbackId}>
+                Tóm tắt để sao chép
+              </label>
               <textarea
                 className="workspace-copy-summary"
                 id={fallbackId}
