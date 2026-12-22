@@ -33,4 +33,9 @@ Provide both light and dark themes with a visible toggle. Use the system prefere
 
 ## Frontend branch extension — 2026-10-27
 
-The original design above records the first frontend slice. The next frontend branch pass adds a cohesive visual system across the workspace, upload form, sample minutes, and demo authentication pages. Shared field, button, brand, and theme controls keep the screens consistent. The `/sign-in` and `/sign-up` forms validate locally and offer a path into the sample workspace; they do not create accounts, store credentials, or gate access to the workspace. The workspace continues to use local fixture minutes and a locally selected audio file.
+The original design above records the first frontend slice. Shared field,
+button, brand, and theme controls carry over to the pilot workspace.
+`/sign-in` and `/sign-up` use the App API to establish a session. The workspace
+loads meeting history and the detail page displays saved metadata. The
+locally selected file and fixture minutes are available at `/demo`.
+See the [frontend README](../../apps/web/README.md).

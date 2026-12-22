@@ -1,0 +1,976 @@
+{
+  "$defs": {
+    "ActionItem": {
+      "additionalProperties": false,
+      "properties": {
+        "needs_review": {
+          "title": "Needs Review",
+          "type": "boolean"
+        },
+        "review_reasons": {
+          "items": {
+            "enum": [
+              "owner_unconfirmed",
+              "date_range_needs_confirmation",
+              "temporal_unresolved",
+              "evidence_unverified",
+              "conflicting_statements",
+              "speaker_unmapped",
+              "claim_uncertain"
+            ],
+            "type": "string"
+          },
+          "title": "Review Reasons",
+          "type": "array"
+        },
+        "source_segment_ids": {
+          "items": {
+            "maxLength": 128,
+            "minLength": 1,
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Source Segment Ids",
+          "type": "array"
+        },
+        "source_timestamp": {
+          "pattern": "^\\d{2,}:[0-5]\\d:[0-5]\\d\\.\\d{3}$",
+          "title": "Source Timestamp",
+          "type": "string"
+        },
+        "id": {
+          "pattern": "^ACT-\\d{3,}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "task": {
+          "minLength": 1,
+          "title": "Task",
+          "type": "string"
+        },
+        "owner": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Owner"
+        },
+        "due_date": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Due Date"
+        },
+        "raw_due_expression": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Raw Due Expression"
+        },
+        "due_date_resolution": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TemporalResolution"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "priority": {
+          "anyOf": [
+            {
+              "enum": [
+                "High",
+                "Medium",
+                "Low"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Priority"
+        },
+        "context": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Context"
+        }
+      },
+      "required": [
+        "needs_review",
+        "review_reasons",
+        "source_segment_ids",
+        "source_timestamp",
+        "id",
+        "task",
+        "owner",
+        "due_date",
+        "raw_due_expression",
+        "due_date_resolution",
+        "priority",
+        "context"
+      ],
+      "title": "ActionItem",
+      "type": "object"
+    },
+    "DecisionArtifact": {
+      "additionalProperties": false,
+      "properties": {
+        "needs_review": {
+          "title": "Needs Review",
+          "type": "boolean"
+        },
+        "review_reasons": {
+          "items": {
+            "enum": [
+              "owner_unconfirmed",
+              "date_range_needs_confirmation",
+              "temporal_unresolved",
+              "evidence_unverified",
+              "conflicting_statements",
+              "speaker_unmapped",
+              "claim_uncertain"
+            ],
+            "type": "string"
+          },
+          "title": "Review Reasons",
+          "type": "array"
+        },
+        "source_segment_ids": {
+          "items": {
+            "maxLength": 128,
+            "minLength": 1,
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Source Segment Ids",
+          "type": "array"
+        },
+        "source_timestamp": {
+          "pattern": "^\\d{2,}:[0-5]\\d:[0-5]\\d\\.\\d{3}$",
+          "title": "Source Timestamp",
+          "type": "string"
+        },
+        "id": {
+          "pattern": "^DEC-\\d{3,}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "decision": {
+          "minLength": 1,
+          "title": "Decision",
+          "type": "string"
+        },
+        "rationale": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Rationale"
+        },
+        "alternatives_considered": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Alternatives Considered"
+        }
+      },
+      "required": [
+        "needs_review",
+        "review_reasons",
+        "source_segment_ids",
+        "source_timestamp",
+        "id",
+        "decision",
+        "rationale",
+        "alternatives_considered"
+      ],
+      "title": "DecisionArtifact",
+      "type": "object"
+    },
+    "ExtractionModules": {
+      "additionalProperties": false,
+      "properties": {
+        "meeting_summary": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MeetingSummary"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "action_items": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/ActionItem"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Action Items"
+        },
+        "decision_log": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/DecisionArtifact"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Decision Log"
+        },
+        "open_issues": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/OpenIssue"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Open Issues"
+        },
+        "follow_up_items": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/FollowUpItem"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Follow Up Items"
+        },
+        "timeline_events": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/TimelineEvent"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Timeline Events"
+        }
+      },
+      "required": [
+        "meeting_summary",
+        "action_items",
+        "decision_log",
+        "open_issues",
+        "follow_up_items",
+        "timeline_events"
+      ],
+      "title": "ExtractionModules",
+      "type": "object"
+    },
+    "FollowUpItem": {
+      "additionalProperties": false,
+      "properties": {
+        "needs_review": {
+          "title": "Needs Review",
+          "type": "boolean"
+        },
+        "review_reasons": {
+          "items": {
+            "enum": [
+              "owner_unconfirmed",
+              "date_range_needs_confirmation",
+              "temporal_unresolved",
+              "evidence_unverified",
+              "conflicting_statements",
+              "speaker_unmapped",
+              "claim_uncertain"
+            ],
+            "type": "string"
+          },
+          "title": "Review Reasons",
+          "type": "array"
+        },
+        "source_segment_ids": {
+          "items": {
+            "maxLength": 128,
+            "minLength": 1,
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Source Segment Ids",
+          "type": "array"
+        },
+        "source_timestamp": {
+          "pattern": "^\\d{2,}:[0-5]\\d:[0-5]\\d\\.\\d{3}$",
+          "title": "Source Timestamp",
+          "type": "string"
+        },
+        "id": {
+          "pattern": "^FLW-\\d{3,}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "item": {
+          "minLength": 1,
+          "title": "Item",
+          "type": "string"
+        },
+        "responsible_party": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Responsible Party"
+        },
+        "target_trigger_or_date": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Target Trigger Or Date"
+        },
+        "target_temporal_resolution": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TemporalResolution"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "needs_review",
+        "review_reasons",
+        "source_segment_ids",
+        "source_timestamp",
+        "id",
+        "item",
+        "responsible_party",
+        "target_trigger_or_date",
+        "target_temporal_resolution"
+      ],
+      "title": "FollowUpItem",
+      "type": "object"
+    },
+    "KeyTopic": {
+      "additionalProperties": false,
+      "properties": {
+        "needs_review": {
+          "title": "Needs Review",
+          "type": "boolean"
+        },
+        "review_reasons": {
+          "items": {
+            "enum": [
+              "owner_unconfirmed",
+              "date_range_needs_confirmation",
+              "temporal_unresolved",
+              "evidence_unverified",
+              "conflicting_statements",
+              "speaker_unmapped",
+              "claim_uncertain"
+            ],
+            "type": "string"
+          },
+          "title": "Review Reasons",
+          "type": "array"
+        },
+        "source_segment_ids": {
+          "items": {
+            "maxLength": 128,
+            "minLength": 1,
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Source Segment Ids",
+          "type": "array"
+        },
+        "topic": {
+          "minLength": 1,
+          "title": "Topic",
+          "type": "string"
+        },
+        "brief_discussion": {
+          "minLength": 1,
+          "title": "Brief Discussion",
+          "type": "string"
+        }
+      },
+      "required": [
+        "needs_review",
+        "review_reasons",
+        "source_segment_ids",
+        "topic",
+        "brief_discussion"
+      ],
+      "title": "KeyTopic",
+      "type": "object"
+    },
+    "MeetingSummary": {
+      "additionalProperties": false,
+      "properties": {
+        "needs_review": {
+          "title": "Needs Review",
+          "type": "boolean"
+        },
+        "review_reasons": {
+          "items": {
+            "enum": [
+              "owner_unconfirmed",
+              "date_range_needs_confirmation",
+              "temporal_unresolved",
+              "evidence_unverified",
+              "conflicting_statements",
+              "speaker_unmapped",
+              "claim_uncertain"
+            ],
+            "type": "string"
+          },
+          "title": "Review Reasons",
+          "type": "array"
+        },
+        "title": {
+          "maxLength": 200,
+          "minLength": 1,
+          "title": "Title",
+          "type": "string"
+        },
+        "date": {
+          "format": "date",
+          "title": "Date",
+          "type": "string"
+        },
+        "duration_minutes": {
+          "title": "Duration Minutes",
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "participants": {
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "title": "Participants",
+          "type": "array"
+        },
+        "overview": {
+          "minLength": 1,
+          "title": "Overview",
+          "type": "string"
+        },
+        "key_topics": {
+          "items": {
+            "$ref": "#/$defs/KeyTopic"
+          },
+          "title": "Key Topics",
+          "type": "array"
+        },
+        "source_segment_ids": {
+          "items": {
+            "maxLength": 128,
+            "minLength": 1,
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Source Segment Ids",
+          "type": "array"
+        }
+      },
+      "required": [
+        "needs_review",
+        "review_reasons",
+        "title",
+        "date",
+        "duration_minutes",
+        "participants",
+        "overview",
+        "key_topics",
+        "source_segment_ids"
+      ],
+      "title": "MeetingSummary",
+      "type": "object"
+    },
+    "OpenIssue": {
+      "additionalProperties": false,
+      "properties": {
+        "needs_review": {
+          "title": "Needs Review",
+          "type": "boolean"
+        },
+        "review_reasons": {
+          "items": {
+            "enum": [
+              "owner_unconfirmed",
+              "date_range_needs_confirmation",
+              "temporal_unresolved",
+              "evidence_unverified",
+              "conflicting_statements",
+              "speaker_unmapped",
+              "claim_uncertain"
+            ],
+            "type": "string"
+          },
+          "title": "Review Reasons",
+          "type": "array"
+        },
+        "source_segment_ids": {
+          "items": {
+            "maxLength": 128,
+            "minLength": 1,
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Source Segment Ids",
+          "type": "array"
+        },
+        "source_timestamp": {
+          "pattern": "^\\d{2,}:[0-5]\\d:[0-5]\\d\\.\\d{3}$",
+          "title": "Source Timestamp",
+          "type": "string"
+        },
+        "id": {
+          "pattern": "^ISS-\\d{3,}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "issue_or_question": {
+          "minLength": 1,
+          "title": "Issue Or Question",
+          "type": "string"
+        },
+        "raised_by": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Raised By"
+        },
+        "blocker_severity": {
+          "anyOf": [
+            {
+              "enum": [
+                "High",
+                "Medium",
+                "Low"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Blocker Severity"
+        },
+        "status": {
+          "const": "Unresolved",
+          "title": "Status",
+          "type": "string"
+        }
+      },
+      "required": [
+        "needs_review",
+        "review_reasons",
+        "source_segment_ids",
+        "source_timestamp",
+        "id",
+        "issue_or_question",
+        "raised_by",
+        "blocker_severity",
+        "status"
+      ],
+      "title": "OpenIssue",
+      "type": "object"
+    },
+    "ProcessingMetadata": {
+      "additionalProperties": false,
+      "properties": {
+        "provider": {
+          "minLength": 1,
+          "title": "Provider",
+          "type": "string"
+        },
+        "model_id": {
+          "minLength": 1,
+          "title": "Model Id",
+          "type": "string"
+        },
+        "prompt_version": {
+          "minLength": 1,
+          "title": "Prompt Version",
+          "type": "string"
+        },
+        "evidence_prompt_version": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Evidence Prompt Version"
+        },
+        "started_at": {
+          "format": "date-time",
+          "title": "Started At",
+          "type": "string"
+        },
+        "completed_at": {
+          "format": "date-time",
+          "title": "Completed At",
+          "type": "string"
+        },
+        "token_usage": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TokenUsage"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "provider",
+        "model_id",
+        "prompt_version",
+        "evidence_prompt_version",
+        "started_at",
+        "completed_at",
+        "token_usage"
+      ],
+      "title": "ProcessingMetadata",
+      "type": "object"
+    },
+    "TemporalResolution": {
+      "additionalProperties": false,
+      "properties": {
+        "status": {
+          "enum": [
+            "exact_date",
+            "date_range",
+            "unresolved"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "resolved_date": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Resolved Date"
+        },
+        "start_date": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Start Date"
+        },
+        "end_date": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "End Date"
+        },
+        "needs_review": {
+          "title": "Needs Review",
+          "type": "boolean"
+        },
+        "source_segment_ids": {
+          "items": {
+            "maxLength": 128,
+            "minLength": 1,
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Source Segment Ids",
+          "type": "array"
+        }
+      },
+      "required": [
+        "status",
+        "resolved_date",
+        "start_date",
+        "end_date",
+        "needs_review",
+        "source_segment_ids"
+      ],
+      "title": "TemporalResolution",
+      "type": "object"
+    },
+    "TimelineEvent": {
+      "additionalProperties": false,
+      "properties": {
+        "needs_review": {
+          "title": "Needs Review",
+          "type": "boolean"
+        },
+        "review_reasons": {
+          "items": {
+            "enum": [
+              "owner_unconfirmed",
+              "date_range_needs_confirmation",
+              "temporal_unresolved",
+              "evidence_unverified",
+              "conflicting_statements",
+              "speaker_unmapped",
+              "claim_uncertain"
+            ],
+            "type": "string"
+          },
+          "title": "Review Reasons",
+          "type": "array"
+        },
+        "source_segment_ids": {
+          "items": {
+            "maxLength": 128,
+            "minLength": 1,
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Source Segment Ids",
+          "type": "array"
+        },
+        "source_timestamp": {
+          "pattern": "^\\d{2,}:[0-5]\\d:[0-5]\\d\\.\\d{3}$",
+          "title": "Source Timestamp",
+          "type": "string"
+        },
+        "id": {
+          "pattern": "^EVT-\\d{3,}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "event": {
+          "minLength": 1,
+          "title": "Event",
+          "type": "string"
+        },
+        "resolved_date": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Resolved Date"
+        },
+        "event_type": {
+          "enum": [
+            "milestone",
+            "deadline",
+            "demo",
+            "release",
+            "review",
+            "other"
+          ],
+          "title": "Event Type",
+          "type": "string"
+        },
+        "raw_statement": {
+          "minLength": 1,
+          "title": "Raw Statement",
+          "type": "string"
+        },
+        "temporal_resolution": {
+          "$ref": "#/$defs/TemporalResolution"
+        }
+      },
+      "required": [
+        "needs_review",
+        "review_reasons",
+        "source_segment_ids",
+        "source_timestamp",
+        "id",
+        "event",
+        "resolved_date",
+        "event_type",
+        "raw_statement",
+        "temporal_resolution"
+      ],
+      "title": "TimelineEvent",
+      "type": "object"
+    },
+    "TokenUsage": {
+      "additionalProperties": false,
+      "properties": {
+        "input_tokens": {
+          "minimum": 0,
+          "title": "Input Tokens",
+          "type": "integer"
+        },
+        "output_tokens": {
+          "minimum": 0,
+          "title": "Output Tokens",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "input_tokens",
+        "output_tokens"
+      ],
+      "title": "TokenUsage",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "contract_version": {
+      "const": "1.0",
+      "title": "Contract Version",
+      "type": "string"
+    },
+    "request_id": {
+      "maxLength": 128,
+      "minLength": 1,
+      "title": "Request Id",
+      "type": "string"
+    },
+    "status": {
+      "const": "completed",
+      "title": "Status",
+      "type": "string"
+    },
+    "meeting_id": {
+      "maxLength": 128,
+      "minLength": 1,
+      "title": "Meeting Id",
+      "type": "string"
+    },
+    "transcript_revision_id": {
+      "maxLength": 128,
+      "minLength": 1,
+      "title": "Transcript Revision Id",
+      "type": "string"
+    },
+    "requested_modules": {
+      "items": {
+        "enum": [
+          "meeting_summary",
+          "action_items",
+          "decision_log",
+          "open_issues",
+          "follow_up_items",
+          "timeline_events"
+        ],
+        "type": "string"
+      },
+      "maxItems": 6,
+      "minItems": 1,
+      "title": "Requested Modules",
+      "type": "array"
+    },
+    "modules": {
+      "$ref": "#/$defs/ExtractionModules"
+    },
+    "processing": {
+      "$ref": "#/$defs/ProcessingMetadata"
+    }
+  },
+  "required": [
+    "contract_version",
+    "request_id",
+    "status",
+    "meeting_id",
+    "transcript_revision_id",
+    "requested_modules",
+    "modules",
+    "processing"
+  ],
+  "title": "ExtractionResponse",
+  "type": "object"
+}

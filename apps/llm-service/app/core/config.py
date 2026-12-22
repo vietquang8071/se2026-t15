@@ -7,6 +7,8 @@ from typing import Literal
 from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from app.providers.models import StructuredOutputMode
+
 
 class Settings(BaseSettings):
     """Validated process settings; secrets are masked by ``SecretStr``."""
@@ -33,10 +35,26 @@ class Settings(BaseSettings):
     openrouter_api_key: SecretStr | None = None
     openrouter_base_url: str = "https://openrouter.ai/api/v1"
     openrouter_model: str = "nvidia/nemotron-3.5-super-vl:free"
-    openrouter_structured_output_mode: Literal["text", "json_object"] = "json_object"
+    openrouter_structured_output_mode: StructuredOutputMode = "json_object"
     openrouter_max_output_tokens: int = Field(default=2048, gt=0)
+    openrouter_group_a_max_output_tokens: int = Field(default=8192, gt=0)
+    openrouter_group_b_max_output_tokens: int = Field(default=8192, gt=0)
+    openrouter_context_capacity_tokens: int | None = Field(default=None, gt=0)
     openrouter_temperature: float = Field(default=0, ge=0, le=2, allow_inf_nan=False)
+    openrouter_reasoning_effort: Literal["none", "minimal", "low", "medium", "high", "xhigh", "max"] | None = None
     openrouter_require_parameters: bool = True
+
+    @field_validator(
+        "openrouter_group_a_max_output_tokens",
+        "openrouter_group_b_max_output_tokens",
+        "openrouter_context_capacity_tokens",
+        mode="before",
+    )
+    @classmethod
+    def reject_boolean_budget(cls, value: object) -> object:
+        if isinstance(value, bool):
+            raise ValueError("Output token budget must be an integer.")
+        return value
 
     @field_validator("llm_service_token")
     @classmethod

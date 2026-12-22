@@ -1,0 +1,172 @@
+{
+  "schema_version": "llm05-gold-v1",
+  "case_id": "EASY-02",
+  "request_variant_id": "EASY-02-grouped",
+  "transcript_sha256": "9948c512123e37d3d917aa24610f5a45f5b71729676ae44b5cc614801696926c",
+  "modules": {
+    "meeting_summary": {
+      "reference_overview": "JWT được chốt lúc đầu nhưng bị hủy và thay bằng session lưu trong Redis cho staging. Lý do chọn Redis là yêu cầu thu hồi phiên ngay lập tức. Không có cam kết mới; production chỉ là đề xuất ngoài phạm vi.",
+      "required_facts": [
+        {
+          "fact_id": "FACT-01",
+          "content": "JWT được chốt lúc đầu nhưng bị hủy và thay bằng session lưu trong Redis cho staging.",
+          "material_qualifiers": [
+            "JWT được chốt lúc đầu nhưng bị hủy và thay bằng session lưu trong Redis cho staging."
+          ],
+          "evidence_alternatives": [
+            [
+              "SEG-0004",
+              "SEG-0007"
+            ]
+          ]
+        },
+        {
+          "fact_id": "FACT-02",
+          "content": "Lý do chọn Redis là yêu cầu thu hồi phiên ngay lập tức.",
+          "material_qualifiers": [],
+          "evidence_alternatives": [
+            [
+              "SEG-0005",
+              "SEG-0007"
+            ]
+          ]
+        },
+        {
+          "fact_id": "FACT-03",
+          "content": "Không có cam kết mới; production chỉ là đề xuất ngoài phạm vi.",
+          "material_qualifiers": [
+            "Không có cam kết mới; production chỉ là đề xuất ngoài phạm vi."
+          ],
+          "evidence_alternatives": [
+            [
+              "SEG-0009",
+              "SEG-0010"
+            ]
+          ]
+        }
+      ],
+      "key_topics": [
+        {
+          "topic_id": "TOPIC-01",
+          "content": "JWT được chốt lúc đầu nhưng bị hủy và thay bằng session lưu trong Redis cho staging.",
+          "material_qualifiers": [
+            "JWT được chốt lúc đầu nhưng bị hủy và thay bằng session lưu trong Redis cho staging."
+          ],
+          "evidence_alternatives": [
+            [
+              "SEG-0004",
+              "SEG-0007"
+            ]
+          ]
+        },
+        {
+          "topic_id": "TOPIC-02",
+          "content": "Lý do chọn Redis là yêu cầu thu hồi phiên ngay lập tức.",
+          "material_qualifiers": [],
+          "evidence_alternatives": [
+            [
+              "SEG-0005",
+              "SEG-0007"
+            ]
+          ]
+        },
+        {
+          "topic_id": "TOPIC-03",
+          "content": "Không có cam kết mới; production chỉ là đề xuất ngoài phạm vi.",
+          "material_qualifiers": [
+            "Không có cam kết mới; production chỉ là đề xuất ngoài phạm vi."
+          ],
+          "evidence_alternatives": [
+            [
+              "SEG-0009",
+              "SEG-0010"
+            ]
+          ]
+        }
+      ],
+      "forbidden_facts": []
+    },
+    "action_items": [],
+    "decision_log": [
+      {
+        "gold_id": "DEC-01",
+        "core": "Dùng session lưu trong Redis thay JWT cho staging",
+        "scope": "staging",
+        "occurrence": null,
+        "material_conditions": [],
+        "qualification": "finalized_active",
+        "fields": {
+          "rationale": {
+            "kind": "value",
+            "accepted_values": [
+              "Cần thu hồi phiên ngay lập tức"
+            ],
+            "evidence_alternatives": [
+              [
+                "SEG-0007"
+              ]
+            ]
+          },
+          "alternatives_considered": {
+            "kind": "value",
+            "accepted_values": [
+              "JWT"
+            ],
+            "evidence_alternatives": [
+              [
+                "SEG-0004",
+                "SEG-0007"
+              ]
+            ]
+          }
+        },
+        "evidence_alternatives": [
+          [
+            "SEG-0007"
+          ]
+        ],
+        "temporal": null
+      }
+    ],
+    "open_issues": [],
+    "follow_up_items": null,
+    "timeline_events": null
+  },
+  "forbidden_artifacts": [
+    {
+      "forbidden_id": "NEG-01",
+      "module": "decision_log",
+      "content": "Dùng JWT cho staging",
+      "reason": "Quyết định bị thay thế",
+      "source_segment_ids": [
+        "SEG-0004",
+        "SEG-0007"
+      ]
+    },
+    {
+      "forbidden_id": "NEG-02",
+      "module": "decision_log",
+      "content": "Chuyển production sang Redis",
+      "reason": "Đề xuất chưa được thông qua",
+      "source_segment_ids": [
+        "SEG-0009"
+      ]
+    },
+    {
+      "forbidden_id": "NEG-03",
+      "module": "action_items",
+      "content": "Quân triển khai Redis",
+      "reason": "Không có cam kết mới",
+      "source_segment_ids": [
+        "SEG-0008",
+        "SEG-0010"
+      ]
+    }
+  ],
+  "expected_relationships": [],
+  "annotation": {
+    "author_id": "chatgpt-assisted-draft",
+    "reviewer_id": null,
+    "approved_at": null
+  }
+}

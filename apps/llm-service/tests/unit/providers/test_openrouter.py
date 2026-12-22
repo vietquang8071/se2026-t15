@@ -13,7 +13,7 @@ from app.core.config import Settings
 from app.providers.errors import (
     ProviderConfigurationError, ProviderEmptyContentError, ProviderFailureError,
     ProviderMalformedResponseError, ProviderRateLimitError, ProviderTimeoutError,
-    ProviderTruncatedResponseError, ProviderUnavailableError,
+    ProviderTransientFailureError, ProviderTruncatedResponseError, ProviderUnavailableError,
 )
 from app.providers.models import ProviderMessage, ProviderRequest
 from app.providers.openrouter import OpenRouterAdapter
@@ -56,6 +56,7 @@ def test_success_request_normalization_and_configuration(monkeypatch):
         assert body["temperature"] == 0.4
         assert body["response_format"] == {"type": "json_object"}
         assert body["provider"] == {"require_parameters": True, "allow_fallbacks": False}
+        assert "reasoning" not in body
         assert "models" not in body
         return httpx.Response(200, json=envelope(usage={"prompt_tokens": 12, "completion_tokens": 4}))
 
@@ -63,6 +64,55 @@ def test_success_request_normalization_and_configuration(monkeypatch):
     assert (result.model_id, result.finish_reason, result.content) == ("returned/model", "stop", '{"ok":true}')
     assert (result.usage.input_tokens, result.usage.output_tokens) == (12, 4)
     assert len(attempts) == 1
+
+
+def test_explicit_reasoning_effort_is_sent(monkeypatch):
+    config = settings(monkeypatch, openrouter_reasoning_effort="low")
+    def handler(upstream):
+        assert json.loads(upstream.content)["reasoning"] == {"effort": "low"}
+        return httpx.Response(200, json=envelope())
+    invoke(config, handler)
+
+
+@pytest.mark.parametrize('effort', ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'])
+def test_supported_reasoning_efforts_are_valid(monkeypatch, effort):
+    assert settings(monkeypatch, openrouter_reasoning_effort=effort).openrouter_reasoning_effort == effort
+
+
+def test_reported_reasoning_cost_and_upstream_route_are_preserved(monkeypatch):
+    config = settings(monkeypatch)
+    body = envelope(usage={
+        "prompt_tokens": 12,
+        "completion_tokens": 9,
+        "completion_tokens_details": {"reasoning_tokens": 4},
+        "cost": 0.0035,
+    }, provider="upstream/example")
+    result = invoke(config, lambda _: httpx.Response(200, json=body))
+    assert result.usage.reasoning_tokens == 4
+    assert result.actual_cost_usd == 0.0035
+    assert result.upstream_route == "upstream/example"
+
+
+def test_invalid_optional_provider_measurements_remain_unavailable(monkeypatch):
+    config = settings(monkeypatch)
+    body = envelope(usage={
+        "prompt_tokens": 12,
+        "completion_tokens": 9,
+        "reasoning_tokens": "unknown",
+        "cost": "not-reported",
+    }, provider="  private route ")
+    result = invoke(config, lambda _: httpx.Response(200, json=body))
+    assert result.usage.reasoning_tokens is None
+    assert result.actual_cost_usd is None
+    assert result.upstream_route is None
+
+
+def test_unrepresentably_large_reported_cost_remains_unavailable(monkeypatch):
+    config = settings(monkeypatch)
+    body = envelope(usage={"prompt_tokens": 12, "completion_tokens": 9, "cost": 10**400})
+    result = invoke(config, lambda _: httpx.Response(200, json=body))
+    assert result.usage.input_tokens == 12
+    assert result.actual_cost_usd is None
 
 
 def test_request_values_override_defaults_and_text_mode(monkeypatch):
@@ -109,18 +159,60 @@ def test_truncated_content_is_rejected(monkeypatch):
         invoke(settings(monkeypatch), lambda _: httpx.Response(200, json=body))
 
 
+@pytest.mark.parametrize(("usage", "route", "expected"), [
+    ({"prompt_tokens": 11, "completion_tokens": 7, "reasoning_tokens": 3, "cost": 0.004},
+     "upstream/example", (11, 7, 3, 0.004, "upstream/example")),
+    (None, None, (None, None, None, None, None)),
+    ({"prompt_tokens": 0, "completion_tokens": 0, "reasoning_tokens": 0, "cost": 0},
+     "upstream/zero", (0, 0, 0, 0.0, "upstream/zero")),
+    ({"prompt_tokens": True, "completion_tokens": 7, "reasoning_tokens": -1, "cost": "bad"},
+     " route with spaces ", (None, 7, None, None, None)),
+])
+def test_truncation_error_carries_only_sanitized_provider_observations(monkeypatch, usage, route, expected):
+    body = envelope()
+    body["choices"][0]["finish_reason"] = "length"
+    if usage is not None:
+        body["usage"] = usage
+    if route is not None:
+        body["provider"] = route
+    with pytest.raises(ProviderTruncatedResponseError) as caught:
+        invoke(settings(monkeypatch), lambda _: httpx.Response(200, json=body))
+    observations = getattr(caught.value, "observations", None)
+    assert observations is not None
+    assert type(observations).__name__ == "ProviderObservations"
+    assert (observations.returned_model_id, observations.input_tokens, observations.output_tokens,
+            observations.reasoning_tokens, observations.actual_cost_usd, observations.upstream_route,
+            observations.finish_category) == ("returned/model", *expected[:3], expected[3], expected[4], "length")
+    assert "{\"ok\":true}" not in str(caught.value)
+
+
+def test_malformed_finish_failure_keeps_only_valid_observations(monkeypatch):
+    body = envelope()
+    body["choices"][0]["finish_reason"] = "content_filter"
+    body["usage"] = {"prompt_tokens": 0, "completion_tokens": 5, "reasoning_tokens": "unknown", "cost": 0}
+    body["provider"] = "upstream/safe"
+    with pytest.raises(ProviderMalformedResponseError) as caught:
+        invoke(settings(monkeypatch), lambda _: httpx.Response(200, json=body))
+    observations = caught.value.observations
+    assert (observations.returned_model_id, observations.input_tokens, observations.output_tokens,
+            observations.reasoning_tokens, observations.actual_cost_usd,
+            observations.upstream_route, observations.finish_category) == (
+                "returned/model", 0, 5, None, 0.0, "upstream/safe", "other")
+
+
 def test_invalid_response_json_is_rejected(monkeypatch):
     with pytest.raises(ProviderMalformedResponseError):
         invoke(settings(monkeypatch), lambda _: httpx.Response(200, content=b"invalid JSON"))
 
 
-@pytest.mark.parametrize(("status", "error"), [
-    (401, ProviderConfigurationError), (403, ProviderConfigurationError),
-    (404, ProviderUnavailableError), (429, ProviderRateLimitError),
-    (500, ProviderFailureError), (502, ProviderFailureError), (503, ProviderFailureError),
-    (400, ProviderFailureError),
+@pytest.mark.parametrize(("status", "error", "expected_retryable"), [
+    (401, ProviderConfigurationError, False), (403, ProviderConfigurationError, False),
+    (404, ProviderUnavailableError, False), (429, ProviderRateLimitError, True),
+    (500, ProviderTransientFailureError, True), (502, ProviderTransientFailureError, True),
+    (503, ProviderTransientFailureError, True), (504, ProviderTransientFailureError, True),
+    (400, ProviderFailureError, False),
 ])
-def test_http_errors_make_one_attempt_without_leaking_body(monkeypatch, caplog, status, error):
+def test_http_errors_make_one_attempt_without_leaking_body(monkeypatch, caplog, status, error, expected_retryable):
     config = settings(monkeypatch)
     secret = config.openrouter_api_key.get_secret_value()
     attempts = []
@@ -130,6 +222,7 @@ def test_http_errors_make_one_attempt_without_leaking_body(monkeypatch, caplog, 
     with caplog.at_level(logging.DEBUG), pytest.raises(error) as caught:
         invoke(config, handler)
     assert len(attempts) == 1
+    assert caught.value.retryable is expected_retryable
     assert secret not in str(caught.value) + repr(caught.value) + caplog.text
     assert "synthetic-private-input" not in str(caught.value) + repr(caught.value) + caplog.text
     if status == 429:
@@ -171,7 +264,8 @@ def test_missing_credentials_never_send_request(monkeypatch, key):
 @pytest.mark.parametrize("name,value", [
     ("openrouter_temperature", -0.1), ("openrouter_temperature", 2.1),
     ("openrouter_temperature", float("nan")), ("openrouter_max_output_tokens", 0),
-    ("openrouter_structured_output_mode", "json_schema"),
+    ("openrouter_structured_output_mode", "invalid"),
+    ("openrouter_reasoning_effort", "extreme"),
 ])
 def test_settings_reject_bad_generation_configuration(monkeypatch, name, value):
     monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
@@ -311,6 +405,7 @@ def test_provider_error_does_not_retain_sensitive_http_exception(monkeypatch, er
         raise error_type("private detail", request=upstream)
     with pytest.raises((ProviderFailureError, ProviderTimeoutError)) as caught:
         invoke(config, handler)
+    assert caught.value.retryable is True
     assert caught.value.__context__ is None
     assert caught.value.__cause__ is None
 
@@ -334,3 +429,20 @@ def test_each_generation_gets_its_own_closed_transport(monkeypatch):
     asyncio.run(run())
     assert len(instances) == 3
     assert all(instance.closed for instance in instances)
+
+
+@pytest.mark.parametrize(("mode", "schema"), [
+    ("json_schema", None), ("json_schema", {}), ("text", {"type": "object"}),
+    ("json_object", {"type": "object"}), (None, {"type": "object"}),
+])
+def test_request_rejects_incompatible_schema(mode, schema):
+    with pytest.raises(ValidationError):
+        request(structured_output_mode=mode, json_schema=schema)
+
+
+def test_json_schema_setting_requires_a_request_schema_before_transport(monkeypatch):
+    def unexpected(_request):
+        pytest.fail("Transport called without a schema")
+
+    with pytest.raises(ProviderConfigurationError):
+        invoke(settings(monkeypatch, openrouter_structured_output_mode="json_schema"), unexpected)

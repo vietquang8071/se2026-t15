@@ -12,6 +12,8 @@
 
 ## 1. Cách dùng breakdown
 
+Trạng thái hiện hành và thứ tự phần App còn lại nằm trong [đối soát tích hợp](app-integration-reconciliation.md). Các ghi nhận ngày 25/10/2026 bên dưới mô tả baseline lịch sử.
+
 - Đây là **kế hoạch triển khai**; danh sách task không phải bằng chứng tính năng đã được triển khai. Tại lần rà soát 25/10/2026, repo có bộ khung App và service audio độc lập tại `apps/audio`: upload, normalization, job/checkpoint, OpenAI ASR/diarization, playback/export và cleanup. Kết quả thực tế và giới hạn tại [Audio validation](audio-validation.md); chưa nối App/LLM.
 - Có **12 phase, 72 task gợi ý**. Phase thể hiện thứ tự phụ thuộc, **không mặc định một phase bằng một tuần**. Nhóm chốt deadline và năng lực trước khi gán lịch.
 - Mỗi task hướng đến **một thay đổi có thể review và kiểm tra**, thường tương ứng một commit logic. Có thể gộp task nhỏ hoặc chia task lớn; không tạo commit chỉ để đủ số lượng.
@@ -27,17 +29,16 @@ Nguồn đối chiếu: [Product Description](product-description.md) v1.2, [Fea
 | Feature Card hiện có | Đầu ra cần có trong MVP | Phase chính |
 |---|---|---|
 | FC1 — Audio Ingestion | Tạo meeting với title, anchor date, participants; upload WAV/MP3/M4A/WebM; nghe lại audio; chia file lớn | P02, P04, P05 |
-| FC2 — Transcription & Speaker Attribution | Một model OpenAI; timestamp theo segment và nhãn người nói trên timeline nguồn | P03, P05, P06 |
-| FC3 — Business Extraction & Temporal Resolution | Đủ 6 module, JSON có validation, ngày tương đối dựa trên ngày họp, bằng chứng nguồn | P03, P07, P08 |
-| FC4 — Meeting Document UI & Export | Xem đủ 6 module; tìm transcript; click timestamp để nghe; export Markdown và copy summary | P09, P10 |
+| FC2 — Transcription & Speaker Attribution | AssemblyAI STT 3.7 mặc định hoặc OpenAI theo cấu hình. Timestamp và speaker theo segment trên timeline nguồn | P03, P05, P06 |
+| FC3 — Business Extraction & Temporal Resolution | Đủ 4 module, JSON có validation, ngày tương đối dựa trên ngày họp, bằng chứng nguồn | P03, P07, P08 |
+| FC4 — Meeting Document UI & Export | Xem đủ 4 module; tìm transcript; click timestamp để nghe; export Markdown và copy summary | P09, P10 |
 
-**Sáu module bắt buộc:** Meeting Summary, Action Items, Decision Log, Open Issues / Questions, Follow-up Items, Timeline / Event Extraction. Summary/actions ở P03 chỉ là bản tích hợp ban đầu; không thay thế bốn module còn lại.
+**Quyết định phạm vi MVP (2026-12-10):** Bốn module bắt buộc: Meeting Summary, Action Items, Decision Log, Open Issues / Questions. Follow-up Items và Timeline / Event Extraction chuyển Post-MVP; Public Contract v1 giữ sáu slots. Summary/actions ở P03 là mốc tích hợp đầu tiên, không thay thế Decision Log/Open Issues. Thiết kế, roadmap và technical contracts LLM-05 sáu module phải được cập nhật và review trong Phase B trước triển khai. Giữ nguyên LLM-04 và bằng chứng lịch sử.
 
 **Các ràng buộc và lưu ý triển khai:**
 
-- **ASR:** `gpt-4o-transcribe-diarize` trả text, speaker và segment timestamp. Transcript v2 không có word timestamps.
-- **Vòng đời provider:** model được thông báo ngừng ngày 26/02/2027; cần chọn và kiểm thử provider thay thế trước thời điểm đó. [OpenAI](https://developers.openai.com/api/docs/guides/speech-to-text#speaker-diarization).
-- **Giới hạn audio:** nguồn tối đa 100 MB/60 phút; MP3 provider phải dưới 24 MB. Không tự chia nhiều request diarization.
+- **ASR:** PR #54 chuyển mặc định sang AssemblyAI STT 3.7. App dùng text, speaker và segment timestamps trong Transcript v2. OpenAI là lựa chọn cấu hình riêng.
+- **Giới hạn audio:** nguồn tối đa 100 MB/60 phút. Giới hạn media dẫn xuất tùy provider, theo [Audio setup](../apps/audio/README.md).
 - **Speaker:** phải có bước suy luận nhãn người nói từ audio hoặc phương án attribution được nhóm chấp thuận. `unknown` và sửa nhãn là fallback; chỉ gán tay không chứng minh tính năng tự động đã hoàn thành. Không dùng nội dung LLM suy đoán làm danh tính người nói đã xác thực.
 - **Export:** MVP đã chốt Markdown và copy summary; JSON là dữ liệu cấu trúc nội bộ. Download JSON/HTML/PDF và audit history đầy đủ là phần mở rộng; không chặn phần audio hiện tại.
 - **Ngày tháng:** với `anchor_date=2026-10-05`, “thứ Sáu này” là **2026-10-09**; `2026-10-08` là thứ Năm. “Tuần sau” chỉ xác định tuần nếu chưa có ngày cụ thể: giữ khoảng ngày/`needs_review`, không tự tạo deadline thứ Hai. P00 đồng bộ các ví dụ sai trong tài liệu gốc.
@@ -54,19 +55,19 @@ Nguồn đối chiếu: [Product Description](product-description.md) v1.2, [Fea
 | Người tham gia      | `participants` là danh sách tên, không bắt buộc; bỏ qua thì trả `[]`; chưa có tài khoản/email                        |
 | API đầu tiên        | POST `/api/meetings` và GET `/api/meetings/{id}`; list/update/delete để phase sau                                    |
 | Tên trường          | API dùng `anchor_date`, `created_at`, `updated_at`; ánh xạ rõ sang `anchorDate`, `createdAt`, `updatedAt` của Prisma |
-| Nghiệp vụ           | Giữ đủ sáu module; thiếu thông tin thì đánh dấu cần xác nhận                                                         |
+| Nghiệp vụ           | Giữ đủ bốn module MVP; thiếu thông tin thì đánh dấu cần xác nhận                                                         |
 | Export/phần mở rộng | MVP: Markdown + copy summary. PDF, audit history đầy đủ và tải thêm định dạng khác để mở rộng                        |
 
-Chi tiết request/response, validation và mã lỗi nằm trong [Meeting API Contract](api-contract.md). Đây là contract để triển khai P02, chưa phải endpoint đã chạy. Contract meeting chưa được triển khai trong code.
+Chi tiết request/response, validation và mã lỗi nằm trong [Meeting API Contract](api-contract.md). Create/Detail hiện chạy qua App API theo quyền sở hữu. Xem [App pilot API](app-pilot-api.md) cho routes và quyền tương ứng.
 
 ### 2.2. Phạm vi audio đã cập nhật
 
 - **Nguồn vào chỉ là upload** WAV/MP3/M4A/WebM/MP4, tối đa 100 MB và 60 phút; không thu âm trực tiếp, không MediaRecorder/waveform recorder.
-- Sơn phát triển upload/preprocessing/audio API độc lập; Việt Quang làm LLM; App nối audio_id với meeting và làm thông báo gần hạn. Chưa nối các thành phần ngay.
+- Audio quản lý upload, preprocessing và API nội bộ. App đã nối audio ID với meeting và quản lý quyền đọc. Thông báo gần hạn thuộc App.
 - Metadata meeting vẫn thuộc App: title và anchor_date bắt buộc (YYYY-MM-DD), participants là danh sách tên có thể bỏ trống. Quyết định upload độc lập không thay đổi contract metadata đã chốt trước đó.
-- ASR và diarization dùng một model OpenAI ngoài, không chạy model local hoặc yêu cầu GPU.
+- ASR và diarization dùng provider ngoài. Xem [cấu hình Audio](../apps/audio/README.md) cho provider mặc định và lựa chọn thay thế.
 - Chọn retention_days **30 hoặc 60** khi upload; audio API trả expires_at UTC. Bản gốc và audio dẫn xuất cùng hạn, App quyết định thời điểm/cách thông báo. Service có cleanup media và transcript; notification vẫn thuộc App.
-- Kế hoạch endpoint độc lập và ranh giới trách nhiệm: [Audio service API plan](audio-service-api.md). Tài liệu này giữ các phase App/LLM làm ngữ cảnh tích hợp sau; hiện ưu tiên P02/P04 thuộc audio.
+- Kế hoạch endpoint độc lập và ranh giới trách nhiệm: [Audio service API plan](audio-service-api.md). Các phase bên dưới giữ mô tả kế hoạch. Xem baseline tích hợp để chọn việc tiếp theo.
 
 ## 3. Ghi chú triển khai tối thiểu
 
@@ -76,7 +77,7 @@ Luồng chính: **Meeting + audio → kiểm tra/chuẩn hóa → transcription 
 - **Database/dev:** Docker Compose hiện chỉ chạy PostgreSQL; web/API chạy local theo README. Prisma đã có model `Meeting` tối thiểu. Chưa có trường participants hay migration được commit. Lưu audio trên local volume khi làm P02, chưa cần nhiều lớp storage abstraction.
 - P03 xử lý nền có trạng thái để HTTP trả về sớm. P05 bổ sung độ bền khi restart/retry; chỉ chọn queue riêng khi cần, phù hợp với NestJS/TypeScript. Chưa thêm Redis hoặc Python worker vào bộ khung.
 - Phần audio được đóng API độc lập và test trước khi nối App/LLM.
-- Dữ liệu tối thiểu: meeting, participants, audio, job, transcript segments, speakers và sáu loại artifacts. Artifact tham chiếu segment trong cùng meeting; các field chi tiết bám schema tài liệu gốc.
+- Dữ liệu tối thiểu: meeting, participants, audio, job, transcript segments, speakers và artifacts của bốn module MVP. Artifact tham chiếu segment trong cùng meeting; các field chi tiết bám schema tài liệu gốc.
 - Thiếu owner/deadline/rationale thì để `null` hoặc đánh dấu cần xác nhận; không tự bịa. JSON hợp lệ chưa đồng nghĩa nội dung đúng.
 - API key và audio riêng tư không đưa vào Git; fixture phải có quyền sử dụng. Bản deploy công khai cần bảo vệ quyền truy cập meeting/audio phù hợp.
 
@@ -140,7 +141,7 @@ Luồng chính: **Meeting + audio → kiểm tra/chuẩn hóa → transcription 
 | P03-05 | FE      | Hiển thị job status, transcript và summary/actions đơn giản; xử lý empty/error               | `feat(web): display initial meeting results`          |
 | P03-06 | BE      | Nối pipeline thật, lưu artifacts và kiểm tra upload → ASR → LLM → reload kết quả             | `test(pipeline): verify initial live meeting flow`    |
 
-**Hoàn thành khi — M1:** một audio ngắn đi qua **provider ASR và LLM thật**, xem được transcript cùng summary/actions. Lưu model/config, lỗi và kết quả kiểm tra; không dùng mock để kết luận tích hợp thật thành công. Speaker tự động và biên bản đủ sáu module hoàn thiện ở phase sau.
+**Hoàn thành khi — M1:** một audio ngắn đi qua **provider ASR và LLM thật**, xem được transcript cùng summary/actions. Lưu model/config, lỗi và kết quả kiểm tra; không dùng mock để kết luận tích hợp thật thành công. Speaker tự động và biên bản đủ bốn module hoàn thiện ở phase sau.
 
 ### P04 — Phát lại audio và chuẩn hóa
 
@@ -187,50 +188,50 @@ Luồng chính: **Meeting + audio → kiểm tra/chuẩn hóa → transcription 
 
 **Hoàn thành khi:** có output attribution tự động trên audio kiểm thử, có thể sửa nhãn; báo riêng lỗi tự động và kết quả sau sửa. Chưa đủ chất lượng thì ghi giới hạn/blocker, không đổi nhãn “fallback thủ công” thành tính năng tự động hoàn thành.
 
-### P07 — Hoàn thiện trích xuất sáu module
+### P07 — Hoàn thiện trích xuất bốn module
 
-**Phụ thuộc:** P03; chạy lại với speaker sau P06. **Nhóm A:** schema/nội dung (01–03). **Nhóm B:** validation/bằng chứng (04–06).
+**Phụ thuộc:** P03; chạy lại với speaker sau P06. **Nhóm công việc A:** schema/nội dung (01–03). **Nhóm công việc B:** validation/bằng chứng (04–06). LLM-06.2 phụ thuộc bản sửa đổi kiến trúc và Contract v1 ở LLM-06.1. [Roadmap LLM-06](llm-06/llm-06-implementation-roadmap.md)
 
 | Task   | Vai trò | Phần việc / đầu ra                                                                            | Commit gợi ý                                              |
 | ------ | ------- | --------------------------------------------------------------------------------------------- | --------------------------------------------------------- |
-| P07-01 | BE      | Hoàn thiện schema/persistence sáu module theo tài liệu gốc; API đọc artifacts                 | `feat(minutes): complete six module schemas`              |
-| P07-02 | AI      | Hoàn thiện Summary/Action Items: context, topics, owner, deadline, priority và nguồn          | `feat(extraction): refine summary and action items`       |
-| P07-03 | AI      | Decision Log/Open Issues: phân biệt đã chốt với đề xuất, giữ rationale và phần chưa rõ        | `feat(extraction): add decisions and open issues`         |
-| P07-04 | AI      | Follow-up/Timeline: phân biệt theo dõi với task; giữ raw temporal expression và nguồn         | `feat(extraction): add followups and timeline events`     |
-| P07-05 | BE      | Validate JSON/schema và evidence trong cùng meeting; retry/repair hữu hạn, không tự bịa field | `feat(minutes): validate extracted artifacts and sources` |
-| P07-06 | AI      | Đối chiếu gold artifacts, trường hợp không có quyết định/owner/deadline và nội dung mâu thuẫn | `test(extraction): verify six module business outputs`    |
+| P07-01 | BE      | Hoàn thiện schema/persistence Backend cho bốn module và API đọc artifacts theo Contract v1 | `feat(minutes): complete four module schemas`              |
+| P07-02 | AI      | LLM-06.2 thực hiện Grouped 1+3. Group A trích Action Items. Group B trích subset được yêu cầu của Summary, Decision Log và Open Issues. | `feat(extraction): implement grouped extraction` |
+| P07-03 | AI      | LLM-06.2 chuẩn hóa nguồn, bỏ mục thiếu nội dung hoặc nguồn hợp lệ, loại bản trùng chính xác, gắn cảnh báo review và dựng draft theo Contract v1. | `feat(extraction): build draft from cleaned candidates` |
+| P07-04 | AI      | Deferred — Post-MVP: Follow-ups và Timeline, giữ raw temporal expression và nguồn | `feat(extraction): add followups and timeline events`     |
+| P07-05 | BE      | Backend validate response Contract v1, ràng buộc meeting/revision và evidence refs trước khi lưu, và thực hiện bounded job retry theo error/retryability policy của Contract v1. Backend không tự sửa artifact hoặc tạo dữ liệu thiếu căn cứ. | `feat(minutes): validate extracted artifacts and sources` |
+| P07-06 | AI      | LLM-06.3 đã hoàn tất báo cáo kỹ thuật và chất lượng V4 theo D06. [Báo cáo cuối](llm-06/report/llm-06.3.3.md). Tích hợp staging và phê duyệt kích hoạt còn chờ. | `test(extraction): verify four module business outputs` |
 
-**Hoàn thành khi — M2:** API có đủ sáu module; module không có thông tin trả danh sách rỗng hợp lệ. Item thiếu bằng chứng phải được đánh dấu cần review, không coi là kết quả đã xác minh.
+**Hoàn thành khi — M2.** API hỗ trợ đủ bốn module MVP theo Contract v1 đã sửa đổi. Slot không được yêu cầu giữ `null`, gồm hai slot Post-MVP. Preflight từ chối capability chưa hỗ trợ. List đã chạy thành công có thể trả `[]` sau cleanup. LLM trích xuất, Python hậu xử lý xác định và dựng bản nháp có nguồn, con người review và hoàn thiện biên bản. Cảnh báo review đi cùng mục còn hợp lệ. Chỉ từ chối request khi lỗi kỹ thuật ngăn dựng response hợp lệ, gồm lỗi group bắt buộc hoặc không dựng được Summary đã yêu cầu. Nghiệm thu LLM-06.3 và phê duyệt riêng là điều kiện kích hoạt bốn module. [Contract v1](llm/llm-service-contract.md)
 
-### P08 — Chuẩn hóa ngày và timeline
+### P08 — Chuẩn hóa deadline Action Items
 
-**Phụ thuộc:** P07. **Nhóm A:** quy tắc thời gian (01–03). **Nhóm B:** kiểm tra/tích hợp (04–06).
+**Phụ thuộc:** P07. **Nhóm A:** quy tắc thời gian (01–03). **Nhóm B:** kiểm tra/tích hợp (04–06). [Temporal Policy v2](llm/spec/temporal-resolution-v1.md) là nguồn quy tắc lịch; tích hợp LLM theo [roadmap LLM-05.3](llm-05/llm-05-implementation-roadmap.md#7-llm-053--complete-group-b--shared-temporal-integration).
 
 | Task   | Vai trò | Phần việc / đầu ra                                                                                     | Commit gợi ý                                               |
 | ------ | ------- | ------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------- |
 | P08-01 | AI      | Quy tắc anchor date/timezone, thứ trong tuần, tuần sau và cuối tháng; phân biệt ngày với khoảng ngày   | `feat(temporal): define relative date resolution rules`    |
-| P08-02 | AI      | Resolve ngày từ expression; lưu raw statement, ngày/khoảng ngày và needs_review khi mơ hồ              | `feat(temporal): resolve meeting relative dates`           |
-| P08-03 | BE      | Lưu kết quả temporal theo schema đã thống nhất cho timeline, action deadline và follow-up              | `feat(timeline): persist resolved event dates`             |
-| P08-04 | AI      | Test 05/10/2026 → thứ Sáu 09/10/2026, cuối tháng, năm nhuận, qua năm và câu không đủ ngày              | `test(temporal): cover calendar boundaries and ambiguity`  |
-| P08-05 | FE      | Timeline theo thứ tự ngày; tách rõ event chưa rõ ngày, không xếp thành ngày giả                        | `feat(timeline): display resolved meeting milestones`      |
-| P08-06 | BE      | Kiểm tra thay anchor date phải yêu cầu tính lại/kết quả cũ được đánh dấu; đồng bộ ngày giữa các module | `test(timeline): verify date consistency across artifacts` |
+| P08-02 | AI      | LLM-05.3: tích hợp/kiểm tra TemporalResolver v2 cho Action Items; adapter Follow-ups/Timeline deferred Post-MVP | `feat(temporal): resolve meeting relative dates`           |
+| P08-03 | BE      | Lưu kết quả temporal của Action Items theo schema đã thống nhất              | `feat(temporal): persist resolved action deadlines`             |
+| P08-04 | AI      | Giữ canonical temporal regression theo Temporal Policy v2; kiểm tra Action integration; phần Follow-up N09/X13 deferred Post-MVP, không tính là đã đạt | `test(temporal): cover calendar boundaries and ambiguity`  |
+| P08-05 | FE      | Deferred — Post-MVP: Project Timeline theo thứ tự ngày; không ảnh hưởng transcript/source timeline                        | `feat(timeline): display resolved meeting milestones`      |
+| P08-06 | BE      | Kiểm tra thay anchor date phải yêu cầu tính lại/kết quả cũ được đánh dấu; đảm bảo kết quả deadline Action Items nhất quán với anchor date/revision | `test(temporal): verify action deadline consistency` |
 
 **Hoàn thành khi:** ngày rõ ràng được tính đúng từ ngày họp; không dùng ngày chạy máy thay anchor date. Mốc mơ hồ giữ nguyên thông tin để người dùng xác nhận.
 
 ### P09 — Giao diện biên bản và truy nguồn
 
-**Phụ thuộc:** P04, P06, P07, P08; UI có thể dựng trước bằng fixture. **Nhóm A:** sáu block (01–03). **Nhóm B:** tra cứu nguồn (04–06).
+**Phụ thuộc:** P04, P06, P07, P08; UI có thể dựng trước bằng fixture. **Nhóm A:** bốn block (01–03). **Nhóm B:** tra cứu nguồn (04–06).
 
 | Task   | Vai trò | Phần việc / đầu ra                                                                     | Commit gợi ý                                           |
 | ------ | ------- | -------------------------------------------------------------------------------------- | ------------------------------------------------------ |
 | P09-01 | FE      | Meeting summary và Action Items: task, checkbox/trạng thái, owner, deadline            | `feat(minutes): render summary and action items`       |
-| P09-02 | FE      | Decision Log, Open Issues và Follow-up cards; rationale, source, empty states          | `feat(minutes): render decisions issues and followups` |
-| P09-03 | FE      | Gắn Timeline vào trang biên bản và thống nhất loading/error/needs_review cho sáu block | `feat(minutes): assemble complete meeting document`    |
+| P09-02 | FE      | Decision Log và Open Issues cards; rationale, source, empty states          | `feat(minutes): render decisions and issues` |
+| P09-03 | FE      | Tích hợp bốn block biên bản và thống nhất loading/error/needs_review; Project Timeline deferred Post-MVP | `feat(minutes): assemble complete meeting document`    |
 | P09-04 | FE      | Transcript inspector có speaker, tìm kiếm/highlight và click segment để nghe           | `feat(transcript): add searchable audio transcript`    |
 | P09-05 | FE      | Click evidence của artifact → seek audio gốc và highlight segment nguồn                | `feat(minutes): link artifacts to source audio`        |
 | P09-06 | BE      | Kiểm tra response nguồn, ID sai/khác meeting và nội dung frontend đọc đúng schema      | `test(minutes): verify document source navigation`     |
 
-**Hoàn thành khi — M3:** xem đủ sáu block trên dữ liệu thật; từ action/decision/issue/follow-up/event nghe lại đúng nguồn. Click-to-play trỏ vào timestamp của file nguồn.
+**Hoàn thành khi — M3:** xem đủ bốn block trên dữ liệu thật; từ action/decision/issue nghe lại đúng nguồn. Click-to-play trỏ vào timestamp của file nguồn.
 
 ### P10 — Export và review cơ bản
 
@@ -238,7 +239,7 @@ Luồng chính: **Meeting + audio → kiểm tra/chuẩn hóa → transcription 
 
 | Task   | Vai trò | Phần việc / đầu ra                                                                                              | Commit gợi ý                                          |
 | ------ | ------- | --------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------- |
-| P10-01 | BE      | Sinh Markdown đủ sáu module từ dữ liệu đang hiển thị; download JSON/HTML/PDF là task mở rộng khi nhóm chọn thêm | `feat(export): generate meeting document downloads`   |
+| P10-01 | BE      | Sinh Markdown đủ bốn module từ dữ liệu đang hiển thị; download JSON/HTML/PDF là task mở rộng khi nhóm chọn thêm | `feat(export): generate meeting document downloads`   |
 | P10-02 | FE      | Download Markdown và copy quick summary; lỗi download/clipboard rõ ràng                                         | `feat(export): add download and summary copy actions` |
 | P10-03 | BE      | Kiểm tra export tiếng Việt, ngày tháng, speaker/source, module rỗng và nội dung mới nhất                        | `test(export): verify meeting document content`       |
 | P10-04 | BE      | API sửa text/speaker và artifacts cơ bản; giữ bản gốc, đánh dấu kết quả phụ thuộc cũ khi sửa transcript         | `feat(review): save corrected meeting content`        |
@@ -253,11 +254,11 @@ Luồng chính: **Meeting + audio → kiểm tra/chuẩn hóa → transcription 
 
 | Task | Vai trò | Phần việc / đầu ra | Commit gợi ý |
 |---|---|---|---|
-| P11-01 | AI | Báo cáo WER/CER, lỗi speaker, kết quả trích xuất sáu module và temporal trên bộ kiểm thử đã chốt | `docs(ai): report meeting pipeline evaluation` |
+| P11-01 | AI | Báo cáo WER/CER, lỗi speaker, kết quả trích xuất bốn module và temporal trên bộ kiểm thử đã chốt | `docs(ai): report meeting pipeline evaluation` |
 | P11-02 | BE | Test file hỏng, ID sai, provider timeout/quota, JSON lỗi, retry và dọn file tạm | `test(api): cover processing failure scenarios` |
 | P11-03 | FE | E2E tự động dùng mock ổn định cho UI; ghi rõ phần mock trong kết quả | `test(e2e): cover meeting UI workflow` |
 | P11-04 | BE | Tài liệu/lệnh setup từ môi trường sạch, biến môi trường, database/worker; Compose nếu stack cần | `chore(dev): finalize reproducible local setup` |
-| P11-05 | AI | Chạy E2E provider thật: upload → ASR → speaker → sáu module → source playback → export; lưu bằng chứng | `docs(test): record live pipeline acceptance results` |
+| P11-05 | AI | Chạy E2E provider thật: upload → ASR → speaker → bốn module → source playback → export; lưu bằng chứng | `docs(test): record live pipeline acceptance results` |
 | P11-06 | FE | README, ảnh/video, demo script, giới hạn và release checklist; tổng hợp commit/PR liên quan | `docs: prepare meeting assistant handoff` |
 
 **Hoàn thành khi — M5:** người khác setup và chạy lại được; có bằng chứng provider thật và đủ tính năng bắt buộc. Test mock xanh không thay thế nghiệm thu thật. Chỉ tạo release sau review nhóm; roadmap không xác nhận dự án đã hoàn thành.
@@ -272,7 +273,7 @@ flowchart LR
     P02 --> P04["P04 Audio Playback"]
     P03 --> P05["P05 Long audio and jobs"]
     P05 --> P06["P06 Speakers"]
-    P03 --> P07["P07 Six modules"]
+    P03 --> P07["P07 Four modules"]
     P07 --> P08["P08 Dates"]
     P04 --> P09["P09 UI and sources"]
     P06 --> P09
@@ -288,10 +289,6 @@ flowchart LR
 - Khi deadline ngắn, ưu tiên hoàn thành yêu cầu gốc; dời review/audit mở rộng và hiệu ứng UI trước. Bản chỉ có upload, summary/actions hoặc gán speaker hoàn toàn thủ công là **demo từng phần**, chưa phải MVP đầy đủ. Không mặc định có bản 8 tuần đạt tất cả yêu cầu.
 
 ## 6. Issue → Branch → Commit → PR
-
-**Quy ước riêng của Sơn (đã chốt):** chỉ làm và commit/push trên `son_branch`;
-không tự tạo PR. Chỉ khi Sơn yêu cầu mới mở PR vào `main`, giữ nhánh sau merge; không tạo nhánh feature/docs
-mới. Workflow bên dưới là quy trình chung của nhóm, không áp dụng cho nhánh Sơn.
 
 Workflow thông thường theo `CONTRIBUTING.md`: tạo branch từ `develop`, PR về `develop`, áp dụng Code Review Rules và Squash and Merge. Release dùng PR `develop → main` theo đồng thuận của nhóm. Không push trực tiếp lên `main`/`develop`.
 
@@ -337,7 +334,7 @@ Squash merge có thể gộp nhiều commit thành một commit trên `develop`;
 | Audio playback | Audio đã upload phát được, transcript seek đúng timestamp và có lỗi trạng thái rõ | P04 |
 | Audio/job | Dung lượng MP3, source offset, retry/restart, không lưu trùng | P05 |
 | Speaker | 2–3 người, overlap, ID speaker trong file, unknown; tách kết quả tự động và sửa tay | P06 |
-| Extraction | Đủ sáu schema; decision khác proposal; follow-up khác open issue; owner/deadline không bị bịa | P07 |
+| Extraction | Đủ bốn module MVP theo Contract v1 sáu slots; decision khác proposal; issue còn tồn đọng; owner/deadline không bị bịa | P07 |
 | Temporal | Ngày đúng từ anchor, qua tháng/năm; câu mơ hồ không bị ép thành ngày | P08 |
 | Nguồn | Item tham chiếu đúng segment cùng meeting và seek đúng audio gốc | P09 |
 | Export/review | Đủ module, đúng tiếng Việt/ngày và dữ liệu mới nhất; sửa được lưu nếu có review | P10 |
@@ -350,8 +347,8 @@ Squash merge có thể gộp nhiều commit thành một commit trên `develop`;
 | Milestone | Kết quả kiểm chứng                                           | Phase |
 | --------- | ------------------------------------------------------------ | ----- |
 | M1        | Audio ngắn → transcript + summary/actions bằng provider thật | P03   |
-| M2        | Đủ sáu module trên API, có validation và nguồn               | P07   |
-| M3        | Biên bản đủ sáu block, speaker, ngày và click-to-play        | P09   |
+| M2        | API trả bản nháp bốn module theo Contract v1, có validation, nguồn và review flags. Kích hoạt sau LLM-06.3 và phê duyệt riêng. | P07 |
+| M3        | Biên bản đủ bốn block, speaker, ngày và click-to-play        | P09   |
 | M4        | Export đủ phạm vi; review cơ bản nếu nhóm nhận triển khai    | P10   |
 | M5        | Setup lại được, kiểm thử tổng thể và demo có bằng chứng      | P11   |
 

@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from pydantic import ValidationError
 
@@ -16,6 +16,9 @@ from evaluation.validation import (
     validate_audio_transcript,
     validate_gold,
 )
+
+if TYPE_CHECKING:
+    from evaluation.llm05_loader import LLM05DatasetLoadResult
 
 PACKAGE_DIR = Path(__file__).resolve().parent
 DATASET_DIR = PACKAGE_DIR / "datasets" / "llm-03.7-evaluation"
@@ -229,4 +232,62 @@ def load_dataset(
                     f"Expected {expected_count} successfully loaded {split} cases, got {loaded_count}.",
                 ))
     return DatasetLoadResult(dataset_root, manifest, tuple(loaded), tuple(issues))
+
+
+def load_versioned_dataset(
+    root: str | Path = DATASET_DIR, *, check_expected_counts: bool = True
+) -> DatasetLoadResult | LLM05DatasetLoadResult:
+    """Dispatch historical and LLM-05 datasets by their declared identity.
+
+    ``load_dataset`` intentionally remains the historical-compatible entrypoint
+    used by the existing runner and regression tests.
+    """
+    from evaluation.llm05_loader import DuplicateJsonKey, load_llm05_dataset
+
+    dataset_root = Path(root).resolve()
+    manifest_path = dataset_root / "dataset-manifest.json"
+
+    def unique_object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+        result: dict[str, Any] = {}
+        for key, value in pairs:
+            if key in result:
+                raise DuplicateJsonKey(f"Duplicate JSON object key {key!r}.")
+            result[key] = value
+        return result
+
+    def reject_constant(value: str) -> None:
+        raise ValueError(f"Invalid JSON constant {value}.")
+
+    try:
+        manifest = json.loads(
+            manifest_path.read_text(encoding="utf-8"),
+            object_pairs_hook=unique_object,
+            parse_constant=reject_constant,
+        )
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError, DuplicateJsonKey, ValueError) as error:
+        return DatasetLoadResult(
+            dataset_root,
+            {},
+            (),
+            (ValidationIssue("dataset", "manifest_invalid", f"Could not read dataset manifest: {error}", "dataset-manifest.json"),),
+        )
+
+    if not isinstance(manifest, dict):
+        return DatasetLoadResult(
+            dataset_root,
+            {},
+            (),
+            (ValidationIssue("dataset", "manifest_invalid", "Dataset manifest must contain a JSON object.", "dataset-manifest.json"),),
+        )
+
+    if manifest.get("schema_version") == "llm05-dataset-manifest-v1":
+        return load_llm05_dataset(dataset_root)
+    if "schema_version" not in manifest and manifest.get("dataset_id") == "se2026-t15-llm03.7-synthetic-v1":
+        return load_dataset(dataset_root, check_expected_counts=check_expected_counts)
+    return DatasetLoadResult(
+        dataset_root,
+        manifest,
+        (),
+        (ValidationIssue("dataset", "unsupported_dataset_version", f"Unsupported evaluation dataset identity/version: {manifest.get('dataset_id')!r}/{manifest.get('schema_version')!r}.", "schema_version"),),
+    )
 

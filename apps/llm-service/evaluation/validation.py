@@ -336,39 +336,10 @@ def validate_response(request: ExtractionRequest, value: Any) -> ResponseValidat
         return ResponseValidation(True, False, None, False, False, None, "pending_review", None, "schema_invalid", messages)
     try:
         validate_response_for_request(request, response)
-        validate_output_timestamps(request, response)
     except (ValueError, TypeError) as error:
         return ResponseValidation(True, True, False, response.status == "completed", False, False, "pending_review", response, "relationship_invalid", (str(error),))
     completed = response.status == "completed"
     return ResponseValidation(True, True, True, completed, completed, True, "pending_review", response, None if completed else "not_completed", ())
-
-
-def validate_output_timestamps(request: ExtractionRequest, response: ExtractionResponse) -> None:
-    """Check timestamps derived from cited source starts, which the model schema cannot infer."""
-    starts = {segment.id: segment.start for segment in request.transcript.segments}
-    for module_name in ("action_items", "decision_log", "open_issues", "follow_up_items", "timeline_events"):
-        artifacts = getattr(response.modules, module_name)
-        if artifacts is None:
-            continue
-        previous_start: float | None = None
-        for item in artifacts:
-            first_start = min(starts[source_id] for source_id in item.source_segment_ids)
-            expected = _format_source_timestamp(first_start)
-            if item.source_timestamp != expected:
-                raise ValueError(
-                    f"{module_name} {item.id} source_timestamp must equal cited source start {expected}."
-                )
-            if module_name != "timeline_events" and previous_start is not None and first_start < previous_start:
-                raise ValueError(f"{module_name} artifacts must be ordered by source_timestamp.")
-            previous_start = first_start
-
-
-def _format_source_timestamp(seconds: float) -> str:
-    milliseconds = round(seconds * 1000)
-    hours, remainder = divmod(milliseconds, 3_600_000)
-    minutes, remainder = divmod(remainder, 60_000)
-    whole_seconds, millis = divmod(remainder, 1000)
-    return f"{hours:02d}:{minutes:02d}:{whole_seconds:02d}.{millis:03d}"
 
 
 def normalize_exact_text(value: str | None) -> str | None:

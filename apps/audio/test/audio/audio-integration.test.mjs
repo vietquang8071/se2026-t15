@@ -67,6 +67,22 @@ test("accepts missing/generic MIME, a WAV alias and uppercase extensions after c
   }
 });
 
+test("accepts video/webm alias for audio-only WebM and still rejects video WebM", async () => {
+  for (const mime of ["video/webm", "video/webm; codecs=opus"]) {
+    const metadata = await inspect(fixtures.webm, "recording.webm", mime);
+    assert.equal(metadata.format, "webm");
+    assert.equal(metadata.mime_type, "audio/webm");
+  }
+  for (const [filePath, name] of [
+    [fixtures.video, "video.webm"],
+    [fixtures.noAudio, "no-audio.webm"],
+  ]) {
+    await assert.rejects(inspect(filePath, name, "video/webm"), {
+      code: "INVALID_AUDIO",
+    });
+  }
+});
+
 test("rejects a renamed WAV and a renamed Matroska/Opus container", async () => {
   await assert.rejects(inspect(fixtures.wav, "fake.mp3"), {
     code: "UNSUPPORTED_AUDIO_FORMAT",

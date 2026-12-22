@@ -1,51 +1,36 @@
-"""Parse provider output into the internal Candidate Schema v1 models."""
+"""Strict JSON decoding shared by the draft candidate parser."""
 
-from pydantic import ValidationError
-
-from app.schemas.candidates import (
-    SummaryActionsCandidate,
-    validate_candidate_for_request,
-)
-from app.schemas.request import ExtractionRequest
+import json
 
 
-class CandidateParseError(Exception):
-    """Base class for sanitized candidate parsing failures."""
+class CandidateParseError(ValueError):
+    """Sanitized malformed candidate output."""
 
 
-class CandidateFormatError(CandidateParseError):
-    """Raised when output is not valid JSON matching Candidate Schema v1."""
+class _DuplicateKey(ValueError):
+    pass
 
 
-class CandidateRequestMismatchError(CandidateParseError):
-    """Raised when candidate module values conflict with the extraction request."""
+def _unique_object(pairs: list[tuple[str, object]]) -> dict[str, object]:
+    result: dict[str, object] = {}
+    for key, value in pairs:
+        if key in result:
+            raise _DuplicateKey("Duplicate JSON key.")
+        result[key] = value
+    return result
 
 
-def parse_candidate(
-    content: str,
-    request: ExtractionRequest,
-) -> SummaryActionsCandidate:
-    """Parse strict JSON and enforce request-aware module selection.
+def _reject_constant(value: str) -> None:
+    raise ValueError("Invalid JSON constant.")
 
-    This validates structure only. It does not verify that source IDs exist or
-    support claims, nor does it infer or validate semantic owner/deadline data.
-    """
 
-    if not content.strip():
-        raise CandidateFormatError("Candidate output must be non-empty JSON.")
-
+def parse_candidate_object(content):
     try:
-        candidate = SummaryActionsCandidate.model_validate_json(content)
-    except ValidationError:
-        raise CandidateFormatError(
-            "Candidate output does not match Candidate Schema v1."
-        ) from None
-
-    try:
-        validate_candidate_for_request(candidate, request)
-    except ValueError:
-        raise CandidateRequestMismatchError(
-            "Candidate modules do not match the extraction request."
-        ) from None
-
-    return candidate
+        data = json.loads(content, object_pairs_hook=_unique_object, parse_constant=_reject_constant)
+    except _DuplicateKey:
+        raise CandidateParseError("Candidate output does not match the selected schema.") from None
+    except (ValueError, TypeError, RecursionError):
+        raise CandidateParseError("Candidate output does not match the selected schema.") from None
+    if not isinstance(data, dict):
+        raise CandidateParseError("Candidate output does not match the selected schema.")
+    return data

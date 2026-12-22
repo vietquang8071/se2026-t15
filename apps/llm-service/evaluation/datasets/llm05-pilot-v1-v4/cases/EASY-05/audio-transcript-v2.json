@@ -1,0 +1,119 @@
+{
+  "schema_version": 2,
+  "audio_id": "eeee33c5-9ef2-5e55-8cd6-ff5c6ea24f54",
+  "language": "vi",
+  "timeline": "source",
+  "source_audio_start_sec": 0.0,
+  "duration_sec": 300.0,
+  "text": "Mình muốn thống nhất thời gian cho các công việc kiểm thử hồi quy. Các mốc trong buổi này đều tính theo ngày họp, trừ khi người nói nêu ngày đầy đủ. Nhóm chỉ bàn môi trường staging, không bàn lịch phát hành production.\nTôi nhận chạy bộ test API từ 2026-11-30 đến 2026-12-06. Phòng thử nghiệm có thể sử dụng trong khoảng đó, chưa chọn riêng một ngày.\nTôi nhận kiểm tra luồng đăng nhập trong vòng 3 ngày. Mốc bắt đầu là hôm nay, ngày họp này. Việc này được cam kết, không chỉ là đề xuất. Các lỗi tìm thấy sẽ được ghi vào báo cáo riêng.\nCảm ơn hai bạn. Lúc chuẩn bị tôi đã ghi nháp mốc 2026-11-26 cho phần báo cáo, nhưng bản nháp đó không phải deadline được xác nhận. Chúng ta cần nghe người nhận việc nói rõ mốc cuối.\nTôi cũng nhận tổng hợp báo cáo kết quả test, hạn 2026-12-02. Mốc này thay thế bản nháp 2026-11-26 vừa nhắc. Báo cáo sẽ dùng kết quả của bộ test API và các phần kiểm thử khác.\nTôi xác nhận rằng đã hoàn tất việc cài bộ công cụ test từ hôm trước. Bây giờ công cụ đã sẵn sàng. Buổi này tôi chỉ nhận kiểm tra đăng nhập, còn báo cáo tổng hợp là việc Phúc đã nhận.\nCả nhóm thống nhất chỉ chạy hồi quy trên staging trong đợt này để không ảnh hưởng production. Đây là quyết định chính thức. Phương án chạy trực tiếp trên production không được chọn vì có thể ảnh hưởng người dùng.\nTôi nêu một vấn đề mở: hiện chưa biết tài khoản kiểm thử có đủ quyền cho luồng đăng nhập quản trị không. Tôi chưa xác nhận được quyền và chưa có câu trả lời từ quản trị hệ thống.\nTôi xác nhận lịch phòng thử nghiệm từ 2026-11-30 đến 2026-12-06. Tôi chưa chọn thứ Hai hay thứ Sáu trong khoảng đó.\nPhòng thử nghiệm vẫn sử dụng bộ công cụ đã cài từ hôm trước. Vấn đề quyền tài khoản quản trị vẫn chưa được giải quyết.\nĐúng rồi. Tôi nhắc lại trong vòng 3 ngày là một khoảng thời gian, không phải mốc ngày cuối duy nhất. Nhóm chưa chốt một ngày cụ thể trong khoảng. Tôi sẽ bố trí theo lịch đó.\nVậy buổi họp kết thúc. Quyết định staging giữ nguyên, các mốc thời gian đã được xác nhận, và không có thay đổi nào về phạm vi production. Cảm ơn mọi người.",
+  "speakers": [
+    {
+      "id": "speaker_1",
+      "name": "speaker_1"
+    },
+    {
+      "id": "speaker_2",
+      "name": "speaker_2"
+    },
+    {
+      "id": "speaker_3",
+      "name": "speaker_3"
+    },
+    {
+      "id": "unknown",
+      "name": "unknown"
+    }
+  ],
+  "warnings": [
+    "Fully synthetic written transcript; no audio recording or ASR was used. Segment timestamps are simulated."
+  ],
+  "models": {
+    "transcription_and_diarization": "synthetic-handwritten-no-asr"
+  },
+  "segments": [
+    {
+      "id": "SEG-0001",
+      "start": 1.0,
+      "end": 34.5765,
+      "speaker": "speaker_1",
+      "text": "Mình muốn thống nhất thời gian cho các công việc kiểm thử hồi quy. Các mốc trong buổi này đều tính theo ngày họp, trừ khi người nói nêu ngày đầy đủ. Nhóm chỉ bàn môi trường staging, không bàn lịch phát hành production."
+    },
+    {
+      "id": "SEG-0002",
+      "start": 36.3736,
+      "end": 50.5959,
+      "speaker": "speaker_2",
+      "text": "Tôi nhận chạy bộ test API từ 2026-11-30 đến 2026-12-06. Phòng thử nghiệm có thể sử dụng trong khoảng đó, chưa chọn riêng một ngày."
+    },
+    {
+      "id": "SEG-0003",
+      "start": 51.2836,
+      "end": 80.4687,
+      "speaker": "speaker_3",
+      "text": "Tôi nhận kiểm tra luồng đăng nhập trong vòng 3 ngày. Mốc bắt đầu là hôm nay, ngày họp này. Việc này được cam kết, không chỉ là đề xuất. Các lỗi tìm thấy sẽ được ghi vào báo cáo riêng."
+    },
+    {
+      "id": "SEG-0004",
+      "start": 80.9475,
+      "end": 100.5264,
+      "speaker": "speaker_1",
+      "text": "Cảm ơn hai bạn. Lúc chuẩn bị tôi đã ghi nháp mốc 2026-11-26 cho phần báo cáo, nhưng bản nháp đó không phải deadline được xác nhận. Chúng ta cần nghe người nhận việc nói rõ mốc cuối."
+    },
+    {
+      "id": "SEG-0005",
+      "start": 101.3978,
+      "end": 128.5617,
+      "speaker": "speaker_2",
+      "text": "Tôi cũng nhận tổng hợp báo cáo kết quả test, hạn 2026-12-02. Mốc này thay thế bản nháp 2026-11-26 vừa nhắc. Báo cáo sẽ dùng kết quả của bộ test API và các phần kiểm thử khác."
+    },
+    {
+      "id": "SEG-0006",
+      "start": 129.5253,
+      "end": 159.442,
+      "speaker": "speaker_3",
+      "text": "Tôi xác nhận rằng đã hoàn tất việc cài bộ công cụ test từ hôm trước. Bây giờ công cụ đã sẵn sàng. Buổi này tôi chỉ nhận kiểm tra đăng nhập, còn báo cáo tổng hợp là việc Phúc đã nhận."
+    },
+    {
+      "id": "SEG-0007",
+      "start": 160.1029,
+      "end": 181.7048,
+      "speaker": "speaker_1",
+      "text": "Cả nhóm thống nhất chỉ chạy hồi quy trên staging trong đợt này để không ảnh hưởng production. Đây là quyết định chính thức. Phương án chạy trực tiếp trên production không được chọn vì có thể ảnh hưởng người dùng."
+    },
+    {
+      "id": "SEG-0008",
+      "start": 182.3882,
+      "end": 213.3906,
+      "speaker": "unknown",
+      "text": "Tôi nêu một vấn đề mở: hiện chưa biết tài khoản kiểm thử có đủ quyền cho luồng đăng nhập quản trị không. Tôi chưa xác nhận được quyền và chưa có câu trả lời từ quản trị hệ thống."
+    },
+    {
+      "id": "SEG-0009",
+      "start": 215.2017,
+      "end": 230.5481,
+      "speaker": "speaker_2",
+      "text": "Tôi xác nhận lịch phòng thử nghiệm từ 2026-11-30 đến 2026-12-06. Tôi chưa chọn thứ Hai hay thứ Sáu trong khoảng đó."
+    },
+    {
+      "id": "SEG-0010",
+      "start": 231.2627,
+      "end": 254.422,
+      "speaker": "speaker_1",
+      "text": "Phòng thử nghiệm vẫn sử dụng bộ công cụ đã cài từ hôm trước. Vấn đề quyền tài khoản quản trị vẫn chưa được giải quyết."
+    },
+    {
+      "id": "SEG-0011",
+      "start": 254.7837,
+      "end": 277.1086,
+      "speaker": "speaker_3",
+      "text": "Đúng rồi. Tôi nhắc lại trong vòng 3 ngày là một khoảng thời gian, không phải mốc ngày cuối duy nhất. Nhóm chưa chốt một ngày cụ thể trong khoảng. Tôi sẽ bố trí theo lịch đó."
+    },
+    {
+      "id": "SEG-0012",
+      "start": 278.0183,
+      "end": 297.894,
+      "speaker": "speaker_1",
+      "text": "Vậy buổi họp kết thúc. Quyết định staging giữ nguyên, các mốc thời gian đã được xác nhận, và không có thay đổi nào về phạm vi production. Cảm ơn mọi người."
+    }
+  ]
+}

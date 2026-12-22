@@ -1,0 +1,171 @@
+{
+  "timestamp_utc": "2026-12-19T12:14:50.538351+00:00",
+  "provider": "assemblyai",
+  "case": {
+    "id": "long-06",
+    "group": "long",
+    "video_id": "rss-long-06",
+    "url": "https://podcasters.spotify.com/pod/show/vietcetera03/episodes/Lm-sao--a-A-I-vo-workflow-v-to-ra-gi-tr-thc-s---Nguyn-Minh-c---Tng-Gim-c-HP-Vit-Nam--EP-120-e3nv133",
+    "title": "Làm sao để đưa A.I vào workflow và tạo ra giá trị thực sự? | Nguyễn Minh Đức - Tổng Giám đốc HP Việt Nam | EP 120",
+    "channel": "Vietnam Innovators (Tiếng Việt)",
+    "category": "podcast-interview",
+    "expected_speakers": "2+ (expected)",
+    "target_format": "m4a"
+  },
+  "media": {
+    "file_path": "/home/sonnh/Documents/btvn/SE_final/se2026-t15/artifacts/private/youtube-benchmark-20261219/media/long-06/source.m4a",
+    "file_name": "source.m4a",
+    "bytes": 27897747,
+    "format_name": "mov,mp4,m4a,3gp,3g2,mj2",
+    "duration_sec": 1724.917,
+    "bit_rate": 129387,
+    "audio_stream_count": 1,
+    "codec_name": "aac",
+    "sample_rate": 44100,
+    "channels": 2
+  },
+  "subtitle_type": null,
+  "status": "completed",
+  "error": null,
+  "timing": {
+    "upload_sec": 1.749,
+    "process_sec": 49.609,
+    "stage_timeline": [
+      {
+        "stage": "preparing",
+        "progress": 5,
+        "elapsed_sec": 1.5
+      },
+      {
+        "stage": "transcribing_diarizing",
+        "progress": 30,
+        "elapsed_sec": 3.01
+      },
+      {
+        "stage": "completed",
+        "progress": 100,
+        "elapsed_sec": 49.61
+      }
+    ],
+    "realtime_factor": 34.77,
+    "export_sec": 0.104,
+    "export_per_format_sec": {
+      "json": 0.006,
+      "txt": 0.008,
+      "srt": 0.004,
+      "md": 0.004,
+      "xlsx": 0.016,
+      "pdf": 0.065
+    },
+    "total_e2e_sec": 51.493
+  },
+  "job": {
+    "job_id": "0dbe926e-ddcc-4fef-a91b-1456c70b46e9",
+    "status": "completed",
+    "stage": "completed",
+    "attempts": 1,
+    "provider_calls": 1,
+    "error": null
+  },
+  "server_rss_mib": {
+    "before": 213.02,
+    "peak": 228.97,
+    "after": 228.97
+  },
+  "audio_id": "48932459-f062-4ebb-8e03-6993aa7fdef3",
+  "integrity": {
+    "schema_version": 2,
+    "models": {
+      "transcription_and_diarization": "assemblyai-stt-3-7"
+    },
+    "duration_sec": 1724.917,
+    "word_count": 6589,
+    "speech_rate_wpm": 229.2,
+    "segment_count": 150,
+    "speaker_count_detected": 3,
+    "speaker_labels_all": [
+      "speaker_1",
+      "speaker_2",
+      "speaker_3"
+    ],
+    "unknown_segments": 0,
+    "unknown_duration_sec": 0.0,
+    "unknown_duration_pct": 0.0,
+    "speaker_shares": {
+      "speaker_2": {
+        "segments": 108,
+        "seconds": 1258.11,
+        "pct_of_duration": 72.94
+      },
+      "speaker_1": {
+        "segments": 31,
+        "seconds": 299.1,
+        "pct_of_duration": 17.34
+      },
+      "speaker_3": {
+        "segments": 11,
+        "seconds": 83.94,
+        "pct_of_duration": 4.87
+      }
+    },
+    "speech_coverage_pct": 95.14,
+    "max_gap_sec": 10.76,
+    "seg_min_sec": 0.22,
+    "seg_avg_sec": 10.941,
+    "seg_median_sec": 11.14,
+    "seg_p95_sec": 19.08,
+    "seg_max_sec": 20.27,
+    "seg_over_20s": 1,
+    "seg_over_25s": 0,
+    "out_of_bounds_timestamps": 0,
+    "inverted_segments": 0,
+    "unsorted_segments": 0,
+    "empty_text_segments": 0,
+    "whitespace_trim_issues": 0,
+    "non_nfc_segments": 0,
+    "float_noise_hits": 1,
+    "punctuation_per_100_words": 2.08,
+    "repetition_anomalies": []
+  },
+  "exports": {
+    "json": {
+      "ok": true,
+      "bytes": 94175
+    },
+    "txt": {
+      "ok": true,
+      "bytes": 41044,
+      "chars": 32526
+    },
+    "srt": {
+      "ok": true,
+      "bytes": 43936,
+      "cues": 150,
+      "expected_cues": 150
+    },
+    "md": {
+      "ok": true,
+      "bytes": 45116,
+      "chars": 35960
+    },
+    "xlsx": {
+      "ok": true,
+      "bytes": 23034,
+      "sheets": [
+        "Transcript",
+        "Metadata"
+      ],
+      "transcript_rows": 151,
+      "expected_rows": 151
+    },
+    "pdf": {
+      "ok": true,
+      "bytes": 48547,
+      "pages": 11,
+      "sample_chars": 5964
+    }
+  },
+  "subtitle_eval": {
+    "error": "reference_not_available"
+  }
+}

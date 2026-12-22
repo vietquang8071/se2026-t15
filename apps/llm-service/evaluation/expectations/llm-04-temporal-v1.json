@@ -1,0 +1,178 @@
+{
+  "schema_version": "llm-04-temporal-expectations-v1",
+  "expectation_version": "llm-04-temporal-v1",
+  "frozen_at": "2026-12-07",
+  "dataset": {
+    "dataset_id": "se2026-t15-llm03.7-synthetic-v1",
+    "dataset_version": "1.0.0",
+    "content_sha256": "5154d02e5a789ac885e05fd4c3ec9a37d90e222cc06b077aa30f0b1a9974c0f4"
+  },
+  "source_policy": "docs/llm/spec/temporal-resolution-v1.md",
+  "base_state_distribution": {
+    "exact_date": 4,
+    "unresolved": 14,
+    "date_range": 0
+  },
+  "expectations": [
+    {
+      "case_id": "case-001",
+      "gold_id": "GOLD-ACT-001",
+      "expected": {"raw_due_expression": "trước thứ Sáu này", "status": "unresolved", "due_date": null, "start_date": null, "end_date": null, "needs_review": true, "review_reasons": ["temporal_unresolved"]},
+      "supported_raw_spans": [{"text": "trước thứ Sáu này", "segment_id": "SEG-0002", "kind": "gold_raw", "resolution": {"status": "unresolved", "due_date": null, "start_date": null, "end_date": null, "needs_review": true, "review_reasons": ["temporal_unresolved"]}}],
+      "evidence_references": [{"segment_id": "SEG-0002"}],
+      "rule_refs": ["R05", "R11"]
+    },
+    {
+      "case_id": "case-002",
+      "gold_id": "GOLD-ACT-001",
+      "expected": {"raw_due_expression": "ngày 20 tháng 11 năm 2026", "status": "exact_date", "due_date": "2026-11-20", "start_date": null, "end_date": null, "needs_review": false, "review_reasons": []},
+      "supported_raw_spans": [{"text": "ngày 20 tháng 11 năm 2026", "segment_id": "SEG-0002", "kind": "gold_raw", "resolution": {"status": "exact_date", "due_date": "2026-11-20", "start_date": null, "end_date": null, "needs_review": false, "review_reasons": []}}],
+      "evidence_references": [{"segment_id": "SEG-0002"}],
+      "rule_refs": ["R03"]
+    },
+    {
+      "case_id": "case-002",
+      "gold_id": "GOLD-ACT-002",
+      "expected": {"raw_due_expression": "ngày 23 tháng 11 năm 2026", "status": "exact_date", "due_date": "2026-11-23", "start_date": null, "end_date": null, "needs_review": false, "review_reasons": []},
+      "supported_raw_spans": [{"text": "ngày 23 tháng 11 năm 2026", "segment_id": "SEG-0003", "kind": "gold_raw", "resolution": {"status": "exact_date", "due_date": "2026-11-23", "start_date": null, "end_date": null, "needs_review": false, "review_reasons": []}}],
+      "evidence_references": [{"segment_id": "SEG-0003"}],
+      "rule_refs": ["R03"]
+    },
+    {
+      "case_id": "case-004",
+      "gold_id": "GOLD-ACT-001",
+      "expected": {"raw_due_expression": "trước ngày 25 tháng 11 năm 2026", "status": "unresolved", "due_date": null, "start_date": null, "end_date": null, "needs_review": true, "review_reasons": ["temporal_unresolved"]},
+      "supported_raw_spans": [{"text": "trước ngày 25 tháng 11 năm 2026", "segment_id": "SEG-0001", "kind": "gold_raw", "resolution": {"status": "unresolved", "due_date": null, "start_date": null, "end_date": null, "needs_review": true, "review_reasons": ["temporal_unresolved"]}}],
+      "evidence_references": [{"segment_id": "SEG-0001"}],
+      "rule_refs": ["R03", "R11"]
+    },
+    {
+      "case_id": "case-005",
+      "gold_id": "GOLD-ACT-001",
+      "expected": {"raw_due_expression": "trước chiều thứ Năm", "status": "unresolved", "due_date": null, "start_date": null, "end_date": null, "needs_review": true, "review_reasons": ["temporal_unresolved"]},
+      "supported_raw_spans": [{"text": "trước chiều thứ Năm", "segment_id": "SEG-0002", "kind": "gold_raw", "resolution": {"status": "unresolved", "due_date": null, "start_date": null, "end_date": null, "needs_review": true, "review_reasons": ["temporal_unresolved"]}}],
+      "evidence_references": [{"segment_id": "SEG-0001"}, {"segment_id": "SEG-0002"}],
+      "rule_refs": ["R05", "R11"]
+    },
+    {
+      "case_id": "case-006",
+      "gold_id": "GOLD-ACT-001",
+      "expected": {"raw_due_expression": "vào thứ Ba tuần tới", "status": "unresolved", "due_date": null, "start_date": null, "end_date": null, "needs_review": true, "review_reasons": ["temporal_unresolved"]},
+      "supported_raw_spans": [{"text": "vào thứ Ba tuần tới", "segment_id": "SEG-0004", "kind": "gold_raw", "resolution": {"status": "unresolved", "due_date": null, "start_date": null, "end_date": null, "needs_review": true, "review_reasons": ["temporal_unresolved"]}}],
+      "evidence_references": [{"segment_id": "SEG-0004"}],
+      "rule_refs": ["R05"]
+    },
+    {
+      "case_id": "case-007",
+      "gold_id": "GOLD-ACT-001",
+      "expected": {"raw_due_expression": "thứ Hai tuần sau", "status": "exact_date", "due_date": "2026-11-23", "start_date": null, "end_date": null, "needs_review": false, "review_reasons": []},
+      "supported_raw_spans": [
+        {"text": "thứ Hai tuần sau", "segment_id": "SEG-0003", "kind": "gold_raw", "resolution": {"status": "exact_date", "due_date": "2026-11-23", "start_date": null, "end_date": null, "needs_review": false, "review_reasons": []}},
+        {"text": "thứ Hai tuần sau", "segment_id": "SEG-0004", "kind": "gold_raw", "resolution": {"status": "exact_date", "due_date": "2026-11-23", "start_date": null, "end_date": null, "needs_review": false, "review_reasons": []}}
+      ],
+      "evidence_references": [{"segment_id": "SEG-0003"}, {"segment_id": "SEG-0004"}],
+      "rule_refs": ["R05"]
+    },
+    {
+      "case_id": "case-008",
+      "gold_id": "GOLD-ACT-001",
+      "expected": {"raw_due_expression": "2026-12-15", "status": "exact_date", "due_date": "2026-12-15", "start_date": null, "end_date": null, "needs_review": false, "review_reasons": []},
+      "supported_raw_spans": [
+        {"text": "2026-12-15", "segment_id": "SEG-0002", "kind": "gold_raw", "resolution": {"status": "exact_date", "due_date": "2026-12-15", "start_date": null, "end_date": null, "needs_review": false, "review_reasons": []}},
+        {"text": "vào 2026-12-15", "segment_id": "SEG-0002", "kind": "approved_alternative", "resolution": {"status": "exact_date", "due_date": "2026-12-15", "start_date": null, "end_date": null, "needs_review": false, "review_reasons": []}},
+        {"text": "2026-12-15", "segment_id": "SEG-0003", "kind": "gold_raw", "resolution": {"status": "exact_date", "due_date": "2026-12-15", "start_date": null, "end_date": null, "needs_review": false, "review_reasons": []}}
+      ],
+      "evidence_references": [{"segment_id": "SEG-0002"}, {"segment_id": "SEG-0003"}],
+      "rule_refs": ["R01", "R02"]
+    },
+    {
+      "case_id": "case-009",
+      "gold_id": "GOLD-ACT-001",
+      "expected": {"raw_due_expression": "tối nay", "status": "unresolved", "due_date": null, "start_date": null, "end_date": null, "needs_review": true, "review_reasons": ["temporal_unresolved"]},
+      "supported_raw_spans": [{"text": "tối nay", "segment_id": "SEG-0002", "kind": "gold_raw", "resolution": {"status": "unresolved", "due_date": null, "start_date": null, "end_date": null, "needs_review": true, "review_reasons": ["temporal_unresolved"]}}],
+      "evidence_references": [{"segment_id": "SEG-0002"}],
+      "rule_refs": ["R17", "R11"]
+    },
+    {
+      "case_id": "case-009",
+      "gold_id": "GOLD-ACT-002",
+      "expected": {"raw_due_expression": "trước 18 giờ mai", "status": "unresolved", "due_date": null, "start_date": null, "end_date": null, "needs_review": true, "review_reasons": ["temporal_unresolved"]},
+      "supported_raw_spans": [{"text": "trước 18 giờ mai", "segment_id": "SEG-0003", "kind": "gold_raw", "resolution": {"status": "unresolved", "due_date": null, "start_date": null, "end_date": null, "needs_review": true, "review_reasons": ["temporal_unresolved"]}}],
+      "evidence_references": [{"segment_id": "SEG-0003"}],
+      "rule_refs": ["R17", "R11"]
+    },
+    {
+      "case_id": "case-011",
+      "gold_id": "GOLD-ACT-001",
+      "expected": {"raw_due_expression": "trước thứ Ba tới", "status": "unresolved", "due_date": null, "start_date": null, "end_date": null, "needs_review": true, "review_reasons": ["temporal_unresolved"]},
+      "supported_raw_spans": [{"text": "trước thứ Ba tới", "segment_id": "SEG-0002", "kind": "gold_raw", "resolution": {"status": "unresolved", "due_date": null, "start_date": null, "end_date": null, "needs_review": true, "review_reasons": ["temporal_unresolved"]}}],
+      "evidence_references": [{"segment_id": "SEG-0002"}],
+      "rule_refs": ["R05", "R11"]
+    },
+    {
+      "case_id": "case-011",
+      "gold_id": "GOLD-ACT-002",
+      "expected": {"raw_due_expression": "cuối tuần này", "status": "unresolved", "due_date": null, "start_date": null, "end_date": null, "needs_review": true, "review_reasons": ["temporal_unresolved"]},
+      "supported_raw_spans": [{"text": "cuối tuần này", "segment_id": "SEG-0003", "kind": "gold_raw", "resolution": {"status": "unresolved", "due_date": null, "start_date": null, "end_date": null, "needs_review": true, "review_reasons": ["temporal_unresolved"]}}],
+      "evidence_references": [{"segment_id": "SEG-0003"}],
+      "rule_refs": ["R11"]
+    },
+    {
+      "case_id": "case-011",
+      "gold_id": "GOLD-ACT-003",
+      "expected": {"raw_due_expression": "vào thứ Tư tuần sau", "status": "unresolved", "due_date": null, "start_date": null, "end_date": null, "needs_review": true, "review_reasons": ["temporal_unresolved"]},
+      "supported_raw_spans": [
+        {"text": "vào thứ Tư tuần sau", "segment_id": "SEG-0004", "kind": "gold_raw", "resolution": {"status": "unresolved", "due_date": null, "start_date": null, "end_date": null, "needs_review": true, "review_reasons": ["temporal_unresolved"]}},
+        {"text": "thứ Tư tuần sau", "segment_id": "SEG-0004", "kind": "approved_alternative", "resolution": {"status": "exact_date", "due_date": "2026-12-02", "start_date": null, "end_date": null, "needs_review": false, "review_reasons": []}}
+      ],
+      "evidence_references": [{"segment_id": "SEG-0004"}],
+      "rule_refs": ["R05"]
+    },
+    {
+      "case_id": "case-013",
+      "gold_id": "GOLD-ACT-001",
+      "expected": {"raw_due_expression": "vào ngày 3 tháng 12 năm 2026", "status": "unresolved", "due_date": null, "start_date": null, "end_date": null, "needs_review": true, "review_reasons": ["temporal_unresolved"]},
+      "supported_raw_spans": [
+        {"text": "vào ngày 3 tháng 12 năm 2026", "segment_id": "SEG-0003", "kind": "gold_raw", "resolution": {"status": "unresolved", "due_date": null, "start_date": null, "end_date": null, "needs_review": true, "review_reasons": ["temporal_unresolved"]}},
+        {"text": "ngày 3 tháng 12 năm 2026", "segment_id": "SEG-0003", "kind": "approved_alternative", "resolution": {"status": "exact_date", "due_date": "2026-12-03", "start_date": null, "end_date": null, "needs_review": false, "review_reasons": []}}
+      ],
+      "evidence_references": [{"segment_id": "SEG-0003"}],
+      "rule_refs": ["R03"]
+    },
+    {
+      "case_id": "case-014",
+      "gold_id": "GOLD-ACT-001",
+      "expected": {"raw_due_expression": "trước cuối tuần này", "status": "unresolved", "due_date": null, "start_date": null, "end_date": null, "needs_review": true, "review_reasons": ["temporal_unresolved"]},
+      "supported_raw_spans": [{"text": "trước cuối tuần này", "segment_id": "SEG-0001", "kind": "gold_raw", "resolution": {"status": "unresolved", "due_date": null, "start_date": null, "end_date": null, "needs_review": true, "review_reasons": ["temporal_unresolved"]}}],
+      "evidence_references": [{"segment_id": "SEG-0001"}],
+      "rule_refs": ["R11"]
+    },
+    {
+      "case_id": "case-015",
+      "gold_id": "GOLD-ACT-001",
+      "expected": {"raw_due_expression": "khoảng cuối tháng", "status": "unresolved", "due_date": null, "start_date": null, "end_date": null, "needs_review": true, "review_reasons": ["temporal_unresolved"]},
+      "supported_raw_spans": [{"text": "khoảng cuối tháng", "segment_id": "SEG-0002", "kind": "gold_raw", "resolution": {"status": "unresolved", "due_date": null, "start_date": null, "end_date": null, "needs_review": true, "review_reasons": ["temporal_unresolved"]}}],
+      "evidence_references": [{"segment_id": "SEG-0002"}, {"segment_id": "SEG-0003"}],
+      "rule_refs": ["R08"]
+    },
+    {
+      "case_id": "case-016",
+      "gold_id": "GOLD-ACT-001",
+      "expected": {"raw_due_expression": "trước thứ Năm", "status": "unresolved", "due_date": null, "start_date": null, "end_date": null, "needs_review": true, "review_reasons": ["temporal_unresolved"]},
+      "supported_raw_spans": [{"text": "trước thứ Năm", "segment_id": "SEG-0006", "kind": "gold_raw", "resolution": {"status": "unresolved", "due_date": null, "start_date": null, "end_date": null, "needs_review": true, "review_reasons": ["temporal_unresolved"]}}],
+      "evidence_references": [{"segment_id": "SEG-0006"}],
+      "rule_refs": ["R05", "R11"]
+    },
+    {
+      "case_id": "case-016",
+      "gold_id": "GOLD-ACT-002",
+      "expected": {"raw_due_expression": "vào thứ Sáu", "status": "unresolved", "due_date": null, "start_date": null, "end_date": null, "needs_review": true, "review_reasons": ["temporal_unresolved"]},
+      "supported_raw_spans": [
+        {"text": "vào thứ Sáu", "segment_id": "SEG-0003", "kind": "gold_raw", "resolution": {"status": "unresolved", "due_date": null, "start_date": null, "end_date": null, "needs_review": true, "review_reasons": ["temporal_unresolved"]}},
+        {"text": "thứ Sáu", "segment_id": "SEG-0003", "kind": "approved_alternative", "resolution": {"status": "exact_date", "due_date": "2026-12-04", "start_date": null, "end_date": null, "needs_review": false, "review_reasons": []}}
+      ],
+      "evidence_references": [{"segment_id": "SEG-0003"}],
+      "rule_refs": ["R05"]
+    }
+  ]
+}

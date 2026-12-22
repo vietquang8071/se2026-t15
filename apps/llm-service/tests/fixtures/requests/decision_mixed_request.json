@@ -1,0 +1,25 @@
+{
+  "contract_version": "1.0",
+  "request_id": "req-decision-mixed-01",
+  "meeting": {
+    "id": "meeting-decision-mixed-01",
+    "title": "MVP database",
+    "anchor_date": "2026-10-05",
+    "timezone": "Asia/Ho_Chi_Minh",
+    "duration_seconds": 30.0,
+    "participants": []
+  },
+  "transcript": {
+    "revision_id": "decision-mixed-r1",
+    "language": "vi",
+    "segments": [
+      {"id": "seg-d1", "start": 2.5, "end": 5.0, "speaker_id": null, "text": "Cả nhóm thống nhất dùng PostgreSQL cho MVP."},
+      {"id": "seg-d2", "start": 5.0, "end": 8.0, "speaker_id": null, "text": "Nếu chi phí vượt ngân sách thì chuyển sang dịch vụ miễn phí."},
+      {"id": "seg-a1", "start": 9.0, "end": 12.0, "speaker_id": null, "text": "Nam sẽ cập nhật cấu hình database."}
+    ]
+  },
+  "extraction": {
+    "output_language": "vi",
+    "requested_modules": ["meeting_summary", "action_items", "decision_log"]
+  }
+}

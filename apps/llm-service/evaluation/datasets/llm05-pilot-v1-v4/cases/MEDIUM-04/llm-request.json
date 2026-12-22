@@ -1,0 +1,259 @@
+{
+  "contract_version": "1.0",
+  "request_id": "eval-llm05-MEDIUM-04-grouped",
+  "meeting": {
+    "id": "meeting-llm05-MEDIUM-04",
+    "title": "Chọn nhà cung cấp và xử lý xung đột lịch bàn giao",
+    "anchor_date": "2026-12-16",
+    "timezone": "Asia/Ho_Chi_Minh",
+    "duration_seconds": 900.0,
+    "participants": [
+      {
+        "id": "participant-speaker_1",
+        "display_name": "Quân",
+        "speaker_ids": [
+          "speaker_1"
+        ]
+      },
+      {
+        "id": "participant-speaker_2",
+        "display_name": "Vy",
+        "speaker_ids": [
+          "speaker_2"
+        ]
+      },
+      {
+        "id": "participant-speaker_3",
+        "display_name": "Trung",
+        "speaker_ids": [
+          "speaker_3"
+        ]
+      },
+      {
+        "id": "participant-speaker_4",
+        "display_name": "Ngọc",
+        "speaker_ids": [
+          "speaker_4"
+        ]
+      },
+      {
+        "id": "participant-speaker_5",
+        "display_name": "Hạnh",
+        "speaker_ids": [
+          "speaker_5"
+        ]
+      }
+    ]
+  },
+  "transcript": {
+    "revision_id": "transcript-MEDIUM-04-r1",
+    "language": "vi",
+    "segments": [
+      {
+        "id": "SEG-0001",
+        "start": 1.0,
+        "end": 35.1959,
+        "speaker_id": "speaker_1",
+        "text": "Cuộc họp hôm nay dành cho việc chọn nhà cung cấp thiết bị thử nghiệm và lập kế hoạch bàn giao nội bộ. Chúng ta đã có hai báo giá, nhưng chưa ký hợp đồng. Tôi muốn các quyết định trong biên bản phản ánh đúng thẩm quyền, phạm vi và trạng thái ở cuối buổi."
+      },
+      {
+        "id": "SEG-0002",
+        "start": 36.9412,
+        "end": 68.9245,
+        "speaker_id": "speaker_2",
+        "text": "Báo giá của nhà cung cấp A có thời gian bảo hành dài hơn, còn nhà cung cấp B có thiết bị tương thích sẵn với hệ thống hiện tại. Hai báo giá chỉ áp dụng cho lô thử nghiệm. Không thể dùng giá của lô này để kết luận chi phí mua cho toàn bộ công ty."
+      },
+      {
+        "id": "SEG-0003",
+        "start": 70.1354,
+        "end": 100.7841,
+        "speaker_id": "speaker_3",
+        "text": "Về kỹ thuật, bộ chuyển đổi của A cần một bước cấu hình bổ sung. Tôi đã thử trên mô hình mẫu và thấy hoạt động, nhưng chưa kiểm tra trên thiết bị đích. B có ưu điểm là không cần bộ chuyển đổi, tuy nhiên tài liệu hỗ trợ kỹ thuật còn thiếu một phần."
+      },
+      {
+        "id": "SEG-0004",
+        "start": 102.702,
+        "end": 132.3591,
+        "speaker_id": "speaker_4",
+        "text": "Phòng tài chính đã xem ngân sách dành cho lô thử nghiệm. Cả hai lựa chọn đều nằm trong mức ngân sách dự kiến. Đây không phải phê duyệt mua sắm chính thức, và tôi không thể xác nhận hợp đồng đã được ký chỉ dựa vào bảng ngân sách nội bộ."
+      },
+      {
+        "id": "SEG-0005",
+        "start": 133.6405,
+        "end": 161.123,
+        "speaker_id": "speaker_5",
+        "text": "Bên tiếp nhận đã đưa danh sách trường cần có, gồm serial và tình trạng thiết bị. Quy trình nhận hàng không phụ thuộc vào lựa chọn A hay B. Các mẫu biên bản giao nhận cũ vẫn dùng được, nhưng chưa xác định người đại diện bên bán sẽ tham gia buổi bàn giao."
+      },
+      {
+        "id": "SEG-0006",
+        "start": 162.7889,
+        "end": 191.2662,
+        "speaker_id": "speaker_1",
+        "text": "Ở đầu buổi tôi chốt tạm chọn A cho lô thử nghiệm vì bảo hành dài hơn. Đây là quyết định có hiệu lực tại thời điểm này, nhưng vẫn có thể được sửa trong chính cuộc họp nếu có bằng chứng mới về yêu cầu tương thích. Chưa có lệnh đặt hàng."
+      },
+      {
+        "id": "SEG-0007",
+        "start": 192.9046,
+        "end": 235.8214,
+        "speaker_id": "speaker_3",
+        "text": "Tôi vừa kiểm tra lại yêu cầu của hệ thống đích. Lô thử nghiệm phải kết nối trực tiếp mà không dùng bộ chuyển đổi bổ sung. Như vậy A không đáp ứng yêu cầu bắt buộc này trong cấu hình báo giá. B mới đáp ứng điều kiện kết nối trực tiếp đã ghi trong tài liệu."
+      },
+      {
+        "id": "SEG-0008",
+        "start": 236.567,
+        "end": 274.2634,
+        "speaker_id": "speaker_2",
+        "text": "Tôi xác nhận báo giá B dùng cổng tương thích trực tiếp. Thời gian bảo hành ngắn hơn nhưng vẫn đạt mức tối thiểu. A có thể phù hợp trong một dự án khác, tuy nhiên yêu cầu của lô hiện tại không cho phép bổ sung bộ chuyển đổi như phương án A."
+      },
+      {
+        "id": "SEG-0009",
+        "start": 275.8823,
+        "end": 305.9034,
+        "speaker_id": "speaker_1",
+        "text": "Tôi hủy quyết định chọn A ở đầu buổi. Quyết định cuối cùng là chọn nhà cung cấp B cho lô thử nghiệm vì đáp ứng kết nối trực tiếp không cần bộ chuyển đổi. Mọi người thống nhất chứ? Quyết định này không phải lựa chọn nhà cung cấp cho những lô tương lai."
+      },
+      {
+        "id": "SEG-0010",
+        "start": 306.7587,
+        "end": 331.3381,
+        "speaker_id": "speaker_4",
+        "text": "Tôi đồng ý với quyết định cuối. Về giấy tờ, ngân sách dự kiến vẫn đủ, nhưng quy trình duyệt mua còn riêng. Việc chọn nhà cung cấp không đồng nghĩa với việc hợp đồng đã ký hoặc tiền đã chuyển. Chúng ta cần giữ khác biệt giữa các trạng thái này."
+      },
+      {
+        "id": "SEG-0011",
+        "start": 332.0964,
+        "end": 366.207,
+        "speaker_id": "speaker_2",
+        "text": "Tôi nhận hoàn thiện bảng so sánh báo giá A và B cho lô thử nghiệm, hạn 2026-12-18. Đây là việc ưu tiên trung bình. Tôi sẽ phản ánh đúng điều kiện kết nối trực tiếp và thời gian bảo hành; không sửa giá trong báo giá gốc của nhà cung cấp."
+      },
+      {
+        "id": "SEG-0012",
+        "start": 366.9418,
+        "end": 404.7789,
+        "speaker_id": "speaker_3",
+        "text": "Tôi nhận chuẩn bị checklist kiểm tra kết nối trực tiếp của thiết bị. Hạn dự kiến hiện là thứ Sáu hoặc thứ Hai, chưa chọn được một trong hai vì chưa biết lịch phòng thử nghiệm. Tôi cam kết làm checklist, nhưng không khẳng định một ngày hạn chính xác."
+      },
+      {
+        "id": "SEG-0013",
+        "start": 406.2731,
+        "end": 429.4754,
+        "speaker_id": "speaker_5",
+        "text": "Tôi nhận soạn biên bản giao nhận lô thử nghiệm, hạn 2026-12-21. Phạm vi chỉ là biểu mẫu có trường serial và tình trạng thiết bị. Chưa có danh sách serial thực tế, nên bản biểu mẫu không thể được coi là biên bản xác nhận đã giao hàng."
+      },
+      {
+        "id": "SEG-0014",
+        "start": 430.6792,
+        "end": 461.2698,
+        "speaker_id": "speaker_4",
+        "text": "Tôi nhận rà soát hồ sơ ngân sách của lô thử nghiệm, hạn cuối tháng sau. Việc rà soát này không cấp quyền thanh toán. Tôi chỉ kiểm tra số tiền trong hồ sơ với mức dự kiến đã được nêu, không cam kết hoàn tất quy trình ký duyệt mua sắm."
+      },
+      {
+        "id": "SEG-0015",
+        "start": 463.0106,
+        "end": 496.0302,
+        "speaker_id": "speaker_1",
+        "text": "Về lịch bàn giao, có hai mốc trong tài liệu cũ nhưng cả hai đã thuộc về đợt thử khác. Không dùng các ngày đó làm deadline cho lô này. Các hạn của từng người vừa nêu là cam kết hiện tại, còn ngày nhận thiết bị thực tế chưa được quyết định ở đây."
+      },
+      {
+        "id": "SEG-0016",
+        "start": 496.8103,
+        "end": 527.6554,
+        "speaker_id": "speaker_5",
+        "text": "Tôi nêu một vấn đề còn mở: chưa xác định được người đại diện nhà cung cấp B tham gia bàn giao. Nếu không biết người đại diện thì biên bản chưa thể điền phần xác nhận của bên bán. Tuy nhiên điều này không cản trở việc soạn biểu mẫu trống."
+      },
+      {
+        "id": "SEG-0017",
+        "start": 528.7908,
+        "end": 557.6402,
+        "speaker_id": "speaker_3",
+        "text": "Ngoài ra tài liệu hỗ trợ kỹ thuật của B chưa mô tả cách xác nhận firmware tương thích. Tôi nêu đây là blocker mức cao đối với bước nghiệm thu kỹ thuật. Chưa có trả lời chính thức từ nhà cung cấp, và tôi chưa nhận thêm nhiệm vụ liên hệ họ trong cuộc họp này."
+      },
+      {
+        "id": "SEG-0018",
+        "start": 558.8431,
+        "end": 591.584,
+        "speaker_id": "speaker_2",
+        "text": "Một điểm đã được giải quyết là báo giá A trước đây thiếu phí vận chuyển; nhà cung cấp đã gửi bản cập nhật và chúng tôi đã kiểm tra lại. Vì vậy không cần ghi vấn đề thiếu phí vận chuyển như một lỗi còn mở của đợt chọn thiết bị."
+      },
+      {
+        "id": "SEG-0019",
+        "start": 592.9074,
+        "end": 625.3664,
+        "speaker_id": "speaker_1",
+        "text": "Tôi quyết định dùng danh sách serial và tình trạng thiết bị làm căn cứ kiểm tra khi bàn giao lô thử nghiệm. Phạm vi chỉ là lô này. Hạnh đã nhận soạn biểu mẫu tương ứng, cứ dùng mẫu trống như đã bàn."
+      },
+      {
+        "id": "SEG-0020",
+        "start": 625.8124,
+        "end": 652.8935,
+        "speaker_id": "speaker_5",
+        "text": "Tôi đồng ý. Danh sách serial dùng ở khâu nhận hàng, còn checklist của Trung dùng để kiểm tra khả năng kết nối. Hai loại hồ sơ khác nhau, không thay thế lẫn nhau. Tôi chưa nhận việc chuẩn bị checklist kỹ thuật và Trung không phải người soạn biên bản giao nhận."
+      },
+      {
+        "id": "SEG-0021",
+        "start": 653.9194,
+        "end": 683.2445,
+        "speaker_id": "speaker_3",
+        "text": "Tôi làm rõ thêm: thứ Sáu hoặc thứ Hai vẫn là hai lựa chọn rời rạc, không phải khoảng liên tục từ thứ Sáu đến thứ Hai. Tôi chưa thể chọn một ngày. Việc chuẩn bị checklist đã được nhận, chỉ phần ngày hạn vẫn cần giữ ở trạng thái chưa xác định."
+      },
+      {
+        "id": "SEG-0022",
+        "start": 685.0928,
+        "end": 716.3394,
+        "speaker_id": "speaker_4",
+        "text": "Phần ngân sách vẫn giữ ngày 2026-12-22. Nếu hồ sơ có thêm một lựa chọn mua ngoài lô thử nghiệm thì lựa chọn đó cần buổi duyệt khác. Không có cơ sở mở rộng quyết định chọn B sang tất cả các lần mua của công ty."
+      },
+      {
+        "id": "SEG-0023",
+        "start": 718.0794,
+        "end": 742.7792,
+        "speaker_id": "speaker_2",
+        "text": "Bảng so sánh báo giá tôi nhận sẽ có cả phần ưu nhược điểm. Hai cách gọi đều chỉ cùng một tài liệu. Báo giá gốc vẫn được giữ nguyên để có thể kiểm tra nguồn của các thông tin so sánh."
+      },
+      {
+        "id": "SEG-0024",
+        "start": 743.9195,
+        "end": 782.9361,
+        "speaker_id": "speaker_1",
+        "text": "Có người từng đề xuất chọn đồng thời A và B để tránh phụ thuộc. Tôi không thông qua phương án đó vì lô thử nghiệm chỉ dùng một loại thiết bị tương thích trực tiếp. Việc đa dạng nhà cung cấp có thể được xem xét ở dự án khác nhưng không có quyết định hôm nay."
+      },
+      {
+        "id": "SEG-0025",
+        "start": 784.6809,
+        "end": 809.2084,
+        "speaker_id": "speaker_5",
+        "text": "Tôi vẫn chưa có thông tin người đại diện B. Việc đã chốt biểu mẫu và giao cho tôi soạn biểu mẫu không giải quyết được vấn đề này. Cần tránh ghi rằng người đại diện đã được chỉ định chỉ vì đã có trường tên đại diện trong biểu mẫu."
+      },
+      {
+        "id": "SEG-0026",
+        "start": 811.0442,
+        "end": 845.185,
+        "speaker_id": "speaker_3",
+        "text": "Về firmware, yêu cầu tương thích trực tiếp đã giúp chọn B nhưng không chứng minh mọi phiên bản firmware đều phù hợp. Vấn đề tài liệu firmware vẫn chưa có câu trả lời. Hai điều này có thể cùng tồn tại: quyết định chọn thiết bị và một blocker ở bước nghiệm thu."
+      },
+      {
+        "id": "SEG-0027",
+        "start": 846.8152,
+        "end": 877.2087,
+        "speaker_id": "speaker_4",
+        "text": "Tôi xác nhận chưa có giao dịch thanh toán nào được thực hiện. Việc chọn nhà cung cấp và rà soát hồ sơ là các bước chuẩn bị, chưa phải giao dịch đã hoàn tất. Báo cáo cần ghi đúng phạm vi để không bị dùng nhầm làm bằng chứng phê duyệt mua hàng."
+      },
+      {
+        "id": "SEG-0028",
+        "start": 878.1162,
+        "end": 898.6266,
+        "speaker_id": "speaker_1",
+        "text": "Vậy mình dừng ở đây. Lô thử vẫn chưa ký hợp đồng, phía B chưa trả lời đủ thông tin firmware và người tham gia bàn giao. Cảm ơn các bạn đã mang báo giá tới để đối chiếu."
+      }
+    ]
+  },
+  "extraction": {
+    "output_language": "vi",
+    "requested_modules": [
+      "meeting_summary",
+      "action_items",
+      "decision_log",
+      "open_issues"
+    ]
+  }
+}

@@ -1,0 +1,203 @@
+{
+  "contract_version": "1.0",
+  "request_id": "eval-llm05-MEDIUM-03-grouped",
+  "meeting": {
+    "id": "meeting-llm05-MEDIUM-03",
+    "title": "Bilingual accessibility and mobile release sync",
+    "anchor_date": "2026-12-14",
+    "timezone": "Asia/Ho_Chi_Minh",
+    "duration_seconds": 600.0,
+    "participants": [
+      {
+        "id": "participant-speaker_1",
+        "display_name": "Mai",
+        "speaker_ids": [
+          "speaker_1"
+        ]
+      },
+      {
+        "id": "participant-speaker_2",
+        "display_name": "Alex",
+        "speaker_ids": [
+          "speaker_2"
+        ]
+      },
+      {
+        "id": "participant-speaker_3",
+        "display_name": "An",
+        "speaker_ids": [
+          "speaker_3"
+        ]
+      },
+      {
+        "id": "participant-speaker_4",
+        "display_name": "Sophie",
+        "speaker_ids": [
+          "speaker_4"
+        ]
+      }
+    ]
+  },
+  "transcript": {
+    "revision_id": "transcript-MEDIUM-03-r1",
+    "language": "vi",
+    "segments": [
+      {
+        "id": "SEG-0001",
+        "start": 1.0,
+        "end": 37.4028,
+        "speaker_id": "speaker_1",
+        "text": "Hôm nay nhóm mobile cùng QA xem lại accessibility cho màn hình đăng nhập. Mình muốn giữ nội dung họp bằng cả tiếng Việt và tiếng Anh vì tài liệu của nhóm có hai ngôn ngữ. Mục tiêu chỉ là quyết định phạm vi bản phát hành nội bộ và các đầu việc còn lại."
+      },
+      {
+        "id": "SEG-0002",
+        "start": 38.3942,
+        "end": 70.3517,
+        "speaker_id": "speaker_2",
+        "text": "The previous prototype uses icons without visible labels. On a narrow display that saves space, but a first-time user may not understand the controls. I compared visible text labels with icon-only controls in the prototype. This is a design discussion, not a statement that either approach has been shipped."
+      },
+      {
+        "id": "SEG-0003",
+        "start": 71.5226,
+        "end": 97.1164,
+        "speaker_id": "speaker_3",
+        "text": "Khi kiểm thử bằng trình đọc màn hình, tôi thấy có hai nhóm vấn đề. Nút chuyển ngôn ngữ không được đọc đúng, còn thứ tự focus ở phần nhập mật khẩu đã được sửa ở bản hôm qua. Không nên dùng một kết luận chung rằng tất cả vấn đề accessibility đều đã đóng."
+      },
+      {
+        "id": "SEG-0004",
+        "start": 98.6257,
+        "end": 124.88,
+        "speaker_id": "speaker_4",
+        "text": "I reviewed the internal release checklist. The checklist distinguishes visible labels from accessibility names, and it does not require a redesigned authentication flow. The team can preserve the current flow while improving the controls. The remaining question is how to handle the screen reader on the language selector."
+      },
+      {
+        "id": "SEG-0005",
+        "start": 126.642,
+        "end": 152.6845,
+        "speaker_id": "speaker_1",
+        "text": "Vậy tôi chốt bản phát hành nội bộ dùng nhãn chữ hiển thị cùng biểu tượng cho các nút đăng nhập, thay vì chỉ có biểu tượng, vì người dùng mới cần hiểu chức năng. Quyết định chỉ áp dụng màn hình đăng nhập, không mở rộng sang các màn hình khác."
+      },
+      {
+        "id": "SEG-0006",
+        "start": 154.42,
+        "end": 187.1145,
+        "speaker_id": "speaker_2",
+        "text": "I agree with the scope. I will update the visible labels on the mobile sign-in controls by Friday. The deadline phrase I mean is this Friday. I am taking the implementation task only, not the translation review for the entire app. The existing authentication sequence remains unchanged."
+      },
+      {
+        "id": "SEG-0007",
+        "start": 187.7317,
+        "end": 213.4208,
+        "speaker_id": "speaker_4",
+        "text": "I will review the English and Vietnamese labels for the sign-in controls next week. I am not promising a particular day within that week. The review is limited to the strings on this screen and the two languages, rather than all the product documentation."
+      },
+      {
+        "id": "SEG-0008",
+        "start": 214.2026,
+        "end": 241.2803,
+        "speaker_id": "speaker_3",
+        "text": "Tôi nhận kiểm thử lại nút chuyển ngôn ngữ bằng trình đọc màn hình, hạn ngày mai. Đây là việc ưu tiên cao vì lỗi ảnh hưởng khả năng chuyển ngôn ngữ. Tôi sẽ kiểm tra trên thiết bị thử nghiệm hiện có, không có cam kết bao phủ mọi thiết bị mobile."
+      },
+      {
+        "id": "SEG-0009",
+        "start": 242.235,
+        "end": 280.5076,
+        "speaker_id": "speaker_1",
+        "text": "Tôi muốn làm rõ một việc: tên hiển thị đúng không tự động chứng minh trình đọc màn hình hoạt động đúng. Task của Alex là cập nhật nhãn, task của Sophie là review bản dịch, và task của An là kiểm thử nút chuyển ngôn ngữ. Đây là ba đầu ra khác nhau."
+      },
+      {
+        "id": "SEG-0010",
+        "start": 281.6901,
+        "end": 304.6383,
+        "speaker_id": "speaker_3",
+        "text": "Vấn đề tôi nêu vẫn mở: trình đọc màn hình không đọc đúng nút chuyển ngôn ngữ ở màn hình đăng nhập. Mức độ blocker cao. Lần kiểm thử tiếp theo mới có thể xác nhận kết quả, hiện chưa biết lỗi thuộc lớp giao diện hay thư viện hỗ trợ accessibility."
+      },
+      {
+        "id": "SEG-0011",
+        "start": 306.4422,
+        "end": 332.9224,
+        "speaker_id": "speaker_2",
+        "text": "The focus order issue on the password entry field was fixed yesterday and QA confirmed that specific correction. I mentioned it for context because both observations were in the same old report. It is not a new outstanding issue, and nobody is assigned another focus-order task today."
+      },
+      {
+        "id": "SEG-0012",
+        "start": 334.0681,
+        "end": 357.8567,
+        "speaker_id": "speaker_4",
+        "text": "I had suggested replacing the entire authentication screen with a single-page flow. That suggestion is not approved; we are keeping the current flow. It would require separate product discussion. I am not taking responsibility for a redesign as part of my label review task."
+      },
+      {
+        "id": "SEG-0013",
+        "start": 358.6013,
+        "end": 384.4877,
+        "speaker_id": "speaker_1",
+        "text": "Tôi đồng ý giữ nguyên flow xác thực hiện tại cho bản nội bộ. Đây là quyết định chính thức thứ hai, vì phạm vi đợt này là sửa nhãn và kiểm thử accessibility, không phải redesign. Đề xuất single-page flow chỉ được lưu làm ý tưởng tham khảo."
+      },
+      {
+        "id": "SEG-0014",
+        "start": 386.2134,
+        "end": 412.9874,
+        "speaker_id": "speaker_2",
+        "text": "One more concern: I can prepare the labels independently of the language-selector bug. The two tasks should not be merged simply because both involve the same sign-in screen. The labels need to be visible, while the screen-reader behavior has to be observed on a device."
+      },
+      {
+        "id": "SEG-0015",
+        "start": 414.735,
+        "end": 437.2061,
+        "speaker_id": "speaker_4",
+        "text": "The translation review should preserve meaning, not just shorten all labels. There are several examples in our draft style guide, but these examples do not add any new release requirements. I will review the sign-in strings only. The current wording of other screens remains outside today’s decision."
+      },
+      {
+        "id": "SEG-0016",
+        "start": 438.8763,
+        "end": 470.5505,
+        "speaker_id": "speaker_3",
+        "text": "Một câu hỏi trong báo cáo cũ là có nên đổi màu toàn bộ giao diện không. Câu hỏi đó không thuộc phạm vi cuộc họp này, và không phải blocker của đợt phát hành nội bộ. Tôi không đề nghị thêm người thực hiện thay đổi màu sắc."
+      },
+      {
+        "id": "SEG-0017",
+        "start": 470.984,
+        "end": 501.9307,
+        "speaker_id": "speaker_1",
+        "text": "Về lịch, có một mốc demo trong tài liệu tuần trước nhưng nó không phải deadline của bất kỳ task nào hôm nay. Cần dùng thời điểm cuộc họp này làm mốc cho ngày mai, thứ Sáu và tuần sau. Không lấy ngày cũ để tính lại những cam kết mới."
+      },
+      {
+        "id": "SEG-0018",
+        "start": 503.869,
+        "end": 532.2536,
+        "speaker_id": "speaker_2",
+        "text": "Yes, my commitment remains this Friday for the visible labels. The translation review is a separate task with its own time window. We have not committed to release the app on Friday; this is the deadline of my implementation, not the date of the internal release."
+      },
+      {
+        "id": "SEG-0019",
+        "start": 533.2528,
+        "end": 552.1567,
+        "speaker_id": "speaker_4",
+        "text": "My review stays next week. It covers the English and Vietnamese strings together, so it is one deliverable rather than two tasks by language. There is no new decision about supporting additional languages. The existing bilingual scope is sufficient for this internal release."
+      },
+      {
+        "id": "SEG-0020",
+        "start": 553.6154,
+        "end": 580.1877,
+        "speaker_id": "speaker_3",
+        "text": "Tôi xác nhận đã nhận việc kiểm thử, nhưng vấn đề nút chuyển ngôn ngữ chưa được giải quyết. Nếu kết quả kiểm thử sau này tốt thì lúc đó mới xác nhận đóng lỗi. Báo cáo hôm nay phải phản ánh trạng thái hiện tại, không mô tả kết quả chưa xảy ra."
+      },
+      {
+        "id": "SEG-0021",
+        "start": 582.0453,
+        "end": 597.5201,
+        "speaker_id": "speaker_1",
+        "text": "Thanks everyone. Let us keep the internal release scope narrow. The language selector still needs another look before we draw conclusions about accessibility. See you at the next sync."
+      }
+    ]
+  },
+  "extraction": {
+    "output_language": "vi",
+    "requested_modules": [
+      "meeting_summary",
+      "action_items",
+      "decision_log",
+      "open_issues"
+    ]
+  }
+}

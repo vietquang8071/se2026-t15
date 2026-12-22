@@ -70,8 +70,8 @@
   "processing": {
     "provider": "example-provider",
     "model_id": "example-model",
-    "prompt_version": "extract-v1.0",
-    "evidence_prompt_version": "evidence-v1.0",
+    "prompt_version": "extract-v1.4",
+    "evidence_prompt_version": null,
     "started_at": "2026-10-05T09:00:00Z",
     "completed_at": "2026-10-05T09:00:02Z",
     "token_usage": null

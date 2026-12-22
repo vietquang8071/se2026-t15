@@ -1,0 +1,159 @@
+{
+  "timestamp_utc": "2026-12-19T12:07:42.040073+00:00",
+  "provider": "assemblyai",
+  "case": {
+    "id": "long-03",
+    "group": "long",
+    "video_id": "rss-long-03",
+    "url": "https://podcasters.spotify.com/pod/show/thepresentwriter/episodes/SS5E12-Kt-li-ni-lo-toan-v-tin-e2sataf",
+    "title": "SS5E12: Kết lại nỗi lo toan về tiền",
+    "channel": "The Present Writer",
+    "category": "podcast-sharing",
+    "expected_speakers": "1 (expected)",
+    "target_format": "webm"
+  },
+  "media": {
+    "file_path": "/home/sonnh/Documents/btvn/SE_final/se2026-t15/artifacts/private/youtube-benchmark-20261219/media/long-03/source.webm",
+    "file_name": "source.webm",
+    "bytes": 8461652,
+    "format_name": "matroska,webm",
+    "duration_sec": 1077.114,
+    "bit_rate": 62846,
+    "audio_stream_count": 1,
+    "codec_name": "opus",
+    "sample_rate": 48000,
+    "channels": 2
+  },
+  "subtitle_type": null,
+  "status": "completed",
+  "error": null,
+  "timing": {
+    "upload_sec": 1.822,
+    "process_sec": 40.591,
+    "stage_timeline": [
+      {
+        "stage": "preparing",
+        "progress": 5,
+        "elapsed_sec": 1.5
+      },
+      {
+        "stage": "transcribing_diarizing",
+        "progress": 30,
+        "elapsed_sec": 3.01
+      },
+      {
+        "stage": "completed",
+        "progress": 100,
+        "elapsed_sec": 40.59
+      }
+    ],
+    "realtime_factor": 26.54,
+    "export_sec": 0.089,
+    "export_per_format_sec": {
+      "json": 0.006,
+      "txt": 0.006,
+      "srt": 0.01,
+      "md": 0.006,
+      "xlsx": 0.017,
+      "pdf": 0.043
+    },
+    "total_e2e_sec": 42.513
+  },
+  "job": {
+    "job_id": "b4d9bfb4-2b18-4a43-9416-bcdbbe8e9b63",
+    "status": "completed",
+    "stage": "completed",
+    "attempts": 1,
+    "provider_calls": 1,
+    "error": null
+  },
+  "server_rss_mib": {
+    "before": 243.03,
+    "peak": 243.03,
+    "after": 235.57
+  },
+  "audio_id": "ee4ea815-33ec-4ea9-b39a-6edca29af918",
+  "integrity": {
+    "schema_version": 2,
+    "models": {
+      "transcription_and_diarization": "assemblyai-stt-3-7"
+    },
+    "duration_sec": 1077.114,
+    "word_count": 4036,
+    "speech_rate_wpm": 224.8,
+    "segment_count": 80,
+    "speaker_count_detected": 1,
+    "speaker_labels_all": [
+      "speaker_1"
+    ],
+    "unknown_segments": 0,
+    "unknown_duration_sec": 0.0,
+    "unknown_duration_pct": 0.0,
+    "speaker_shares": {
+      "speaker_1": {
+        "segments": 80,
+        "seconds": 999.79,
+        "pct_of_duration": 92.82
+      }
+    },
+    "speech_coverage_pct": 92.82,
+    "max_gap_sec": 7.51,
+    "seg_min_sec": 4.72,
+    "seg_avg_sec": 12.497,
+    "seg_median_sec": 12.685,
+    "seg_p95_sec": 18.86,
+    "seg_max_sec": 19.74,
+    "seg_over_20s": 0,
+    "seg_over_25s": 0,
+    "out_of_bounds_timestamps": 0,
+    "inverted_segments": 0,
+    "unsorted_segments": 0,
+    "empty_text_segments": 0,
+    "whitespace_trim_issues": 0,
+    "non_nfc_segments": 0,
+    "float_noise_hits": 0,
+    "punctuation_per_100_words": 1.98,
+    "repetition_anomalies": []
+  },
+  "exports": {
+    "json": {
+      "ok": true,
+      "bytes": 56615
+    },
+    "txt": {
+      "ok": true,
+      "bytes": 25035,
+      "chars": 19412
+    },
+    "srt": {
+      "ok": true,
+      "bytes": 26546,
+      "cues": 80,
+      "expected_cues": 80
+    },
+    "md": {
+      "ok": true,
+      "bytes": 27309,
+      "chars": 21328
+    },
+    "xlsx": {
+      "ok": true,
+      "bytes": 17146,
+      "sheets": [
+        "Transcript",
+        "Metadata"
+      ],
+      "transcript_rows": 81,
+      "expected_rows": 81
+    },
+    "pdf": {
+      "ok": true,
+      "bytes": 35467,
+      "pages": 7,
+      "sample_chars": 6485
+    }
+  },
+  "subtitle_eval": {
+    "error": "reference_not_available"
+  }
+}

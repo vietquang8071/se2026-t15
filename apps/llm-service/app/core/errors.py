@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import re
 from typing import Any
 
@@ -20,6 +21,7 @@ from app.schemas.errors import (
 _SAFE_PATH_PART = re.compile(r"^(?:[A-Za-z_][A-Za-z0-9_]*|[0-9]+)$")
 SAFE_EXTRACTION_ERROR_MESSAGES: dict[ErrorCode, str] = {
     "VALIDATION_ERROR": "Yêu cầu trích xuất không hợp lệ.",
+    "TRANSCRIPT_TOO_LONG": "Transcript vượt quá giới hạn xử lý của mô hình.",
     "PROVIDER_CONFIGURATION_ERROR": "Cấu hình hoặc xác thực provider không hợp lệ.",
     "PROVIDER_RATE_LIMIT": "LLM provider tạm thời giới hạn request.",
     "PROVIDER_TIMEOUT": "LLM provider đã vượt quá thời gian xử lý cho phép.",
@@ -94,9 +96,13 @@ def error_response(
         retry_after_seconds=retry_after_seconds,
         errors=errors or [],
     )
+    headers: dict[str, str] = {}
+    if envelope.retry_after_seconds is not None:
+        headers["Retry-After"] = str(math.ceil(envelope.retry_after_seconds))
     return JSONResponse(
         status_code=envelope.statusCode,
         content=envelope.model_dump(mode="json"),
+        headers=headers or None,
     )
 
 

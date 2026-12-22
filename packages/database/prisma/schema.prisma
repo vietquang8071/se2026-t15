@@ -8,9 +8,136 @@ datasource db {
 }
 
 model Meeting {
-  id         String   @id @default(cuid())
-  title      String
-  anchorDate DateTime @db.Date
-  createdAt  DateTime @default(now())
-  updatedAt  DateTime @updatedAt
+  id           String   @id @default(cuid())
+  title        String
+  anchorDate   DateTime @db.Date
+  participants String[] @default([])
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+  ownerId      String?
+  owner        User?    @relation(fields: [ownerId], references: [id], onDelete: SetNull)
+
+  audio MeetingAudio?
+  processingJob ProcessingJob?
+  transcriptRevisions TranscriptRevision[]
+  extractionExecutions ExtractionExecution[]
+
+  @@index([ownerId, anchorDate, id])
+}
+
+model User {
+  id           String    @id @default(cuid())
+  name         String
+  email        String    @unique
+  passwordHash String
+  sessions     Session[]
+  meetings     Meeting[]
+}
+
+model Session {
+  tokenHash String    @id @db.Char(64)
+  userId    String
+  expiresAt DateTime
+  revokedAt DateTime?
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model AuthThrottle {
+  key       String   @id @db.Char(64)
+  windowAt  DateTime
+  attempts  Int
+
+  @@index([windowAt])
+}
+
+model MeetingAudio {
+  meetingId     String    @id
+  meeting       Meeting   @relation(fields: [meetingId], references: [id], onDelete: Cascade)
+  audioId       String?   @unique
+  uploadId      String?   @unique
+  sourceUnavailableAt DateTime?
+  retentionPurgedAt DateTime?
+  retentionLastFailedAt DateTime?
+  retentionDays Int
+  expiresAt     DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+}
+
+model ProcessingJob {
+  id             String   @id @default(cuid())
+  meetingId      String   @unique
+  meeting        Meeting  @relation(fields: [meetingId], references: [id], onDelete: Cascade)
+  upstreamId     String?
+  status         String   @default("queued")
+  progress       Int      @default(0)
+  errorCode      String?
+  attempts       Int      @default(0)
+  pending               String?  @default("new")
+  audioCompleted        Boolean  @default(false)
+  pauseBeforeExtraction Boolean  @default(false)
+  handoffFailures       Int      @default(0)
+  handoffRetryAt DateTime?
+  transcriptRevisionId String?
+  transcriptRevision TranscriptRevision? @relation(fields: [transcriptRevisionId], references: [id], onDelete: NoAction)
+  version        Int      @default(0)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  extractionExecutions ExtractionExecution[]
+
+  @@index([transcriptRevisionId])
+}
+
+model TranscriptRevision {
+  id                  String   @id @default(cuid())
+  meetingId           String
+  meeting             Meeting  @relation(fields: [meetingId], references: [id], onDelete: Cascade)
+  revisionNumber      Int
+  parentRevisionId    String?
+  sourceAudioId       String
+  language            String
+  timeline            String
+  sourceAudioStartSec Float    @default(0)
+  durationSec         Float
+  speakers            Json
+  segments            Json
+  warnings            String[] @default([])
+  createdAt           DateTime @default(now())
+
+  processingJobs ProcessingJob[]
+
+  @@unique([meetingId, revisionNumber])
+  @@index([meetingId, createdAt])
+}
+
+model ExtractionExecution {
+  id                   String        @id @default(cuid())
+  processingJobId      String
+  processingJob        ProcessingJob @relation(fields: [processingJobId], references: [id], onDelete: Cascade)
+  meetingId            String
+  meeting              Meeting       @relation(fields: [meetingId], references: [id], onDelete: Cascade)
+  transcriptRevisionId String
+  requestId            String?       @unique
+  configKey            String
+  contractVersion      String
+  requestedModules     String[]
+  outputLanguage       String
+  status               String        @default("ready")
+  attempts             Int           @default(0)
+  eligibleAt           DateTime      @default(now())
+  leaseUntil           DateTime?
+  firstClaimedAt       DateTime?
+  errorCode            String?
+  response             Json?
+  editVersion          Int           @default(0)
+  createdAt            DateTime      @default(now())
+  completedAt          DateTime?
+
+  @@unique([meetingId, transcriptRevisionId, configKey])
+  @@index([processingJobId])
+  @@index([status, eligibleAt])
+  @@index([status, leaseUntil])
 }

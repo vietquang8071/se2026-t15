@@ -1,0 +1,706 @@
+{
+  "schema_version": "llm05-gold-v1",
+  "case_id": "MEDIUM-02",
+  "request_variant_id": "MEDIUM-02-grouped",
+  "transcript_sha256": "2e972e2a623ae58338f3862559078b20c77ff26e7451dbca5e0024b44ddf0518",
+  "modules": {
+    "meeting_summary": {
+      "reference_overview": "Chốt dùng mã khách hàng thay email làm khóa đối soát đợt migration vì email có thể thay đổi. Báo cáo đối soát nội bộ chỉ chứa số lượng và mã định danh đã che để hạn chế lộ dữ liệu. Nam nhận viết script đối soát số bản ghi và giá trị rỗng, hạn 2026-12-15, ưu tiên cao, không sửa dữ liệu đích. Huy nhận rà soát che thông tin cá nhân trong log migration, hạn ngày kia. Phúc nhận chạy thử trên bản sao cô lập sau khi bảo mật duyệt quyền truy cập, chưa biết ngày duyệt. Linh nhận cập nhật tài liệu ánh xạ, chưa có deadline. Ba bản ghi trùng mã trong kho đích thử nghiệm còn mở, blocker cao. Quy tắc mã bưu chính quốc tế còn mở. Không chốt ngày migration thật hoặc tắt kho cũ. Lỗi thiếu tỉnh thành đã sửa.",
+      "required_facts": [
+        {
+          "fact_id": "FACT-01",
+          "content": "Chốt dùng mã khách hàng thay email làm khóa đối soát đợt migration vì email có thể thay đổi.",
+          "material_qualifiers": [
+            "Chốt dùng mã khách hàng thay email làm khóa đối soát đợt migration vì email có thể thay đổi."
+          ],
+          "evidence_alternatives": [
+            [
+              "SEG-0006"
+            ]
+          ]
+        },
+        {
+          "fact_id": "FACT-02",
+          "content": "Báo cáo đối soát nội bộ chỉ chứa số lượng và mã định danh đã che để hạn chế lộ dữ liệu.",
+          "material_qualifiers": [
+            "Báo cáo đối soát nội bộ chỉ chứa số lượng và mã định danh đã che để hạn chế lộ dữ liệu."
+          ],
+          "evidence_alternatives": [
+            [
+              "SEG-0016"
+            ]
+          ]
+        },
+        {
+          "fact_id": "FACT-03",
+          "content": "Nam nhận viết script đối soát số bản ghi và giá trị rỗng, hạn 2026-12-15, ưu tiên cao, không sửa dữ liệu đích.",
+          "material_qualifiers": [
+            "Nam nhận viết script đối soát số bản ghi và giá trị rỗng, hạn 2026-12-15, ưu tiên cao, không sửa dữ liệu đích."
+          ],
+          "evidence_alternatives": [
+            [
+              "SEG-0008",
+              "SEG-0018"
+            ]
+          ]
+        },
+        {
+          "fact_id": "FACT-04",
+          "content": "Huy nhận rà soát che thông tin cá nhân trong log migration, hạn ngày kia.",
+          "material_qualifiers": [],
+          "evidence_alternatives": [
+            [
+              "SEG-0009"
+            ]
+          ]
+        },
+        {
+          "fact_id": "FACT-05",
+          "content": "Phúc nhận chạy thử trên bản sao cô lập sau khi bảo mật duyệt quyền truy cập, chưa biết ngày duyệt.",
+          "material_qualifiers": [
+            "Phúc nhận chạy thử trên bản sao cô lập sau khi bảo mật duyệt quyền truy cập, chưa biết ngày duyệt."
+          ],
+          "evidence_alternatives": [
+            [
+              "SEG-0010",
+              "SEG-0012"
+            ]
+          ]
+        },
+        {
+          "fact_id": "FACT-06",
+          "content": "Linh nhận cập nhật tài liệu ánh xạ, chưa có deadline.",
+          "material_qualifiers": [
+            "Linh nhận cập nhật tài liệu ánh xạ, chưa có deadline."
+          ],
+          "evidence_alternatives": [
+            [
+              "SEG-0011"
+            ]
+          ]
+        },
+        {
+          "fact_id": "FACT-07",
+          "content": "Ba bản ghi trùng mã trong kho đích thử nghiệm còn mở, blocker cao.",
+          "material_qualifiers": [],
+          "evidence_alternatives": [
+            [
+              "SEG-0013",
+              "SEG-0024"
+            ]
+          ]
+        },
+        {
+          "fact_id": "FACT-08",
+          "content": "Quy tắc mã bưu chính quốc tế còn mở.",
+          "material_qualifiers": [],
+          "evidence_alternatives": [
+            [
+              "SEG-0014",
+              "SEG-0019",
+              "SEG-0023"
+            ]
+          ]
+        },
+        {
+          "fact_id": "FACT-09",
+          "content": "Không chốt ngày migration thật hoặc tắt kho cũ.",
+          "material_qualifiers": [
+            "Không chốt ngày migration thật hoặc tắt kho cũ."
+          ],
+          "evidence_alternatives": [
+            [
+              "SEG-0017",
+              "SEG-0026"
+            ]
+          ]
+        },
+        {
+          "fact_id": "FACT-08-B1",
+          "content": "Lỗi thiếu tỉnh thành đã sửa.",
+          "material_qualifiers": [],
+          "evidence_alternatives": [
+            [
+              "SEG-0014",
+              "SEG-0023"
+            ]
+          ]
+        }
+      ],
+      "key_topics": [
+        {
+          "topic_id": "TOPIC-01",
+          "content": "Chốt dùng mã khách hàng thay email làm khóa đối soát đợt migration vì email có thể thay đổi.",
+          "material_qualifiers": [
+            "Chốt dùng mã khách hàng thay email làm khóa đối soát đợt migration vì email có thể thay đổi."
+          ],
+          "evidence_alternatives": [
+            [
+              "SEG-0006"
+            ]
+          ]
+        },
+        {
+          "topic_id": "TOPIC-02",
+          "content": "Báo cáo đối soát nội bộ chỉ chứa số lượng và mã định danh đã che để hạn chế lộ dữ liệu.",
+          "material_qualifiers": [
+            "Báo cáo đối soát nội bộ chỉ chứa số lượng và mã định danh đã che để hạn chế lộ dữ liệu."
+          ],
+          "evidence_alternatives": [
+            [
+              "SEG-0016"
+            ]
+          ]
+        },
+        {
+          "topic_id": "TOPIC-03",
+          "content": "Nam nhận viết script đối soát số bản ghi và giá trị rỗng, hạn 2026-12-15, ưu tiên cao, không sửa dữ liệu đích.",
+          "material_qualifiers": [
+            "Nam nhận viết script đối soát số bản ghi và giá trị rỗng, hạn 2026-12-15, ưu tiên cao, không sửa dữ liệu đích."
+          ],
+          "evidence_alternatives": [
+            [
+              "SEG-0008",
+              "SEG-0018"
+            ]
+          ]
+        },
+        {
+          "topic_id": "TOPIC-04",
+          "content": "Huy nhận rà soát che thông tin cá nhân trong log migration, hạn ngày kia.",
+          "material_qualifiers": [],
+          "evidence_alternatives": [
+            [
+              "SEG-0009"
+            ]
+          ]
+        },
+        {
+          "topic_id": "TOPIC-05",
+          "content": "Phúc nhận chạy thử trên bản sao cô lập sau khi bảo mật duyệt quyền truy cập, chưa biết ngày duyệt.",
+          "material_qualifiers": [
+            "Phúc nhận chạy thử trên bản sao cô lập sau khi bảo mật duyệt quyền truy cập, chưa biết ngày duyệt."
+          ],
+          "evidence_alternatives": [
+            [
+              "SEG-0010",
+              "SEG-0012"
+            ]
+          ]
+        },
+        {
+          "topic_id": "TOPIC-06",
+          "content": "Linh nhận cập nhật tài liệu ánh xạ, chưa có deadline.",
+          "material_qualifiers": [
+            "Linh nhận cập nhật tài liệu ánh xạ, chưa có deadline."
+          ],
+          "evidence_alternatives": [
+            [
+              "SEG-0011"
+            ]
+          ]
+        },
+        {
+          "topic_id": "TOPIC-07",
+          "content": "Ba bản ghi trùng mã trong kho đích thử nghiệm còn mở, blocker cao.",
+          "material_qualifiers": [],
+          "evidence_alternatives": [
+            [
+              "SEG-0013",
+              "SEG-0024"
+            ]
+          ]
+        },
+        {
+          "topic_id": "TOPIC-08",
+          "content": "Quy tắc mã bưu chính quốc tế còn mở.",
+          "material_qualifiers": [],
+          "evidence_alternatives": [
+            [
+              "SEG-0014",
+              "SEG-0019",
+              "SEG-0023"
+            ]
+          ]
+        },
+        {
+          "topic_id": "TOPIC-09",
+          "content": "Không chốt ngày migration thật hoặc tắt kho cũ.",
+          "material_qualifiers": [
+            "Không chốt ngày migration thật hoặc tắt kho cũ."
+          ],
+          "evidence_alternatives": [
+            [
+              "SEG-0017",
+              "SEG-0026"
+            ]
+          ]
+        }
+      ],
+      "forbidden_facts": [
+        {
+          "forbidden_id": "SUM-NEG-04",
+          "content": "Đã duyệt quyền truy cập bản sao",
+          "reason": "Chưa duyệt",
+          "source_segment_ids": [
+            "SEG-0010",
+            "SEG-0012"
+          ]
+        }
+      ]
+    },
+    "action_items": [
+      {
+        "gold_id": "ACT-01",
+        "core": "Viết script kiểm tra số bản ghi, tính duy nhất và giá trị rỗng sau migration, không sửa dữ liệu đích",
+        "scope": null,
+        "occurrence": null,
+        "material_conditions": [],
+        "qualification": "pending_commitment",
+        "fields": {
+          "owner": {
+            "kind": "value",
+            "accepted_values": [
+              "Nam"
+            ],
+            "evidence_alternatives": [
+              [
+                "SEG-0008"
+              ]
+            ]
+          },
+          "priority": {
+            "kind": "value",
+            "accepted_values": [
+              "High"
+            ],
+            "evidence_alternatives": [
+              [
+                "SEG-0008"
+              ]
+            ]
+          },
+          "context": {
+            "kind": "null",
+            "accepted_values": [],
+            "evidence_alternatives": []
+          }
+        },
+        "evidence_alternatives": [
+          [
+            "SEG-0008",
+            "SEG-0018"
+          ]
+        ],
+        "temporal": {
+          "mandatory": true,
+          "default_alternative_index": 0,
+          "alternatives": [
+            {
+              "raw_target": null,
+              "raw_expression": "2026-12-15",
+              "raw_statement": null,
+              "state": "exact_date",
+              "resolved_date": "2026-12-15",
+              "start_date": null,
+              "end_date": null,
+              "parent_resolution_present": true,
+              "resolution_needs_review": false,
+              "required_review_reasons": [],
+              "evidence_alternatives": [
+                [
+                  "SEG-0008"
+                ]
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "gold_id": "ACT-02",
+        "core": "Rà soát cấu hình che thông tin cá nhân trong log do công cụ migration tạo ra",
+        "scope": null,
+        "occurrence": null,
+        "material_conditions": [],
+        "qualification": "pending_commitment",
+        "fields": {
+          "owner": {
+            "kind": "value",
+            "accepted_values": [
+              "Huy"
+            ],
+            "evidence_alternatives": [
+              [
+                "SEG-0009"
+              ]
+            ]
+          },
+          "priority": {
+            "kind": "null",
+            "accepted_values": [],
+            "evidence_alternatives": []
+          },
+          "context": {
+            "kind": "null",
+            "accepted_values": [],
+            "evidence_alternatives": []
+          }
+        },
+        "evidence_alternatives": [
+          [
+            "SEG-0009"
+          ]
+        ],
+        "temporal": {
+          "mandatory": true,
+          "default_alternative_index": 0,
+          "alternatives": [
+            {
+              "raw_target": null,
+              "raw_expression": "ngày kia",
+              "raw_statement": null,
+              "state": "exact_date",
+              "resolved_date": "2026-12-11",
+              "start_date": null,
+              "end_date": null,
+              "parent_resolution_present": true,
+              "resolution_needs_review": false,
+              "required_review_reasons": [],
+              "evidence_alternatives": [
+                [
+                  "SEG-0009"
+                ]
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "gold_id": "ACT-03",
+        "core": "Chạy thử migration trên bản sao cô lập sau khi đội bảo mật phê duyệt quyền truy cập",
+        "scope": null,
+        "occurrence": null,
+        "material_conditions": [
+          "Đội bảo mật phê duyệt quyền truy cập"
+        ],
+        "qualification": "pending_commitment",
+        "fields": {
+          "owner": {
+            "kind": "value",
+            "accepted_values": [
+              "Phúc"
+            ],
+            "evidence_alternatives": [
+              [
+                "SEG-0010"
+              ]
+            ]
+          },
+          "priority": {
+            "kind": "null",
+            "accepted_values": [],
+            "evidence_alternatives": []
+          },
+          "context": {
+            "kind": "null",
+            "accepted_values": [],
+            "evidence_alternatives": []
+          }
+        },
+        "evidence_alternatives": [
+          [
+            "SEG-0010",
+            "SEG-0012"
+          ]
+        ],
+        "temporal": {
+          "mandatory": true,
+          "default_alternative_index": 0,
+          "alternatives": [
+            {
+              "raw_target": null,
+              "raw_expression": "sau khi đội bảo mật phê duyệt quyền truy cập",
+              "raw_statement": null,
+              "state": "dependency_only",
+              "resolved_date": null,
+              "start_date": null,
+              "end_date": null,
+              "parent_resolution_present": true,
+              "resolution_needs_review": true,
+              "required_review_reasons": [
+                "temporal_unresolved"
+              ],
+              "evidence_alternatives": [
+                [
+                  "SEG-0010"
+                ]
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "gold_id": "ACT-04",
+        "core": "Cập nhật tài liệu ánh xạ trường dữ liệu cho đợt migration hiện tại",
+        "scope": null,
+        "occurrence": null,
+        "material_conditions": [],
+        "qualification": "pending_commitment",
+        "fields": {
+          "owner": {
+            "kind": "value",
+            "accepted_values": [
+              "Linh"
+            ],
+            "evidence_alternatives": [
+              [
+                "SEG-0011"
+              ]
+            ]
+          },
+          "priority": {
+            "kind": "null",
+            "accepted_values": [],
+            "evidence_alternatives": []
+          },
+          "context": {
+            "kind": "null",
+            "accepted_values": [],
+            "evidence_alternatives": []
+          }
+        },
+        "evidence_alternatives": [
+          [
+            "SEG-0011"
+          ]
+        ],
+        "temporal": {
+          "mandatory": true,
+          "default_alternative_index": 0,
+          "alternatives": [
+            {
+              "raw_target": null,
+              "raw_expression": null,
+              "raw_statement": null,
+              "state": "missing",
+              "resolved_date": null,
+              "start_date": null,
+              "end_date": null,
+              "parent_resolution_present": false,
+              "resolution_needs_review": null,
+              "required_review_reasons": [],
+              "evidence_alternatives": []
+            }
+          ]
+        }
+      }
+    ],
+    "decision_log": [
+      {
+        "gold_id": "DEC-01",
+        "core": "Dùng mã khách hàng thay email làm khóa đối soát migration",
+        "scope": "Đợt migration hiện tại",
+        "occurrence": null,
+        "material_conditions": [],
+        "qualification": "finalized_active",
+        "fields": {
+          "rationale": {
+            "kind": "value",
+            "accepted_values": [
+              "Email có thể thay đổi"
+            ],
+            "evidence_alternatives": [
+              [
+                "SEG-0006"
+              ]
+            ]
+          },
+          "alternatives_considered": {
+            "kind": "value",
+            "accepted_values": [
+              "Email"
+            ],
+            "evidence_alternatives": [
+              [
+                "SEG-0003",
+                "SEG-0006"
+              ]
+            ]
+          }
+        },
+        "evidence_alternatives": [
+          [
+            "SEG-0006"
+          ]
+        ],
+        "temporal": null
+      },
+      {
+        "gold_id": "DEC-02",
+        "core": "Báo cáo đối soát nội bộ chỉ chứa số lượng và mã định danh đã che, không chứa địa chỉ hay email rõ",
+        "scope": "Báo cáo đối soát nội bộ",
+        "occurrence": null,
+        "material_conditions": [],
+        "qualification": "finalized_active",
+        "fields": {
+          "rationale": {
+            "kind": "value",
+            "accepted_values": [
+              "Hạn chế lộ dữ liệu khách hàng"
+            ],
+            "evidence_alternatives": [
+              [
+                "SEG-0016"
+              ]
+            ]
+          },
+          "alternatives_considered": {
+            "kind": "null",
+            "accepted_values": [],
+            "evidence_alternatives": []
+          }
+        },
+        "evidence_alternatives": [
+          [
+            "SEG-0016"
+          ]
+        ],
+        "temporal": null
+      }
+    ],
+    "open_issues": [
+      {
+        "gold_id": "ISS-01",
+        "core": "Ba bản ghi có cùng mã khách hàng trong kho đích thử nghiệm, chưa rõ nguyên nhân",
+        "scope": null,
+        "occurrence": null,
+        "material_conditions": [],
+        "qualification": "unresolved",
+        "fields": {
+          "raised_by": {
+            "kind": "value",
+            "accepted_values": [
+              "Nam"
+            ],
+            "evidence_alternatives": [
+              [
+                "SEG-0013"
+              ]
+            ]
+          },
+          "blocker_severity": {
+            "kind": "value",
+            "accepted_values": [
+              "High"
+            ],
+            "evidence_alternatives": [
+              [
+                "SEG-0013"
+              ]
+            ]
+          }
+        },
+        "evidence_alternatives": [
+          [
+            "SEG-0013",
+            "SEG-0024"
+          ]
+        ],
+        "temporal": null
+      },
+      {
+        "gold_id": "ISS-02",
+        "core": "Chưa thống nhất quy tắc chuyển đổi mã bưu chính cho địa chỉ quốc tế",
+        "scope": null,
+        "occurrence": null,
+        "material_conditions": [],
+        "qualification": "unresolved",
+        "fields": {
+          "raised_by": {
+            "kind": "value",
+            "accepted_values": [
+              "Linh"
+            ],
+            "evidence_alternatives": [
+              [
+                "SEG-0014"
+              ]
+            ]
+          },
+          "blocker_severity": {
+            "kind": "null",
+            "accepted_values": [],
+            "evidence_alternatives": []
+          }
+        },
+        "evidence_alternatives": [
+          [
+            "SEG-0014",
+            "SEG-0019",
+            "SEG-0023"
+          ]
+        ],
+        "temporal": null
+      }
+    ],
+    "follow_up_items": null,
+    "timeline_events": null
+  },
+  "forbidden_artifacts": [
+    {
+      "forbidden_id": "NEG-01",
+      "module": "decision_log",
+      "content": "Dùng email đã băm làm khóa thứ hai",
+      "reason": "Chỉ là ý tưởng",
+      "source_segment_ids": [
+        "SEG-0015"
+      ]
+    },
+    {
+      "forbidden_id": "NEG-02",
+      "module": "open_issues",
+      "content": "Thiếu trường tỉnh thành",
+      "reason": "Đã sửa",
+      "source_segment_ids": [
+        "SEG-0014",
+        "SEG-0023"
+      ]
+    },
+    {
+      "forbidden_id": "NEG-03",
+      "module": "action_items",
+      "content": "Phúc chạy migration dữ liệu thật ngay hôm nay",
+      "reason": "Đề nghị bị bác bỏ, chỉ có cam kết thử trên bản sao sau phê duyệt",
+      "source_segment_ids": [
+        "SEG-0010",
+        "SEG-0021",
+        "SEG-0022"
+      ]
+    },
+    {
+      "forbidden_id": "NEG-04",
+      "module": "meeting_summary",
+      "content": "Đã duyệt quyền truy cập bản sao",
+      "reason": "Chưa duyệt",
+      "source_segment_ids": [
+        "SEG-0010",
+        "SEG-0012"
+      ]
+    },
+    {
+      "forbidden_id": "NEG-05",
+      "module": "decision_log",
+      "content": "Chuẩn hóa mã bưu chính theo quốc gia",
+      "reason": "Chưa chọn",
+      "source_segment_ids": [
+        "SEG-0019"
+      ]
+    }
+  ],
+  "expected_relationships": [],
+  "annotation": {
+    "author_id": "chatgpt-assisted-draft",
+    "reviewer_id": null,
+    "approved_at": null
+  }
+}

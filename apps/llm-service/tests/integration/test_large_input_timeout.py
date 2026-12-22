@@ -17,6 +17,7 @@ from app.main import create_app
 from app.schemas.errors import ErrorEnvelope
 from app.schemas.request import ExtractionRequest
 from app.services.notification import CompletionEvent
+from fixture_projection import HISTORICAL_MODULES
 
 
 SERVICE_ROOT = Path(__file__).parents[2]
@@ -57,6 +58,7 @@ def compact_json_bytes(value: object) -> bytes:
 
 def make_near_limit_body(max_request_bytes: int) -> tuple[dict[str, Any], bytes]:
     payload = json.loads(REQUEST_FIXTURE.read_text(encoding="utf-8"))
+    payload["extraction"]["requested_modules"] = list(HISTORICAL_MODULES)
     payload["request_id"] = "vt058-n18-large-timeout-request"
     payload["meeting"]["id"] = "vt058-n18-large-timeout-meeting"
     target_bytes = max_request_bytes - 512

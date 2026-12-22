@@ -1,9 +1,13 @@
 import { AudioServiceError } from "./audio-types.js";
 import type { AudioTranscriptV2, DiarizationResult } from "./audio-types.js";
-import { DIARIZATION_MODEL } from "./audio-provider.js";
+import { activeSttProvider } from "./audio-provider.js";
 
 // Allow only a small rounding difference at the duration boundary.
 const TIME_TOLERANCE_SECONDS = 0.05;
+
+function roundMs(seconds: number) {
+  return Math.round(seconds * 1000) / 1000;
+}
 
 export function validateDiarization(
   raw: unknown,
@@ -31,7 +35,7 @@ export function validateDiarization(
       !Number.isFinite(turn.start) ||
       !Number.isFinite(turn.end) ||
       turn.start < 0 ||
-      turn.end < turn.start ||
+      turn.end <= turn.start ||
       turn.end > duration + TIME_TOLERANCE_SECONDS ||
       typeof turn.speaker !== "string" ||
       !turn.speaker.trim() ||
@@ -47,6 +51,7 @@ export function buildTranscript(
   sourceDuration: number,
   sourceOffset: number,
   diarization: DiarizationResult,
+  model = activeSttProvider().model,
 ): AudioTranscriptV2 {
   if (
     !Number.isFinite(sourceDuration) ||
@@ -56,15 +61,21 @@ export function buildTranscript(
     sourceOffset > sourceDuration
   )
     throw new AudioServiceError("INVALID_SOURCE_TIMELINE", 422);
-  const turns = [...diarization.segments].sort((a, b) => a.start - b.start);
+  const turns = [...diarization.segments]
+    .filter((turn) => turn.text.trim().length > 0)
+    .sort((a, b) => a.start - b.start);
   const labels = new Map<string, string>();
   const segments = turns.map((turn, index) => {
-    const start = turn.start + sourceOffset;
-    const end = turn.end + sourceOffset;
+    const rawStart = turn.start + sourceOffset;
+    const rawEnd = turn.end + sourceOffset;
     if (
-      start > sourceDuration + TIME_TOLERANCE_SECONDS ||
-      end > sourceDuration + TIME_TOLERANCE_SECONDS
+      rawStart > sourceDuration + TIME_TOLERANCE_SECONDS ||
+      rawEnd > sourceDuration + TIME_TOLERANCE_SECONDS
     )
+      throw new AudioServiceError("PROVIDER_INVALID_DIARIZATION", 502);
+    const start = Math.min(sourceDuration, roundMs(rawStart));
+    const end = Math.min(sourceDuration, roundMs(rawEnd));
+    if (end <= start)
       throw new AudioServiceError("PROVIDER_INVALID_DIARIZATION", 502);
     const providerSpeaker = turn.speaker.trim();
     const isUnknown = ["unknown", "unassigned"].includes(
@@ -74,10 +85,10 @@ export function buildTranscript(
       labels.set(providerSpeaker, `speaker_${labels.size + 1}`);
     return {
       id: `SEG-${String(index + 1).padStart(4, "0")}`,
-      start: Math.min(sourceDuration, start),
-      end: Math.min(sourceDuration, end),
+      start,
+      end,
       speaker: isUnknown ? "unknown" : labels.get(providerSpeaker)!,
-      text: turn.text,
+      text: turn.text.normalize("NFC").trim(),
     };
   });
   const used = [...new Set(segments.map((segment) => segment.speaker))];
@@ -86,10 +97,10 @@ export function buildTranscript(
     audio_id: audioId,
     language: "vi",
     timeline: "source",
-    source_audio_start_sec: sourceOffset,
+    source_audio_start_sec: roundMs(sourceOffset),
     duration_sec: sourceDuration,
     text: segments
-      .map((segment) => segment.text.trim())
+      .map((segment) => segment.text)
       .filter(Boolean)
       .join("\n"),
     segments,
@@ -106,6 +117,6 @@ export function buildTranscript(
         : []),
       "Nhãn người nói do model suy luận, không phải danh tính đã xác thực.",
     ],
-    models: { transcription_and_diarization: DIARIZATION_MODEL },
+    models: { transcription_and_diarization: model },
   };
 }

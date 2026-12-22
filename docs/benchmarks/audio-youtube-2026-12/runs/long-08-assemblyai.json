@@ -1,0 +1,165 @@
+{
+  "timestamp_utc": "2026-12-19T12:17:10.381127+00:00",
+  "provider": "assemblyai",
+  "case": {
+    "id": "long-08",
+    "group": "long",
+    "video_id": "rss-long-08",
+    "url": "https://podcasters.spotify.com/pod/show/businessinsights-podcast/episodes/InnoEx-Talks-4--Vt-qua-vng-trng--nghin-cu-khoa-hc-dn-dt-i-mi--GS--Dng-Nguyn-V-e3ti2dr",
+    "title": "InnoEx Talks #4 | Vượt qua \"vùng trũng\" để nghiên cứu khoa học dẫn dắt đổi mới | GS. Dương Nguyễn Vũ",
+    "channel": "Business Insights (VIETSUCCESS)",
+    "category": "podcast-interview",
+    "expected_speakers": "2+ (expected)",
+    "target_format": "webm"
+  },
+  "media": {
+    "file_path": "/home/sonnh/Documents/btvn/SE_final/se2026-t15/artifacts/private/youtube-benchmark-20261219/media/long-08/source.webm",
+    "file_name": "source.webm",
+    "bytes": 10842537,
+    "format_name": "matroska,webm",
+    "duration_sec": 1553.245,
+    "bit_rate": 55844,
+    "audio_stream_count": 1,
+    "codec_name": "opus",
+    "sample_rate": 48000,
+    "channels": 2
+  },
+  "subtitle_type": null,
+  "status": "completed",
+  "error": null,
+  "timing": {
+    "upload_sec": 2.594,
+    "process_sec": 48.096,
+    "stage_timeline": [
+      {
+        "stage": "preparing",
+        "progress": 5,
+        "elapsed_sec": 1.5
+      },
+      {
+        "stage": "transcribing_diarizing",
+        "progress": 30,
+        "elapsed_sec": 4.51
+      },
+      {
+        "stage": "completed",
+        "progress": 100,
+        "elapsed_sec": 48.1
+      }
+    ],
+    "realtime_factor": 32.29,
+    "export_sec": 0.098,
+    "export_per_format_sec": {
+      "json": 0.005,
+      "txt": 0.005,
+      "srt": 0.005,
+      "md": 0.005,
+      "xlsx": 0.018,
+      "pdf": 0.059
+    },
+    "total_e2e_sec": 50.802
+  },
+  "job": {
+    "job_id": "071078ca-ec38-4a52-ab22-21ea4b35f574",
+    "status": "completed",
+    "stage": "completed",
+    "attempts": 1,
+    "provider_calls": 1,
+    "error": null
+  },
+  "server_rss_mib": {
+    "before": 255.11,
+    "peak": 255.26,
+    "after": 255.24
+  },
+  "audio_id": "e344da71-9805-448f-aabf-3ddabfb8fd67",
+  "integrity": {
+    "schema_version": 2,
+    "models": {
+      "transcription_and_diarization": "assemblyai-stt-3-7"
+    },
+    "duration_sec": 1553.245,
+    "word_count": 5978,
+    "speech_rate_wpm": 230.9,
+    "segment_count": 140,
+    "speaker_count_detected": 2,
+    "speaker_labels_all": [
+      "speaker_1",
+      "speaker_2"
+    ],
+    "unknown_segments": 0,
+    "unknown_duration_sec": 0.0,
+    "unknown_duration_pct": 0.0,
+    "speaker_shares": {
+      "speaker_1": {
+        "segments": 108,
+        "seconds": 1167.55,
+        "pct_of_duration": 75.17
+      },
+      "speaker_2": {
+        "segments": 32,
+        "seconds": 302.05,
+        "pct_of_duration": 19.45
+      }
+    },
+    "speech_coverage_pct": 94.61,
+    "max_gap_sec": 15.03,
+    "seg_min_sec": 0.02,
+    "seg_avg_sec": 10.497,
+    "seg_median_sec": 10.405,
+    "seg_p95_sec": 18.11,
+    "seg_max_sec": 20.34,
+    "seg_over_20s": 1,
+    "seg_over_25s": 0,
+    "out_of_bounds_timestamps": 0,
+    "inverted_segments": 0,
+    "unsorted_segments": 0,
+    "empty_text_segments": 0,
+    "whitespace_trim_issues": 0,
+    "non_nfc_segments": 0,
+    "float_noise_hits": 0,
+    "punctuation_per_100_words": 3.03,
+    "repetition_anomalies": []
+  },
+  "exports": {
+    "json": {
+      "ok": true,
+      "bytes": 86404
+    },
+    "txt": {
+      "ok": true,
+      "bytes": 37590,
+      "chars": 29617
+    },
+    "srt": {
+      "ok": true,
+      "bytes": 40282,
+      "cues": 140,
+      "expected_cues": 140
+    },
+    "md": {
+      "ok": true,
+      "bytes": 41388,
+      "chars": 32817
+    },
+    "xlsx": {
+      "ok": true,
+      "bytes": 22689,
+      "sheets": [
+        "Transcript",
+        "Metadata"
+      ],
+      "transcript_rows": 141,
+      "expected_rows": 141
+    },
+    "pdf": {
+      "ok": true,
+      "bytes": 47927,
+      "pages": 10,
+      "sample_chars": 6134
+    }
+  },
+  "subtitle_eval": {
+    "error": "reference_not_available"
+  }
+}

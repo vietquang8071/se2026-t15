@@ -56,6 +56,22 @@ jobs:
     name: ci-api
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: meeting_minutes
+          POSTGRES_PASSWORD: meeting_minutes
+          POSTGRES_DB: meeting_minutes_app_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U meeting_minutes -d meeting_minutes_app_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      DATABASE_URL: postgresql://meeting_minutes:meeting_minutes@127.0.0.1:5432/meeting_minutes_app_test?schema=public
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -77,8 +93,8 @@ jobs:
       - name: Validate shared Prisma schema
         run: pnpm --filter @meeting-minutes/database exec prisma validate --config prisma.config.ts
 
-      - name: Generate shared Prisma Client
-        run: pnpm db:generate
+      - name: Apply App migrations to test database
+        run: pnpm --filter @meeting-minutes/database exec prisma migrate deploy --config prisma.config.ts
 
       - name: Lint database package
         run: pnpm --filter @meeting-minutes/database lint
@@ -94,6 +110,20 @@ jobs:
 
       - name: Build API
         run: pnpm --filter @meeting-minutes/api build
+
+      - name: Test App API HTTP integration
+        run: API_TEST_DATABASE_URL="$DATABASE_URL" pnpm --filter @meeting-minutes/api test:http
+
+      - name: Install FFmpeg for browser media fixtures
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends ffmpeg
+
+      - name: Install Chromium for App browser tests
+        run: pnpm --filter @meeting-minutes/web exec playwright install --with-deps chromium
+
+      - name: Test pilot workspace through browser and PostgreSQL
+        run: APP_E2E_DATABASE_URL="$DATABASE_URL" pnpm --filter @meeting-minutes/web test:e2e
 
   ci-audio:
     name: ci-audio
@@ -116,6 +146,7 @@ jobs:
     env:
       AUDIO_DATABASE_URL: postgresql://meeting_minutes:meeting_minutes@127.0.0.1:5432/meeting_minutes_audio?schema=public
       AUDIO_API_KEY: ci-audio-test-key-at-least-24-characters
+      ASSEMBLYAI_API_KEY: offline-test-no-real-provider
       OPENAI_API_KEY: offline-test-no-real-provider
       AUDIO_PDF_FONT: /usr/share/fonts/truetype/dejavu/DejaVuSans.ttf
     steps:
@@ -170,6 +201,59 @@ jobs:
       - name: Test Audio HTTP integration
         run: pnpm --filter @meeting-minutes/audio test:http
 
+  ci-app-integration:
+    name: ci-app-integration
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: meeting_minutes
+          POSTGRES_PASSWORD: meeting_minutes
+          POSTGRES_DB: meeting_minutes_integration_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U meeting_minutes -d meeting_minutes_integration_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      DATABASE_URL: postgresql://meeting_minutes:meeting_minutes@127.0.0.1:5432/meeting_minutes_integration_test?schema=public
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js 24 and pnpm 11.1.1
+        uses: pnpm/setup@703c52620218391530e48b9e8870d5c0082e1b9b # v2.1.0
+        with:
+          version: 11.1.1
+          runtime: node@24
+          cache: true
+          cache-dependency-path: pnpm-lock.yaml
+          install: false
+
+      - name: Install FFmpeg
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends ffmpeg
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Apply App migrations and build both services
+        run: |
+          pnpm --filter @meeting-minutes/database exec prisma migrate deploy --config prisma.config.ts
+          pnpm --filter @meeting-minutes/database build
+          pnpm --filter @meeting-minutes/api build
+          pnpm --filter @meeting-minutes/audio build
+
+      - name: Test offline App, Audio and Next.js integration
+        run: API_TEST_DATABASE_URL="$DATABASE_URL" pnpm --filter @meeting-minutes/audio test:app-integration
+
   ci-llm:
     name: ci-llm
     runs-on: ubuntu-24.04
@@ -198,5 +282,21 @@ jobs:
       - name: Run tests
         run: uv run --locked --extra test pytest -q
 
+      - name: Set up Node.js 24 for App contract fixtures
+        uses: pnpm/setup@703c52620218391530e48b9e8870d5c0082e1b9b # v2.1.0
+        with:
+          version: 11.1.1
+          runtime: node@24
+          install: false
+
+      - name: Validate App extraction handoff against LLM Contract v1
+        shell: bash
+        run: |
+          node ../api/test/emit-extraction-requests.mjs |
+            uv run --locked --extra test python -m tests.contract.validate_app_handoff
+
       - name: Validate offline evaluation dataset
         run: uv run --locked --extra test python -m evaluation.runner validate-dataset
+
+      - name: Validate four-module evaluation dataset
+        run: uv run --locked --extra test python -m evaluation.four_module_runner validate-dataset

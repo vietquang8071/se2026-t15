@@ -13,3 +13,5 @@ artifacts/private/
 apps/audio/src/generated/
 __pycache__/
 *.py[cod]
+apps/web/playwright-report/
+apps/web/test-results/

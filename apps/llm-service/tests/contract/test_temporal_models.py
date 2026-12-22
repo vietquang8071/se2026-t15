@@ -92,9 +92,13 @@ def test_temporal_fields_require_valid_date_only_values(bad_date):
         _temporal_model().model_validate(temporal)
 
 
-def test_temporal_source_ids_must_be_nonempty_and_unique():
+@pytest.mark.parametrize(
+    "source_segment_ids",
+    [pytest.param([], id="empty"), pytest.param(["seg-001", "seg-001"], id="duplicate")],
+)
+def test_temporal_source_ids_must_be_nonempty_and_unique(source_segment_ids):
     temporal = _fixture("exact_date.json")
-    temporal["source_segment_ids"] = ["seg-001", "seg-001"]
+    temporal["source_segment_ids"] = source_segment_ids
 
     with pytest.raises(ValidationError):
         _temporal_model().model_validate(temporal)

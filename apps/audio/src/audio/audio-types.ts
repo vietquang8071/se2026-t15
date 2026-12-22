@@ -45,17 +45,28 @@ export interface DiarizationResult {
   segments: { start: number; end: number; speaker: string; text: string }[];
 }
 
+export interface TranscriptionOptions {
+  prompt?: string;
+  keyterms?: string[];
+  speaker_options?: {
+    min_speakers_expected?: number;
+    max_speakers_expected?: number;
+  };
+}
+
 export class AudioServiceError extends Error {
   constructor(
     readonly code: string,
     readonly status = 500,
+    readonly retryAfter?: number,
   ) {
     super(code);
   }
 }
 
 export function positiveNumber(name: string, fallback: number, max: number) {
-  const value = Number(process.env[name] ?? fallback);
+  const raw = process.env[name]?.trim();
+  const value = raw ? Number(raw) : fallback;
   if (!Number.isFinite(value) || value <= 0 || value > max)
     throw new Error(`Invalid configuration: ${name}`);
   return value;

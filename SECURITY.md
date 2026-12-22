@@ -15,10 +15,10 @@ datasets, logs và operational metadata.
 | Ranh giới | Dữ liệu và trách nhiệm |
 | --- | --- |
 | Browser ↔ Web/API | Client gửi dữ liệu và file không đáng tin cậy. App là nơi xác thực người dùng, kiểm tra quyền trên meeting và bảo vệ dữ liệu trả về. |
-| API ↔ Audio Service | Tích hợp qua HTTP nội bộ theo contract. App kiểm tra ownership trước khi chuyển upload, job, transcript, export hoặc playback. Audio quản lý media và hạn đọc. |
-| API ↔ LLM Service | Tích hợp qua HTTP nội bộ. App chuyển meeting context và transcript revision cần thiết, liên kết kết quả đúng meeting và kiểm tra trước khi lưu hoặc hiển thị. |
+| API ↔ Audio Service | Tích hợp qua HTTP nội bộ theo contract. App kiểm tra ownership trước khi chuyển upload, job, transcript hoặc playback. Audio quản lý media và hạn đọc. |
+| API ↔ LLM Service | Tích hợp dự kiến qua HTTP nội bộ. App chuyển meeting context và transcript revision cần thiết, liên kết kết quả đúng meeting và kiểm tra trước khi lưu hoặc hiển thị. |
 | Service ↔ Database/storage | App dùng schema PostgreSQL chung của App. Audio dùng Prisma/database và filesystem riêng. LLM xử lý request hiện tại mà không cần database. |
-| Audio/LLM ↔ provider ngoài | Audio chuyển media sang OpenAI để transcription/diarization. LLM gửi dữ liệu cần thiết để extraction và verification qua adapter OpenRouter. Mỗi lượt gửi là một lần chuyển dữ liệu ra ngoài ranh giới service. |
+| Audio/LLM ↔ provider ngoài | Audio chuyển media sang AssemblyAI theo cấu hình mặc định cho transcription/diarization, hoặc sang OpenAI khi chọn provider đó. LLM gửi dữ liệu cần thiết để extraction và verification qua adapter OpenRouter. Mỗi lượt gửi là một lần chuyển dữ liệu ra ngoài ranh giới service. |
 | CI/CD ↔ repository/secrets/deployment | Workflow và dependency chạy mã từ repository. Tách quyền đọc, build/test và triển khai theo môi trường. |
 
 Đối chiếu giao tiếp với [Meeting API](docs/api-contract.md), [Audio API](docs/audio-service-api.md),
@@ -35,14 +35,20 @@ datasets, logs và operational metadata.
   timeout và error envelope. Pipeline có source validation theo transcript
   revision và semantic evidence verification cho phạm vi extraction đã triển khai.
   Kiểm tra [source LLM](apps/llm-service/app/) và [tests](apps/llm-service/tests/).
+- **App API.** Phiên lưu token dạng hash, giới hạn đăng ký và đăng nhập, kiểm tra
+  Origin khi ghi và áp dụng ownership cho tạo, đọc chi tiết và danh sách meeting.
+  Cookie phiên và các lỗi tuân theo [hợp đồng Pilot](docs/app-pilot-api.md).
+- **Web.** Gọi route phiên và meeting qua rewrite cùng origin, không cache
+  phản hồi xác thực hoặc metadata. Ẩn dữ liệu riêng khi phiên cần xác minh lại,
+  gồm khi quay lại trang được lưu và khi tab khác đổi phiên.
 - **CI.** Workflow hiện hành giới hạn `contents: read`, pin actions và tắt lưu
   checkout credentials. Kiểm tra các job, quyền và trigger trong [CI](.github/workflows/ci.yml).
 
 ### Yêu cầu còn thiếu hoặc cần xác minh khi triển khai
 
-API App hiện có health endpoint. Form xác thực Web là demo. User sessions,
-resource-level authorization của App và enforcement xuyên service cho search,
-export, playback và retention còn phải triển khai theo contract và kế hoạch.
+App đã kiểm tra owner và hạn đọc media/transcript. Search, export minutes
+và việc dọn App transcript revisions còn trong backlog. Playback qua ingress
+và retention xuyên service cần bằng chứng staging.
 Các kiểm soát ở biên triển khai như TLS, CSP, network isolation và bảo vệ
 rate/concurrency trên toàn hệ thống cần được xác minh cho môi trường sử dụng.
 Bearer token hoặc Audio API key xác thực service caller trong phạm vi tương ứng.

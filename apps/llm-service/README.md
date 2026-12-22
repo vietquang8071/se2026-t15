@@ -2,61 +2,11 @@
 
 LLM Service là dịch vụ Python/FastAPI trong dự án **SE2026-T15 — Meeting Minutes Assistant**, chịu trách nhiệm sử dụng mô hình ngôn ngữ lớn (LLM) để trích xuất thông tin có cấu trúc từ transcript cuộc họp.
 
-## 1. Chức năng
+## 1. Pipeline LLM-06.2
 
-LLM Service hiện đã triển khai:
+FastAPI dùng Grouped 1+3 trên nhánh này. Group A trích Action Items. Group B trích các module được yêu cầu trong Meeting Summary, Decision Log và Open Issues. Mỗi group nhận transcript đầy đủ và meeting context. Service từ chối yêu cầu Follow-up/Timeline ở preflight. Contract v1 giữ sáu slot.
 
-- **Tích hợp OpenRouter:** Gọi mô hình LLM thông qua OpenRouter API.
-- **Quản lý Prompt:** Sử dụng các prompt có phiên bản để trích xuất thông tin.
-- **Meeting Summary:** Tạo dữ liệu tóm tắt nội dung cuộc họp.
-- **Action Items:** Trích xuất công việc, người phụ trách và thông tin thời hạn khi có căn cứ.
-- **Structured Output:** Parse và kiểm tra cấu trúc dữ liệu do LLM trả về.
-- **API Authentication:** Bảo vệ API bằng Bearer Token.
-- **Error Handling:** Xử lý lỗi request, provider và timeout.
-- **Offline Testing:** Kiểm thử bằng Fake Provider, không cần API key thật.
-
-**Trạng thái LLM-03:** Source và tests đã được tích hợp vào `develop`; báo cáo LLM-03.7.2 ghi evaluation ban đầu và các lỗi chất lượng còn tồn tại. `create_app()` mặc định lắp ghép `VerifiedExtractionService`; `POST /v1/extractions` gọi service này sau khi xác thực và kiểm tra request. Khi cấu hình hợp lệ và provider hoạt động, service có thể trả Summary và Action Items theo Contract v1. HTTP 503 không phải phản hồi mặc định; mã này và các lỗi có cấu trúc khác có thể xuất hiện khi backend/provider gặp sự cố.
-
-| Milestone | Trạng thái trên `develop` | Bằng chứng/giới hạn |
-|---|---|---|
-| LLM-01 | Hoàn thành triển khai | Contract models, fixtures và contract tests cho sáu module; schema không đồng nghĩa runtime hỗ trợ đủ sáu module. |
-| LLM-02 | Hoàn thành triển khai | FastAPI runtime, auth, health, OpenAPI và runtime tests. |
-| LLM-03 | Hoàn thành triển khai; có evaluation ban đầu | Provider, pipeline Summary/Action Items, tests và [báo cáo LLM-03.7.2](../../docs/llm/report/llm-03/llm-03.7.2-deepseek-smoke-and-development-evaluation-report.md); còn lỗi `case-008`, `case-015`. |
-| LLM-04 | Thiết kế LLM-04.1 hoàn thành trên nhánh riêng, chưa tích hợp; runtime một phần | `docs/llm/spec/temporal-resolution-v1.md`, `docs/llm/spec/temporal-test-matrix-v1.md` và `docs/llm-04/llm-04.1-temporal-rules-and-test-design-report.md` chỉ có trên `docs/llm-04-temporal-rules-and-test-design`; safeguards hiện tại chưa phải TemporalResolver đầy đủ. |
-| LLM-05 | Chưa triển khai | Bốn module còn lại có schema Contract v1, nhưng request chưa được runtime chấp nhận. |
-| LLM-06 | Triển khai một phần | Source validation và semantic evidence verification hiện phục vụ Summary/Action Items; chưa có validation/verifier đầy đủ cho sáu module. |
-| LLM-07 | Chưa triển khai | Chưa có token budget và long-transcript windowing đầy đủ. |
-| LLM-08 | Triển khai một phần | Đã có auth, timeout, provider error mapping; còn các mục reliability/privacy/observability trong roadmap. |
-| LLM-09 | Đã có evaluation ban đầu | Framework và benchmark LLM-03.7 cho hai module; chưa có gold evaluation/acceptance cho sáu module. |
-
-Lịch mục tiêu LLM-04 đến LLM-09 nằm trong [Pilot Backlog](../../docs/pilot-3-week-backlog.md); yêu cầu kỹ thuật và acceptance criteria lấy từ [LLM Service Architecture §10](../../docs/llm/llm-service-architecture.md#10-implementation-roadmap-cho-llm-service). Bảng này chỉ phản ánh bằng chứng trong repository, không xác nhận staging hoặc end-to-end Application Pilot.
-
-### Pipeline trích xuất đã triển khai
-
-```text
-POST /v1/extractions
-    -> Xác thực Bearer token
-    -> Kiểm tra ExtractionRequest (Contract v1)
-    -> Preflight và dựng prompt có phiên bản
-    -> Gọi OpenRouter để tạo candidate
-    -> Parse candidate có cấu trúc
-    -> Chiếu candidate sang dữ liệu extraction nội bộ
-    -> Kiểm tra source references
-    -> Xác minh evidence bằng một lượt gọi provider riêng
-    -> Áp dụng temporal/review safeguards
-    -> Dựng ExtractionResponse (Contract v1)
-```
-
-Mọi `source_segment_id` được phát hành phải trỏ tới segment của transcript trong request hiện tại; thời điểm nguồn được dẫn xuất từ segment đó. Lượt xác minh evidence là một lần sinh riêng từ provider ngoài lần sinh candidate. Claim không được hỗ trợ có thể bị từ chối hoặc lọc bỏ theo từng safeguard: ví dụ Summary overview không được xác minh sẽ làm request thất bại, còn topic/action không được hỗ trợ có thể bị loại; owner, deadline, priority hoặc context không chắc chắn được giữ thận trọng, xóa giá trị không được hỗ trợ và/hoặc đánh dấu cần review. Deadline tương đối không được tự chuyển thành ngày chính xác nếu chưa có cơ sở. Lỗi request, provider, evidence, parse và timeout được trả bằng error response có cấu trúc.
-
-### Phạm vi module
-
-| Trạng thái | Module |
-|---|---|
-| Được hỗ trợ | `meeting_summary`, `action_items` |
-| Chưa được hỗ trợ trong LLM-03 | `decision_log`, `open_issues`, `follow_up_items`, `timeline_events` |
-
-Yêu cầu trích xuất một module chưa hỗ trợ sẽ bị từ chối; service không trả kết quả thành công giả chỉ vì schema của module đó tồn tại. Bộ phân giải thời gian đầy đủ cho ngày tương đối thuộc LLM-04.
+Python kiểm tra candidate, chuẩn hóa nguồn, loại mục không dùng được và bản trùng chính xác, gắn cảnh báo và tính deadline đủ điều kiện. `completed` là bản nháp hợp lệ và `processing.evidence_prompt_version` là `null`. Người dùng review và hoàn thiện biên bản. Đánh giá V4 đã hoàn tất. Xác minh tích hợp Backend và phê duyệt kích hoạt bốn module vẫn đang chờ. [Roadmap LLM-06](../../docs/llm-06/llm-06-implementation-roadmap.md#tích-hợp-và-production) [Kiến trúc](../../docs/llm/llm-service-architecture.md) · [Contract v1](../../docs/llm/llm-service-contract.md)
 
 ## 2. Yêu cầu môi trường
 
@@ -111,15 +61,19 @@ Các tên và giá trị mặc định chính trong `Settings`/`.env.example`:
 | `LLM_SERVICE_TOKEN` | Không có; bắt buộc khi khởi động | Xác thực Bearer nội bộ |
 | `OPENROUTER_API_KEY` | Không có; cần khi gọi provider | Xác thực OpenRouter |
 | `OPENROUTER_MODEL` | `nvidia/nemotron-3.5-super-vl:free` | Model do service gửi cho gateway |
-| `OPENROUTER_STRUCTURED_OUTPUT_MODE` | `json_object` (`text` cũng hợp lệ) | Chế độ output cấu trúc |
-| `OPENROUTER_MAX_OUTPUT_TOKENS` | `2048` | Giới hạn token đầu ra mỗi lần sinh |
+| `OPENROUTER_GROUP_A_MAX_OUTPUT_TOKENS` | `8192` | Giới hạn đầu ra của nhóm Actions |
+| `OPENROUTER_GROUP_B_MAX_OUTPUT_TOKENS` | `8192` | Giới hạn đầu ra của nhóm Summary, Decisions và Issues |
+| `OPENROUTER_CONTEXT_CAPACITY_TOKENS` | Chưa cấu hình | Context window của model đã chọn. Khi cấu hình, kiểm tra từng prompt đã render và ngân sách đầu ra trước mọi lượt gọi provider. |
 | `LLM_SERVICE_REQUEST_TIMEOUT_SECONDS` | `180` | Timeout tổng cho extraction HTTP request |
 | `LLM_SERVICE_PROVIDER_TIMEOUT_SECONDS` | `60` | Timeout cho mỗi lần gọi provider |
 | `OPENROUTER_BASE_URL` | `https://openrouter.ai/api/v1` | Base URL của gateway |
+| `OPENROUTER_STRUCTURED_OUTPUT_MODE` | `json_object` | Chế độ output. Hỗ trợ `json_object`, `json_schema` và `text`. |
 | `OPENROUTER_TEMPERATURE` | `0` | Tham số sinh |
 | `OPENROUTER_REQUIRE_PARAMETERS` | `true` | Yêu cầu route hỗ trợ các tham số gửi đi |
 
-`.env.example` đặt `LLM_SERVICE_HOST=127.0.0.1`; nếu không đặt biến này, giá trị mặc định trong `Settings` là `0.0.0.0`. Giá model/config có thể khác giữa môi trường; model DeepSeek trong benchmark không thay đổi mặc định được khai báo trong repository.
+Giới hạn context dùng số byte UTF-8 của message đã serialize cộng allowance cho framing làm ước lượng thận trọng cho đầu vào. Ước lượng có thể từ chối sớm hơn tokenizer của model. Khi vượt giới hạn, API trả `413 TRANSCRIPT_TOO_LONG` trước generation.
+
+`.env.example` đặt `LLM_SERVICE_HOST=127.0.0.1`; nếu không đặt biến này, giá trị mặc định trong `Settings` là `0.0.0.0`. Cấu hình benchmark đóng băng, route quan sát, budget và timeout nằm trong [báo cáo cuối V4](../../docs/llm-06/report/llm-06.3.3.md#backend-handoff). Các giá trị trong bảng là mặc định local của repository.
 
 Không commit file `.env` chứa thông tin bí mật lên GitHub.
 
@@ -203,50 +157,9 @@ uv run --locked --extra test pytest -q tests/contract
 
 Các bài kiểm thử tự động không yêu cầu kết nối OpenRouter thật.
 
-### Kiểm thử OpenRouter thủ công
+## 6. Evaluation
 
-Sau khi cấu hình `OPENROUTER_API_KEY`:
-
-```bash
-uv run --locked --env-file .env \
-  python tests/manual/openrouter_smoke.py
-```
-
-Script này gọi OpenRouter trực tiếp tối đa hai lần với model khai báo cố định trong script. Đây chỉ là kiểm tra kết nối/JSON tối thiểu của adapter; nó không đi qua FastAPI hay pipeline trích xuất. Request thật có thể phát sinh chi phí. Không chạy nếu chưa chủ động chấp thuận.
-
-### Đánh giá LLM-03.7
-
-Hướng dẫn đầy đủ về xác thực dataset, các chế độ Smoke/Development/Holdout, human review và chấm điểm offline nằm trong [Evaluation README](evaluation/README.md). Quy trình gồm:
-
-1. Xác thực 16 case offline trước khi dùng dữ liệu:
-
-   ```bash
-   uv run --locked --extra test python -m evaluation.runner validate-dataset
-   ```
-
-2. Chạy Smoke, sau đó hoàn tất cổng semantic review thủ công.
-3. Chạy Development và Holdout bằng runner riêng, với ủy quyền rõ ràng cho từng chế độ; không dùng review Smoke thay cho quyền Development/Holdout.
-4. Review response đã lưu rồi chấm offline bằng `evaluation.runner`.
-
-Không có live inference trong pytest. Kiểm thử tự động dùng fake provider hoặc HTTP mock; chất lượng model trong benchmark được chấm riêng từ DeepSeek response đã lưu và human review.
-
-Kết quả benchmark cuối đã ghi nhận:
-
-| Chỉ số | Development | Holdout |
-|---|---:|---:|
-| Số case được đánh giá | 10 | 6 |
-| Tuân thủ Contract v1 | 100% | 100% |
-| Action Item F1 | 100% | 94.12% |
-
-Benchmark dùng model `deepseek/deepseek-v4.1-flash-1017`. Tổng chi phí USD 0.03 do chủ dự án báo cáo; metadata runner không có số tiền billing để xác minh độc lập. Kết quả test đầy đủ mới nhất được báo cáo cục bộ là **746 passed**; đây không phải xác nhận CI độc lập.
-
-## 6. Giới hạn đã biết
-
-- Chỉ `meeting_summary` và `action_items` được triển khai; bốn module còn lại chưa được hỗ trợ trong LLM-03.
-- Bộ phân giải đầy đủ cho ngày tương đối thuộc LLM-04. Có lỗi phân giải ngày ISO trong `case-008`.
-- `case-015` có một Action Item dự đoán thừa; một số cụm deadline chưa được giữ nguyên hoàn toàn so với transcript/gold.
-- Benchmark gồm 16 transcript synthetic ngắn; chưa chứng minh độ chính xác trên dữ liệu cuộc họp thực hoặc mức sẵn sàng production.
-- Audio Service, Backend và Frontend chưa được nối thành luồng end-to-end hoàn chỉnh.
+Dùng scripted provider và fixtures để kiểm tra offline. Datasets, gold và kết quả lịch sử được lưu trong Git. Quy trình LLM-05 có tại tag `llm-05-experimental-baseline`. [Evaluation](evaluation/README.md)
 
 ## 7. Chạy bằng Docker
 
@@ -286,3 +199,6 @@ curl http://127.0.0.1:8000/health
 - [Báo cáo LLM-03.4](../../docs/llm/report/llm-03/llm-03.4-extraction-service-report.md)
 - [Hướng dẫn evaluation](evaluation/README.md)
 - [Báo cáo đánh giá LLM-03.7.2](../../docs/llm/report/llm-03/llm-03.7.2-deepseek-smoke-and-development-evaluation-report.md)
+
+
+- [Báo cáo tích hợp LLM-04.3](../../docs/llm-04/llm-04.3-pipeline-integration-report.md)

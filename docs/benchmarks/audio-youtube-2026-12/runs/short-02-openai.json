@@ -1,0 +1,160 @@
+{
+  "timestamp_utc": "2026-12-19T11:55:27.993427+00:00",
+  "provider": "openai",
+  "case": {
+    "id": "short-02",
+    "group": "short",
+    "video_id": "short-02",
+    "url": "https://podcasters.spotify.com/pod/show/vietsuccess-podcast9/episodes/Wealth-Being-Decoded-28--C-sp-lch-s-v-vt-so-cha-lnh-ca-bt-ng-sn-Trung-Quc-e3eslc4",
+    "title": "Wealth-Being Decoded #28 | Cú sụp lịch sử và vết sẹo chưa lành của bất động sản Trung Quốc",
+    "channel": "Wealth-Being (VIETSUCCESS)",
+    "category": "economics-analysis",
+    "expected_speakers": "1 (expected)",
+    "target_format": "m4a"
+  },
+  "media": {
+    "file_path": "/home/sonnh/Documents/btvn/SE_final/se2026-t15/artifacts/private/youtube-benchmark-20261219/media/short-02/source.m4a",
+    "file_name": "source.m4a",
+    "bytes": 2235917,
+    "format_name": "mov,mp4,m4a,3gp,3g2,mj2",
+    "duration_sec": 178.886,
+    "bit_rate": 99992,
+    "audio_stream_count": 1,
+    "codec_name": "aac",
+    "sample_rate": 44100,
+    "channels": 2
+  },
+  "subtitle_type": null,
+  "status": "completed",
+  "error": null,
+  "timing": {
+    "upload_sec": 0.234,
+    "process_sec": 66.138,
+    "stage_timeline": [
+      {
+        "stage": "transcribing_diarizing",
+        "progress": 30,
+        "elapsed_sec": 1.5
+      },
+      {
+        "stage": "completed",
+        "progress": 100,
+        "elapsed_sec": 66.14
+      }
+    ],
+    "realtime_factor": 2.7,
+    "export_sec": 0.078,
+    "export_per_format_sec": {
+      "json": 0.003,
+      "txt": 0.003,
+      "srt": 0.003,
+      "md": 0.003,
+      "xlsx": 0.013,
+      "pdf": 0.053
+    },
+    "total_e2e_sec": 66.457
+  },
+  "job": {
+    "job_id": "a0cf0bef-3f38-4202-854c-c4a5bad0818b",
+    "status": "completed",
+    "stage": "completed",
+    "attempts": 1,
+    "provider_calls": 1,
+    "error": null
+  },
+  "server_rss_mib": {
+    "before": 202.97,
+    "peak": 221.16,
+    "after": 221.16
+  },
+  "audio_id": "7c117cba-ca1b-423b-a5a4-0a988abdb615",
+  "integrity": {
+    "schema_version": 2,
+    "models": {
+      "transcription_and_diarization": "gpt-4o-transcribe-diarize"
+    },
+    "duration_sec": 178.886,
+    "word_count": 662,
+    "speech_rate_wpm": 222.0,
+    "segment_count": 53,
+    "speaker_count_detected": 2,
+    "speaker_labels_all": [
+      "speaker_1",
+      "speaker_2"
+    ],
+    "unknown_segments": 0,
+    "unknown_duration_sec": 0.0,
+    "unknown_duration_pct": 0.0,
+    "speaker_shares": {
+      "speaker_1": {
+        "segments": 51,
+        "seconds": 152.15,
+        "pct_of_duration": 85.05
+      },
+      "speaker_2": {
+        "segments": 2,
+        "seconds": 0.45,
+        "pct_of_duration": 0.25
+      }
+    },
+    "speech_coverage_pct": 85.31,
+    "max_gap_sec": 0.85,
+    "seg_min_sec": 0.1,
+    "seg_avg_sec": 2.879,
+    "seg_median_sec": 2.6,
+    "seg_p95_sec": 5.9,
+    "seg_max_sec": 10.9,
+    "seg_over_20s": 0,
+    "seg_over_25s": 0,
+    "out_of_bounds_timestamps": 0,
+    "inverted_segments": 0,
+    "unsorted_segments": 0,
+    "empty_text_segments": 0,
+    "whitespace_trim_issues": 0,
+    "non_nfc_segments": 0,
+    "float_noise_hits": 1,
+    "punctuation_per_100_words": 8.61,
+    "repetition_anomalies": []
+  },
+  "exports": {
+    "json": {
+      "ok": true,
+      "bytes": 15369
+    },
+    "txt": {
+      "ok": true,
+      "bytes": 5386,
+      "chars": 4424
+    },
+    "srt": {
+      "ok": true,
+      "bytes": 6384,
+      "cues": 53,
+      "expected_cues": 53
+    },
+    "md": {
+      "ok": true,
+      "bytes": 7009,
+      "chars": 5797
+    },
+    "xlsx": {
+      "ok": true,
+      "bytes": 11234,
+      "sheets": [
+        "Transcript",
+        "Metadata"
+      ],
+      "transcript_rows": 54,
+      "expected_rows": 54
+    },
+    "pdf": {
+      "ok": true,
+      "bytes": 22435,
+      "pages": 3,
+      "sample_chars": 4102
+    }
+  },
+  "subtitle_eval": {
+    "error": "reference_not_available"
+  }
+}
