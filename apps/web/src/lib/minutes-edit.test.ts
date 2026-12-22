@@ -175,3 +175,95 @@ test("recovery flags divergent fields only and rejects replacement minutes", () 
   latest.minutes_id = "replacement";
   assert.equal(rebaseMinutesDraft(sampleMinutes, draft, latest), null);
 });
+
+test("adding and deleting all four kinds uses the existing patch and leaves the base intact", () => {
+  const draft = draftFromMinutes(sampleMinutes);
+  const ids = Array.from({ length: 4 }, () => `M-${crypto.randomUUID()}`);
+  draft.keyTopics[0].id = ids[0];
+  draft.actionItems[0].id = ids[1];
+  draft.decisionLog[0].id = ids[2];
+  draft.openIssues[0].id = ids[3];
+  const patch = buildMinutesPatch(sampleMinutes, draft)!;
+  const groups = [
+    patch.meeting_summary!.key_topics!,
+    patch.action_items!,
+    patch.decision_log!,
+    patch.open_issues!,
+  ];
+  for (const [i, rows] of groups.entries()) {
+    assert.equal(rows[0].op, "create");
+    assert.equal(rows[0].id, ids[i]);
+    assert.equal(rows[1].op, "delete");
+    assert.ok(!("source_segment_ids" in rows[0]));
+  }
+  assert.deepEqual(groups[0][1], { op: "delete", index: 0 });
+  assert.equal(
+    buildMinutesPatch(sampleMinutes, draftFromMinutes(sampleMinutes)),
+    null,
+  );
+});
+
+test("independent additions survive while matching deletions converge", () => {
+  const latest = structuredClone(sampleMinutes);
+  const draft = draftFromMinutes(sampleMinutes);
+  latest.modules.action_items!.push({
+    ...latest.modules.action_items![0],
+    id: "remote",
+  });
+  draft.actionItems.push({ ...draft.actionItems[0], id: "local" });
+  draft.decisionLog = [];
+  latest.modules.decision_log = [];
+  latest.modules.open_issues = [];
+  const result = rebaseMinutesDraft(sampleMinutes, draft, latest)!;
+  assert.deepEqual(result.overlaps, []);
+  assert.deepEqual(
+    result.draft.actionItems.map((r) => r.id),
+    ["ACT-001", "remote", "local"],
+  );
+  assert.deepEqual(result.draft.openIssues, []);
+  assert.deepEqual(result.draft.decisionLog, []);
+});
+
+test("delete/edit, edit/delete and same-ID creations all require resolution", () => {
+  const latest = structuredClone(sampleMinutes);
+  const draft = draftFromMinutes(sampleMinutes);
+  latest.modules.action_items![0].owner = "Remote";
+  draft.actionItems = [];
+  latest.modules.decision_log = [];
+  draft.decisionLog[0].decision = "Restore";
+  latest.modules.open_issues!.push({
+    ...latest.modules.open_issues![0],
+    id: "same",
+  });
+  draft.openIssues.push({
+    ...draft.openIssues[0],
+    id: "same",
+    raised_by: "local",
+  });
+  const result = rebaseMinutesDraft(sampleMinutes, draft, latest)!;
+  assert.equal(result.overlaps.length, 3);
+  const patch = buildMinutesPatch(latest, result.resolve())!;
+  assert.deepEqual(patch.action_items, [{ op: "delete", id: "ACT-001" }]);
+  assert.equal(patch.decision_log![0].op, "create");
+  assert.match(patch.decision_log![0].id, /^M-/);
+  assert.equal(patch.decision_log![0].decision, "Restore");
+  assert.deepEqual(patch.open_issues, [{ id: "same", raised_by: "local" }]);
+});
+
+test("deleting a preceding topic does not redirect edits", () => {
+  const base = structuredClone(sampleMinutes);
+  const topics = base.modules.meeting_summary!.key_topics;
+  topics.push({ ...topics[0], topic: "next" });
+  const draft = draftFromMinutes(base);
+  draft.keyTopics[1].topic = "local";
+  const latest = structuredClone(base);
+  latest.modules.meeting_summary!.key_topics = [
+    { ...topics[1], id: "topic-1" },
+  ];
+  const result = rebaseMinutesDraft(base, draft, latest)!;
+  assert.deepEqual(result.overlaps, []);
+  assert.deepEqual(
+    buildMinutesPatch(latest, result.draft)?.meeting_summary?.key_topics,
+    [{ index: 0, topic: "local" }],
+  );
+});

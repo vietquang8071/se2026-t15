@@ -4,7 +4,7 @@ export type PriorityValue = "" | "High" | "Medium" | "Low";
 
 export type MinutesDraft = {
   overview: string;
-  keyTopics: Array<{ index: number; topic: string; brief_discussion: string }>;
+  keyTopics: Array<{ id: string; topic: string; brief_discussion: string }>;
   actionItems: Array<{
     id: string;
     task: string;
@@ -34,7 +34,7 @@ export function draftFromMinutes(minutes: Minutes): MinutesDraft {
     overview: meeting_summary?.overview ?? "",
     keyTopics:
       meeting_summary?.key_topics.map((topic, index) => ({
-        index,
+        id: topic.id ?? `topic-${index}`,
         topic: topic.topic,
         brief_discussion: topic.brief_discussion,
       })) ?? [],
@@ -64,178 +64,66 @@ export function draftFromMinutes(minutes: Minutes): MinutesDraft {
   };
 }
 
-function nullableTrim(value: string) {
-  const trimmed = value.trim();
-  return trimmed ? trimmed : null;
+export function manualId() {
+  return `M-${crypto.randomUUID()}`;
+}
+
+type Row = Record<string, string> & { id: string };
+
+function changes<T extends Row>(base: T[], draft: T[], topics = false) {
+  const original = new Map(base.map((row, index) => [row.id, { row, index }]));
+  const patches = [];
+  for (const item of draft) {
+    const before = original.get(item.id);
+    original.delete(item.id);
+    const fields: Record<string, string | null> = {};
+    for (const [key, value] of Object.entries(item)) {
+      if (key === "id" || before?.row[key].trim() === value.trim()) continue;
+      fields[key] = value.trim() || null;
+    }
+    if (!before)
+      patches.push({ op: "create" as const, id: item.id, ...fields });
+    else if (Object.keys(fields).length)
+      patches.push({
+        ...(topics ? { index: before.index } : { id: item.id }),
+        ...fields,
+      });
+  }
+  for (const [id, { index }] of original)
+    patches.push({ op: "delete" as const, ...(topics ? { index } : { id }) });
+  return patches;
 }
 
 export function buildMinutesPatch(
   base: Minutes,
   draft: MinutesDraft,
 ): MinutesEditInput | null {
-  const payload: MinutesEditInput = {
+  const original = draftFromMinutes(base);
+  const patch: MinutesEditInput = {
     base_minutes_id: base.minutes_id,
     base_version: base.edit_version ?? 0,
   };
-  let changed = false;
-
   if (base.modules.meeting_summary) {
-    const summary = base.modules.meeting_summary;
-    const summaryPatch: NonNullable<MinutesEditInput["meeting_summary"]> = {};
-    const nextOverview = draft.overview.trim();
-    if (nextOverview !== summary.overview) {
-      summaryPatch.overview = nextOverview;
-    }
-    const topicPatches: NonNullable<
-      NonNullable<MinutesEditInput["meeting_summary"]>["key_topics"]
-    > = [];
-    for (const topic of draft.keyTopics) {
-      const original = summary.key_topics[topic.index];
-      if (!original) continue;
-      const nextTopic = topic.topic.trim();
-      const nextDiscussion = topic.brief_discussion.trim();
-      if (
-        nextTopic !== original.topic ||
-        nextDiscussion !== original.brief_discussion
-      ) {
-        topicPatches.push({
-          index: topic.index,
-          ...(nextTopic !== original.topic ? { topic: nextTopic } : {}),
-          ...(nextDiscussion !== original.brief_discussion
-            ? { brief_discussion: nextDiscussion }
-            : {}),
-        });
-      }
-    }
-    if (topicPatches.length) summaryPatch.key_topics = topicPatches;
-    if (
-      summaryPatch.overview !== undefined ||
-      summaryPatch.key_topics !== undefined
-    ) {
-      payload.meeting_summary = summaryPatch;
-      changed = true;
-    }
-  }
-
-  if (base.modules.action_items) {
-    const originals = new Map(
-      base.modules.action_items.map((item) => [item.id, item]),
-    );
-    const patches: NonNullable<MinutesEditInput["action_items"]> = [];
-    for (const item of draft.actionItems) {
-      const original = originals.get(item.id);
-      if (!original) continue;
-      const nextTask = item.task.trim();
-      const nextOwner = nullableTrim(item.owner);
-      const nextDue = nullableTrim(item.due_date);
-      const nextPriority = item.priority || null;
-      const nextContext = nullableTrim(item.context);
-      const patch: NonNullable<MinutesEditInput["action_items"]>[number] = {
-        id: item.id,
+    const overview = draft.overview.trim();
+    const topics = changes(original.keyTopics, draft.keyTopics, true);
+    if (overview !== original.overview.trim() || topics.length)
+      patch.meeting_summary = {
+        ...(overview !== original.overview.trim() ? { overview } : {}),
+        ...(topics.length ? { key_topics: topics } : {}),
       };
-      let itemChanged = false;
-      if (nextTask !== original.task) {
-        patch.task = nextTask;
-        itemChanged = true;
-      }
-      if (nextOwner !== original.owner) {
-        patch.owner = nextOwner;
-        itemChanged = true;
-      }
-      if (nextDue !== original.due_date) {
-        patch.due_date = nextDue;
-        itemChanged = true;
-      }
-      if (nextPriority !== original.priority) {
-        patch.priority = nextPriority;
-        itemChanged = true;
-      }
-      if (nextContext !== original.context) {
-        patch.context = nextContext;
-        itemChanged = true;
-      }
-      if (itemChanged) patches.push(patch);
-    }
-    if (patches.length) {
-      payload.action_items = patches;
-      changed = true;
-    }
   }
-
-  if (base.modules.decision_log) {
-    const originals = new Map(
-      base.modules.decision_log.map((item) => [item.id, item]),
-    );
-    const patches: NonNullable<MinutesEditInput["decision_log"]> = [];
-    for (const item of draft.decisionLog) {
-      const original = originals.get(item.id);
-      if (!original) continue;
-      const nextDecision = item.decision.trim();
-      const nextRationale = nullableTrim(item.rationale);
-      const nextAlternatives = nullableTrim(item.alternatives_considered);
-      const patch: NonNullable<MinutesEditInput["decision_log"]>[number] = {
-        id: item.id,
-      };
-      let itemChanged = false;
-      if (nextDecision !== original.decision) {
-        patch.decision = nextDecision;
-        itemChanged = true;
-      }
-      if (nextRationale !== original.rationale) {
-        patch.rationale = nextRationale;
-        itemChanged = true;
-      }
-      if (nextAlternatives !== original.alternatives_considered) {
-        patch.alternatives_considered = nextAlternatives;
-        itemChanged = true;
-      }
-      if (itemChanged) patches.push(patch);
-    }
-    if (patches.length) {
-      payload.decision_log = patches;
-      changed = true;
-    }
-  }
-
-  if (base.modules.open_issues) {
-    const originals = new Map(
-      base.modules.open_issues.map((item) => [item.id, item]),
-    );
-    const patches: NonNullable<MinutesEditInput["open_issues"]> = [];
-    for (const item of draft.openIssues) {
-      const original = originals.get(item.id);
-      if (!original) continue;
-      const nextIssue = item.issue_or_question.trim();
-      const nextRaisedBy = nullableTrim(item.raised_by);
-      const nextSeverity = item.blocker_severity || null;
-      const patch: NonNullable<MinutesEditInput["open_issues"]>[number] = {
-        id: item.id,
-      };
-      let itemChanged = false;
-      if (nextIssue !== original.issue_or_question) {
-        patch.issue_or_question = nextIssue;
-        itemChanged = true;
-      }
-      if (nextRaisedBy !== original.raised_by) {
-        patch.raised_by = nextRaisedBy;
-        itemChanged = true;
-      }
-      if (nextSeverity !== original.blocker_severity) {
-        patch.blocker_severity = nextSeverity;
-        itemChanged = true;
-      }
-      if (itemChanged) patches.push(patch);
-    }
-    if (patches.length) {
-      payload.open_issues = patches;
-      changed = true;
-    }
-  }
-
-  return changed ? payload : null;
+  const actions = changes(original.actionItems, draft.actionItems);
+  const decisions = changes(original.decisionLog, draft.decisionLog);
+  const issues = changes(original.openIssues, draft.openIssues);
+  if (base.modules.action_items && actions.length)
+    patch.action_items = actions as MinutesEditInput["action_items"];
+  if (base.modules.decision_log && decisions.length)
+    patch.decision_log = decisions as MinutesEditInput["decision_log"];
+  if (base.modules.open_issues && issues.length)
+    patch.open_issues = issues as MinutesEditInput["open_issues"];
+  return Object.keys(patch).length > 2 ? patch : null;
 }
 
-// A minutes edit cannot add, delete or reorder topics. Other rows have stable IDs.
 export function rebaseMinutesDraft(
   base: Minutes,
   draft: MinutesDraft,
@@ -259,34 +147,84 @@ export function rebaseMinutesDraft(
     merged.overview,
     "Tổng quan",
   );
-  type Row = Record<string, string | number>;
-  const rowKey = (row: Row) => row.id ?? row.index;
-  for (const group of [
-    "keyTopics",
-    "actionItems",
-    "decisionLog",
-    "openIssues",
-  ] as const) {
-    const originals = new Map(original[group].map((row) => [rowKey(row), row]));
-    const targets = new Map(merged[group].map((row) => [rowKey(row), row]));
-    for (const local of draft[group]) {
-      const before: Row | undefined = originals.get(rowKey(local));
-      const remote: Row | undefined = targets.get(rowKey(local));
-      if (!before || !remote) return null;
-      const label = "id" in local ? local.id : `Chủ đề ${local.index + 1}`;
-      for (const [key, value] of Object.entries(local)) {
-        if (key === "id" || key === "index") continue;
-        const previous = before[key];
-        const current = remote[key];
-        if (
-          typeof previous !== "string" ||
-          typeof current !== "string" ||
-          typeof value !== "string"
-        )
-          return null;
-        remote[key] = merge(previous, value, current, `${label} · ${key}`);
+  const restored: Row[] = [];
+  function mergeRows<T extends Row>(
+    baseRows: T[],
+    localRows: T[],
+    remoteRows: T[],
+  ) {
+    const originals = new Map(baseRows.map((row) => [row.id, row]));
+    const locals = new Map(localRows.map((row) => [row.id, row]));
+    const result = remoteRows.filter((remote) => {
+      const before = originals.get(remote.id);
+      const local = locals.get(remote.id);
+      locals.delete(remote.id);
+      const label = remote.id;
+      if (!local) {
+        if (!before) return true;
+        if (changes([before], [remote]).length)
+          overlaps.push(`${label} · xóa mục đã được sửa`);
+        return false;
       }
+      if (!before) {
+        if (changes([remote], [local]).length) {
+          overlaps.push(`${label} · hai mục mới trùng mã`);
+          Object.assign(remote, local);
+        }
+        return true;
+      }
+      const target: Row = remote;
+      for (const [key, value] of Object.entries(local)) {
+        if (key !== "id")
+          target[key] = merge(
+            before[key],
+            value,
+            remote[key],
+            `${label} · ${key}`,
+          );
+      }
+      return true;
+    });
+    for (const local of locals.values()) {
+      const before = originals.get(local.id);
+      const copy = { ...local };
+      if (before) {
+        if (!changes([before], [local]).length) continue;
+        overlaps.push(
+          `${local.id} · tạo lại mục đã xóa dưới dạng thủ công, không có dẫn nguồn`,
+        );
+        restored.push(copy);
+      }
+      result.push(copy);
     }
+    return result;
   }
-  return { draft: merged, overlaps };
+  merged.keyTopics = mergeRows(
+    original.keyTopics,
+    draft.keyTopics,
+    merged.keyTopics,
+  );
+  merged.actionItems = mergeRows(
+    original.actionItems,
+    draft.actionItems,
+    merged.actionItems,
+  );
+  merged.decisionLog = mergeRows(
+    original.decisionLog,
+    draft.decisionLog,
+    merged.decisionLog,
+  );
+  merged.openIssues = mergeRows(
+    original.openIssues,
+    draft.openIssues,
+    merged.openIssues,
+  );
+  return {
+    draft: merged,
+    overlaps,
+    resolve() {
+      for (const row of restored) row.id = manualId();
+      return merged;
+    },
+  };
 }

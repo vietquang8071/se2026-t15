@@ -51,7 +51,11 @@ export type Reviewed = Source & {
   needs_review: boolean;
   review_reasons: string[];
 };
-type Artifact = Reviewed & { id: string; source_timestamp: string };
+type Artifact = Reviewed & {
+  id: string;
+  origin?: "manual";
+  source_timestamp?: string;
+};
 type Priority = "High" | "Medium" | "Low" | null;
 export type Action = Artifact & {
   task: string;
@@ -77,13 +81,16 @@ export type MinutesEditInput = {
   meeting_summary?: {
     overview?: string;
     key_topics?: Array<{
-      index: number;
+      op?: "create" | "delete";
+      id?: string;
+      index?: number;
       topic?: string;
       brief_discussion?: string;
     }>;
   };
   action_items?: Array<{
     id: string;
+    op?: "create" | "delete";
     task?: string;
     owner?: string | null;
     due_date?: string | null;
@@ -92,12 +99,14 @@ export type MinutesEditInput = {
   }>;
   decision_log?: Array<{
     id: string;
+    op?: "create" | "delete";
     decision?: string;
     rationale?: string | null;
     alternatives_considered?: string | null;
   }>;
   open_issues?: Array<{
     id: string;
+    op?: "create" | "delete";
     issue_or_question?: string;
     raised_by?: string | null;
     blocker_severity?: Priority;
@@ -132,6 +141,8 @@ export type Minutes = {
           participants: string[];
           overview: string;
           key_topics: (Reviewed & {
+            id?: string;
+            origin?: "manual";
             topic: string;
             brief_discussion: string;
           })[];
