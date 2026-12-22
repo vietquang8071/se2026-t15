@@ -685,3 +685,28 @@ test("cleanup revalidates a discovered candidate before deleting under the lock"
   assert.equal(await revisions(meetingId), 2);
   assert.equal((await attachment(meetingId)).retentionPurgedAt, null);
 });
+
+test("expiry terminates a job awaiting review and releases its pinned revision", async () => {
+  const { meetingId, revisions: rows } = await seed();
+  const job = await db.processingJob.create({
+    data: {
+      meetingId,
+      status: "awaiting_review",
+      audioCompleted: true,
+      pauseBeforeExtraction: true,
+      progress: 60,
+      pending: null,
+      transcriptRevisionId: rows[0].id,
+    },
+  });
+  await expire(meetingId);
+  await cleanup.runOnce();
+  const expired = await db.processingJob.findUniqueOrThrow({
+    where: { id: job.id },
+  });
+  assert.equal(expired.status, "failed");
+  assert.equal(expired.errorCode, "EXTRACTION_SOURCE_EXPIRED");
+  assert.equal(expired.transcriptRevisionId, null);
+  assert.equal(expired.version, job.version + 1);
+  assert.equal(await revisions(meetingId), 0);
+});
