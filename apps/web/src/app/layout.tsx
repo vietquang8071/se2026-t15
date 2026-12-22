@@ -23,9 +23,7 @@ export const metadata: Metadata = {
 const themeInitScript = `
 try {
   var saved = window.localStorage.getItem("meeting-minutes-theme");
-  var theme = saved === "light" || saved === "dark"
-    ? saved
-    : window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+  var theme = saved === "dark" ? "dark" : "light";
   document.documentElement.dataset.theme = theme;
 } catch (e) {}
 `;
