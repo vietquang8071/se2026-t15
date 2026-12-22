@@ -57,6 +57,7 @@ export type Action = Artifact & {
   task: string;
   owner: string | null;
   due_date: string | null;
+  due_date_source?: "ai" | "manual";
   raw_due_expression: string | null;
   priority: Priority;
   context: string | null;
@@ -71,6 +72,8 @@ export type Action = Artifact & {
     | null;
 };
 export type MinutesEditInput = {
+  base_minutes_id: string;
+  base_version: number;
   meeting_summary?: {
     overview?: string;
     key_topics?: Array<{
@@ -103,6 +106,7 @@ export type MinutesEditInput = {
 
 export type Minutes = {
   minutes_id: string;
+  edit_version?: number;
   persisted_at: string;
   contract_version: "1.0";
   status: "completed";

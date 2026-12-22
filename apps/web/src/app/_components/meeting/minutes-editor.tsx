@@ -1,140 +1,74 @@
 import { useEffect, useRef, useState } from "react";
 import { AppApiError, connectionMessage } from "@/lib/app-api";
-import type { meetingApi, Minutes, MinutesEditInput } from "@/lib/meeting-api";
+import type { meetingApi, Minutes } from "@/lib/meeting-api";
+import { errorCode, workflowMessage } from "@/lib/meeting-workflow";
+import {
+  buildMinutesPatch,
+  draftFromMinutes,
+  type MinutesDraft,
+  type PriorityValue,
+} from "@/lib/minutes-edit";
 import { redirectIfSignedOut } from "../account-workspace";
 import Icon from "../icon";
 import { Button } from "../ui";
-
-type PriorityValue = "" | "High" | "Medium" | "Low";
-
-type DraftState = {
-  overview: string;
-  keyTopics: Array<{ index: number; topic: string; brief_discussion: string }>;
-  actionItems: Array<{
-    id: string;
-    task: string;
-    owner: string;
-    due_date: string;
-    priority: PriorityValue;
-    context: string;
-  }>;
-  decisionLog: Array<{
-    id: string;
-    decision: string;
-    rationale: string;
-    alternatives_considered: string;
-  }>;
-  openIssues: Array<{
-    id: string;
-    issue_or_question: string;
-    raised_by: string;
-    blocker_severity: PriorityValue;
-  }>;
-};
-
-function draftFromMinutes(minutes: Minutes): DraftState {
-  const { meeting_summary, action_items, decision_log, open_issues } =
-    minutes.modules;
-  return {
-    overview: meeting_summary?.overview ?? "",
-    keyTopics:
-      meeting_summary?.key_topics.map((topic, index) => ({
-        index,
-        topic: topic.topic,
-        brief_discussion: topic.brief_discussion,
-      })) ?? [],
-    actionItems:
-      action_items?.map((item) => ({
-        id: item.id,
-        task: item.task,
-        owner: item.owner ?? "",
-        due_date: item.due_date ?? "",
-        priority: item.priority ?? "",
-        context: item.context ?? "",
-      })) ?? [],
-    decisionLog:
-      decision_log?.map((item) => ({
-        id: item.id,
-        decision: item.decision,
-        rationale: item.rationale ?? "",
-        alternatives_considered: item.alternatives_considered ?? "",
-      })) ?? [],
-    openIssues:
-      open_issues?.map((item) => ({
-        id: item.id,
-        issue_or_question: item.issue_or_question,
-        raised_by: item.raised_by ?? "",
-        blocker_severity: item.blocker_severity ?? "",
-      })) ?? [],
-  };
-}
-
-function buildPayload(minutes: Minutes, draft: DraftState): MinutesEditInput {
-  const payload: MinutesEditInput = {};
-  if (minutes.modules.meeting_summary) {
-    payload.meeting_summary = {
-      overview: draft.overview.trim(),
-      key_topics: draft.keyTopics.map((topic) => ({
-        index: topic.index,
-        topic: topic.topic.trim(),
-        brief_discussion: topic.brief_discussion.trim(),
-      })),
-    };
-  }
-  if (minutes.modules.action_items) {
-    payload.action_items = draft.actionItems.map((item) => ({
-      id: item.id,
-      task: item.task.trim(),
-      owner: item.owner.trim() || null,
-      due_date: item.due_date.trim() || null,
-      priority: item.priority || null,
-      context: item.context.trim() || null,
-    }));
-  }
-  if (minutes.modules.decision_log) {
-    payload.decision_log = draft.decisionLog.map((item) => ({
-      id: item.id,
-      decision: item.decision.trim(),
-      rationale: item.rationale.trim() || null,
-      alternatives_considered: item.alternatives_considered.trim() || null,
-    }));
-  }
-  if (minutes.modules.open_issues) {
-    payload.open_issues = draft.openIssues.map((item) => ({
-      id: item.id,
-      issue_or_question: item.issue_or_question.trim(),
-      raised_by: item.raised_by.trim() || null,
-      blocker_severity: item.blocker_severity || null,
-    }));
-  }
-  return payload;
-}
 
 export function MinutesEditor({
   api,
   minutes,
   onSaved,
+  onLatest,
   onCancel,
 }: {
   api: ReturnType<typeof meetingApi>;
   minutes: Minutes;
   onSaved: (updated: Minutes) => void;
+  onLatest: (latest: Minutes) => void;
   onCancel: () => void;
 }) {
-  const [draft, setDraft] = useState<DraftState>(() =>
+  const [base, setBase] = useState<Minutes>(minutes);
+  const [draft, setDraft] = useState<MinutesDraft>(() =>
     draftFromMinutes(minutes),
   );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [conflict, setConflict] = useState(false);
+  const [latest, setLatest] = useState<Minutes>();
   const pending = useRef<AbortController | null>(null);
 
   useEffect(() => () => pending.current?.abort(), []);
 
+  async function refreshLatest(signal: AbortSignal) {
+    try {
+      const current = await api.minutes(signal);
+      if (!signal.aborted) {
+        setLatest(current);
+        onLatest(current);
+      }
+    } catch (failure) {
+      if (!signal.aborted && !redirectIfSignedOut(failure)) {
+        setError("Chưa tải được biên bản mới nhất. Bản nháp vẫn được giữ.");
+      }
+    }
+  }
+
+  async function loadLatestManual() {
+    if (pending.current) return;
+    const controller = new AbortController();
+    pending.current = controller;
+    setBusy(true);
+    try {
+      await refreshLatest(controller.signal);
+    } finally {
+      pending.current = null;
+      if (!controller.signal.aborted) setBusy(false);
+    }
+  }
+
   async function save(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (pending.current) return;
+    if (pending.current || conflict) return;
 
-    if (minutes.modules.meeting_summary && !draft.overview.trim()) {
+    if (base.modules.meeting_summary && !draft.overview.trim()) {
       setError("Phần tổng quan cuộc họp không được để trống.");
       return;
     }
@@ -159,41 +93,53 @@ export function MinutesEditor({
       return;
     }
 
+    const patch = buildMinutesPatch(base, draft);
+    if (!patch) {
+      setError("Chưa có thay đổi nào để lưu.");
+      return;
+    }
+
     const controller = new AbortController();
     pending.current = controller;
     setBusy(true);
     setError("");
     try {
-      const updated = await api.updateMinutes(
-        buildPayload(minutes, draft),
-        controller.signal,
-      );
+      const updated = await api.updateMinutes(patch, controller.signal);
       if (!controller.signal.aborted) onSaved(updated);
     } catch (failure) {
       if (controller.signal.aborted || redirectIfSignedOut(failure)) return;
-      setError(
-        failure instanceof AppApiError && failure.code === "VALIDATION_ERROR"
-          ? "Kiểm tra lại các trường vừa chỉnh sửa (ngày hạn định dạng YYYY-MM-DD và nội dung không để trống)."
-          : connectionMessage(
-              failure,
-              "Không thể lưu biên bản. Vui lòng thử lại.",
-            ),
-      );
+      if (errorCode(failure) === "MINUTES_CONFLICT") {
+        setConflict(true);
+        setLatest(undefined);
+        setError(workflowMessage("MINUTES_CONFLICT", ""));
+        await refreshLatest(controller.signal);
+      } else {
+        setError(
+          failure instanceof AppApiError && failure.code === "VALIDATION_ERROR"
+            ? "Kiểm tra lại các trường vừa chỉnh sửa (ngày hạn định dạng YYYY-MM-DD và nội dung không để trống)."
+            : connectionMessage(
+                failure,
+                "Không thể lưu biên bản. Vui lòng thử lại.",
+              ),
+        );
+      }
     } finally {
       pending.current = null;
       if (!controller.signal.aborted) setBusy(false);
     }
   }
 
+  const disabled = busy || conflict;
+
   return (
     <form className="studio-minutes-editor" onSubmit={save} noValidate>
       <div className="studio-minutes-editor-bar">
         <p className="studio-progress-label">
-          Chỉnh sửa nội dung biên bản · Dẫn nguồn và mốc thời gian vẫn được giữ
-          nguyên.
+          Chỉnh sửa nội dung biên bản · Chỉ lưu các trường thay đổi và giữ
+          nguyên dẫn nguồn gốc.
         </p>
         <div className="studio-editor-actions">
-          <Button type="submit" size="sm" disabled={busy}>
+          <Button type="submit" size="sm" disabled={disabled}>
             <Icon name="check" size={14} />
             {busy ? "Đang lưu…" : "Lưu biên bản"}
           </Button>
@@ -209,13 +155,67 @@ export function MinutesEditor({
         </div>
       </div>
 
-      {error && (
+      {conflict && (
+        <div className="studio-conflict-box" role="alert">
+          <p>
+            Biên bản đã thay đổi từ một phiên khác hoặc vừa được tạo lại. Bản
+            nháp của bạn vẫn được giữ để đối chiếu.
+          </p>
+          {latest ? (
+            <div className="studio-editor-actions">
+              <Button
+                type="button"
+                variant="primary"
+                size="sm"
+                disabled={busy}
+                onClick={() => {
+                  setBase(latest);
+                  setDraft(draftFromMinutes(latest));
+                  setConflict(false);
+                  setLatest(undefined);
+                  setError("");
+                }}
+              >
+                Tải nội dung biên bản mới nhất
+              </Button>
+              {latest.minutes_id === base.minutes_id && (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  disabled={busy}
+                  onClick={() => {
+                    setBase(latest);
+                    setConflict(false);
+                    setLatest(undefined);
+                    setError("");
+                  }}
+                >
+                  Giữ bản nháp &amp; lưu lên phiên bản mới
+                </Button>
+              )}
+            </div>
+          ) : (
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              disabled={busy}
+              onClick={() => void loadLatestManual()}
+            >
+              <Icon name="refresh" size={14} /> Tải biên bản mới nhất
+            </Button>
+          )}
+        </div>
+      )}
+
+      {error && !conflict && (
         <p className="studio-status-banner is-alert" role="alert">
           {error}
         </p>
       )}
 
-      {minutes.modules.meeting_summary && (
+      {base.modules.meeting_summary && (
         <section className="studio-module-card is-summary">
           <div className="studio-module-header">
             <span className="studio-module-badge">01</span>
@@ -227,7 +227,7 @@ export function MinutesEditor({
               <textarea
                 className="studio-editor-textarea"
                 rows={4}
-                disabled={busy}
+                disabled={disabled}
                 value={draft.overview}
                 onChange={(event) =>
                   setDraft((current) => ({
@@ -244,7 +244,7 @@ export function MinutesEditor({
                   <input
                     className="text-input"
                     type="text"
-                    disabled={busy}
+                    disabled={disabled}
                     value={topic.topic}
                     onChange={(event) => {
                       const value = event.target.value;
@@ -262,7 +262,7 @@ export function MinutesEditor({
                   <textarea
                     className="studio-editor-textarea"
                     rows={2}
-                    disabled={busy}
+                    disabled={disabled}
                     value={topic.brief_discussion}
                     onChange={(event) => {
                       const value = event.target.value;
@@ -283,7 +283,7 @@ export function MinutesEditor({
         </section>
       )}
 
-      {minutes.modules.action_items && draft.actionItems.length > 0 && (
+      {base.modules.action_items && draft.actionItems.length > 0 && (
         <section className="studio-module-card is-actions">
           <div className="studio-module-header">
             <span className="studio-module-badge">02</span>
@@ -301,7 +301,7 @@ export function MinutesEditor({
                   <input
                     className="text-input"
                     type="text"
-                    disabled={busy}
+                    disabled={disabled}
                     value={item.task}
                     onChange={(event) => {
                       const value = event.target.value;
@@ -321,7 +321,7 @@ export function MinutesEditor({
                       className="text-input"
                       type="text"
                       placeholder="Để trống nếu chưa xác định"
-                      disabled={busy}
+                      disabled={disabled}
                       value={item.owner}
                       onChange={(event) => {
                         const value = event.target.value;
@@ -341,7 +341,7 @@ export function MinutesEditor({
                       type="date"
                       min="0001-01-01"
                       max="9999-12-31"
-                      disabled={busy}
+                      disabled={disabled}
                       value={item.due_date}
                       onChange={(event) => {
                         const value = event.target.value;
@@ -358,7 +358,7 @@ export function MinutesEditor({
                     Mức ưu tiên
                     <select
                       className="studio-select"
-                      disabled={busy}
+                      disabled={disabled}
                       value={item.priority}
                       onChange={(event) => {
                         const value = event.target.value as PriorityValue;
@@ -383,7 +383,7 @@ export function MinutesEditor({
                     className="studio-editor-textarea"
                     rows={2}
                     placeholder="Có thể để trống"
-                    disabled={busy}
+                    disabled={disabled}
                     value={item.context}
                     onChange={(event) => {
                       const value = event.target.value;
@@ -402,7 +402,7 @@ export function MinutesEditor({
         </section>
       )}
 
-      {minutes.modules.decision_log && draft.decisionLog.length > 0 && (
+      {base.modules.decision_log && draft.decisionLog.length > 0 && (
         <section className="studio-module-card is-decisions">
           <div className="studio-module-header">
             <span className="studio-module-badge">03</span>
@@ -420,7 +420,7 @@ export function MinutesEditor({
                   <input
                     className="text-input"
                     type="text"
-                    disabled={busy}
+                    disabled={disabled}
                     value={item.decision}
                     onChange={(event) => {
                       const value = event.target.value;
@@ -439,7 +439,7 @@ export function MinutesEditor({
                     className="studio-editor-textarea"
                     rows={2}
                     placeholder="Có thể để trống"
-                    disabled={busy}
+                    disabled={disabled}
                     value={item.rationale}
                     onChange={(event) => {
                       const value = event.target.value;
@@ -458,7 +458,7 @@ export function MinutesEditor({
                     className="text-input"
                     type="text"
                     placeholder="Có thể để trống"
-                    disabled={busy}
+                    disabled={disabled}
                     value={item.alternatives_considered}
                     onChange={(event) => {
                       const value = event.target.value;
@@ -479,7 +479,7 @@ export function MinutesEditor({
         </section>
       )}
 
-      {minutes.modules.open_issues && draft.openIssues.length > 0 && (
+      {base.modules.open_issues && draft.openIssues.length > 0 && (
         <section className="studio-module-card is-issues">
           <div className="studio-module-header">
             <span className="studio-module-badge">04</span>
@@ -497,7 +497,7 @@ export function MinutesEditor({
                   <input
                     className="text-input"
                     type="text"
-                    disabled={busy}
+                    disabled={disabled}
                     value={item.issue_or_question}
                     onChange={(event) => {
                       const value = event.target.value;
@@ -519,7 +519,7 @@ export function MinutesEditor({
                       className="text-input"
                       type="text"
                       placeholder="Để trống nếu chưa xác định"
-                      disabled={busy}
+                      disabled={disabled}
                       value={item.raised_by}
                       onChange={(event) => {
                         const value = event.target.value;
@@ -536,7 +536,7 @@ export function MinutesEditor({
                     Mức độ ảnh hưởng
                     <select
                       className="studio-select"
-                      disabled={busy}
+                      disabled={disabled}
                       value={item.blocker_severity}
                       onChange={(event) => {
                         const value = event.target.value as PriorityValue;
@@ -564,7 +564,7 @@ export function MinutesEditor({
       )}
 
       <div className="studio-editor-actions">
-        <Button type="submit" size="sm" disabled={busy}>
+        <Button type="submit" size="sm" disabled={disabled}>
           <Icon name="check" size={14} />
           {busy ? "Đang lưu…" : "Lưu biên bản"}
         </Button>

@@ -290,9 +290,9 @@ function MinutesPanel({
       {minutes ? (
         editingMinutes ? (
           <MinutesEditor
-            key={minutes.minutes_id}
             api={api}
             minutes={minutes}
+            onLatest={setMinutes}
             onCancel={() => setEditingMinutes(false)}
             onSaved={(updated) => {
               setMinutes(updated);

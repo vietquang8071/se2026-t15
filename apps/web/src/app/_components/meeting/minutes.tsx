@@ -352,14 +352,19 @@ export function MinutesViewer({
                   <span
                     className={`studio-meta-pill${item.due_date ? " is-due" : ""}`}
                   >
-                    <Icon name="calendar" size={12} /> Hạn:{" "}
+                    <Icon name="calendar" size={12} />{" "}
+                    {item.due_date_source === "manual"
+                      ? "Hạn (đã chỉnh sửa): "
+                      : "Hạn: "}
                     <strong>
                       {item.due_date ??
-                        (item.due_date_resolution?.status === "date_range"
-                          ? `${item.due_date_resolution.start_date} – ${item.due_date_resolution.end_date} (cần xác nhận)`
-                          : item.raw_due_expression
-                            ? "Chưa xác định"
-                            : "Chưa nêu")}
+                        (item.due_date_source === "manual"
+                          ? "Chưa nêu"
+                          : item.due_date_resolution?.status === "date_range"
+                            ? `${item.due_date_resolution.start_date} – ${item.due_date_resolution.end_date} (cần xác nhận)`
+                            : item.raw_due_expression
+                              ? "Chưa xác định"
+                              : "Chưa nêu")}
                     </strong>
                   </span>
                   {item.priority && (
@@ -375,7 +380,9 @@ export function MinutesViewer({
                 </div>
                 {item.raw_due_expression && (
                   <p className="studio-artifact-note">
-                    Thời hạn trong bản ghi: {item.raw_due_expression}
+                    {item.due_date_source === "manual"
+                      ? `Thời hạn AI trích xuất từ bản ghi: ${item.raw_due_expression}${item.due_date_resolution?.resolved_date ? ` (${item.due_date_resolution.resolved_date})` : ""}`
+                      : `Thời hạn trong bản ghi: ${item.raw_due_expression}`}
                   </p>
                 )}
                 {item.context && (

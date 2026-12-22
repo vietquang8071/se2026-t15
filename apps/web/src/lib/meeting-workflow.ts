@@ -60,6 +60,7 @@ const messages: Record<string, string> = {
   AUDIO_JOB_NOT_FOUND: "Không tìm thấy lượt xử lý. Liên hệ bộ phận hỗ trợ.",
   SERVICE_UNAVAILABLE: "Dịch vụ tạm thời không khả dụng.",
   MINUTES_NOT_READY: "Biên bản chưa sẵn sàng.",
+  MINUTES_CONFLICT: "Biên bản đã được cập nhật mới hơn. Bản nháp vẫn được giữ.",
   REVISION_CONFLICT: "Đã có phiên bản mới hơn. Bản nháp vẫn được giữ.",
   RETRY_NOT_ALLOWED: "Máy chủ không cho phép thử phiên âm lại.",
 };
