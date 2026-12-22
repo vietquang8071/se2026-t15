@@ -101,31 +101,27 @@ export default function MeetingDetail({
       {state.type === "ready" && state.meeting.id === id && (
         <>
           <article className="pilot-card pilot-detail">
-            <h1 className="page-title">{state.meeting.title}</h1>
-            <dl>
-              <div className="pilot-detail-meta-group">
-                <dt>Ngày họp</dt>
-                <dd>
+            <div className="pilot-detail-row">
+              <h1 className="page-title">{state.meeting.title}</h1>
+              <div className="pilot-detail-meta">
+                <span className="pilot-detail-date">
+                  <Icon name="calendar" size={13} />
                   <time dateTime={state.meeting.anchor_date}>
                     {state.meeting.anchor_date}
                   </time>
-                </dd>
+                </span>
+                {state.meeting.participants.length > 0 && (
+                  <ul
+                    className="pilot-detail-participants"
+                    aria-label="Người tham gia"
+                  >
+                    {state.meeting.participants.map((name, index) => (
+                      <li key={index}>{name}</li>
+                    ))}
+                  </ul>
+                )}
               </div>
-              <div className="pilot-detail-meta-group">
-                <dt>Người tham gia</dt>
-                <dd>
-                  {state.meeting.participants.length ? (
-                    <ul>
-                      {state.meeting.participants.map((name, index) => (
-                        <li key={index}>{name}</li>
-                      ))}
-                    </ul>
-                  ) : (
-                    "Chưa có người tham gia."
-                  )}
-                </dd>
-              </div>
-            </dl>
+            </div>
           </article>
           <MeetingWorkspace
             key={id}

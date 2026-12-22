@@ -97,11 +97,6 @@ export function TranscriptViewer({
   );
   return (
     <>
-      {transcript.warnings.map((warning, i) => (
-        <p className="studio-status-banner is-warning" key={i}>
-          {warning}
-        </p>
-      ))}
       {!transcript.segments.length && (
         <p className="studio-empty-state">
           Không phát hiện lời nói trong bản ghi.
@@ -143,6 +138,12 @@ export function TranscriptViewer({
           </select>
         </label>
       )}
+      {transcript.warnings.map((warning, i) => (
+        <p className="studio-transcript-footnote" key={i}>
+          <Icon name="info" size={13} />
+          <span>{warning}</span>
+        </p>
+      ))}
     </>
   );
 }

@@ -501,7 +501,10 @@ function SourceWorkspace({
   );
 
   return (
-    <div className="studio-column" hidden={verifyingSource}>
+    <div
+      className="studio-column studio-source-column"
+      hidden={verifyingSource}
+    >
       {!verifyingSource && (!waitForTarget || verifiedTarget) && (
         <section className="pilot-card">
           {(!waitForTarget || target === verifiedTarget) && (
@@ -589,31 +592,22 @@ function SourceWorkspace({
         )}
         {transcript && (
           <>
-            <p className="studio-revision-meta">
-              <span>
-                Phiên bản {transcript.revision_number}{" "}
-                {historical
-                  ? "· Chỉ đọc"
-                  : loading || latestUnconfirmed
-                    ? "· Chưa xác nhận mới nhất"
-                    : "· Mới nhất"}
-              </span>
-              <code>{transcript.revision_id}</code>
-            </p>
-            <TranscriptViewer
-              key={transcript.revision_id}
-              transcript={transcript}
-              active={active}
-              selected={segmentId}
-              seek={jump}
-              clearSelection={() => setSegmentId(undefined)}
-            />
-            {!historical &&
-              !editing &&
-              !loading &&
-              !latestUnconfirmed &&
-              transcript.segments.length > 0 && (
-                <div>
+            <div className="studio-transcript-subbar">
+              <p className="studio-revision-meta">
+                <span>
+                  Phiên bản {transcript.revision_number}{" "}
+                  {historical
+                    ? "· Chỉ đọc"
+                    : loading || latestUnconfirmed
+                      ? "· Chưa xác nhận mới nhất"
+                      : "· Mới nhất"}
+                </span>
+              </p>
+              {!historical &&
+                !editing &&
+                !loading &&
+                !latestUnconfirmed &&
+                transcript.segments.length > 0 && (
                   <Button
                     type="button"
                     variant="secondary"
@@ -622,8 +616,32 @@ function SourceWorkspace({
                   >
                     <Icon name="edit" size={14} /> Chỉnh sửa bản chép lời
                   </Button>
-                </div>
-              )}
+                )}
+            </div>
+            {editing && (
+              <div hidden={!!historical}>
+                <TranscriptEditor
+                  api={api}
+                  initial={editing}
+                  onClose={() => setEditing(undefined)}
+                  onLatest={observeLatest}
+                  onError={onError}
+                  onSaved={(next) => {
+                    observeLatest(next);
+                    setEditing(undefined);
+                    setNavigation({ revision: "" });
+                  }}
+                />
+              </div>
+            )}
+            <TranscriptViewer
+              key={transcript.revision_id}
+              transcript={transcript}
+              active={active}
+              selected={segmentId}
+              seek={jump}
+              clearSelection={() => setSegmentId(undefined)}
+            />
           </>
         )}
         {latestUnconfirmed && !historical && (
@@ -636,22 +654,6 @@ function SourceWorkspace({
             >
               <Icon name="refresh" size={14} /> Kiểm tra phiên bản mới nhất
             </Button>
-          </div>
-        )}
-        {editing && (
-          <div hidden={!!historical}>
-            <TranscriptEditor
-              api={api}
-              initial={editing}
-              onClose={() => setEditing(undefined)}
-              onLatest={observeLatest}
-              onError={onError}
-              onSaved={(next) => {
-                observeLatest(next);
-                setEditing(undefined);
-                setNavigation({ revision: "" });
-              }}
-            />
           </div>
         )}
       </section>
