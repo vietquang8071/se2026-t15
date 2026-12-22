@@ -7,7 +7,11 @@ type Metadata = {
 };
 
 type Review = { needs_review: boolean; review_reasons: string[] };
-type Source = { source_segment_ids: string[]; source_timestamp?: string };
+type Source = {
+  origin?: "manual";
+  source_segment_ids: string[];
+  source_timestamp?: string;
+};
 
 const reviewReasons: Record<string, string> = {
   owner_unconfirmed: "Chưa xác nhận người phụ trách",
@@ -84,6 +88,7 @@ function review(value: Review) {
 }
 
 function provenance(value: Source) {
+  if (value.origin === "manual") return field("Nguồn", "Người dùng thêm");
   return [
     ...field("Mốc nguồn", value.source_timestamp),
     ...field("Đoạn nguồn", value.source_segment_ids.join(", ")),
