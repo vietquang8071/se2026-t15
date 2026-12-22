@@ -83,7 +83,7 @@ export type Minutes = {
     provider: string;
     model_id: string;
     prompt_version: string;
-    evidence_prompt_version: string;
+    evidence_prompt_version: string | null;
     started_at: string;
     completed_at: string;
     token_usage: { input_tokens: number; output_tokens: number } | null;
@@ -114,7 +114,7 @@ export type Minutes = {
       | (Artifact & {
           issue_or_question: string;
           raised_by: string | null;
-          blocker_severity: Priority;
+          blocker_severity: Priority | null;
           status: "Unresolved";
         })[]
       | null;

@@ -319,6 +319,7 @@ const child = spawn(process.execPath, ["../api/dist/main.js"], {
     APP_LLM_ORIGIN: origin,
     APP_LLM_SERVICE_TOKEN: "synthetic-browser-llm",
     APP_LLM_TIMEOUT_MS: "5000",
+    APP_LLM_REQUESTED_MODULES: "meeting_summary,action_items",
   },
 });
 for (const signal of ["SIGINT", "SIGTERM"])

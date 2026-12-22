@@ -3,7 +3,7 @@ import type {
   UpstreamTranscriptSpeaker,
 } from "../audio/audio-client.js";
 
-type ExtractionModule =
+export type ExtractionModule =
   "meeting_summary" | "action_items" | "decision_log" | "open_issues";
 
 export interface ExtractionConfiguration {
@@ -25,6 +25,16 @@ export const temporalExtraction = {
   requested_modules: ["meeting_summary", "action_items"],
 } as const satisfies ExtractionConfiguration;
 
+export const fourModuleExtraction = {
+  output_language: "vi",
+  requested_modules: [
+    "meeting_summary",
+    "action_items",
+    "decision_log",
+    "open_issues",
+  ],
+} as const satisfies ExtractionConfiguration;
+
 export class InvalidExtractionTranscript extends Error {}
 
 export class InvalidExtractionContext extends Error {}
@@ -32,10 +42,25 @@ export class InvalidExtractionContext extends Error {}
 export class InvalidExtractionConfiguration extends Error {}
 
 const supportedModules = new Set<ExtractionModule>([
-  ...temporalExtraction.requested_modules,
-  "decision_log",
-  "open_issues",
+  ...fourModuleExtraction.requested_modules,
 ]);
+
+export function parseRequestedModules(
+  raw: string | undefined,
+): readonly ExtractionModule[] {
+  if (raw === undefined || raw.trim() === "") {
+    return [...fourModuleExtraction.requested_modules];
+  }
+  const modules = raw.split(",").map((item) => item.trim());
+  if (
+    modules.length === 0 ||
+    modules.some((item) => !supportedModules.has(item as ExtractionModule)) ||
+    new Set(modules).size !== modules.length
+  ) {
+    throw new Error("Invalid APP_LLM_REQUESTED_MODULES.");
+  }
+  return modules as ExtractionModule[];
+}
 
 // Python str.strip() also treats these four information separators as whitespace.
 const contractWhitespace = /^[\p{White_Space}\u001c-\u001f]*$/u;

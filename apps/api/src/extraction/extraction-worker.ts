@@ -26,6 +26,7 @@ export class ExtractionWorker
   private readonly stopping = new AbortController();
   private readonly logger = new Logger(ExtractionWorker.name);
   private timer?: NodeJS.Timeout;
+  private active?: Promise<void>;
 
   constructor(
     private readonly config: LlmConfig,
@@ -39,17 +40,21 @@ export class ExtractionWorker
     if (this.config.origin) this.schedule(0);
   }
 
-  onModuleDestroy() {
+  async onModuleDestroy() {
     clearTimeout(this.timer);
     this.stopping.abort();
+    await this.active;
   }
 
   private schedule(delay: number) {
     if (this.stopping.signal.aborted) return;
     this.timer = setTimeout(() => {
-      void this.runOnce()
+      this.active = this.runOnce()
         .catch(() => this.logger.error("Extraction worker operation failed."))
-        .finally(() => this.schedule(500));
+        .finally(() => {
+          this.active = undefined;
+          this.schedule(500);
+        });
     }, delay);
     this.timer.unref();
   }

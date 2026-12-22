@@ -5,7 +5,7 @@ import { MeetingsService } from "../meetings/meetings.service.js";
 import { PrismaService } from "../prisma.service.js";
 import {
   type ExtractionConfiguration,
-  temporalExtraction,
+  fourModuleExtraction,
 } from "./extraction-request.js";
 import { LlmConfig, LlmFailure } from "./llm-client.js";
 import {
@@ -85,7 +85,12 @@ export class ExtractionExecutionService {
     private readonly config: LlmConfig,
   ) {}
 
-  async enqueue(configuration: ExtractionConfiguration = temporalExtraction) {
+  async enqueue(configuration?: ExtractionConfiguration) {
+    const resolved: ExtractionConfiguration = configuration ?? {
+      output_language: "vi",
+      requested_modules:
+        this.config.requestedModules ?? fourModuleExtraction.requested_modules,
+    };
     const pending = {
       status: "running",
       audioCompleted: true,
@@ -98,10 +103,10 @@ export class ExtractionExecutionService {
       orderBy: [{ updatedAt: "asc" }, { id: "asc" }],
       take: 20,
     });
-    const modules = [...configuration.requested_modules];
+    const modules = [...resolved.requested_modules];
     const configKey = JSON.stringify([
       "1.0",
-      configuration.output_language,
+      resolved.output_language,
       [...modules].sort(),
     ]);
     for (const candidate of jobs) {
@@ -143,7 +148,7 @@ export class ExtractionExecutionService {
             meetingId: job.meetingId,
             transcriptRevisionId: job.transcriptRevisionId,
             contractVersion: "1.0",
-            outputLanguage: configuration.output_language,
+            outputLanguage: resolved.output_language,
             requestedModules: modules,
             configKey,
           },

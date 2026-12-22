@@ -156,7 +156,15 @@ export class ProcessingService {
       return { id, remote: await this.audio.processingJob(audioId, id) };
     } catch (error) {
       // A job response alone cannot prove the state of this attachment.
-      if (error instanceof AppError && [404, 410].includes(error.getStatus())) {
+      const code =
+        error instanceof AppError
+          ? (error.getResponse() as { code?: string }).code
+          : undefined;
+      if (
+        error instanceof AppError &&
+        ([404, 410].includes(error.getStatus()) ||
+          code === "AUDIO_JOB_NOT_FOUND")
+      ) {
         try {
           await this.audio.processingJobId(audioId);
         } catch (confirmation) {

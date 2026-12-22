@@ -1,6 +1,14 @@
 import assert from "node:assert/strict";
+import { once } from "node:events";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { test } from "node:test";
 import {
+  AmbiguousUploadError,
+  AudioClient,
+  ConfirmedUploadRejection,
   audioAccessError,
   audioJson,
   normalizeAudioRange,
@@ -140,9 +148,15 @@ test("transcript revision parser and immutable transform support per-segment spe
     { speaker_renames: [{ speaker_id: "unknown", name: "X" }] },
     { segment_edits: [{ segment_id: "SEG-0001" }] },
     { segment_edits: [{ segment_id: "SEG-0001", text: "line1\nline2" }] },
-    { segment_edits: [{ segment_id: "SEG-0001", speaker: "unknown", speaker_name: "Bad" }] },
+    {
+      segment_edits: [
+        { segment_id: "SEG-0001", speaker: "unknown", speaker_name: "Bad" },
+      ],
+    },
   ]) {
-    assert.throws(() => parseTranscriptRevisionInput({ base_revision_id: "rev_1", ...badBody }));
+    assert.throws(() =>
+      parseTranscriptRevisionInput({ base_revision_id: "rev_1", ...badBody }),
+    );
   }
 
   const base = {
@@ -213,4 +227,79 @@ test("transcript revision parser and immutable transform support per-segment spe
   assert.equal(next.segments[2].speaker, "speaker_3");
   assert.equal(next.segments[2].start, 9.4);
   assert.equal(next.segments[2].end, 14.0);
+});
+
+test("audio upload classifies guard 401 and unavailable 503 as confirmed rejections without sticking reserved", async (t) => {
+  let reply = (_req, res) => res.writeHead(401).end("{}");
+  const server = createServer(async (req, res) => {
+    for await (const chunk of req) void chunk;
+    reply(req, res);
+  });
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  const dir = mkdtempSync(join(tmpdir(), "audio-client-guard-"));
+  const sample = join(dir, "sample.wav");
+  writeFileSync(sample, Buffer.from("RIFF0000WAVE"));
+  const original = {
+    APP_AUDIO_ORIGIN: process.env.APP_AUDIO_ORIGIN,
+    APP_AUDIO_API_KEY: process.env.APP_AUDIO_API_KEY,
+  };
+  t.after(() => {
+    server.closeAllConnections();
+    server.close();
+    rmSync(dir, { recursive: true, force: true });
+    for (const [key, value] of Object.entries(original)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  });
+  process.env.APP_AUDIO_ORIGIN = `http://127.0.0.1:${server.address().port}`;
+  process.env.APP_AUDIO_API_KEY = "synthetic-audio-key";
+  const client = new AudioClient();
+  const attempt = () =>
+    client.upload(
+      sample,
+      "sample.wav",
+      "audio/wav",
+      30,
+      "11111111-1111-4111-8111-111111111111",
+      new AbortController().signal,
+    );
+
+  reply = (_req, res) =>
+    res.writeHead(401, { "Content-Type": "application/json" }).end(
+      JSON.stringify({
+        statusCode: 401,
+        message: "Invalid audio service API key",
+        error: "Unauthorized",
+      }),
+    );
+  await assert.rejects(
+    attempt(),
+    (error) => error instanceof ConfirmedUploadRejection,
+  );
+
+  reply = (_req, res) =>
+    res.writeHead(503, { "Content-Type": "application/json" }).end(
+      JSON.stringify({
+        statusCode: 503,
+        message: "Audio service requires restart",
+        error: "Service Unavailable",
+      }),
+    );
+  await assert.rejects(
+    attempt(),
+    (error) => error instanceof ConfirmedUploadRejection,
+  );
+
+  reply = (_req, res) =>
+    res
+      .writeHead(503, { "Content-Type": "application/json" })
+      .end(
+        JSON.stringify({ statusCode: 503, message: "Upstream proxy error" }),
+      );
+  await assert.rejects(
+    attempt(),
+    (error) => error instanceof AmbiguousUploadError,
+  );
 });

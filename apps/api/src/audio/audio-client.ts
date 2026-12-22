@@ -386,6 +386,10 @@ export class AudioClient {
         throw new AppError(response.status, code, "Tệp audio không hợp lệ.");
       }
       if (
+        response.status === 401 ||
+        (response.status === 503 &&
+          data?.statusCode === 503 &&
+          data.message === "Audio service requires restart") ||
         Object.entries(preCreationRejections).some(
           ([known, status]) => code === known && status === response.status,
         )
