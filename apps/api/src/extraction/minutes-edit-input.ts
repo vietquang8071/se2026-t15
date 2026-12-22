@@ -422,7 +422,7 @@ export function applyMinutesEdit(
           continue;
         }
         if (patch.task !== undefined) target.task = patch.task;
-        if (patch.owner !== undefined) {
+        if (patch.owner !== undefined && patch.owner !== target.owner) {
           target.owner = patch.owner;
           if (patch.owner) {
             target.review_reasons = target.review_reasons.filter(
@@ -431,8 +431,17 @@ export function applyMinutesEdit(
             );
           }
         }
-        if (patch.due_date !== undefined) {
+        if (
+          patch.due_date !== undefined &&
+          patch.due_date !== target.due_date
+        ) {
           target.due_date = patch.due_date;
+          const aiResolved = target.due_date_resolution?.resolved_date ?? null;
+          if (patch.due_date === aiResolved) {
+            delete target.due_date_source;
+          } else {
+            target.due_date_source = "manual";
+          }
           if (patch.due_date) {
             target.review_reasons = target.review_reasons.filter(
               (reason) =>

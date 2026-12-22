@@ -83,6 +83,7 @@ interface Action extends Artifact {
   owner: string | null;
   priority: string | null;
   context: string | null;
+  due_date_source?: "ai" | "manual";
 }
 
 interface Decision extends Artifact {
