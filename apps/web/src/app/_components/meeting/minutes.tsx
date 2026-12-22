@@ -5,7 +5,11 @@ import {
   type MatchTarget,
 } from "@/lib/meeting-search";
 import type { Minutes, Reviewed, Source } from "@/lib/meeting-api";
-import { moduleState, type SourceTarget } from "@/lib/meeting-workflow";
+import {
+  formatClock,
+  moduleState,
+  type SourceTarget,
+} from "@/lib/meeting-workflow";
 import Icon from "../icon";
 import { Button } from "../ui";
 
@@ -350,7 +354,7 @@ export function MinutesViewer({
                     </span>
                   )}
                   <span className="studio-time-pill">
-                    Mốc nguồn {item.source_timestamp}
+                    Mốc nguồn {formatClock(item.source_timestamp)}
                   </span>
                 </div>
                 {item.raw_due_expression && (
@@ -416,7 +420,7 @@ export function MinutesViewer({
                 )}
                 <div className="studio-artifact-meta">
                   <span className="studio-time-pill">
-                    Mốc nguồn {item.source_timestamp}
+                    Mốc nguồn {formatClock(item.source_timestamp)}
                   </span>
                 </div>
                 <Review value={item} />
@@ -468,7 +472,7 @@ export function MinutesViewer({
                     </span>
                   )}
                   <span className="studio-time-pill">
-                    Mốc nguồn {item.source_timestamp}
+                    Mốc nguồn {formatClock(item.source_timestamp)}
                   </span>
                 </div>
                 <Review value={item} />

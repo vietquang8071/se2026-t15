@@ -4,7 +4,7 @@ import type { Attachment, meetingApi } from "@/lib/meeting-api";
 import {
   confirmedUploadRejection,
   errorCode,
-  formatTimestamp,
+  formatClock,
   seekSource,
   workflowMessage,
 } from "@/lib/meeting-workflow";
@@ -329,7 +329,7 @@ export function SourceMediaPlayer({
         <div className="meeting-search-actions">
           {loaded && (
             <span className="studio-time-pill">
-              {formatTimestamp(position)} / {formatTimestamp(duration)}
+              {formatClock(position)} / {formatClock(duration)}
             </span>
           )}
           {expiryLabel && (

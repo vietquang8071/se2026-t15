@@ -94,6 +94,23 @@ export function formatTimestamp(seconds: number) {
   );
 }
 
+export function formatClock(value: number | string) {
+  if (typeof value === "string") {
+    const trimmed = value.trim();
+    if (!trimmed) return "–";
+    return trimmed.replace(/(\d{2}:\d{2}:\d{2})\.\d+$/, "$1");
+  }
+  if (!Number.isFinite(value) || value < 0) return "–";
+  const totalSeconds = Math.floor(value);
+  return [
+    Math.floor(totalSeconds / 3600),
+    Math.floor(totalSeconds / 60) % 60,
+    totalSeconds % 60,
+  ]
+    .map((part) => String(part).padStart(2, "0"))
+    .join(":");
+}
+
 export function seekSource(
   media: Pick<HTMLMediaElement, "readyState" | "duration" | "currentTime">,
   seconds: number,

@@ -8,7 +8,7 @@ import type {
 import {
   draftFromEdit,
   errorCode,
-  formatTimestamp,
+  formatClock,
   revisionPayload,
   workflowMessage,
   type Draft,
@@ -65,8 +65,7 @@ const TranscriptRow = memo(function TranscriptRow({
           onClick={() => seek(segment)}
         >
           <Icon name="play" size={10} />
-          {segment.id} · {formatTimestamp(segment.start)}–
-          {formatTimestamp(segment.end)}
+          {segment.id} · {formatClock(segment.start)}–{formatClock(segment.end)}
         </button>
       </div>
       <p className="transcript-row-text">{segment.text}</p>
@@ -341,8 +340,8 @@ export function TranscriptEditor({
           >
             {base.segments.map(({ id, start, text }) => (
               <option key={id} value={id}>
-                {id} · {formatTimestamp(start)} —{" "}
-                {text.length > 48 ? `${text.slice(0, 48)}…` : text}
+                {id} · {formatClock(start)} —{" "}
+                {text.length > 38 ? `${text.slice(0, 38)}…` : text}
               </option>
             ))}
           </select>

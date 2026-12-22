@@ -5,6 +5,7 @@ import { meetingApi, type Transcript } from "./meeting-api.ts";
 import {
   confirmedUploadRejection,
   draftFromEdit,
+  formatClock,
   moduleState,
   formatTimestamp,
   readProcessing,
@@ -188,6 +189,11 @@ test("evidence resolves only against the pinned revision and seeks source second
   const segment = resolveSegment(transcript, target)!;
   assert.equal(formatTimestamp(segment.start), "00:00:12.500");
   assert.equal(formatTimestamp(3600.001), "01:00:00.001");
+  assert.equal(formatClock(segment.start), "00:00:12");
+  assert.equal(formatClock(3600.999), "01:00:00");
+  assert.equal(formatClock("00:01:38.060"), "00:01:38");
+  assert.equal(formatClock("00:07:55"), "00:07:55");
+  assert.equal(formatClock(-1), "–");
   const player = { readyState: 0, duration: 25, currentTime: 0 };
   assert.equal(seekSource(player, segment.start), false);
   player.readyState = 1;
