@@ -510,3 +510,37 @@ def test_http_serializes_the_four_module_draft():
         assert body["modules"]["open_issues"] == []
         assert body["modules"]["timeline_events"] is None
     asyncio.run(check())
+
+
+def test_http_sets_retry_after_header_and_marks_transient_provider_errors_retryable():
+    from app.providers.errors import ProviderRateLimitError, ProviderTransientFailureError
+
+    async def check():
+        payload = request(["action_items"]).model_dump(mode="json")
+
+        rate_app = create_app(
+            settings=Settings(llm_service_token="test-only"),
+            extraction_service=service(Script(ProviderRateLimitError(retry_after_seconds=12.2))),
+        )
+        async with AsyncClient(transport=ASGITransport(app=rate_app), base_url="http://test") as client:
+            rate_res = await client.post(
+                "/v1/extractions", json=payload, headers={"Authorization": "Bearer test-only"},
+            )
+        assert rate_res.status_code == 503
+        assert rate_res.headers.get("retry-after") == "13"
+        assert rate_res.json()["code"] == "PROVIDER_RATE_LIMIT"
+        assert rate_res.json()["retryable"] is True
+        assert rate_res.json()["retry_after_seconds"] == 12.2
+
+        transient_app = create_app(
+            settings=Settings(llm_service_token="test-only"),
+            extraction_service=service(Script(ProviderTransientFailureError())),
+        )
+        async with AsyncClient(transport=ASGITransport(app=transient_app), base_url="http://test") as client:
+            transient_res = await client.post(
+                "/v1/extractions", json=payload, headers={"Authorization": "Bearer test-only"},
+            )
+        assert transient_res.status_code == 502
+        assert transient_res.json()["code"] == "PROVIDER_FAILURE"
+        assert transient_res.json()["retryable"] is True
+    asyncio.run(check())

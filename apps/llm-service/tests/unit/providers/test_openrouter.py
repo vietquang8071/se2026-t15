@@ -13,7 +13,7 @@ from app.core.config import Settings
 from app.providers.errors import (
     ProviderConfigurationError, ProviderEmptyContentError, ProviderFailureError,
     ProviderMalformedResponseError, ProviderRateLimitError, ProviderTimeoutError,
-    ProviderTruncatedResponseError, ProviderUnavailableError,
+    ProviderTransientFailureError, ProviderTruncatedResponseError, ProviderUnavailableError,
 )
 from app.providers.models import ProviderMessage, ProviderRequest
 from app.providers.openrouter import OpenRouterAdapter
@@ -205,13 +205,14 @@ def test_invalid_response_json_is_rejected(monkeypatch):
         invoke(settings(monkeypatch), lambda _: httpx.Response(200, content=b"invalid JSON"))
 
 
-@pytest.mark.parametrize(("status", "error"), [
-    (401, ProviderConfigurationError), (403, ProviderConfigurationError),
-    (404, ProviderUnavailableError), (429, ProviderRateLimitError),
-    (500, ProviderFailureError), (502, ProviderFailureError), (503, ProviderFailureError),
-    (400, ProviderFailureError),
+@pytest.mark.parametrize(("status", "error", "expected_retryable"), [
+    (401, ProviderConfigurationError, False), (403, ProviderConfigurationError, False),
+    (404, ProviderUnavailableError, False), (429, ProviderRateLimitError, True),
+    (500, ProviderTransientFailureError, True), (502, ProviderTransientFailureError, True),
+    (503, ProviderTransientFailureError, True), (504, ProviderTransientFailureError, True),
+    (400, ProviderFailureError, False),
 ])
-def test_http_errors_make_one_attempt_without_leaking_body(monkeypatch, caplog, status, error):
+def test_http_errors_make_one_attempt_without_leaking_body(monkeypatch, caplog, status, error, expected_retryable):
     config = settings(monkeypatch)
     secret = config.openrouter_api_key.get_secret_value()
     attempts = []
@@ -221,6 +222,7 @@ def test_http_errors_make_one_attempt_without_leaking_body(monkeypatch, caplog, 
     with caplog.at_level(logging.DEBUG), pytest.raises(error) as caught:
         invoke(config, handler)
     assert len(attempts) == 1
+    assert caught.value.retryable is expected_retryable
     assert secret not in str(caught.value) + repr(caught.value) + caplog.text
     assert "synthetic-private-input" not in str(caught.value) + repr(caught.value) + caplog.text
     if status == 429:
@@ -403,6 +405,7 @@ def test_provider_error_does_not_retain_sensitive_http_exception(monkeypatch, er
         raise error_type("private detail", request=upstream)
     with pytest.raises((ProviderFailureError, ProviderTimeoutError)) as caught:
         invoke(config, handler)
+    assert caught.value.retryable is True
     assert caught.value.__context__ is None
     assert caught.value.__cause__ is None
 
