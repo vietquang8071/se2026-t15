@@ -83,7 +83,7 @@ export default function MeetingWorkspace() {
             <Icon name="upload" size={14} /> Tải audio có sẵn
           </p>
           <p className="sidebar-note-copy">
-            MP3, M4A, WAV, WebM
+            MP3, M4A, WAV, WebM, MP4
             <br />
             Tối đa 100 MB mỗi file
           </p>

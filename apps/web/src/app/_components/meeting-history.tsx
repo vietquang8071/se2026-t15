@@ -29,6 +29,7 @@ import {
   type MeetingSearch,
 } from "@/lib/meeting-search";
 import { redirectIfSignedOut } from "./account-workspace";
+import Icon from "./icon";
 import { Button } from "./ui";
 
 export default function MeetingHistory() {
@@ -59,6 +60,7 @@ function SearchHistory({ scope }: { scope: string }) {
   function edit(field: keyof MeetingSearch, value: string) {
     setForm((current) => ({
       ...current,
+      validation: "",
       draft: { ...current.draft, [field]: value },
     }));
   }
@@ -85,7 +87,11 @@ function SearchHistory({ scope }: { scope: string }) {
 
   return (
     <section className="pilot-card" aria-labelledby="meeting-history-heading">
-      <h2 id="meeting-history-heading">Lịch sử cuộc họp</h2>
+      <div className="studio-card-header">
+        <h2 id="meeting-history-heading">
+          <Icon name="clock" size={16} /> Lịch sử cuộc họp
+        </h2>
+      </div>
       <form
         className="pilot-form meeting-search"
         role="search"
@@ -97,6 +103,7 @@ function SearchHistory({ scope }: { scope: string }) {
           <input
             className="text-input"
             type="search"
+            placeholder="Tìm theo tiêu đề, bản chép lời hoặc biên bản…"
             value={draft.q}
             onChange={(event) => edit("q", event.target.value)}
           />
@@ -107,6 +114,8 @@ function SearchHistory({ scope }: { scope: string }) {
             <input
               className="text-input"
               type="date"
+              min="0001-01-01"
+              max="9999-12-31"
               value={draft.from}
               onChange={(event) => edit("from", event.target.value)}
             />
@@ -116,6 +125,8 @@ function SearchHistory({ scope }: { scope: string }) {
             <input
               className="text-input"
               type="date"
+              min="0001-01-01"
+              max="9999-12-31"
               value={draft.to}
               onChange={(event) => edit("to", event.target.value)}
             />
@@ -127,11 +138,14 @@ function SearchHistory({ scope }: { scope: string }) {
           </p>
         )}
         <div className="meeting-search-actions">
-          <Button type="submit">Tìm kiếm</Button>
+          <Button type="submit" size="sm">
+            <Icon name="search" size={14} /> Tìm kiếm
+          </Button>
           {(draft.q || submitted.q) && (
             <Button
               type="button"
               variant="secondary"
+              size="sm"
               onClick={() => submit({ ...submitted, q: "" })}
             >
               Xóa từ khóa
@@ -141,6 +155,7 @@ function SearchHistory({ scope }: { scope: string }) {
             <Button
               type="button"
               variant="secondary"
+              size="sm"
               onClick={() => submit({ ...submitted, from: "", to: "" })}
             >
               Đặt lại bộ lọc ngày
@@ -245,7 +260,7 @@ function SearchResults({
                 Người tham gia: {meeting.participants.join(", ") || "Chưa có"}
               </p>
               {meeting.match && (
-                <p>
+                <p className="meeting-match-snippet">
                   <strong>{matchLabels[meeting.match.source]}</strong> ·{" "}
                   {meeting.match.snippet}
                 </p>
@@ -254,10 +269,18 @@ function SearchResults({
           ))}
         </ul>
       )}
-      {pending && <p role="status">Đang tải lịch sử cuộc họp…</p>}
-      {message && <p role="alert">{message}</p>}
+      {pending && (
+        <p className="studio-status-banner" role="status">
+          Đang tải lịch sử cuộc họp…
+        </p>
+      )}
+      {message && (
+        <p className="studio-status-banner is-alert" role="alert">
+          {message}
+        </p>
+      )}
       {!pending && !message && items.length === 0 && (
-        <p role="status">
+        <p className="studio-empty-state" role="status">
           {searching
             ? "Không tìm thấy cuộc họp phù hợp."
             : "Bạn chưa có cuộc họp nào."}
@@ -267,6 +290,7 @@ function SearchResults({
         <Button
           type="button"
           variant="secondary"
+          size="sm"
           disabled={pending}
           onClick={() => load(cursor)}
         >

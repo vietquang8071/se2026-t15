@@ -6,6 +6,7 @@ import { AppApiError, connectionMessage, requestApp } from "@/lib/app-api";
 import type { MatchTarget } from "@/lib/meeting-search";
 import type { Meeting } from "@/lib/app-api";
 import { redirectIfSignedOut } from "./account-workspace";
+import Icon from "./icon";
 import MeetingWorkspace from "./meeting/workspace";
 import { Button } from "./ui";
 
@@ -64,51 +65,63 @@ export default function MeetingDetail({
   return (
     <>
       <Link className="pilot-back" href={backHref}>
-        ← Lịch sử cuộc họp
+        <Icon name="arrow-left" size={14} /> Lịch sử cuộc họp
       </Link>
-      {state.type === "loading" && <p role="status">Đang tải cuộc họp…</p>}
+      {state.type === "loading" && (
+        <p className="studio-status-banner" role="status">
+          Đang tải cuộc họp…
+        </p>
+      )}
       {state.type === "missing" && (
-        <h1 className="page-title">Không tìm thấy cuộc họp</h1>
+        <div className="pilot-card">
+          <h1 className="page-title">Không tìm thấy cuộc họp</h1>
+          <p className="studio-card-caption">
+            Cuộc họp không tồn tại hoặc không thuộc tài khoản hiện tại.
+          </p>
+        </div>
       )}
       {state.type === "error" && (
         <div className="pilot-card">
-          <p role="alert">{state.message}</p>
+          <p className="studio-status-banner is-alert" role="alert">
+            {state.message}
+          </p>
           <Button
             type="button"
             variant="secondary"
+            size="sm"
             onClick={() => {
               setState({ type: "loading" });
               setAttempt(attempt + 1);
             }}
           >
-            Thử lại
+            <Icon name="refresh" size={14} /> Thử lại
           </Button>
         </div>
       )}
       {state.type === "ready" && state.meeting.id === id && (
         <>
           <article className="pilot-card pilot-detail">
-            <h1 className="page-title">{state.meeting.title}</h1>
-            <dl>
-              <dt>Ngày họp</dt>
-              <dd>
-                <time dateTime={state.meeting.anchor_date}>
-                  {state.meeting.anchor_date}
-                </time>
-              </dd>
-              <dt>Người tham gia</dt>
-              <dd>
-                {state.meeting.participants.length ? (
-                  <ul>
+            <div className="pilot-detail-row">
+              <h1 className="page-title">{state.meeting.title}</h1>
+              <div className="pilot-detail-meta">
+                <span className="pilot-detail-date">
+                  <Icon name="calendar" size={13} />
+                  <time dateTime={state.meeting.anchor_date}>
+                    {state.meeting.anchor_date}
+                  </time>
+                </span>
+                {state.meeting.participants.length > 0 && (
+                  <ul
+                    className="pilot-detail-participants"
+                    aria-label="Người tham gia"
+                  >
                     {state.meeting.participants.map((name, index) => (
                       <li key={index}>{name}</li>
                     ))}
                   </ul>
-                ) : (
-                  "Chưa có người tham gia."
                 )}
-              </dd>
-            </dl>
+              </div>
+            </div>
           </article>
           <MeetingWorkspace
             key={id}

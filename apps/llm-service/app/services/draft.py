@@ -28,7 +28,19 @@ class DraftBuilder:
             for participant in request.meeting.participants
             for speaker in participant.speaker_ids
         }
+        self.speakers_lower = {
+            speaker.strip().lower(): display_name
+            for speaker, display_name in self.speakers.items()
+        }
         self.resolver = TemporalResolver()
+
+    def resolve_speaker_name(self, value):
+        if not isinstance(value, str):
+            return value
+        trimmed = value.strip()
+        if not trimmed:
+            return None
+        return self.speakers.get(trimmed) or self.speakers_lower.get(trimmed.lower()) or trimmed
 
     def sources(self, ids, allowed=None):
         return sorted(
@@ -168,8 +180,11 @@ class DraftBuilder:
         for fields, reasons in ordered:
             if name == "action_items":
                 speaker = fields.pop("owner_speaker_id")
-                if fields["owner"] is None and speaker is not None:
-                    fields["owner"] = self.speakers.get(speaker)
+                if fields["owner"] is not None:
+                    fields["owner"] = self.resolve_speaker_name(fields["owner"])
+                elif speaker is not None:
+                    key = speaker.strip()
+                    fields["owner"] = self.speakers.get(key) or self.speakers_lower.get(key.lower())
                     if fields["owner"] is None:
                         reasons.append("speaker_unmapped")
                 if fields["owner"] is None:
@@ -181,6 +196,7 @@ class DraftBuilder:
                     due_date=result.resolved_date.isoformat() if result and result.resolved_date else None,
                 )
             if name == "open_issues":
+                fields["raised_by"] = self.resolve_speaker_name(fields.get("raised_by"))
                 fields["status"] = "Unresolved"
             first = self.segments[self.order[fields["source_segment_ids"][0]]]
             fields["source_timestamp"] = format_timestamp(first.start)

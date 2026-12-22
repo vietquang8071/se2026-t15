@@ -1,5 +1,9 @@
 import { Injectable } from "@nestjs/common";
-import type { ExtractionRequest } from "./extraction-request.js";
+import {
+  parseRequestedModules,
+  type ExtractionModule,
+  type ExtractionRequest,
+} from "./extraction-request.js";
 import { isLlmError } from "./llm-schema.js";
 
 const maxResponseBytes = 4 * 1024 * 1024;
@@ -45,11 +49,12 @@ export class LlmConfig {
   readonly origin?: string;
   readonly token?: string;
   readonly timeoutMs: number;
+  readonly requestedModules: readonly ExtractionModule[];
 
   constructor() {
     const origin = process.env.APP_LLM_ORIGIN;
     const token = process.env.APP_LLM_SERVICE_TOKEN;
-    const rawTimeout = process.env.APP_LLM_TIMEOUT_MS ?? "190000";
+    const rawTimeout = process.env.APP_LLM_TIMEOUT_MS ?? "315000";
     this.timeoutMs = Number(rawTimeout);
     if (
       !/^\d+$/.test(rawTimeout) ||
@@ -58,6 +63,9 @@ export class LlmConfig {
     ) {
       throw new Error("Invalid APP_LLM_TIMEOUT_MS.");
     }
+    this.requestedModules = parseRequestedModules(
+      process.env.APP_LLM_REQUESTED_MODULES,
+    );
     if (!origin && !token) return;
     const url = URL.parse(origin ?? "");
     if (
@@ -121,11 +129,7 @@ function upstreamError(
   );
   return new LlmFailure(
     `LLM_${error.code}`,
-    permitted &&
-      error.retryable &&
-      (error.code !== "PROVIDER_RATE_LIMIT" ||
-        headerDelay !== null ||
-        error.retry_after_seconds !== null),
+    permitted && error.retryable,
     retryAfterMs,
   );
 }

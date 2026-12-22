@@ -159,19 +159,37 @@ export function formatMinutesMarkdown(
   lines.push(
     ...section(minutes, "action_items", "Công việc", action_items, (item) => {
       const when = item.due_date_resolution;
+      const manualDue = item.due_date_source === "manual";
+      const aiOriginalDue = manualDue
+        ? [
+            item.raw_due_expression,
+            when?.resolved_date ? `AI phân giải: ${when.resolved_date}` : null,
+          ]
+            .filter(Boolean)
+            .join(" — ")
+        : null;
       return [
         ...field("Công việc", item.task),
         ...field("Phụ trách", item.owner ?? "Chưa xác định"),
-        ...field(
-          "Hạn",
-          item.due_date ??
-            (when?.status === "date_range" && when.start_date && when.end_date
-              ? `${when.start_date} – ${when.end_date}`
-              : item.raw_due_expression || when
-                ? "Chưa xác định"
-                : "Chưa nêu"),
-        ),
-        ...field("Thời hạn trong bản ghi", item.raw_due_expression),
+        ...(manualDue
+          ? [
+              ...field("Hạn (đã chỉnh sửa)", item.due_date ?? "Chưa nêu"),
+              ...field("Thời hạn AI trích xuất từ bản ghi", aiOriginalDue),
+            ]
+          : [
+              ...field(
+                "Hạn",
+                item.due_date ??
+                  (when?.status === "date_range" &&
+                  when.start_date &&
+                  when.end_date
+                    ? `${when.start_date} – ${when.end_date}`
+                    : item.raw_due_expression || when
+                      ? "Chưa xác định"
+                      : "Chưa nêu"),
+              ),
+              ...field("Thời hạn trong bản ghi", item.raw_due_expression),
+            ]),
         ...field("Ngữ cảnh", item.context),
         ...field(
           "Mức ưu tiên",
@@ -180,7 +198,7 @@ export function formatMinutesMarkdown(
         ...review(item),
         ...field(
           "Rà soát thời hạn",
-          when?.needs_review ? "Cần xác nhận" : null,
+          !manualDue && when?.needs_review ? "Cần xác nhận" : null,
         ),
         ...field("Đoạn nguồn thời hạn", when?.source_segment_ids.join(", ")),
         ...provenance(item),

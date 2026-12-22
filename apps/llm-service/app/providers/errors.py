@@ -52,6 +52,11 @@ class ProviderFailureError(ProviderError):
     pass
 
 
+class ProviderTransientFailureError(ProviderFailureError):
+    retryable = True
+    message = "Provider temporarily failed to complete the request."
+
+
 class ProviderUnavailableError(ProviderFailureError):
     message = "Provider endpoint or model is unavailable."
 

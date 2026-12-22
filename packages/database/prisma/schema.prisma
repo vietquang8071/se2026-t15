@@ -75,9 +75,10 @@ model ProcessingJob {
   progress       Int      @default(0)
   errorCode      String?
   attempts       Int      @default(0)
-  pending        String?  @default("new")
-  audioCompleted Boolean  @default(false)
-  handoffFailures Int @default(0)
+  pending               String?  @default("new")
+  audioCompleted        Boolean  @default(false)
+  pauseBeforeExtraction Boolean  @default(false)
+  handoffFailures       Int      @default(0)
   handoffRetryAt DateTime?
   transcriptRevisionId String?
   transcriptRevision TranscriptRevision? @relation(fields: [transcriptRevisionId], references: [id], onDelete: NoAction)
@@ -85,7 +86,7 @@ model ProcessingJob {
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
 
-  extractionExecution ExtractionExecution?
+  extractionExecutions ExtractionExecution[]
 
   @@index([transcriptRevisionId])
 }
@@ -114,11 +115,12 @@ model TranscriptRevision {
 
 model ExtractionExecution {
   id                   String        @id @default(cuid())
-  processingJobId      String        @unique
+  processingJobId      String
   processingJob        ProcessingJob @relation(fields: [processingJobId], references: [id], onDelete: Cascade)
   meetingId            String
   meeting              Meeting       @relation(fields: [meetingId], references: [id], onDelete: Cascade)
   transcriptRevisionId String
+  requestId            String?       @unique
   configKey            String
   contractVersion      String
   requestedModules     String[]
@@ -130,10 +132,12 @@ model ExtractionExecution {
   firstClaimedAt       DateTime?
   errorCode            String?
   response             Json?
+  editVersion          Int           @default(0)
   createdAt            DateTime      @default(now())
   completedAt          DateTime?
 
   @@unique([meetingId, transcriptRevisionId, configKey])
+  @@index([processingJobId])
   @@index([status, eligibleAt])
   @@index([status, leaseUntil])
 }

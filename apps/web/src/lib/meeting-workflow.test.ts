@@ -5,6 +5,8 @@ import { meetingApi, type Transcript } from "./meeting-api.ts";
 import {
   confirmedUploadRejection,
   draftFromEdit,
+  formatClock,
+  hasTranscriptDraftChanges,
   moduleState,
   formatTimestamp,
   readProcessing,
@@ -173,6 +175,31 @@ test("edits contain only intended fields against the displayed base", () => {
       }),
     /một dòng/,
   );
+  assert.equal(
+    hasTranscriptDraftChanges(transcript, { speakers: {}, segments: {} }),
+    false,
+  );
+  assert.equal(
+    hasTranscriptDraftChanges(transcript, {
+      speakers: { speaker_1: "  Minh  " },
+      segments: {},
+    }),
+    false,
+  );
+  assert.equal(
+    hasTranscriptDraftChanges(transcript, {
+      speakers: { speaker_1: "Sơn" },
+      segments: {},
+    }),
+    true,
+  );
+  assert.equal(
+    hasTranscriptDraftChanges(transcript, {
+      speakers: {},
+      segments: { "SEG-0001": { text: "Nội dung mới" } },
+    }),
+    true,
+  );
 });
 
 test("evidence resolves only against the pinned revision and seeks source seconds unchanged", () => {
@@ -188,6 +215,11 @@ test("evidence resolves only against the pinned revision and seeks source second
   const segment = resolveSegment(transcript, target)!;
   assert.equal(formatTimestamp(segment.start), "00:00:12.500");
   assert.equal(formatTimestamp(3600.001), "01:00:00.001");
+  assert.equal(formatClock(segment.start), "00:00:12");
+  assert.equal(formatClock(3600.999), "01:00:00");
+  assert.equal(formatClock("00:01:38.060"), "00:01:38");
+  assert.equal(formatClock("00:07:55"), "00:07:55");
+  assert.equal(formatClock(-1), "–");
   const player = { readyState: 0, duration: 25, currentTime: 0 };
   assert.equal(seekSource(player, segment.start), false);
   player.readyState = 1;

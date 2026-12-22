@@ -26,6 +26,7 @@ export class ExtractionWorker
   private readonly stopping = new AbortController();
   private readonly logger = new Logger(ExtractionWorker.name);
   private timer?: NodeJS.Timeout;
+  private active?: Promise<void>;
 
   constructor(
     private readonly config: LlmConfig,
@@ -39,17 +40,21 @@ export class ExtractionWorker
     if (this.config.origin) this.schedule(0);
   }
 
-  onModuleDestroy() {
+  async onModuleDestroy() {
     clearTimeout(this.timer);
     this.stopping.abort();
+    await this.active;
   }
 
   private schedule(delay: number) {
     if (this.stopping.signal.aborted) return;
     this.timer = setTimeout(() => {
-      void this.runOnce()
+      this.active = this.runOnce()
         .catch(() => this.logger.error("Extraction worker operation failed."))
-        .finally(() => this.schedule(500));
+        .finally(() => {
+          this.active = undefined;
+          this.schedule(500);
+        });
     }, delay);
     this.timer.unref();
   }
@@ -64,6 +69,8 @@ export class ExtractionWorker
         select: { ownerId: true },
       });
       if (!meeting?.ownerId) throw new LlmFailure("EXTRACTION_INPUT_INVALID");
+      const expectedRequestId =
+        execution.requestId ?? execution.processingJobId;
       const request = await this.handoff.getPreparedRequest(
         meeting.ownerId,
         execution.meetingId,
@@ -71,11 +78,15 @@ export class ExtractionWorker
           output_language: execution.outputLanguage,
           requested_modules: execution.requestedModules,
         } as ExtractionConfiguration,
+        {
+          revisionId: execution.transcriptRevisionId,
+          requestId: expectedRequestId,
+        },
       );
       if (
         !request ||
         request.contract_version !== execution.contractVersion ||
-        request.request_id !== execution.processingJobId ||
+        request.request_id !== expectedRequestId ||
         request.transcript.revision_id !== execution.transcriptRevisionId
       ) {
         throw new LlmFailure("EXTRACTION_INPUT_INVALID");

@@ -22,6 +22,7 @@ from app.providers.errors import (
     ProviderMalformedResponseError,
     ProviderRateLimitError,
     ProviderTimeoutError,
+    ProviderTransientFailureError,
     ProviderTruncatedResponseError,
     ProviderUnavailableError,
 )
@@ -271,13 +272,15 @@ class OpenRouterAdapter:
                 raise ProviderRateLimitError(
                     retry_after_seconds=_retry_after(response.headers.get("Retry-After"))
                 )
+            if response.status_code >= 500:
+                raise ProviderTransientFailureError()
             if response.status_code != 200:
                 raise ProviderFailureError()
             result = _normalize_response(response)
         except (TimeoutError, httpx.TimeoutException):
             failure = ProviderTimeoutError()
         except httpx.RequestError:
-            failure = ProviderFailureError()
+            failure = ProviderTransientFailureError()
         except asyncio.CancelledError as error:
             if context is not None and self._on_generate_error:
                 self._on_generate_error(context, error)

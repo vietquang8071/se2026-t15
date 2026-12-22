@@ -78,7 +78,7 @@ export async function requestAppResponse(
     signal,
     timeoutMs = 15_000,
   }: {
-    method?: "GET" | "POST";
+    method?: "GET" | "POST" | "PATCH";
     body?: object;
     timeoutMs?: number;
     signal?: AbortSignal;

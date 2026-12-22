@@ -31,7 +31,8 @@ const fixture = JSON.parse(
 const responses = new Map();
 const accounts = [];
 const upstream = createServer(async (req, res) => {
-  const respond = responses.get(req.url.split("/")[3]);
+  const parts = req.url.split("/");
+  const respond = responses.get(parts[3] === "jobs" ? parts[4] : parts[3]);
   if (respond) await respond(req, res);
   else res.writeHead(503).end();
 });
@@ -464,6 +465,38 @@ test("asset-scoped loss is durable, but a missing file or outage does not purge"
   });
   assert.equal(job.status, "failed");
   assert.equal(job.errorCode, "EXTRACTION_SOURCE_EXPIRED");
+
+  // Early Audio deletion cascades AudioJob, so /jobs/:jobId returns 404 JOB_NOT_FOUND
+  // (mapped to 502 AUDIO_JOB_NOT_FOUND) and metadata confirms 404 AUDIO_NOT_FOUND.
+  const cascaded = await seed();
+  const upstreamJobId = randomUUID();
+  await db.processingJob.create({
+    data: {
+      meetingId: cascaded.meetingId,
+      upstreamId: upstreamJobId,
+      status: "running",
+      pending: null,
+    },
+  });
+  responses.set(upstreamJobId, (_req, res) =>
+    send(res, 404, { error: { code: "JOB_NOT_FOUND" } }),
+  );
+  responses.set(cascaded.audioId, (_req, res) =>
+    send(res, 404, { error: { code: "AUDIO_NOT_FOUND" } }),
+  );
+  await expectError(
+    await request(cascaded.meetingId, "/processing"),
+    502,
+    "AUDIO_JOB_NOT_FOUND",
+  );
+  assert.ok((await attachment(cascaded.meetingId)).sourceUnavailableAt);
+  await expectError(
+    await request(cascaded.meetingId, "/transcript"),
+    410,
+    "AUDIO_EXPIRED",
+  );
+  await cleanup.runOnce();
+  assert.equal(await revisions(cascaded.meetingId), 0);
 });
 
 test("failed cleanup rolls back, then startup recovers without a browser request", async () => {

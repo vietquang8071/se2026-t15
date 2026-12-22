@@ -14,7 +14,9 @@ export async function readProcessing(
 }
 
 export const terminal = (job: Processing) =>
-  job.status === "completed" || job.status === "failed";
+  job.status === "completed" ||
+  job.status === "failed" ||
+  job.status === "awaiting_review";
 export const retryAllowed = (job: Processing | null) =>
   job?.status === "failed" &&
   job.stage === "transcription" &&
@@ -43,8 +45,12 @@ const messages: Record<string, string> = {
   NO_SPEECH: "Không phát hiện lời nói trong bản ghi.",
   TRANSCRIPT_NOT_READY: "Bản chép lời chưa sẵn sàng.",
   TRANSCRIPT_NOT_FOUND: "Không tìm thấy phiên bản bản chép lời.",
+  TRANSCRIPT_REVISION_NOT_FOUND: "Không tìm thấy phiên bản bản chép lời.",
   TRANSCRIPT_RECOVERY_EXHAUSTED: "Đã hết lượt thử tải bản chép lời.",
   INVALID_AUDIO_TRANSCRIPT: "Dữ liệu bản chép lời không hợp lệ.",
+  EMPTY_TRANSCRIPT: "Bản chép lời không có nội dung lời nói để tạo biên bản.",
+  EXTRACTION_IN_PROGRESS:
+    "Đang tạo biên bản cho một phiên bản khác. Vui lòng chờ hoàn tất.",
   EXTRACTION_RETRY_SCHEDULED: "Đang chờ lượt tạo biên bản tiếp theo.",
   EXTRACTION_SOURCE_EXPIRED: "Nguồn tạo biên bản không còn khả dụng.",
   AUDIO_EXPIRED: "Bản ghi và bản chép lời đã hết hạn.",
@@ -54,6 +60,7 @@ const messages: Record<string, string> = {
   AUDIO_JOB_NOT_FOUND: "Không tìm thấy lượt xử lý. Liên hệ bộ phận hỗ trợ.",
   SERVICE_UNAVAILABLE: "Dịch vụ tạm thời không khả dụng.",
   MINUTES_NOT_READY: "Biên bản chưa sẵn sàng.",
+  MINUTES_CONFLICT: "Biên bản đã được cập nhật mới hơn. Bản nháp vẫn được giữ.",
   REVISION_CONFLICT: "Đã có phiên bản mới hơn. Bản nháp vẫn được giữ.",
   RETRY_NOT_ALLOWED: "Máy chủ không cho phép thử phiên âm lại.",
 };
@@ -90,6 +97,23 @@ export function formatTimestamp(seconds: number) {
   );
 }
 
+export function formatClock(value: number | string) {
+  if (typeof value === "string") {
+    const trimmed = value.trim();
+    if (!trimmed) return "–";
+    return trimmed.replace(/(\d{2}:\d{2}:\d{2})\.\d+$/, "$1");
+  }
+  if (!Number.isFinite(value) || value < 0) return "–";
+  const totalSeconds = Math.floor(value);
+  return [
+    Math.floor(totalSeconds / 3600),
+    Math.floor(totalSeconds / 60) % 60,
+    totalSeconds % 60,
+  ]
+    .map((part) => String(part).padStart(2, "0"))
+    .join(":");
+}
+
 export function seekSource(
   media: Pick<HTMLMediaElement, "readyState" | "duration" | "currentTime">,
   seconds: number,
@@ -124,6 +148,22 @@ export function draftFromEdit(edit: RevisionEdit): Draft {
 export function moduleState(items: readonly unknown[] | null) {
   if (items === null) return "unrequested";
   return items.length === 0 ? "empty" : "populated";
+}
+
+export function hasTranscriptDraftChanges(base: Transcript, draft: Draft) {
+  for (const { id, name } of base.speakers) {
+    if (id === "unknown" || !(id in draft.speakers)) continue;
+    if (draft.speakers[id].trim() !== name) return true;
+  }
+  for (const segment of base.segments) {
+    const edit = draft.segments[segment.id];
+    if (!edit) continue;
+    if (edit.text !== undefined && edit.text.trim() !== segment.text)
+      return true;
+    if (edit.speaker !== undefined && edit.speaker !== segment.speaker)
+      return true;
+  }
+  return false;
 }
 
 export function revisionPayload(base: Transcript, draft: Draft): RevisionEdit {

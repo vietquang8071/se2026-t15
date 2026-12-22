@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import re
 from typing import Any
 
@@ -95,9 +96,13 @@ def error_response(
         retry_after_seconds=retry_after_seconds,
         errors=errors or [],
     )
+    headers: dict[str, str] = {}
+    if envelope.retry_after_seconds is not None:
+        headers["Retry-After"] = str(math.ceil(envelope.retry_after_seconds))
     return JSONResponse(
         status_code=envelope.statusCode,
         content=envelope.model_dump(mode="json"),
+        headers=headers or None,
     )
 
 

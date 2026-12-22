@@ -117,6 +117,13 @@ test("bounds LLM HTTP exchange and sanitizes upstream failures", async (t) => {
     retryable: true,
     retryAfterMs: 0,
   });
+  respond = (_req, res) =>
+    json(res, 503, { ...envelope, retry_after_seconds: null });
+  await assert.rejects(call(), {
+    code: "LLM_PROVIDER_RATE_LIMIT",
+    retryable: true,
+    retryAfterMs: 0,
+  });
   respond = (_req, res) => json(res, 503, { ...envelope, request_id: "wrong" });
   await assert.rejects(call(), { message: "LLM_HTTP_ERROR", retryable: false });
   respond = (_req, res) => json(res, 500, {});
@@ -157,9 +164,12 @@ test("bounds LLM HTTP exchange and sanitizes upstream failures", async (t) => {
 
 test("rejects partial, path-bearing and invalid timeout configuration without echoing secrets", (t) => {
   const original = Object.fromEntries(
-    ["APP_LLM_ORIGIN", "APP_LLM_SERVICE_TOKEN", "APP_LLM_TIMEOUT_MS"].map(
-      (key) => [key, process.env[key]],
-    ),
+    [
+      "APP_LLM_ORIGIN",
+      "APP_LLM_SERVICE_TOKEN",
+      "APP_LLM_TIMEOUT_MS",
+      "APP_LLM_REQUESTED_MODULES",
+    ].map((key) => [key, process.env[key]]),
   );
   t.after(() => {
     for (const [key, value] of Object.entries(original)) {
@@ -168,7 +178,31 @@ test("rejects partial, path-bearing and invalid timeout configuration without ec
     }
   });
   delete process.env.APP_LLM_ORIGIN;
+  delete process.env.APP_LLM_SERVICE_TOKEN;
   delete process.env.APP_LLM_TIMEOUT_MS;
+  delete process.env.APP_LLM_REQUESTED_MODULES;
+  assert.deepEqual(new LlmConfig().requestedModules, [
+    "meeting_summary",
+    "action_items",
+    "decision_log",
+    "open_issues",
+  ]);
+  process.env.APP_LLM_REQUESTED_MODULES = "meeting_summary, action_items";
+  assert.deepEqual(new LlmConfig().requestedModules, [
+    "meeting_summary",
+    "action_items",
+  ]);
+  for (const invalid of [
+    "follow_up_items",
+    "meeting_summary,meeting_summary",
+    "meeting_summary,",
+  ]) {
+    process.env.APP_LLM_REQUESTED_MODULES = invalid;
+    assert.throws(() => new LlmConfig(), {
+      message: "Invalid APP_LLM_REQUESTED_MODULES.",
+    });
+  }
+  delete process.env.APP_LLM_REQUESTED_MODULES;
   process.env.APP_LLM_SERVICE_TOKEN = "test-secret";
   assert.throws(() => new LlmConfig(), {
     message: "Invalid App LLM configuration.",

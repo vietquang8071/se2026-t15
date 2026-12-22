@@ -4,6 +4,7 @@ import {
   Get,
   HttpCode,
   Param,
+  Patch,
   Post,
   Req,
   Res,
@@ -70,8 +71,14 @@ export class MeetingsController {
 
   @Post(":id/processing")
   @HttpCode(202)
-  start(@CurrentUser() user: AuthUser, @Param("id") id: string) {
-    return this.processing.start(user.id, id);
+  start(
+    @CurrentUser() user: AuthUser,
+    @Param("id") id: string,
+    @Req() request: Request,
+    @Body() body?: unknown,
+  ) {
+    if (request.headers["content-type"]) requireJson(request);
+    return this.processing.start(user.id, id, body);
   }
 
   @Get(":id/processing")
@@ -91,6 +98,29 @@ export class MeetingsController {
     @Param("id") id: string,
   ): Promise<MinutesView> {
     return this.extraction.getMinutes(user.id, id);
+  }
+
+  @Patch(":id/minutes")
+  updateMinutes(
+    @CurrentUser() user: AuthUser,
+    @Param("id") id: string,
+    @Req() request: Request,
+    @Body() body: unknown,
+  ): Promise<MinutesView> {
+    requireJson(request);
+    return this.extraction.updateMinutes(user.id, id, body);
+  }
+
+  @Post(":id/minutes/re-extract")
+  @HttpCode(202)
+  reextractMinutes(
+    @CurrentUser() user: AuthUser,
+    @Param("id") id: string,
+    @Req() request: Request,
+    @Body() body?: unknown,
+  ) {
+    if (request.headers["content-type"]) requireJson(request);
+    return this.extraction.reextract(user.id, id, body);
   }
 
   @Get(":id/minutes/export")

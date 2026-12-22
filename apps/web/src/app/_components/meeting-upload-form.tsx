@@ -7,7 +7,7 @@ import { Button, TextField } from "./ui";
 
 export const MAX_UPLOAD_SIZE_BYTES = 100 * 1024 * 1024;
 
-const supportedExtensions = ["mp3", "m4a", "wav", "webm"];
+const supportedExtensions = ["mp3", "m4a", "wav", "webm", "mp4"];
 
 export type MeetingDraft = {
   title: string;
@@ -20,14 +20,15 @@ export function isSupportedAudioFile(file: File): string | null {
   const extension = file.name.split(".").pop()?.toLowerCase();
 
   if (!extension || !supportedExtensions.includes(extension)) {
-    return "Định dạng chưa được hỗ trợ. Hãy chọn file MP3, M4A, WAV hoặc WebM.";
+    return "Định dạng chưa được hỗ trợ. Hãy chọn file MP3, M4A, WAV, WebM hoặc MP4.";
   }
 
   const mimeType = file.type.toLowerCase();
   const typeIsUnknown = !mimeType || mimeType === "application/octet-stream";
   const typeLooksLikeAudio =
     mimeType.startsWith("audio/") ||
-    (extension === "webm" && mimeType === "video/webm");
+    (extension === "webm" && mimeType === "video/webm") ||
+    (extension === "mp4" && mimeType === "video/mp4");
 
   if (!typeIsUnknown && !typeLooksLikeAudio) {
     return "File đã chọn không có định dạng audio phù hợp. Hãy chọn file audio khác.";
@@ -192,7 +193,7 @@ export default function MeetingUploadForm({
             ref={fileInputRef}
             className="visually-hidden-input"
             type="file"
-            accept=".mp3,.m4a,.wav,.webm,audio/mpeg,audio/mp4,audio/wav,audio/webm"
+            accept=".mp3,.m4a,.wav,.webm,.mp4,audio/mpeg,audio/mp4,audio/wav,audio/webm,video/webm,video/mp4"
             aria-labelledby="audio-file-label"
             aria-describedby={fieldErrors.file ? "file-error" : undefined}
             aria-invalid={Boolean(fieldErrors.file)}
@@ -245,7 +246,7 @@ export default function MeetingUploadForm({
                   vào đây
                 </span>
                 <span className="dropzone-detail">
-                  MP3, M4A, WAV hoặc WebM · tối đa 100 MB
+                  MP3, M4A, WAV, WebM hoặc MP4 · tối đa 100 MB
                 </span>
               </button>
             )}

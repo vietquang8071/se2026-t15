@@ -3,7 +3,7 @@ import type {
   UpstreamTranscriptSpeaker,
 } from "../audio/audio-client.js";
 
-type ExtractionModule =
+export type ExtractionModule =
   "meeting_summary" | "action_items" | "decision_log" | "open_issues";
 
 export interface ExtractionConfiguration {
@@ -25,6 +25,16 @@ export const temporalExtraction = {
   requested_modules: ["meeting_summary", "action_items"],
 } as const satisfies ExtractionConfiguration;
 
+export const fourModuleExtraction = {
+  output_language: "vi",
+  requested_modules: [
+    "meeting_summary",
+    "action_items",
+    "decision_log",
+    "open_issues",
+  ],
+} as const satisfies ExtractionConfiguration;
+
 export class InvalidExtractionTranscript extends Error {}
 
 export class InvalidExtractionContext extends Error {}
@@ -32,10 +42,25 @@ export class InvalidExtractionContext extends Error {}
 export class InvalidExtractionConfiguration extends Error {}
 
 const supportedModules = new Set<ExtractionModule>([
-  ...temporalExtraction.requested_modules,
-  "decision_log",
-  "open_issues",
+  ...fourModuleExtraction.requested_modules,
 ]);
+
+export function parseRequestedModules(
+  raw: string | undefined,
+): readonly ExtractionModule[] {
+  if (raw === undefined || raw.trim() === "") {
+    return [...fourModuleExtraction.requested_modules];
+  }
+  const modules = raw.split(",").map((item) => item.trim());
+  if (
+    modules.length === 0 ||
+    modules.some((item) => !supportedModules.has(item as ExtractionModule)) ||
+    new Set(modules).size !== modules.length
+  ) {
+    throw new Error("Invalid APP_LLM_REQUESTED_MODULES.");
+  }
+  return modules as ExtractionModule[];
+}
 
 // Python str.strip() also treats these four information separators as whitespace.
 const contractWhitespace = /^[\p{White_Space}\u001c-\u001f]*$/u;
@@ -48,6 +73,54 @@ function nonBlank(value: unknown, maxLength = Infinity): value is string {
     !contractWhitespace.test(value) &&
     (maxLength === Infinity || Array.from(value).length <= maxLength)
   );
+}
+
+function normalizeParticipantName(value: string) {
+  return value.trim().normalize("NFC").toLocaleLowerCase("vi");
+}
+
+function buildParticipants(
+  declaredParticipants: readonly string[],
+  speakers: readonly UpstreamTranscriptSpeaker[],
+) {
+  const participants = declaredParticipants.map((display_name, index) => ({
+    id: `participant-${index + 1}`,
+    display_name,
+    speaker_ids: [] as string[],
+  }));
+
+  for (const speaker of speakers) {
+    if (speaker.id === "unknown" || typeof speaker.name !== "string") continue;
+    const displayName = speaker.name.trim();
+    if (
+      !displayName ||
+      displayName === speaker.id ||
+      Array.from(displayName).length > 200
+    ) {
+      continue;
+    }
+    const normalized = normalizeParticipantName(displayName);
+    const matching = participants.filter(
+      (participant) =>
+        normalizeParticipantName(participant.display_name) === normalized,
+    );
+    const target =
+      matching.find((participant) => participant.speaker_ids.length === 0) ??
+      matching[0];
+    if (target) {
+      if (!target.speaker_ids.includes(speaker.id)) {
+        target.speaker_ids.push(speaker.id);
+      }
+      continue;
+    }
+    participants.push({
+      id: `participant-${participants.length + 1}`,
+      display_name: displayName,
+      speaker_ids: [speaker.id],
+    });
+  }
+
+  return participants;
 }
 
 export function mapExtractionRequest(
@@ -151,11 +224,7 @@ export function mapExtractionRequest(
       anchor_date: anchor.toISOString().slice(0, 10),
       timezone: "Asia/Ho_Chi_Minh",
       duration_seconds: revision.duration_sec,
-      participants: meeting.participants.map((display_name, index) => ({
-        id: `participant-${index + 1}`,
-        display_name,
-        speaker_ids: [],
-      })),
+      participants: buildParticipants(meeting.participants, revision.speakers),
     },
     transcript: {
       revision_id: revision.revision_id,

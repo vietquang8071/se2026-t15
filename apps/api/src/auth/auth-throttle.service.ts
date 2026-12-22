@@ -101,7 +101,7 @@ export class AuthThrottleService {
         DELETE FROM "AuthThrottle"
         WHERE "key" IN (
           SELECT "key" FROM "AuthThrottle"
-          WHERE "windowAt" < ${windowAt}
+          WHERE "windowAt" < (${windowAt}::timestamptz AT TIME ZONE 'UTC')
           ORDER BY "windowAt"
           LIMIT ${CLEANUP_BATCH_SIZE}
           FOR UPDATE SKIP LOCKED
