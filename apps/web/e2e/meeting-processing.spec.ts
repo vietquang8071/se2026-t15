@@ -1450,3 +1450,85 @@ test("active extraction locks minutes and unsaved transcript blocks extraction r
   await expect(overview).toBeEnabled();
   await expect(overview).toHaveValue("Draft during retry");
 });
+
+test("manual artifact requires confirmation, supports cancel and persists on save", async ({
+  page,
+}) => {
+  await openMeeting(page);
+  await complete(page);
+  const button = (name: string) =>
+    page.getByRole("button", { name, exact: true }).first();
+  const edit = button("Chỉnh sửa biên bản");
+  const save = button("Lưu biên bản");
+  const task = page.getByLabel("Đầu việc").last();
+  await edit.click();
+  await button("Thêm công việc").click();
+  await save.click();
+  await expect(
+    page.getByText("Nội dung công việc không được để trống."),
+  ).toBeVisible();
+  await task.fill("Manual task");
+  await button("Hủy chỉnh sửa").click();
+  await edit.click();
+  await expect(page.getByLabel("Đầu việc")).toHaveCount(1);
+  await button("Thêm công việc").click();
+  await task.fill("Manual task");
+  await save.click();
+  await expect(page.getByText("Manual task")).toBeVisible();
+  await page.reload();
+  await expect(page.getByText("Người dùng thêm")).toBeVisible();
+  await edit.click();
+  const remove = button("Xóa công việc 2");
+  page.once("dialog", (dialog) => dialog.dismiss());
+  await remove.click();
+  await expect(task).toHaveValue("Manual task");
+  page.once("dialog", (dialog) => dialog.accept());
+  await remove.click();
+  await button("Hủy chỉnh sửa").click();
+  await expect(page.getByText("Manual task")).toBeVisible();
+  await edit.click();
+  page.once("dialog", (dialog) => dialog.accept());
+  await remove.click();
+  await save.click();
+  await expect(edit).toBeVisible();
+  await page.reload();
+  await expect(edit).toBeVisible();
+  await expect(page.getByText("Manual task")).toHaveCount(0);
+});
+
+test("manual artifact recovery requires consent after a remote deletion", async ({
+  page,
+}) => {
+  const id = await openMeeting(page);
+  await complete(page);
+  await page.getByRole("button", { name: "Chỉnh sửa biên bản" }).click();
+  const task = page.getByLabel("Đầu việc");
+  await task.fill("Restored task");
+  const endpoint = `/api/meetings/${id}/minutes`;
+  const base = await (await page.request.get(endpoint)).json();
+  const response = await page.request.patch(endpoint, {
+    headers: { Origin: new URL(page.url()).origin },
+    data: {
+      base_minutes_id: base.minutes_id,
+      base_version: base.edit_version,
+      action_items: [{ op: "delete", id: "ACT-001" }],
+    },
+  });
+  expect(response.ok()).toBe(true);
+  const save = page.getByRole("button", { name: "Lưu biên bản" }).first();
+  await save.click();
+  const keep = page.getByRole("button", { name: /Giữ bản nháp/ });
+  page.once("dialog", (dialog) => dialog.dismiss());
+  await keep.click();
+  await expect(save).toBeDisabled();
+  await expect(task).toHaveValue("Restored task");
+  page.once("dialog", (dialog) => dialog.accept());
+  await keep.click();
+  await save.click();
+  await expect(page.getByText("Restored task")).toBeVisible();
+  const saved = await (await page.request.get(endpoint)).json();
+  expect(saved.modules.action_items).toMatchObject([
+    { task: "Restored task", origin: "manual", source_segment_ids: [] },
+  ]);
+  expect(saved.modules.action_items[0].source_timestamp).toBeUndefined();
+});

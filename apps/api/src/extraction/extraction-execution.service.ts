@@ -22,6 +22,7 @@ import {
   validateExtractionResponse,
 } from "./llm-response.js";
 import {
+  type StoredMinutes,
   applyMinutesEdit,
   parseMinutesEditInput,
 } from "./minutes-edit-input.js";
@@ -36,7 +37,7 @@ type Execution = Awaited<
   >
 >;
 type ValidatedResponse = ReturnType<typeof validateExtractionResponse>;
-export interface MinutesView extends ValidatedResponse {
+export interface MinutesView extends StoredMinutes {
   minutes_id: string;
   edit_version: number;
   persisted_at: Date | null;
@@ -577,7 +578,7 @@ export class ExtractionExecutionService {
         );
       }
       const updated = applyMinutesEdit(
-        locked.response as unknown as ValidatedResponse,
+        locked.response as unknown as StoredMinutes,
         edit,
       );
       const saved = await tx.extractionExecution.update({
@@ -617,7 +618,7 @@ export class ExtractionExecutionService {
     if (!result?.response)
       throw new AppError(409, "MINUTES_NOT_READY", "Biên bản chưa sẵn sàng.");
     const minutes: MinutesView = {
-      ...(result.response as unknown as ValidatedResponse),
+      ...(result.response as unknown as StoredMinutes),
       minutes_id: result.id,
       edit_version: result.editVersion,
       persisted_at: result.completedAt,

@@ -301,7 +301,7 @@ export function MinutesViewer({
               {meeting_summary.key_topics.map((topic, index) => (
                 <section
                   className="studio-artifact-row studio-topic-row"
-                  key={index}
+                  key={topic.id ?? index}
                 >
                   <h4>
                     <span className="studio-topic-index" aria-hidden="true">
@@ -312,6 +312,9 @@ export function MinutesViewer({
                   <p className="studio-artifact-body">
                     {topic.brief_discussion}
                   </p>
+                  {topic.origin === "manual" && (
+                    <span className="studio-meta-pill">Người dùng thêm</span>
+                  )}
                   <Review value={topic} />
                   {references(topic)}
                 </section>
@@ -346,7 +349,9 @@ export function MinutesViewer({
                 }
               >
                 <h4>
-                  <span className="studio-item-id is-action">{item.id}</span>
+                  <span className="studio-item-id is-action">
+                    {item.origin === "manual" ? item.id.slice(0, 10) : item.id}
+                  </span>
                   {" · "}
                   {item.task}
                 </h4>
@@ -383,7 +388,10 @@ export function MinutesViewer({
                     </span>
                   )}
                   <span className="studio-time-pill">
-                    Mốc nguồn {formatClock(item.source_timestamp)}
+                    {item.origin === "manual"
+                      ? "Người dùng thêm"
+                      : item.source_timestamp &&
+                        `Mốc nguồn ${formatClock(item.source_timestamp)}`}
                   </span>
                 </div>
                 {item.raw_due_expression && (
@@ -438,7 +446,9 @@ export function MinutesViewer({
                   <span className="studio-decision-icon" aria-hidden="true">
                     <Icon name="check" size={12} />
                   </span>
-                  <span className="studio-item-id is-decision">{item.id}</span>
+                  <span className="studio-item-id is-decision">
+                    {item.origin === "manual" ? item.id.slice(0, 10) : item.id}
+                  </span>
                   {" · "}
                   {item.decision}
                 </h4>
@@ -452,7 +462,10 @@ export function MinutesViewer({
                 )}
                 <div className="studio-artifact-meta">
                   <span className="studio-time-pill">
-                    Mốc nguồn {formatClock(item.source_timestamp)}
+                    {item.origin === "manual"
+                      ? "Người dùng thêm"
+                      : item.source_timestamp &&
+                        `Mốc nguồn ${formatClock(item.source_timestamp)}`}
                   </span>
                 </div>
                 <Review value={item} />
@@ -488,7 +501,9 @@ export function MinutesViewer({
                 }
               >
                 <h4>
-                  <span className="studio-item-id is-issue">{item.id}</span>
+                  <span className="studio-item-id is-issue">
+                    {item.origin === "manual" ? item.id.slice(0, 10) : item.id}
+                  </span>
                   {" · "}
                   {item.issue_or_question}
                 </h4>
@@ -505,7 +520,10 @@ export function MinutesViewer({
                     </span>
                   )}
                   <span className="studio-time-pill">
-                    Mốc nguồn {formatClock(item.source_timestamp)}
+                    {item.origin === "manual"
+                      ? "Người dùng thêm"
+                      : item.source_timestamp &&
+                        `Mốc nguồn ${formatClock(item.source_timestamp)}`}
                   </span>
                 </div>
                 <Review value={item} />

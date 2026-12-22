@@ -443,3 +443,87 @@ test("inclusive date filters and scoped keyset cursors page tied dates without d
     ["Hồ sơ lịch bí mật"],
   );
 });
+
+test("manual artifacts persist, appear in search and export, and disappear on delete", async () => {
+  const m = await meeting("CRUD");
+  const rev = await revision(m.id, randomUUID(), 1, [["SEG-0001", "source"]]);
+  const record = await minutes(m.id, rev.id, {
+    meeting_summary: { ...fixture.modules.meeting_summary, key_topics: [] },
+    action_items: [],
+    decision_log: [],
+    open_issues: [],
+  });
+  const endpoint = `${api}/api/meetings/${m.id}/minutes`;
+  const headers = {
+    Origin: origin,
+    Cookie: owner.cookie,
+    "Content-Type": "application/json",
+  };
+  const patch = (version, body) =>
+    fetch(endpoint, {
+      method: "PATCH",
+      headers,
+      body: JSON.stringify({
+        base_minutes_id: record.id,
+        base_version: version,
+        ...body,
+      }),
+    });
+  const ids = Array.from({ length: 4 }, () => `M-${randomUUID()}`);
+  const words = ["topicneedle", "taskneedle", "decisionneedle", "issueneedle"];
+  const additions = {
+    meeting_summary: {
+      key_topics: [
+        {
+          op: "create",
+          id: ids[0],
+          topic: words[0],
+          brief_discussion: "details",
+        },
+      ],
+    },
+    action_items: [
+      { op: "create", id: ids[1], task: words[1], due_date: "2028-02-29" },
+    ],
+    decision_log: [{ op: "create", id: ids[2], decision: words[2] }],
+    open_issues: [{ op: "create", id: ids[3], issue_or_question: words[3] }],
+  };
+  const created = await patch(0, additions);
+  assert.equal(created.status, 200, await created.clone().text());
+  assert.equal((await patch(0, additions)).status, 409);
+  const { modules } = await (await fetch(endpoint, { headers })).json();
+  assert.equal(modules.action_items[0].due_date_source, "manual");
+  const rows = [
+    modules.meeting_summary.key_topics,
+    modules.action_items,
+    modules.decision_log,
+    modules.open_issues,
+  ];
+  const markdown = () =>
+    fetch(endpoint + "/export", { headers }).then((r) => r.text());
+  const exported = await markdown();
+  assert.match(exported, /Người dùng thêm/);
+  for (const [i, [row]] of rows.entries()) {
+    assert.equal(row.id, ids[i]);
+    assert.equal(row.origin, "manual");
+    assert.deepEqual(row.source_segment_ids, []);
+    assert.equal(row.source_timestamp, undefined);
+    assert.ok(exported.includes(words[i]));
+    const { items } = await list({ q: words[i] });
+    assert.equal(items[0].id, m.id);
+    assert.equal(items[0].match.segment_id, null);
+    assert.equal(items[0].match.item_id, i ? ids[i] : null);
+  }
+  const removed = await patch(1, {
+    meeting_summary: { key_topics: [{ op: "delete", index: 0 }] },
+    action_items: [{ op: "delete", id: ids[1] }],
+    decision_log: [{ op: "delete", id: ids[2] }],
+    open_issues: [{ op: "delete", id: ids[3] }],
+  });
+  assert.equal(removed.status, 200);
+  const after = await markdown();
+  for (const q of words) {
+    assert.deepEqual(await list({ q }), empty);
+    assert.ok(!after.includes(q));
+  }
+});

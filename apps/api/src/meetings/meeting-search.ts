@@ -99,7 +99,7 @@ export function searchMeetingRows(
               item.value->>'alternatives_considered')
             WHEN 'open_issues' THEN concat_ws(' ', item.value->>'issue_or_question', item.value->>'raised_by')
           END,
-          minutes.id, item.value->>'id', minutes."transcriptRevisionId", NULL, NULL,
+          minutes.id, CASE WHEN module.source <> 'summary' THEN item.value->>'id' END, minutes."transcriptRevisionId", NULL, NULL,
           CASE WHEN jsonb_typeof(item.value->'source_segment_ids') = 'array'
             THEN item.value->'source_segment_ids' END
         FROM minutes

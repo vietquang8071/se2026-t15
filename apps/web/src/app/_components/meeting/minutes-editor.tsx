@@ -5,6 +5,7 @@ import { errorCode, workflowMessage } from "@/lib/meeting-workflow";
 import {
   buildMinutesPatch,
   draftFromMinutes,
+  manualId,
   rebaseMinutesDraft,
   type MinutesDraft,
   type PriorityValue,
@@ -39,6 +40,18 @@ export function MinutesEditor({
   const pending = useRef<AbortController | null>(null);
 
   useEffect(() => () => pending.current?.abort(), []);
+
+  const patch = buildMinutesPatch(base, draft);
+  const dirty = !!patch;
+  useEffect(() => {
+    if (!dirty) return;
+    function warn(event: BeforeUnloadEvent) {
+      event.preventDefault();
+      event.returnValue = true;
+    }
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [dirty]);
 
   async function refreshLatest(signal: AbortSignal) {
     try {
@@ -96,7 +109,6 @@ export function MinutesEditor({
       return;
     }
 
-    const patch = buildMinutesPatch(base, draft);
     if (!patch) {
       setError("Chưa có thay đổi nào để lưu.");
       return;
@@ -134,6 +146,31 @@ export function MinutesEditor({
 
   const disabled = busy || conflict || reextracting;
   const recovery = latest && rebaseMinutesDraft(base, draft, latest);
+
+  function deleteButton(
+    group: Exclude<keyof MinutesDraft, "overview">,
+    label: string,
+    index: number,
+  ) {
+    const title = `Xóa ${label} ${index + 1}`;
+    return (
+      <Button
+        type="button"
+        size="sm"
+        variant="secondary"
+        disabled={disabled}
+        onClick={() => {
+          if (window.confirm(`${title} khỏi bản nháp?`))
+            setDraft({
+              ...draft,
+              [group]: draft[group].filter((_, i) => i !== index),
+            });
+        }}
+      >
+        {title}
+      </Button>
+    );
+  }
 
   return (
     <form className="studio-minutes-editor" onSubmit={save} noValidate>
@@ -183,7 +220,7 @@ export function MinutesEditor({
                   setError("");
                 }}
               >
-                Tải nội dung biên bản mới nhất
+                Bỏ bản nháp và tải biên bản mới nhất
               </Button>
               {recovery && (
                 <Button
@@ -195,18 +232,18 @@ export function MinutesEditor({
                     if (
                       recovery.overlaps.length &&
                       !window.confirm(
-                        `Các trường sau cũng đã được sửa ở phiên khác: ${recovery.overlaps.join(", ")}. Bạn có muốn ghi đè các trường này bằng bản nháp khi lưu?`,
+                        `Xung đột với phiên khác: ${recovery.overlaps.join(", ")}. Áp dụng bản nháp cho các xung đột này?`,
                       )
                     )
                       return;
-                    setDraft(recovery.draft);
+                    setDraft(recovery.resolve());
                     setBase(latest);
                     setConflict(false);
                     setLatest(undefined);
                     setError("");
                   }}
                 >
-                  Giữ bản nháp &amp; lưu lên phiên bản mới
+                  Giữ bản nháp và xem lại trước khi lưu
                 </Button>
               )}
             </div>
@@ -253,7 +290,7 @@ export function MinutesEditor({
               />
             </label>
             {draft.keyTopics.map((topic, idx) => (
-              <div className="studio-minutes-edit-item" key={topic.index}>
+              <div className="studio-minutes-edit-item" key={topic.id}>
                 <label className="studio-editor-field">
                   Chủ đề {String(idx + 1).padStart(2, "0")}
                   <input
@@ -292,13 +329,31 @@ export function MinutesEditor({
                     }}
                   />
                 </label>
+                {deleteButton("keyTopics", "chủ đề", idx)}
               </div>
             ))}
+            <Button
+              type="button"
+              size="sm"
+              variant="secondary"
+              disabled={disabled}
+              onClick={() =>
+                setDraft({
+                  ...draft,
+                  keyTopics: [
+                    ...draft.keyTopics,
+                    { id: manualId(), topic: "", brief_discussion: "" },
+                  ],
+                })
+              }
+            >
+              Thêm chủ đề
+            </Button>
           </div>
         </section>
       )}
 
-      {base.modules.action_items && draft.actionItems.length > 0 && (
+      {base.modules.action_items && (
         <section className="studio-module-card is-actions">
           <div className="studio-module-header">
             <span className="studio-module-badge">02</span>
@@ -310,7 +365,9 @@ export function MinutesEditor({
           <div className="studio-module-body">
             {draft.actionItems.map((item, idx) => (
               <div className="studio-minutes-edit-item" key={item.id}>
-                <span className="studio-item-id is-action">{item.id}</span>
+                <span className="studio-item-id is-action">
+                  {item.id.startsWith("M-") ? "Người dùng thêm" : item.id}
+                </span>
                 <label className="studio-editor-field">
                   Đầu việc
                   <input
@@ -411,13 +468,38 @@ export function MinutesEditor({
                     }}
                   />
                 </label>
+                {deleteButton("actionItems", "công việc", idx)}
               </div>
             ))}
+            <Button
+              type="button"
+              size="sm"
+              variant="secondary"
+              disabled={disabled}
+              onClick={() =>
+                setDraft({
+                  ...draft,
+                  actionItems: [
+                    ...draft.actionItems,
+                    {
+                      id: manualId(),
+                      task: "",
+                      owner: "",
+                      due_date: "",
+                      priority: "",
+                      context: "",
+                    },
+                  ],
+                })
+              }
+            >
+              Thêm công việc
+            </Button>
           </div>
         </section>
       )}
 
-      {base.modules.decision_log && draft.decisionLog.length > 0 && (
+      {base.modules.decision_log && (
         <section className="studio-module-card is-decisions">
           <div className="studio-module-header">
             <span className="studio-module-badge">03</span>
@@ -429,7 +511,9 @@ export function MinutesEditor({
           <div className="studio-module-body">
             {draft.decisionLog.map((item, idx) => (
               <div className="studio-minutes-edit-item" key={item.id}>
-                <span className="studio-item-id is-decision">{item.id}</span>
+                <span className="studio-item-id is-decision">
+                  {item.id.startsWith("M-") ? "Người dùng thêm" : item.id}
+                </span>
                 <label className="studio-editor-field">
                   Quyết định
                   <input
@@ -488,13 +572,36 @@ export function MinutesEditor({
                     }}
                   />
                 </label>
+                {deleteButton("decisionLog", "quyết định", idx)}
               </div>
             ))}
+            <Button
+              type="button"
+              size="sm"
+              variant="secondary"
+              disabled={disabled}
+              onClick={() =>
+                setDraft({
+                  ...draft,
+                  decisionLog: [
+                    ...draft.decisionLog,
+                    {
+                      id: manualId(),
+                      decision: "",
+                      rationale: "",
+                      alternatives_considered: "",
+                    },
+                  ],
+                })
+              }
+            >
+              Thêm quyết định
+            </Button>
           </div>
         </section>
       )}
 
-      {base.modules.open_issues && draft.openIssues.length > 0 && (
+      {base.modules.open_issues && (
         <section className="studio-module-card is-issues">
           <div className="studio-module-header">
             <span className="studio-module-badge">04</span>
@@ -506,7 +613,9 @@ export function MinutesEditor({
           <div className="studio-module-body">
             {draft.openIssues.map((item, idx) => (
               <div className="studio-minutes-edit-item" key={item.id}>
-                <span className="studio-item-id is-issue">{item.id}</span>
+                <span className="studio-item-id is-issue">
+                  {item.id.startsWith("M-") ? "Người dùng thêm" : item.id}
+                </span>
                 <label className="studio-editor-field">
                   Vấn đề / câu hỏi
                   <input
@@ -572,8 +681,31 @@ export function MinutesEditor({
                     </select>
                   </label>
                 </div>
+                {deleteButton("openIssues", "vấn đề", idx)}
               </div>
             ))}
+            <Button
+              type="button"
+              size="sm"
+              variant="secondary"
+              disabled={disabled}
+              onClick={() =>
+                setDraft({
+                  ...draft,
+                  openIssues: [
+                    ...draft.openIssues,
+                    {
+                      id: manualId(),
+                      issue_or_question: "",
+                      raised_by: "",
+                      blocker_severity: "",
+                    },
+                  ],
+                })
+              }
+            >
+              Thêm vấn đề
+            </Button>
           </div>
         </section>
       )}

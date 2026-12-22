@@ -177,3 +177,71 @@ test("an absent resolution distinguishes rejected evidence from no deadline", ()
     );
   }
 });
+
+test("reject invalid creates, forged metadata and ambiguous operations atomically", () => {
+  const base = sampleMinutes();
+  const saved = structuredClone(base);
+  const create = { id: `M-${crypto.randomUUID()}`, op: "create", task: "New" };
+  const id = base.modules.action_items[0].id;
+  for (const action_items of [
+    [{ ...create, task: undefined }],
+    [{ ...create, task: " " }],
+    [{ ...create, due_date: "2027-02-29" }],
+    [{ ...create, source_segment_ids: ["fake"] }],
+    [{ ...create, origin: "ai" }],
+    [{ ...create, id }],
+    [create, create],
+    [{ id, op: "delete", task: "x" }],
+    [
+      { id, op: "delete" },
+      { id, task: "x" },
+    ],
+    [{ id: "missing", op: "delete" }],
+    [{ id, op: "bad" }],
+  ]) {
+    assert.throws(
+      () =>
+        applyMinutesEdit(
+          base,
+          parseMinutesEditInput({
+            base_minutes_id: "m",
+            base_version: 0,
+            action_items,
+          }),
+        ),
+      (e) => e.getStatus() === 400,
+    );
+  }
+  assert.deepEqual(base, saved);
+});
+
+test("topic indices address the base snapshot and surviving AI evidence is retained", () => {
+  const base = sampleMinutes();
+  const topics = base.modules.meeting_summary.key_topics;
+  topics.push({ ...topics[0], topic: "second" });
+  const result = applyMinutesEdit(
+    base,
+    parseMinutesEditInput({
+      base_minutes_id: "m",
+      base_version: 0,
+      meeting_summary: {
+        key_topics: [
+          { op: "delete", index: 0 },
+          { index: 1, topic: "edited" },
+        ],
+      },
+      action_items: [
+        { op: "create", id: `M-${crypto.randomUUID()}`, task: "x" },
+      ],
+    }),
+  );
+  assert.deepEqual(result.modules.meeting_summary.key_topics[0], {
+    ...topics[1],
+    id: "topic-1",
+    topic: "edited",
+  });
+  assert.deepEqual(
+    result.modules.action_items[0],
+    base.modules.action_items[0],
+  );
+});
