@@ -2349,10 +2349,12 @@ a {
 .studio-dropzone {
   position: relative;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   justify-items: center;
+  min-width: 0;
   text-align: center;
   gap: 10px;
-  padding: 28px 20px;
+  padding: 24px 16px;
   border: 1.5px dashed var(--border-strong);
   border-radius: 14px;
   background: var(--surface-subtle);
@@ -2389,6 +2391,8 @@ a {
 }
 
 .studio-file-input {
+  width: 100%;
+  min-width: 0;
   max-width: 100%;
   font-size: 13px;
   color: var(--muted);
