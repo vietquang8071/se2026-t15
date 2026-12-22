@@ -467,13 +467,23 @@ export function applyMinutesEdit(
           patch.due_date !== target.due_date
         ) {
           target.due_date = patch.due_date;
-          const aiResolved = target.due_date_resolution?.resolved_date ?? null;
+          const resolution = target.due_date_resolution;
+          const aiResolved = resolution?.resolved_date ?? null;
           if (patch.due_date === aiResolved) {
             delete target.due_date_source;
+            if (resolution?.needs_review) {
+              const reason =
+                resolution.status === "date_range"
+                  ? "date_range_needs_confirmation"
+                  : "temporal_unresolved";
+              if (!target.review_reasons.includes(reason))
+                target.review_reasons.push(reason);
+            }
           } else {
             target.due_date_source = "manual";
           }
-          if (patch.due_date) {
+          // Without a resolution, temporal_unresolved is the only record of rejected evidence.
+          if (patch.due_date && resolution) {
             target.review_reasons = target.review_reasons.filter(
               (reason) =>
                 reason !== "temporal_unresolved" &&
