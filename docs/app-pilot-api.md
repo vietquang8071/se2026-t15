@@ -202,9 +202,29 @@ dịch vụ nội bộ nào. Tiền tố `M` trong bảng là `/api/meetings/{id
 | APP-06 | POST `M/processing/retry` | Body rỗng. Trả `202` với cùng cấu trúc job như GET khi retry được phép |
 | APP-07 | GET `M/transcript?revision_id=...` | Trả `200` với `revision_id`, `language`, `timeline`, `speakers`, `segments`. Bỏ revision để lấy bản hiện hành |
 | APP-07 | GET/POST `M/transcript/revisions` | GET `200` liệt kê metadata theo thứ tự revision. POST `201` tạo revision mới từ speaker/text edits với `base_revision_id` bắt buộc. Chi tiết trong [App–Audio](app-audio-integration.md#app-07-immutable-transcript-revisions) |
-| APP-08 | GET `M/minutes` | Trả `200` với envelope LLM v1 đã lưu, `minutes_id` và `persisted_at`. Phiên thuộc caller chưa có biên bản trả `409 MINUTES_NOT_READY`. Biên bản vẫn đọc được sau khi nguồn hết hạn. |
+| APP-08 | GET `M/minutes` | Trả `200` với biên bản dựa trên envelope LLM v1, `minutes_id`, `edit_version` và `persisted_at`. Phiên thuộc caller chưa có biên bản trả `409 MINUTES_NOT_READY`. Biên bản vẫn đọc được sau khi nguồn hết hạn. |
+| Biên bản | PATCH `M/minutes` | Lưu các thay đổi trong một giao dịch. Trả `200` cùng cấu trúc GET và tăng `edit_version` một lần. |
 | APP-09 | GET `M/media` | Stream media nguồn. Chuyển tiếp single `Range`, status `200` hoặc `206` và các header media. Khi Audio trả `416`, giữ `Content-Range: bytes */{size}` và body rỗng |
 | APP-14 | GET `M/minutes/export` | Trả `200` với Markdown UTF-8 từ biên bản đã lưu, `Content-Type: text/markdown; charset=utf-8`, `Content-Disposition: attachment` và `Cache-Control: private, no-store`. Tên tệp có `filename` ASCII và `filename*` UTF-8. |
+
+`PATCH M/minutes` yêu cầu `base_minutes_id` và `base_version` khớp với
+`minutes_id` và `edit_version` hiện tại. Sai phiên bản trả `409 MINUTES_CONFLICT`.
+Chỉ sửa được văn bản `meeting_summary.overview`. Trong các mảng
+`meeting_summary.key_topics`, `action_items`, `decision_log` và `open_issues`,
+mỗi phần tử của yêu cầu mô tả một thao tác.
+
+- Bỏ `op` để sửa các trường được gửi. Dùng `index` tính từ 0 trong bản gốc
+  cho chủ đề và `id` cho ba loại còn lại. Xóa dùng cùng định danh và
+  `op: "delete"`, không gửi thêm nội dung.
+- Thêm dùng `op: "create"` và `id` mới dạng `M-` ghép UUID v4 chữ thường.
+  Bắt buộc có `topic` và `brief_discussion` cho chủ đề hoặc trường tương ứng
+  `task`, `decision`, `issue_or_question`. Các trường tùy chọn dùng quy tắc
+  như khi sửa, gồm `due_date` theo `YYYY-MM-DD` hoặc `null`.
+- Mục thủ công có `origin: "manual"`, `source_segment_ids: []` và không có
+  `source_timestamp`. App giữ ID chủ đề cũ khi xóa làm thay đổi vị trí.
+  Các trường này thuộc biên bản App. Contract extraction giữ nguyên.
+- Module `null`, ID trùng, nhiều thao tác trên cùng một mục hoặc nội dung
+  không hợp lệ trả `400 VALIDATION_ERROR` và không lưu thay đổi nào.
 
 Route tải Markdown dùng cùng biên bản hoàn tất hiện hành và lỗi như
 `GET M/minutes`. Thiếu session trả `401 AUTH_REQUIRED`. Meeting thiếu
