@@ -77,7 +77,11 @@ export class ExtractionHandoffService {
         where: { id: job.id, status: "running", transcriptRevisionId: null },
         data: {
           transcriptRevisionId: revision.id,
-          status: request ? "running" : "failed",
+          status: request
+            ? job.pauseBeforeExtraction
+              ? "awaiting_review"
+              : "running"
+            : "failed",
           progress: request ? 60 : 59,
           errorCode: request ? null : "NO_SPEECH",
           handoffRetryAt: null,

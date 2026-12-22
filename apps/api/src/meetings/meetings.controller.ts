@@ -70,8 +70,14 @@ export class MeetingsController {
 
   @Post(":id/processing")
   @HttpCode(202)
-  start(@CurrentUser() user: AuthUser, @Param("id") id: string) {
-    return this.processing.start(user.id, id);
+  start(
+    @CurrentUser() user: AuthUser,
+    @Param("id") id: string,
+    @Req() request: Request,
+    @Body() body?: unknown,
+  ) {
+    if (request.headers["content-type"]) requireJson(request);
+    return this.processing.start(user.id, id, body);
   }
 
   @Get(":id/processing")

@@ -1,6 +1,11 @@
 import { Injectable } from "@nestjs/common";
 import { ExtractionHandoffService } from "../extraction/extraction-handoff.service.js";
-import { AppError } from "../http/app-error.js";
+import {
+  AppError,
+  requireObject,
+  unexpectedFields,
+  validationError,
+} from "../http/app-error.js";
 import { PrismaService } from "../prisma.service.js";
 import { AudioClient } from "./audio-client.js";
 import { MeetingAudioService } from "./meeting-audio.service.js";
@@ -57,7 +62,9 @@ function view(job: Job) {
     ...(job.pending && { recovery_available: true }),
     status: job.status,
     stage:
-      job.transcriptRevisionId && job.errorCode !== "NO_SPEECH"
+      job.transcriptRevisionId &&
+      job.errorCode !== "NO_SPEECH" &&
+      job.status !== "awaiting_review"
         ? "extraction"
         : "transcription",
     progress: job.progress,
@@ -75,6 +82,27 @@ function view(job: Job) {
   };
 }
 
+function parseStartOptions(body?: unknown) {
+  if (body === undefined || body === null) {
+    return { pauseBeforeExtraction: false };
+  }
+  const data = requireObject(body);
+  const extra = unexpectedFields(data, ["pause_before_extraction"]);
+  if (extra.length) throw validationError(extra);
+  if (
+    data.pause_before_extraction !== undefined &&
+    typeof data.pause_before_extraction !== "boolean"
+  ) {
+    throw validationError([
+      {
+        field: "pause_before_extraction",
+        message: "Giá trị pause_before_extraction phải là boolean.",
+      },
+    ]);
+  }
+  return { pauseBeforeExtraction: data.pause_before_extraction === true };
+}
+
 @Injectable()
 export class ProcessingService {
   constructor(
@@ -84,12 +112,13 @@ export class ProcessingService {
     private readonly handoff: ExtractionHandoffService,
   ) {}
 
-  async start(ownerId: string, meetingId: string) {
+  async start(ownerId: string, meetingId: string, body?: unknown) {
+    const { pauseBeforeExtraction } = parseStartOptions(body);
     const audioId = await this.attachments.activeAudio(ownerId, meetingId);
     const job = await this.prisma.client.$transaction(async (tx) => {
       requireActiveSource(await lockAttachment(tx, meetingId), audioId);
       await tx.processingJob.createMany({
-        data: { meetingId },
+        data: { meetingId, pauseBeforeExtraction },
         skipDuplicates: true,
       });
       return tx.processingJob.findUniqueOrThrow({ where: { meetingId } });
@@ -106,7 +135,11 @@ export class ProcessingService {
     });
     if (!job)
       throw new AppError(404, "JOB_NOT_FOUND", "Không tìm thấy lượt xử lý.");
-    if (job.status === "failed" || job.audioCompleted)
+    if (
+      job.status === "failed" ||
+      job.status === "awaiting_review" ||
+      job.audioCompleted
+    )
       return this.finish(job, audioId);
     return this.observe(job, audioId);
   }

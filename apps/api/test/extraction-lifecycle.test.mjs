@@ -513,6 +513,97 @@ test(
       },
     );
 
+    await t.test(
+      "pause_before_extraction stops for transcript review before first LLM call",
+      async () => {
+        const audioId = randomUUID();
+        const jobId = randomUUID();
+        assets.set(audioId, { audioId, jobId });
+        assets.set(jobId, { audioId, jobId });
+        const created = await db.meeting.create({
+          data: {
+            ownerId: owner.id,
+            title: sample.meeting.title,
+            anchorDate: new Date(sample.meeting.anchor_date),
+            participants: [],
+            audio: {
+              create: {
+                audioId,
+                retentionDays: 30,
+                expiresAt: new Date(Date.now() + 600_000),
+              },
+            },
+          },
+        });
+        const req = (path, method = "GET", body) =>
+          fetch(`${api}/api/meetings/${created.id}/${path}`, {
+            method,
+            headers: {
+              Cookie: owner.cookie,
+              Origin: origin,
+              "Content-Type": "application/json",
+            },
+            ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+          });
+
+        await expectError(
+          await req("processing", "POST", { pause_before_extraction: "yes" }),
+          400,
+          "VALIDATION_ERROR",
+        );
+
+        const started = await req("processing", "POST", {
+          pause_before_extraction: true,
+        });
+        assert.equal(started.status, 202);
+        const paused = await started.json();
+        assert.equal(paused.status, "awaiting_review");
+        assert.equal(paused.stage, "transcription");
+        assert.equal(paused.progress, 60);
+
+        const beforeCount = requests.length;
+        await delay(120);
+        assert.equal(requests.length, beforeCount);
+        await expectError(await req("minutes"), 409, "MINUTES_NOT_READY");
+
+        const transcript = await (await req("transcript")).json();
+        const editedRes = await req("transcript/revisions", "POST", {
+          base_revision_id: transcript.revision_id,
+          speaker_renames: [{ speaker_id: "speaker_1", name: "Sơn" }],
+        });
+        assert.equal(editedRes.status, 201);
+        const rev2 = await editedRes.json();
+
+        const trigger = await req("minutes/re-extract", "POST", {
+          revision_id: rev2.revision_id,
+        });
+        assert.equal(trigger.status, 202);
+        await until(async () => {
+          const row = await db.extractionExecution.findFirst({
+            where: {
+              meetingId: created.id,
+              transcriptRevisionId: rev2.revision_id,
+              status: "completed",
+            },
+          });
+          return row;
+        });
+        assert.equal(requests.length, beforeCount + 1);
+        const sent = requests.at(-1);
+        assert.equal(sent.transcript.revision_id, rev2.revision_id);
+        assert.deepEqual(sent.meeting.participants, [
+          {
+            id: "participant-1",
+            display_name: "Sơn",
+            speaker_ids: ["speaker_1"],
+          },
+        ]);
+
+        const minutes = await (await req("minutes")).json();
+        assert.equal(minutes.transcript_revision_id, rev2.revision_id);
+      },
+    );
+
     await restart(baseEnv);
     const prisma = { client: db };
     const meetings = new MeetingsService(prisma);
