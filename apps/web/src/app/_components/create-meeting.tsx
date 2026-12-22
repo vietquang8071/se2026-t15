@@ -8,6 +8,7 @@ import type { Meeting } from "@/lib/app-api";
 import { meetingFieldErrors, parseMeetingForm } from "@/lib/meeting-validation";
 import type { MeetingErrors } from "@/lib/meeting-validation";
 import { redirectIfSignedOut } from "./account-workspace";
+import Icon from "./icon";
 import { Button, TextField } from "./ui";
 
 export default function CreateMeeting({
@@ -84,7 +85,11 @@ export default function CreateMeeting({
 
   return (
     <section className="pilot-card" aria-labelledby="create-meeting-heading">
-      <h2 id="create-meeting-heading">Tạo cuộc họp</h2>
+      <div className="studio-card-header">
+        <h2 id="create-meeting-heading">
+          <Icon name="plus" size={16} /> Tạo cuộc họp
+        </h2>
+      </div>
       <form
         className="pilot-form"
         onSubmit={submit}
@@ -94,6 +99,7 @@ export default function CreateMeeting({
         <TextField
           id="meeting-title"
           label="Tiêu đề"
+          placeholder="Ví dụ: Họp rà soát tiến độ quý IV"
           value={title}
           required
           disabled={pending}
@@ -126,6 +132,7 @@ export default function CreateMeeting({
             id="meeting-participants"
             className="text-input pilot-textarea"
             rows={4}
+            placeholder={"Nguyễn Minh Anh\nTrần Quốc Bảo"}
             value={participants}
             disabled={pending}
             aria-invalid={Boolean(errors.participants)}
@@ -149,6 +156,7 @@ export default function CreateMeeting({
           )}
         </div>
         <Button type="submit" disabled={pending}>
+          <Icon name="plus" size={15} />
           {pending ? "Đang tạo…" : "Tạo cuộc họp"}
         </Button>
       </form>
@@ -158,12 +166,12 @@ export default function CreateMeeting({
         </p>
       )}
       {created && (
-        <p className="pilot-feedback" role="status">
-          Đã tạo cuộc họp.{" "}
+        <div className="studio-feedback-banner pilot-feedback" role="status">
+          <span>Đã tạo cuộc họp.</span>
           <Link href={`/meetings/${encodeURIComponent(created.id)}`}>
             Mở chi tiết
           </Link>
-        </p>
+        </div>
       )}
     </section>
   );
