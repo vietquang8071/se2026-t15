@@ -60,19 +60,23 @@ function Module({
   items,
   children,
   selected,
+  forceExpanded,
 }: {
   number: string;
   tone: ModuleTone;
   title: string;
   selected?: boolean;
+  forceExpanded?: boolean;
   items?: readonly unknown[] | null;
   children: ReactNode;
 }) {
+  const [collapsed, setCollapsed] = useState(false);
   const state = moduleState(items === undefined ? [children] : items);
   if (state === "unrequested") return null;
+  const isCollapsed = collapsed && !selected && !forceExpanded;
   return (
     <section
-      className={`studio-module-card is-${tone}`}
+      className={`studio-module-card is-${tone}${isCollapsed ? " is-collapsed" : ""}`}
       aria-current={selected ? "true" : undefined}
       tabIndex={selected ? -1 : undefined}
     >
@@ -82,12 +86,23 @@ function Module({
         {Array.isArray(items) && (
           <span className="studio-module-count">{items.length}</span>
         )}
+        <button
+          type="button"
+          className="studio-module-toggle"
+          aria-expanded={!isCollapsed}
+          aria-label={isCollapsed ? `Mở rộng ${title}` : `Thu gọn ${title}`}
+          title={isCollapsed ? "Mở rộng" : "Thu gọn"}
+          onClick={() => setCollapsed((value) => !value)}
+        >
+          <Icon name="chevron-right" size={14} />
+        </button>
       </div>
-      {state === "empty" ? (
-        <p className="studio-module-empty">Không có mục nào.</p>
-      ) : (
-        <div className="studio-module-body">{children}</div>
-      )}
+      {!isCollapsed &&
+        (state === "empty" ? (
+          <p className="studio-module-empty">Không có mục nào.</p>
+        ) : (
+          <div className="studio-module-body">{children}</div>
+        ))}
     </section>
   );
 }
@@ -304,6 +319,7 @@ export function MinutesViewer({
           title={matchLabels.action_items}
           items={action_items}
           selected={selectedModule === "action_items" && !selectedItem}
+          forceExpanded={selectedModule === "action_items"}
         >
           <div className="studio-artifact-list">
             {action_items?.map((item) => (
@@ -385,6 +401,7 @@ export function MinutesViewer({
           title={matchLabels.decision_log}
           items={decision_log}
           selected={selectedModule === "decision_log" && !selectedItem}
+          forceExpanded={selectedModule === "decision_log"}
         >
           <div className="studio-artifact-list">
             {decision_log?.map((item) => (
@@ -437,6 +454,7 @@ export function MinutesViewer({
           title={matchLabels.open_issues}
           items={open_issues}
           selected={selectedModule === "open_issues" && !selectedItem}
+          forceExpanded={selectedModule === "open_issues"}
         >
           <div className="studio-artifact-list">
             {open_issues?.map((item) => (
