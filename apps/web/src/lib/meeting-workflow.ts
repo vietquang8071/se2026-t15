@@ -14,7 +14,9 @@ export async function readProcessing(
 }
 
 export const terminal = (job: Processing) =>
-  job.status === "completed" || job.status === "failed";
+  job.status === "completed" ||
+  job.status === "failed" ||
+  job.status === "awaiting_review";
 export const retryAllowed = (job: Processing | null) =>
   job?.status === "failed" &&
   job.stage === "transcription" &&

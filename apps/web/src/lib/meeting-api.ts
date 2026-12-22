@@ -11,7 +11,7 @@ export type Attachment =
 
 export type Processing = {
   job_id: string;
-  status: "queued" | "running" | "failed" | "completed";
+  status: "queued" | "running" | "awaiting_review" | "failed" | "completed";
   stage: "transcription" | "extraction";
   progress: number;
   recovery_available?: true;
@@ -70,6 +70,37 @@ export type Action = Artifact & {
       })
     | null;
 };
+export type MinutesEditInput = {
+  meeting_summary?: {
+    overview?: string;
+    key_topics?: Array<{
+      index: number;
+      topic?: string;
+      brief_discussion?: string;
+    }>;
+  };
+  action_items?: Array<{
+    id: string;
+    task?: string;
+    owner?: string | null;
+    due_date?: string | null;
+    priority?: Priority;
+    context?: string | null;
+  }>;
+  decision_log?: Array<{
+    id: string;
+    decision?: string;
+    rationale?: string | null;
+    alternatives_considered?: string | null;
+  }>;
+  open_issues?: Array<{
+    id: string;
+    issue_or_question?: string;
+    raised_by?: string | null;
+    blocker_severity?: Priority;
+  }>;
+};
+
 export type Minutes = {
   minutes_id: string;
   persisted_at: string;
@@ -145,13 +176,31 @@ export function meetingApi(id: string) {
         signal,
         timeoutMs: 30_000,
       }),
-    dispatch: (retry: boolean, signal: AbortSignal) =>
+    dispatch: (
+      retry: boolean,
+      signal: AbortSignal,
+      options?: { pauseBeforeExtraction?: boolean },
+    ) =>
       requestApp<Processing>(
         retry ? `${root}/processing/retry` : `${root}/processing`,
-        { method: "POST", signal, timeoutMs: 45_000 },
+        {
+          method: "POST",
+          ...(!retry && options?.pauseBeforeExtraction
+            ? { body: { pause_before_extraction: true } }
+            : {}),
+          signal,
+          timeoutMs: 45_000,
+        },
       ),
     minutes: (signal: AbortSignal) =>
       requestApp<Minutes>(`${root}/minutes`, { signal }),
+    updateMinutes: (body: MinutesEditInput, signal: AbortSignal) =>
+      requestApp<Minutes>(`${root}/minutes`, {
+        method: "PATCH",
+        body,
+        signal,
+        timeoutMs: 30_000,
+      }),
     reextract: (revisionId: string | undefined, signal: AbortSignal) =>
       requestApp<Processing>(`${root}/minutes/re-extract`, {
         method: "POST",

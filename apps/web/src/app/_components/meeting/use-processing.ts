@@ -104,7 +104,10 @@ export function useProcessing(
     };
   }, [api, attempt, busy, enabled, paused, unavailable]);
 
-  async function dispatch(retry: boolean) {
+  async function dispatch(
+    retry: boolean,
+    options?: { pauseBeforeExtraction?: boolean },
+  ) {
     if (mutation.current || Date.now() < cooldown.current) return;
     const request = new AbortController();
     mutation.current = request;
@@ -113,7 +116,7 @@ export function useProcessing(
     setReady(false);
     setMessage("");
     try {
-      const result = await api.dispatch(retry, request.signal);
+      const result = await api.dispatch(retry, request.signal, options);
       if (!request.signal.aborted) setJob(result);
     } catch (error) {
       if (
