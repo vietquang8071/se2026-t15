@@ -141,6 +141,49 @@ export function useProcessing(
     }
   }
 
+  async function reextract(revisionId?: string) {
+    if (mutation.current || Date.now() < cooldown.current) return false;
+    const request = new AbortController();
+    mutation.current = request;
+    read.current?.abort();
+    setBusy(true);
+    setReady(false);
+    setMessage("");
+    try {
+      const result = await api.reextract(revisionId, request.signal);
+      if (!request.signal.aborted) {
+        setJob(result);
+        setReady(true);
+        return true;
+      }
+      return false;
+    } catch (error) {
+      if (
+        request.signal.aborted ||
+        redirectIfSignedOut(error) ||
+        unavailable(error)
+      )
+        return false;
+      if (error instanceof AppApiError && error.retryAfterMs !== undefined) {
+        cooldown.current = Date.now() + error.retryAfterMs;
+        setUntil(cooldown.current);
+      }
+      setMessage(
+        workflowMessage(
+          errorCode(error),
+          "Không thể tạo lại biên bản. Vui lòng thử lại.",
+        ),
+      );
+      return false;
+    } finally {
+      mutation.current = null;
+      if (!request.signal.aborted) {
+        setPaused(false);
+        setBusy(false);
+      }
+    }
+  }
+
   return {
     job,
     ready,
@@ -149,6 +192,7 @@ export function useProcessing(
     paused,
     cooling: until > 0,
     dispatch,
+    reextract,
     refresh: () => {
       setPaused(false);
       setAttempt((value) => value + 1);

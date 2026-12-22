@@ -152,6 +152,13 @@ export function meetingApi(id: string) {
       ),
     minutes: (signal: AbortSignal) =>
       requestApp<Minutes>(`${root}/minutes`, { signal }),
+    reextract: (revisionId: string | undefined, signal: AbortSignal) =>
+      requestApp<Processing>(`${root}/minutes/re-extract`, {
+        method: "POST",
+        body: revisionId ? { revision_id: revisionId } : {},
+        signal,
+        timeoutMs: 45_000,
+      }),
     exportMinutes: (signal: AbortSignal) =>
       requestAppResponse(`${root}/minutes/export`, { signal }),
     transcript: (signal: AbortSignal, revision?: string) =>

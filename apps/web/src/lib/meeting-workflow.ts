@@ -43,8 +43,12 @@ const messages: Record<string, string> = {
   NO_SPEECH: "Không phát hiện lời nói trong bản ghi.",
   TRANSCRIPT_NOT_READY: "Bản chép lời chưa sẵn sàng.",
   TRANSCRIPT_NOT_FOUND: "Không tìm thấy phiên bản bản chép lời.",
+  TRANSCRIPT_REVISION_NOT_FOUND: "Không tìm thấy phiên bản bản chép lời.",
   TRANSCRIPT_RECOVERY_EXHAUSTED: "Đã hết lượt thử tải bản chép lời.",
   INVALID_AUDIO_TRANSCRIPT: "Dữ liệu bản chép lời không hợp lệ.",
+  EMPTY_TRANSCRIPT: "Bản chép lời không có nội dung lời nói để tạo biên bản.",
+  EXTRACTION_IN_PROGRESS:
+    "Đang tạo biên bản cho một phiên bản khác. Vui lòng chờ hoàn tất.",
   EXTRACTION_RETRY_SCHEDULED: "Đang chờ lượt tạo biên bản tiếp theo.",
   EXTRACTION_SOURCE_EXPIRED: "Nguồn tạo biên bản không còn khả dụng.",
   AUDIO_EXPIRED: "Bản ghi và bản chép lời đã hết hạn.",
