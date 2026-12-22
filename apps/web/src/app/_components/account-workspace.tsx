@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import {
   useCallback,
   useEffect,
@@ -36,6 +37,9 @@ export default function AccountWorkspace({
 }: {
   children: ReactNode;
 }) {
+  const pathname = usePathname();
+  const isHome = pathname === "/";
+  const isDetail = pathname.startsWith("/meetings/");
   const [user, setUser] = useState<User>();
   const [checking, setChecking] = useState(true);
   const [sessionError, setSessionError] = useState("");
@@ -150,73 +154,115 @@ export default function AccountWorkspace({
   }
 
   return (
-    <div className="pilot-workspace">
-      <header className="pilot-header">
-        <div className="pilot-header-left">
+    <div className="workspace studio-workspace pilot-workspace">
+      <aside className="sidebar studio-sidebar">
+        <div className="sidebar-main">
           <Brand />
-          <nav className="pilot-nav" aria-label="Điều hướng chính">
-            <Link className="pilot-nav-link" href="/">
-              <Icon name="layers" size={15} /> Không gian họp
+          <Link className="new-meeting-button" href="/">
+            <Icon name="plus" size={15} /> Cuộc họp mới
+          </Link>
+        </div>
+
+        <div className="studio-sidebar-nav">
+          <p className="sidebar-section-label">Không gian làm việc</p>
+          <nav className="nav-list" aria-label="Điều hướng chính">
+            <Link
+              className="nav-item"
+              href="/"
+              aria-current={isHome ? "page" : undefined}
+            >
+              <Icon name="document" size={16} /> Không gian họp
             </Link>
-            <Link className="pilot-nav-link" href="/demo">
-              <Icon name="sparkle" size={15} /> Bản demo
+            <Link className="nav-item" href="/demo">
+              <Icon name="sparkle" size={16} /> Bản demo
             </Link>
           </nav>
         </div>
-        <div className="pilot-actions">
-          {user && !checking && !loggingOut && (
-            <span className="pilot-user-pill">
-              <span className="pilot-user-avatar" aria-hidden="true">
-                {userInitials(user.name)}
-              </span>
-              <strong>{user.name}</strong>
+
+        <div className="sidebar-note">
+          <p className="sidebar-note-title">
+            <Icon name="upload" size={14} /> Tải audio có sẵn
+          </p>
+          <p className="sidebar-note-copy">
+            MP3, M4A, WAV, WebM, MP4
+            <br />
+            Tối đa 100 MB · 60 phút
+          </p>
+        </div>
+
+        <div className="sidebar-account">
+          <p className="sidebar-account-label">Meeting Minutes Studio</p>
+          <p className="studio-sidebar-meta">
+            Phiên âm phân biệt người nói &amp; biên bản 4 phần có dẫn nguồn.
+          </p>
+        </div>
+      </aside>
+
+      <div className="main-column">
+        <header className="topbar studio-topbar">
+          <div className="breadcrumbs" aria-label="Đường dẫn">
+            <span>Workspace</span>
+            <Icon name="chevron-right" size={13} />
+            <span className="breadcrumbs-current">
+              {isDetail ? "Chi tiết cuộc họp" : "Cuộc họp mới"}
             </span>
-          )}
-          <ThemeToggle />
-          {user && !checking && (
-            <Button
-              variant="secondary"
-              size="sm"
-              type="button"
-              disabled={loggingOut}
-              onClick={logout}
-            >
-              <Icon name="logout" size={15} />
-              {loggingOut ? "Đang đăng xuất…" : "Đăng xuất"}
-            </Button>
-          )}
-        </div>
-      </header>
-      <main className="pilot-main">
-        {checking && (
-          <p className="studio-status-banner" role="status">
-            Đang kiểm tra phiên đăng nhập…
-          </p>
-        )}
-        {sessionError && (
-          <div className="pilot-card">
-            <p className="studio-status-banner is-alert" role="alert">
-              {sessionError}
-            </p>
-            <Button
-              type="button"
-              variant="secondary"
-              size="sm"
-              onClick={checkSession}
-            >
-              <Icon name="refresh" size={14} /> Thử lại
-            </Button>
           </div>
-        )}
-        {logoutError && (
-          <p role="alert" className="field-error">
-            {logoutError}
-          </p>
-        )}
-        <div ref={content} hidden={checking || loggingOut || !user}>
-          {user && <div key={user.id}>{children}</div>}
-        </div>
-      </main>
+          <div className="topbar-actions">
+            {user && !checking && !loggingOut && (
+              <span className="pilot-user-pill">
+                <span className="pilot-user-avatar" aria-hidden="true">
+                  {userInitials(user.name)}
+                </span>
+                <strong>{user.name}</strong>
+              </span>
+            )}
+            <ThemeToggle />
+            {user && !checking && (
+              <Button
+                variant="secondary"
+                size="sm"
+                type="button"
+                disabled={loggingOut}
+                onClick={logout}
+              >
+                <Icon name="logout" size={15} />
+                {loggingOut ? "Đang đăng xuất…" : "Đăng xuất"}
+              </Button>
+            )}
+          </div>
+        </header>
+
+        <main className="main-content studio-main-content">
+          {checking && (
+            <p className="studio-status-banner" role="status">
+              Đang kiểm tra phiên đăng nhập…
+            </p>
+          )}
+          {sessionError && (
+            <div className="pilot-card">
+              <p className="studio-status-banner is-alert" role="alert">
+                {sessionError}
+              </p>
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                onClick={checkSession}
+              >
+                <Icon name="refresh" size={14} /> Thử lại
+              </Button>
+            </div>
+          )}
+          {logoutError && (
+            <p role="alert" className="field-error">
+              {logoutError}
+            </p>
+          )}
+          <div ref={content} hidden={checking || loggingOut || !user}>
+            {user && <div key={user.id}>{children}</div>}
+          </div>
+        </main>
+      </div>
     </div>
   );
 }

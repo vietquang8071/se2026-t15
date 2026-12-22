@@ -253,7 +253,8 @@ export default function AuthForm({ mode }: { mode: AuthMode }) {
             </Link>
           </p>
           <Link href="/demo" className="auth-home-link">
-            <Icon name="arrow-left" size={15} /> Xem bản demo
+            <Icon name="sparkle" size={15} /> Dùng thử không cần đăng nhập (Bản
+            demo)
           </Link>
         </div>
         <p className="auth-footnote">Meeting Minutes Assistant</p>

@@ -10,14 +10,18 @@ export default function PilotHome() {
 
   return (
     <AccountWorkspace>
-      <div className="studio-page-header">
+      <div className="page-heading studio-home-heading">
         <div>
+          <p className="eyebrow">Không gian làm việc</p>
           <h1 className="page-title">Cuộc họp của bạn</h1>
-          <p className="studio-page-subtitle">
-            Tạo phiên họp mới, tải bản ghi âm thanh và tìm kiếm xuyên suốt bản
-            chép lời cùng biên bản đã lưu.
+          <p className="page-description">
+            Bắt đầu từ file audio hoặc video cuộc họp để tự động chép lời phân
+            biệt người nói và trích xuất biên bản 4 phần truy ngược nguồn.
           </p>
         </div>
+        <span className="step-indicator">
+          <span className="step-dot" /> 4 phần biên bản MVP
+        </span>
       </div>
       <div className="pilot-grid">
         <CreateMeeting
