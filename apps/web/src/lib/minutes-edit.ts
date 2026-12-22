@@ -234,3 +234,59 @@ export function buildMinutesPatch(
 
   return changed ? payload : null;
 }
+
+// A minutes edit cannot add, delete or reorder topics. Other rows have stable IDs.
+export function rebaseMinutesDraft(
+  base: Minutes,
+  draft: MinutesDraft,
+  latest: Minutes,
+) {
+  if (latest.minutes_id !== base.minutes_id) return null;
+  const original = draftFromMinutes(base);
+  const merged = draftFromMinutes(latest);
+  const overlaps: string[] = [];
+
+  function merge(before: string, local: string, remote: string, field: string) {
+    if (local.trim() === before.trim()) return remote;
+    if (remote.trim() !== before.trim() && remote.trim() !== local.trim())
+      overlaps.push(field);
+    return local;
+  }
+
+  merged.overview = merge(
+    original.overview,
+    draft.overview,
+    merged.overview,
+    "Tổng quan",
+  );
+  type Row = Record<string, string | number>;
+  const rowKey = (row: Row) => row.id ?? row.index;
+  for (const group of [
+    "keyTopics",
+    "actionItems",
+    "decisionLog",
+    "openIssues",
+  ] as const) {
+    const originals = new Map(original[group].map((row) => [rowKey(row), row]));
+    const targets = new Map(merged[group].map((row) => [rowKey(row), row]));
+    for (const local of draft[group]) {
+      const before: Row | undefined = originals.get(rowKey(local));
+      const remote: Row | undefined = targets.get(rowKey(local));
+      if (!before || !remote) return null;
+      const label = "id" in local ? local.id : `Chủ đề ${local.index + 1}`;
+      for (const [key, value] of Object.entries(local)) {
+        if (key === "id" || key === "index") continue;
+        const previous = before[key];
+        const current = remote[key];
+        if (
+          typeof previous !== "string" ||
+          typeof current !== "string" ||
+          typeof value !== "string"
+        )
+          return null;
+        remote[key] = merge(previous, value, current, `${label} · ${key}`);
+      }
+    }
+  }
+  return { draft: merged, overlaps };
+}

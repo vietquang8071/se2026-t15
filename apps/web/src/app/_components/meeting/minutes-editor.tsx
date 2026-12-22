@@ -5,6 +5,7 @@ import { errorCode, workflowMessage } from "@/lib/meeting-workflow";
 import {
   buildMinutesPatch,
   draftFromMinutes,
+  rebaseMinutesDraft,
   type MinutesDraft,
   type PriorityValue,
 } from "@/lib/minutes-edit";
@@ -15,12 +16,14 @@ import { Button } from "../ui";
 export function MinutesEditor({
   api,
   minutes,
+  reextracting,
   onSaved,
   onLatest,
   onCancel,
 }: {
   api: ReturnType<typeof meetingApi>;
   minutes: Minutes;
+  reextracting?: boolean;
   onSaved: (updated: Minutes) => void;
   onLatest: (latest: Minutes) => void;
   onCancel: () => void;
@@ -66,7 +69,7 @@ export function MinutesEditor({
 
   async function save(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (pending.current || conflict) return;
+    if (pending.current || conflict || reextracting) return;
 
     if (base.modules.meeting_summary && !draft.overview.trim()) {
       setError("Phần tổng quan cuộc họp không được để trống.");
@@ -129,7 +132,8 @@ export function MinutesEditor({
     }
   }
 
-  const disabled = busy || conflict;
+  const disabled = busy || conflict || reextracting;
+  const recovery = latest && rebaseMinutesDraft(base, draft, latest);
 
   return (
     <form className="studio-minutes-editor" onSubmit={save} noValidate>
@@ -155,7 +159,10 @@ export function MinutesEditor({
         </div>
       </div>
 
-      {conflict && (
+      {reextracting && (
+        <p role="status">Đang tạo lại biên bản. Bản nháp vẫn được giữ.</p>
+      )}
+      {conflict && !reextracting && (
         <div className="studio-conflict-box" role="alert">
           <p>
             Biên bản đã thay đổi từ một phiên khác hoặc vừa được tạo lại. Bản
@@ -178,13 +185,21 @@ export function MinutesEditor({
               >
                 Tải nội dung biên bản mới nhất
               </Button>
-              {latest.minutes_id === base.minutes_id && (
+              {recovery && (
                 <Button
                   type="button"
                   variant="secondary"
                   size="sm"
                   disabled={busy}
                   onClick={() => {
+                    if (
+                      recovery.overlaps.length &&
+                      !window.confirm(
+                        `Các trường sau cũng đã được sửa ở phiên khác: ${recovery.overlaps.join(", ")}. Bạn có muốn ghi đè các trường này bằng bản nháp khi lưu?`,
+                      )
+                    )
+                      return;
+                    setDraft(recovery.draft);
                     setBase(latest);
                     setConflict(false);
                     setLatest(undefined);
