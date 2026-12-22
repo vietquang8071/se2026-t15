@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { AppApiError } from "@/lib/app-api";
 import type { Attachment, meetingApi } from "@/lib/meeting-api";
 import {
@@ -9,6 +9,15 @@ import {
   workflowMessage,
 } from "@/lib/meeting-workflow";
 import { redirectIfSignedOut } from "../account-workspace";
+import Icon from "../icon";
+import { Button } from "../ui";
+
+function formatExpiryDate(iso?: string) {
+  if (!iso) return "";
+  const parsed = new Date(iso);
+  if (Number.isNaN(parsed.getTime())) return "";
+  return parsed.toISOString().slice(0, 10);
+}
 
 type Api = ReturnType<typeof meetingApi>;
 
@@ -21,7 +30,9 @@ export function MediaUpload({
   refresh: () => Promise<Attachment | undefined>;
   attached: (value: Attachment) => void;
 }) {
+  const fileInputId = useId();
   const [file, setFile] = useState<File>();
+  const [dragging, setDragging] = useState(false);
   const [uploadBlocked, setUploadBlocked] = useState(false);
   const [days, setDays] = useState<30 | 60>(30);
   const [busy, setBusy] = useState(false);
@@ -101,58 +112,111 @@ export function MediaUpload({
     }
   }
 
+  const inputDisabled = busy || !!recovery || uploadBlocked;
+
   return (
-    <section>
-      <h2>Tải bản ghi</h2>
-      <p>WAV, MP3, M4A, WebM hoặc MP4. Tối đa 100 MB và 60 phút.</p>
-      <label>
-        Bản ghi{" "}
+    <section className="pilot-form">
+      <div className="studio-card-header">
+        <h2>
+          <Icon name="upload" size={16} /> Tải bản ghi
+        </h2>
+        <span className="studio-time-pill">≤ 100 MB · 60 phút</span>
+      </div>
+      <p className="studio-card-caption">
+        WAV, MP3, M4A, WebM hoặc MP4. Tối đa 100 MB và 60 phút.
+      </p>
+      <div
+        className={`studio-dropzone${dragging ? " is-dragging" : ""}`}
+        onDragOver={(event) => {
+          event.preventDefault();
+          if (!inputDisabled) setDragging(true);
+        }}
+        onDragLeave={() => setDragging(false)}
+        onDrop={(event) => {
+          event.preventDefault();
+          setDragging(false);
+          if (inputDisabled) return;
+          const dropped = event.dataTransfer.files?.[0];
+          if (dropped) {
+            setFile(dropped);
+            setMessage("");
+          }
+        }}
+      >
+        <span className="studio-dropzone-icon" aria-hidden="true">
+          <Icon name="waveform" size={20} />
+        </span>
+        <label className="studio-file-label" htmlFor={fileInputId}>
+          Bản ghi
+        </label>
         <input
+          id={fileInputId}
+          className="studio-file-input"
           type="file"
           accept=".wav,.mp3,.m4a,.webm,.mp4"
-          disabled={busy || !!recovery || uploadBlocked}
+          disabled={inputDisabled}
           onChange={(event) => {
             setFile(event.target.files?.[0]);
             setMessage("");
           }}
         />
-      </label>
-      {file && (
-        <p>
-          {file.name} · {(file.size / 1_000_000).toFixed(2)} MB
+        {file && (
+          <p className="studio-file-chip">
+            <Icon name="file" size={14} />
+            <span>{file.name}</span>
+            <span className="font-mono">
+              · {(file.size / 1_000_000).toFixed(2)} MB
+            </span>
+          </p>
+        )}
+      </div>
+      <div className="studio-upload-controls">
+        <label className="studio-select-field">
+          Thời gian lưu
+          <select
+            className="studio-select"
+            value={days}
+            disabled={inputDisabled}
+            onChange={(event) => setDays(event.target.value === "60" ? 60 : 30)}
+          >
+            <option value={30}>30 ngày</option>
+            <option value={60}>60 ngày</option>
+          </select>
+        </label>
+        <Button
+          type="button"
+          onClick={upload}
+          disabled={!file || busy || !!recovery || !!retryAt || uploadBlocked}
+        >
+          <Icon name="upload" size={15} />
+          Tải lên
+        </Button>
+      </div>
+      {busy && (
+        <p className="studio-status-banner" role="status">
+          Đang tải bản ghi…
         </p>
       )}
-      <label>
-        Thời gian lưu{" "}
-        <select
-          value={days}
-          disabled={busy || !!recovery || uploadBlocked}
-          onChange={(event) => setDays(event.target.value === "60" ? 60 : 30)}
-        >
-          <option value={30}>30 ngày</option>
-          <option value={60}>60 ngày</option>
-        </select>
-      </label>
-      <button
-        type="button"
-        onClick={upload}
-        disabled={!file || busy || !!recovery || !!retryAt || uploadBlocked}
-      >
-        Tải lên
-      </button>
-      {busy && <p role="status">Đang tải bản ghi…</p>}
-      {message && <p role="alert">{message}</p>}
+      {message && (
+        <p className="studio-status-banner is-alert" role="alert">
+          {message}
+        </p>
+      )}
       {!!retryAt && (
-        <p role="status">Đang chờ hết thời gian tạm nghỉ của dịch vụ.</p>
+        <p className="studio-status-banner is-warning" role="status">
+          Đang chờ hết thời gian tạm nghỉ của dịch vụ.
+        </p>
       )}
       {recovery && (
-        <button
+        <Button
           type="button"
+          variant="secondary"
+          size="sm"
           disabled={busy}
           onClick={() => void reconcile(recovery)}
         >
-          Kiểm tra tệp đính kèm
-        </button>
+          <Icon name="refresh" size={14} /> Kiểm tra tệp đính kèm
+        </Button>
       )}
     </section>
   );
@@ -163,11 +227,13 @@ export type Seek = { seconds: number };
 export function SourceMediaPlayer({
   api,
   target,
+  expiresAt,
   onTime,
   onError,
 }: {
   api: Api;
   target: Seek | null;
+  expiresAt?: string;
   onTime: (time: number) => void;
   onError: (error: unknown) => boolean;
 }) {
@@ -252,22 +318,43 @@ export function SourceMediaPlayer({
     },
   };
 
+  const expiryLabel = formatExpiryDate(expiresAt);
+
   return (
-    <section>
-      <h2>Bản ghi nguồn</h2>
+    <section className="pilot-form">
+      <div className="studio-media-header">
+        <h2>
+          <Icon name="waveform" size={16} /> Bản ghi nguồn
+        </h2>
+        <div className="meeting-search-actions">
+          {loaded && (
+            <span className="studio-time-pill">
+              {formatTimestamp(position)} / {formatTimestamp(duration)}
+            </span>
+          )}
+          {expiryLabel && (
+            <span className="studio-expiry-badge">
+              <Icon name="clock" size={12} /> Lưu đến {expiryLabel}
+            </span>
+          )}
+        </div>
+      </div>
       {kind === "video" && <video {...props} ref={bindPlayer} />}
       {kind === "audio" && <audio {...props} ref={bindPlayer} />}
-      {!loaded && !message && <p role="status">Đang tải bản ghi…</p>}
-      {loaded && (
-        <p>
-          {formatTimestamp(position)} / {formatTimestamp(duration)}
+      {!loaded && !message && (
+        <p className="studio-status-banner" role="status">
+          Đang tải bản ghi…
         </p>
       )}
       {message && (
         <>
-          <p role="alert">{message}</p>
-          <button
+          <p className="studio-status-banner is-alert" role="alert">
+            {message}
+          </p>
+          <Button
             type="button"
+            variant="secondary"
+            size="sm"
             onClick={() => {
               setKind(undefined);
               setLoaded(false);
@@ -276,8 +363,8 @@ export function SourceMediaPlayer({
               setAttempt((value) => value + 1);
             }}
           >
-            Tải lại bản ghi
-          </button>
+            <Icon name="refresh" size={14} /> Tải lại bản ghi
+          </Button>
         </>
       )}
     </section>

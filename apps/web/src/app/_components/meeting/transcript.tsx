@@ -14,9 +14,19 @@ import {
   type Draft,
 } from "@/lib/meeting-workflow";
 import { redirectIfSignedOut } from "../account-workspace";
+import Icon from "../icon";
+import { Button } from "../ui";
 
 const emptyDraft: Draft = { speakers: {}, segments: {} };
 const pageSize = 100;
+
+function speakerInitials(name: string) {
+  const clean = name.trim();
+  if (!clean) return "?";
+  const parts = clean.split(/\s+/);
+  if (parts.length === 1) return clean.slice(0, 2).toUpperCase();
+  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
+}
 
 const TranscriptRow = memo(function TranscriptRow({
   segment,
@@ -41,14 +51,25 @@ const TranscriptRow = memo(function TranscriptRow({
       data-segment-id={segment.id}
       aria-current={selected || active ? "true" : undefined}
     >
-      <button type="button" onClick={() => seek(segment)}>
-        {segment.id} · {formatTimestamp(segment.start)}–
-        {formatTimestamp(segment.end)}
-      </button>
-      <p>
-        <strong>{speaker}</strong> ({segment.speaker})
-      </p>
-      <p>{segment.text}</p>
+      <div className="transcript-row-top">
+        <p className="transcript-speaker-badge">
+          <span className="transcript-speaker-avatar" aria-hidden="true">
+            {speakerInitials(speaker)}
+          </span>
+          <strong>{speaker}</strong>
+          <span className="transcript-speaker-id">({segment.speaker})</span>
+        </p>
+        <button
+          className="transcript-seek-btn"
+          type="button"
+          onClick={() => seek(segment)}
+        >
+          <Icon name="play" size={10} />
+          {segment.id} · {formatTimestamp(segment.start)}–
+          {formatTimestamp(segment.end)}
+        </button>
+      </div>
+      <p className="transcript-row-text">{segment.text}</p>
     </li>
   );
 });
@@ -77,10 +98,14 @@ export function TranscriptViewer({
   return (
     <>
       {transcript.warnings.map((warning, i) => (
-        <p key={i}>{warning}</p>
+        <p className="studio-status-banner is-warning" key={i}>
+          {warning}
+        </p>
       ))}
       {!transcript.segments.length && (
-        <p>Không phát hiện lời nói trong bản ghi.</p>
+        <p className="studio-empty-state">
+          Không phát hiện lời nói trong bản ghi.
+        </p>
       )}
       <ol className="workspace-transcript" start={currentPage * pageSize + 1}>
         {transcript.segments
@@ -97,9 +122,10 @@ export function TranscriptViewer({
           ))}
       </ol>
       {transcript.segments.length > pageSize && (
-        <label>
-          Trang bản chép lời{" "}
+        <label className="studio-select-field">
+          Trang bản chép lời
           <select
+            className="studio-select"
             value={currentPage}
             onChange={(event) => {
               setPage(Number(event.target.value));
@@ -110,7 +136,7 @@ export function TranscriptViewer({
               { length: Math.ceil(transcript.segments.length / pageSize) },
               (_, i) => (
                 <option value={i} key={i}>
-                  {i + 1}
+                  Trang {i + 1}
                 </option>
               ),
             )}
@@ -210,14 +236,23 @@ export function TranscriptEditor({
 
   return (
     <form
+      className="studio-editor-form"
       onSubmit={(event) => {
         event.preventDefault();
         void run();
       }}
     >
-      <p>Đang sửa phiên bản {base.revision_number}.</p>
+      <div className="studio-card-header">
+        <p className="studio-progress-label">
+          Đang sửa phiên bản {base.revision_number}.
+        </p>
+        <span className="studio-card-caption">
+          Đổi tên người nói rồi lưu và tạo lại biên bản để AI gán đúng người phụ
+          trách.
+        </span>
+      </div>
       {conflict && (
-        <div>
+        <div className="studio-conflict-box">
           <p>Đối chiếu bản nháp với phiên bản mới trước khi lưu.</p>
           {latest ? (
             <>
@@ -242,8 +277,10 @@ export function TranscriptEditor({
                     </li>
                   ))}
               </ul>
-              <button
+              <Button
                 type="button"
+                variant="secondary"
+                size="sm"
                 disabled={busy}
                 onClick={() => {
                   setBase(latest);
@@ -253,55 +290,68 @@ export function TranscriptEditor({
                 }}
               >
                 Tiếp tục đối chiếu trên phiên bản {latest.revision_number}
-              </button>
+              </Button>
             </>
           ) : (
-            <button type="button" disabled={busy} onClick={() => run(true)}>
-              Tải phiên bản mới nhất
-            </button>
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              disabled={busy}
+              onClick={() => run(true)}
+            >
+              <Icon name="refresh" size={14} /> Tải phiên bản mới nhất
+            </Button>
           )}
         </div>
       )}
       <fieldset disabled={busy || conflict}>
         <legend>Người nói</legend>
-        {base.speakers
-          .filter(({ id }) => id !== "unknown")
-          .map(({ id, name }) => (
-            <label key={id}>
-              {id}{" "}
-              <input
-                value={draft.speakers[id] ?? name}
-                onChange={(event) => {
-                  const value = event.target.value;
-                  setDraft((previous) => ({
-                    ...previous,
-                    speakers: { ...previous.speakers, [id]: value },
-                  }));
-                }}
-              />
-            </label>
-          ))}
+        <div className="studio-speaker-grid">
+          {base.speakers
+            .filter(({ id }) => id !== "unknown")
+            .map(({ id, name }) => (
+              <label className="studio-editor-field" key={id}>
+                <span>{id}</span>
+                <input
+                  className="text-input"
+                  placeholder="Nhập tên người nói…"
+                  value={draft.speakers[id] ?? name}
+                  onChange={(event) => {
+                    const value = event.target.value;
+                    setDraft((previous) => ({
+                      ...previous,
+                      speakers: { ...previous.speakers, [id]: value },
+                    }));
+                  }}
+                />
+              </label>
+            ))}
+        </div>
       </fieldset>
       <fieldset disabled={busy || conflict}>
         <legend>Nội dung đoạn</legend>
-        <label>
-          Đoạn cần sửa{" "}
+        <label className="studio-editor-field">
+          Đoạn cần sửa
           <select
+            className="studio-select"
             value={selected}
             onChange={(event) => setSelected(event.target.value)}
           >
-            {base.segments.map(({ id, start }) => (
+            {base.segments.map(({ id, start, text }) => (
               <option key={id} value={id}>
-                {id} · {formatTimestamp(start)}
+                {id} · {formatTimestamp(start)} —{" "}
+                {text.length > 48 ? `${text.slice(0, 48)}…` : text}
               </option>
             ))}
           </select>
         </label>
         {segment && (
           <>
-            <label>
-              Người nói của đoạn{" "}
+            <label className="studio-editor-field">
+              Người nói của đoạn
               <select
+                className="studio-select"
                 value={edit?.speaker ?? segment.speaker}
                 onChange={(event) => {
                   const speaker = event.target.value;
@@ -319,17 +369,19 @@ export function TranscriptEditor({
                 )}
                 {base.speakers.map(({ id, name }) => (
                   <option key={id} value={id}>
-                    {name} ({id})
+                    {draft.speakers[id]?.trim() || name} ({id})
                   </option>
                 ))}
               </select>
             </label>
-            <label>
-              Lời thoại{" "}
-              <input
+            <label className="studio-editor-field">
+              Lời thoại
+              <textarea
+                className="studio-editor-textarea"
+                rows={3}
                 value={edit?.text ?? segment.text}
                 onChange={(event) => {
-                  const text = event.target.value;
+                  const text = event.target.value.replace(/[\r\n]+/g, " ");
                   setDraft((previous) => ({
                     ...previous,
                     segments: {
@@ -343,13 +395,26 @@ export function TranscriptEditor({
           </>
         )}
       </fieldset>
-      <button type="submit" disabled={busy || conflict}>
-        {busy ? "Đang xử lý…" : "Lưu phiên bản"}
-      </button>
-      <button type="button" disabled={busy} onClick={onClose}>
-        Hủy chỉnh sửa
-      </button>
-      {message && <p role="alert">{message}</p>}
+      <div className="studio-editor-actions">
+        <Button type="submit" size="sm" disabled={busy || conflict}>
+          <Icon name="check" size={14} />
+          {busy ? "Đang xử lý…" : "Lưu phiên bản"}
+        </Button>
+        <Button
+          type="button"
+          variant="secondary"
+          size="sm"
+          disabled={busy}
+          onClick={onClose}
+        >
+          Hủy chỉnh sửa
+        </Button>
+      </div>
+      {message && (
+        <p className="studio-status-banner is-alert" role="alert">
+          {message}
+        </p>
+      )}
     </form>
   );
 }
