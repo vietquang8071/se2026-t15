@@ -132,6 +132,7 @@ model ExtractionExecution {
   firstClaimedAt       DateTime?
   errorCode            String?
   response             Json?
+  editVersion          Int           @default(0)
   createdAt            DateTime      @default(now())
   completedAt          DateTime?
 
