@@ -85,7 +85,7 @@ model ProcessingJob {
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
 
-  extractionExecution ExtractionExecution?
+  extractionExecutions ExtractionExecution[]
 
   @@index([transcriptRevisionId])
 }
@@ -114,11 +114,12 @@ model TranscriptRevision {
 
 model ExtractionExecution {
   id                   String        @id @default(cuid())
-  processingJobId      String        @unique
+  processingJobId      String
   processingJob        ProcessingJob @relation(fields: [processingJobId], references: [id], onDelete: Cascade)
   meetingId            String
   meeting              Meeting       @relation(fields: [meetingId], references: [id], onDelete: Cascade)
   transcriptRevisionId String
+  requestId            String?       @unique
   configKey            String
   contractVersion      String
   requestedModules     String[]
@@ -134,6 +135,7 @@ model ExtractionExecution {
   completedAt          DateTime?
 
   @@unique([meetingId, transcriptRevisionId, configKey])
+  @@index([processingJobId])
   @@index([status, eligibleAt])
   @@index([status, leaseUntil])
 }
