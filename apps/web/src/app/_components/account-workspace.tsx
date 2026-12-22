@@ -164,12 +164,12 @@ export default function AccountWorkspace({
           </nav>
         </div>
         <div className="pilot-actions">
-          {user && !checking && (
+          {user && !checking && !loggingOut && (
             <span className="pilot-user-pill">
               <span className="pilot-user-avatar" aria-hidden="true">
                 {userInitials(user.name)}
               </span>
-              <span>{user.name}</span>
+              <strong>{user.name}</strong>
             </span>
           )}
           <ThemeToggle />
@@ -214,14 +214,7 @@ export default function AccountWorkspace({
           </p>
         )}
         <div ref={content} hidden={checking || loggingOut || !user}>
-          {user && (
-            <div key={user.id}>
-              <p className="pilot-account">
-                Đã đăng nhập với tên <strong>{user.name}</strong>
-              </p>
-              {children}
-            </div>
-          )}
+          {user && <div key={user.id}>{children}</div>}
         </div>
       </main>
     </div>
