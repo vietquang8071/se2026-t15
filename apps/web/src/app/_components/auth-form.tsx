@@ -87,16 +87,21 @@ export default function AuthForm({ mode }: { mode: AuthMode }) {
       <aside className="auth-story">
         <Brand />
         <div className="auth-story-content">
-          <span className="auth-story-kicker">Từ cuộc họp đến hành động</span>
-          <p className="auth-story-headline">Giữ mọi quyết định ở đúng chỗ.</p>
-          <p>
-            Một không gian gọn gàng để xem transcript, việc cần làm, quyết định
-            và các mốc tiếp theo.
+          <span className="auth-story-kicker">Audio Intelligence Studio</span>
+          <p className="auth-story-headline">
+            Từ bản ghi cuộc họp đến biên bản truy ngược được nguồn.
           </p>
-          <div className="auth-preview" aria-label="Các phần của biên bản mẫu">
+          <p>
+            Phiên âm phân biệt người nói, chỉnh sửa theo phiên bản và trích xuất
+            biên bản có cấu trúc gắn trực tiếp với từng mốc thời gian.
+          </p>
+          <div
+            className="auth-preview"
+            aria-label="Bốn phần biên bản có cấu trúc"
+          >
             <div className="auth-preview-heading">
-              <Icon name="document" size={17} /> Biên bản cuộc họp{" "}
-              <span>06 phần</span>
+              <Icon name="waveform" size={17} /> Biên bản cuộc họp{" "}
+              <span>04 phần</span>
             </div>
             <div className="auth-preview-row">
               <span>01</span> Tóm tắt cuộc họp <Icon name="check" size={16} />
@@ -107,10 +112,13 @@ export default function AuthForm({ mode }: { mode: AuthMode }) {
             <div className="auth-preview-row">
               <span>03</span> Quyết định <Icon name="check" size={16} />
             </div>
+            <div className="auth-preview-row">
+              <span>04</span> Vấn đề còn mở <Icon name="check" size={16} />
+            </div>
           </div>
         </div>
         <p className="auth-story-footer">
-          Bản xem trước giao diện · Dữ liệu minh họa
+          Phiên âm chuẩn xác · Dẫn nguồn trực tiếp về đoạn ghi âm
         </p>
       </aside>
 

@@ -15,7 +15,15 @@ import {
   announceSessionChange,
   subscribeToSessionChanges,
 } from "@/lib/session-events";
+import Icon from "./icon";
 import { Brand, Button, ThemeToggle } from "./ui";
+
+function userInitials(name: string) {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (!parts.length) return "U";
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
+}
 
 export function redirectIfSignedOut(error: unknown) {
   if (!(error instanceof AppApiError) || error.status !== 401) return false;
@@ -144,29 +152,59 @@ export default function AccountWorkspace({
   return (
     <div className="pilot-workspace">
       <header className="pilot-header">
-        <Brand />
+        <div className="pilot-header-left">
+          <Brand />
+          <nav className="pilot-nav" aria-label="Điều hướng chính">
+            <Link className="pilot-nav-link" href="/">
+              <Icon name="layers" size={15} /> Không gian họp
+            </Link>
+            <Link className="pilot-nav-link" href="/demo">
+              <Icon name="sparkle" size={15} /> Bản demo
+            </Link>
+          </nav>
+        </div>
         <div className="pilot-actions">
-          <Link href="/demo">Bản demo</Link>
+          {user && !checking && (
+            <span className="pilot-user-pill">
+              <span className="pilot-user-avatar" aria-hidden="true">
+                {userInitials(user.name)}
+              </span>
+              <span>{user.name}</span>
+            </span>
+          )}
           <ThemeToggle />
           {user && !checking && (
             <Button
               variant="secondary"
+              size="sm"
               type="button"
               disabled={loggingOut}
               onClick={logout}
             >
+              <Icon name="logout" size={15} />
               {loggingOut ? "Đang đăng xuất…" : "Đăng xuất"}
             </Button>
           )}
         </div>
       </header>
       <main className="pilot-main">
-        {checking && <p role="status">Đang kiểm tra phiên đăng nhập…</p>}
+        {checking && (
+          <p className="studio-status-banner" role="status">
+            Đang kiểm tra phiên đăng nhập…
+          </p>
+        )}
         {sessionError && (
           <div className="pilot-card">
-            <p role="alert">{sessionError}</p>
-            <Button type="button" variant="secondary" onClick={checkSession}>
-              Thử lại
+            <p className="studio-status-banner is-alert" role="alert">
+              {sessionError}
+            </p>
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              onClick={checkSession}
+            >
+              <Icon name="refresh" size={14} /> Thử lại
             </Button>
           </div>
         )}
