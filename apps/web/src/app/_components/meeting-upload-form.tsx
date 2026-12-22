@@ -193,7 +193,7 @@ export default function MeetingUploadForm({
             ref={fileInputRef}
             className="visually-hidden-input"
             type="file"
-            accept=".mp3,.m4a,.wav,.webm,audio/mpeg,audio/mp4,audio/wav,audio/webm"
+            accept=".mp3,.m4a,.wav,.webm,.mp4,audio/mpeg,audio/mp4,audio/wav,audio/webm,video/webm,video/mp4"
             aria-labelledby="audio-file-label"
             aria-describedby={fieldErrors.file ? "file-error" : undefined}
             aria-invalid={Boolean(fieldErrors.file)}
@@ -246,7 +246,7 @@ export default function MeetingUploadForm({
                   vào đây
                 </span>
                 <span className="dropzone-detail">
-                  MP3, M4A, WAV hoặc WebM · tối đa 100 MB
+                  MP3, M4A, WAV, WebM hoặc MP4 · tối đa 100 MB
                 </span>
               </button>
             )}
