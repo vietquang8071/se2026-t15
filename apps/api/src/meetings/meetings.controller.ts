@@ -93,6 +93,18 @@ export class MeetingsController {
     return this.extraction.getMinutes(user.id, id);
   }
 
+  @Post(":id/minutes/re-extract")
+  @HttpCode(202)
+  reextractMinutes(
+    @CurrentUser() user: AuthUser,
+    @Param("id") id: string,
+    @Req() request: Request,
+    @Body() body?: unknown,
+  ) {
+    if (request.headers["content-type"]) requireJson(request);
+    return this.extraction.reextract(user.id, id, body);
+  }
+
   @Get(":id/minutes/export")
   async exportMinutes(@CurrentUser() user: AuthUser, @Param("id") id: string) {
     const { meeting, minutes } = await this.extraction.getMinutesWithMeeting(

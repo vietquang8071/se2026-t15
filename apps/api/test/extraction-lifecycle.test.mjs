@@ -242,8 +242,9 @@ test(
             ...(body ? { body: JSON.stringify(body) } : {}),
           }),
         execution: () =>
-          db.extractionExecution.findUnique({
+          db.extractionExecution.findFirst({
             where: { processingJobId: processingJob.id },
+            orderBy: [{ createdAt: "desc" }, { id: "desc" }],
           }),
         expire: () =>
           db.meetingAudio.update({
@@ -421,6 +422,94 @@ test(
         assert.equal(sent.length, 2);
         assert.deepEqual(sent[0], sent[1]);
         assert.equal((await job.execution()).attempts, 2);
+      },
+    );
+
+    await t.test(
+      "re-extracts edited transcript revision with mapped speaker names and preserves ownership/expiry",
+      async () => {
+        const job = await meeting();
+        respond = (_request, res, result) => res.end(JSON.stringify(result));
+        await job.request("processing");
+        const first = await until(async () => {
+          const result = await job.execution();
+          return result?.status === "completed" && result;
+        });
+        const firstRevId = first.transcriptRevisionId;
+
+        const editRes = await job.request(
+          "transcript/revisions",
+          "POST",
+          owner.cookie,
+          {
+            base_revision_id: firstRevId,
+            speaker_renames: [{ speaker_id: speakers[0].id, name: "Minh Anh" }],
+            segment_edits: [
+              {
+                segment_id: segments[0].id,
+                text: `${segments[0].text} (đã chốt với Minh Anh)`,
+              },
+            ],
+          },
+        );
+        assert.equal(editRes.status, 201);
+        const rev2 = await editRes.json();
+
+        await expectError(
+          await job.request("minutes/re-extract", "POST", outsider.cookie),
+          404,
+          "MEETING_NOT_FOUND",
+        );
+
+        const trigger = await job.request(
+          "minutes/re-extract",
+          "POST",
+          owner.cookie,
+          { revision_id: rev2.revision_id },
+        );
+        assert.equal(trigger.status, 202);
+        const started = await trigger.json();
+        assert.equal(started.stage, "extraction");
+        assert.equal(started.status, "running");
+
+        const second = await until(async () => {
+          const result = await job.execution();
+          return (
+            result?.transcriptRevisionId === rev2.revision_id &&
+            result?.status === "completed" &&
+            result
+          );
+        });
+        assert.notEqual(second.id, first.id);
+        assert.ok(second.requestId && second.requestId !== job.requestId);
+
+        const sentToLlm = requests.find(
+          (r) => r.transcript.revision_id === rev2.revision_id,
+        );
+        assert.ok(sentToLlm, "Expected LLM request for revision 2");
+        assert.equal(sentToLlm.request_id, second.requestId);
+        assert.ok(
+          sentToLlm.meeting.participants.some(
+            (p) =>
+              p.display_name === "Minh Anh" &&
+              p.speaker_ids.includes(speakers[0].id),
+          ),
+        );
+        assert.equal(
+          sentToLlm.transcript.segments[0].text,
+          `${segments[0].text} (đã chốt với Minh Anh)`,
+        );
+
+        const updatedMinutes = await (await job.request("minutes")).json();
+        assert.equal(updatedMinutes.minutes_id, second.id);
+        assert.equal(updatedMinutes.transcript_revision_id, rev2.revision_id);
+
+        await job.expire();
+        await expectError(
+          await job.request("minutes/re-extract", "POST", owner.cookie),
+          410,
+          "AUDIO_EXPIRED",
+        );
       },
     );
 

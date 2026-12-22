@@ -69,6 +69,8 @@ export class ExtractionWorker
         select: { ownerId: true },
       });
       if (!meeting?.ownerId) throw new LlmFailure("EXTRACTION_INPUT_INVALID");
+      const expectedRequestId =
+        execution.requestId ?? execution.processingJobId;
       const request = await this.handoff.getPreparedRequest(
         meeting.ownerId,
         execution.meetingId,
@@ -76,11 +78,15 @@ export class ExtractionWorker
           output_language: execution.outputLanguage,
           requested_modules: execution.requestedModules,
         } as ExtractionConfiguration,
+        {
+          revisionId: execution.transcriptRevisionId,
+          requestId: expectedRequestId,
+        },
       );
       if (
         !request ||
         request.contract_version !== execution.contractVersion ||
-        request.request_id !== execution.processingJobId ||
+        request.request_id !== expectedRequestId ||
         request.transcript.revision_id !== execution.transcriptRevisionId
       ) {
         throw new LlmFailure("EXTRACTION_INPUT_INVALID");

@@ -93,6 +93,7 @@ export class ExtractionHandoffService {
     ownerId: string,
     meetingId: string,
     configuration: ExtractionConfiguration = temporalExtraction,
+    target?: { revisionId?: string; requestId?: string },
   ) {
     const audioId = await this.attachments.activeAudio(ownerId, meetingId);
     const job = await this.prisma.client.processingJob.findUnique({
@@ -100,8 +101,18 @@ export class ExtractionHandoffService {
       include: { meeting: true, transcriptRevision: true },
     });
     await this.attachments.activeSource(meetingId, audioId);
-    const revision = job?.transcriptRevision;
+    const revision =
+      target?.revisionId && target.revisionId !== job?.transcriptRevision?.id
+        ? await this.prisma.client.transcriptRevision.findFirst({
+            where: {
+              id: target.revisionId,
+              meetingId,
+              sourceAudioId: audioId,
+            },
+          })
+        : job?.transcriptRevision;
     if (
+      !job ||
       !revision ||
       revision.meetingId !== meetingId ||
       revision.sourceAudioId !== audioId
@@ -112,6 +123,11 @@ export class ExtractionHandoffService {
         "Dữ liệu trích xuất chưa sẵn sàng.",
       );
     }
-    return prepare(job.meeting, revision, job.id, configuration);
+    return prepare(
+      job.meeting,
+      revision,
+      target?.requestId ?? job.id,
+      configuration,
+    );
   }
 }

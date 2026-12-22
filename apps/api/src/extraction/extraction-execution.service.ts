@@ -1,6 +1,15 @@
+import { randomUUID } from "node:crypto";
 import { Injectable } from "@nestjs/common";
-import { lockAttachment } from "../audio/source-retention.js";
-import { AppError } from "../http/app-error.js";
+import {
+  lockAttachment,
+  requireActiveSource,
+} from "../audio/source-retention.js";
+import {
+  AppError,
+  requireObject,
+  unexpectedFields,
+  validationError,
+} from "../http/app-error.js";
 import { MeetingsService } from "../meetings/meetings.service.js";
 import { PrismaService } from "../prisma.service.js";
 import {
@@ -95,7 +104,7 @@ export class ExtractionExecutionService {
       status: "running",
       audioCompleted: true,
       transcriptRevisionId: { not: null },
-      extractionExecution: { is: null },
+      extractionExecutions: { none: {} },
     };
     const jobs = await this.prisma.client.processingJob.findMany({
       where: pending,
@@ -316,6 +325,195 @@ export class ExtractionExecutionService {
           : { status: "failed", errorCode: "EXTRACTION_SOURCE_EXPIRED" },
       });
       return eligible;
+    });
+  }
+
+  async reextract(ownerId: string, meetingId: string, body?: unknown) {
+    let revisionId: string | undefined;
+    if (body !== undefined && body !== null) {
+      const data = requireObject(body);
+      const extra = unexpectedFields(data, ["revision_id"]);
+      if (extra.length) throw validationError(extra);
+      if (data.revision_id !== undefined) {
+        if (
+          typeof data.revision_id !== "string" ||
+          !data.revision_id.trim() ||
+          data.revision_id.length > 128
+        ) {
+          throw validationError([
+            {
+              field: "revision_id",
+              message: "Phiên bản bản chép lời không hợp lệ.",
+            },
+          ]);
+        }
+        revisionId = data.revision_id;
+      }
+    }
+
+    await this.meetings.detail(ownerId, meetingId);
+    if (!this.config.origin) {
+      throw new AppError(
+        503,
+        "SERVICE_UNAVAILABLE",
+        "Dịch vụ tạo biên bản chưa được cấu hình.",
+      );
+    }
+
+    const modules = [
+      ...(this.config.requestedModules ??
+        fourModuleExtraction.requested_modules),
+    ];
+    const configKey = JSON.stringify(["1.0", "vi", [...modules].sort()]);
+
+    return this.prisma.client.$transaction(async (tx) => {
+      const attachment = await lockAttachment(tx, meetingId);
+      const { audioId: activeAudioId } = requireActiveSource(attachment);
+
+      const job = await tx.processingJob.findUnique({ where: { meetingId } });
+      if (!job || !job.audioCompleted) {
+        throw new AppError(
+          409,
+          "TRANSCRIPT_NOT_READY",
+          "Bản chép lời chưa sẵn sàng.",
+        );
+      }
+      await tx.$queryRaw`SELECT id FROM "ProcessingJob" WHERE id = ${job.id} FOR UPDATE`;
+
+      const revision = revisionId
+        ? await tx.transcriptRevision.findFirst({
+            where: { id: revisionId, meetingId, sourceAudioId: activeAudioId },
+          })
+        : await tx.transcriptRevision.findFirst({
+            where: { meetingId, sourceAudioId: activeAudioId },
+            orderBy: { revisionNumber: "desc" },
+          });
+      if (!revision) {
+        throw revisionId
+          ? new AppError(
+              404,
+              "TRANSCRIPT_REVISION_NOT_FOUND",
+              "Không tìm thấy phiên bản bản chép lời.",
+            )
+          : new AppError(
+              409,
+              "TRANSCRIPT_NOT_READY",
+              "Bản chép lời chưa sẵn sàng.",
+            );
+      }
+      if (!Array.isArray(revision.segments) || revision.segments.length === 0) {
+        throw new AppError(
+          422,
+          "EMPTY_TRANSCRIPT",
+          "Bản chép lời không có nội dung lời nói để tạo biên bản.",
+        );
+      }
+
+      const active = await tx.extractionExecution.findFirst({
+        where: {
+          meetingId,
+          status: { in: ["ready", "waiting", "running"] },
+        },
+      });
+      if (active) {
+        if (
+          active.transcriptRevisionId === revision.id &&
+          active.configKey === configKey
+        ) {
+          return {
+            job_id: job.id,
+            status: "running" as const,
+            stage: "extraction" as const,
+            progress: 60,
+            error:
+              active.status === "waiting"
+                ? { code: "EXTRACTION_RETRY_SCHEDULED", retryable: false }
+                : null,
+          };
+        }
+        throw new AppError(
+          409,
+          "EXTRACTION_IN_PROGRESS",
+          "Đang tạo biên bản cho một phiên bản khác. Vui lòng chờ hoàn tất.",
+        );
+      }
+
+      const existing = await tx.extractionExecution.findUnique({
+        where: {
+          meetingId_transcriptRevisionId_configKey: {
+            meetingId,
+            transcriptRevisionId: revision.id,
+            configKey,
+          },
+        },
+      });
+      if (existing?.status === "completed") {
+        await tx.processingJob.update({
+          where: { id: job.id },
+          data: {
+            transcriptRevisionId: revision.id,
+            status: "completed",
+            progress: 100,
+            errorCode: null,
+            version: { increment: 1 },
+          },
+        });
+        return {
+          job_id: job.id,
+          status: "completed" as const,
+          stage: "extraction" as const,
+          progress: 100,
+          error: null,
+        };
+      }
+
+      const requestId = randomUUID();
+      if (existing) {
+        await tx.extractionExecution.update({
+          where: { id: existing.id },
+          data: {
+            status: "ready",
+            attempts: 0,
+            eligibleAt: new Date(),
+            leaseUntil: null,
+            firstClaimedAt: null,
+            errorCode: null,
+            requestId,
+          },
+        });
+      } else {
+        await tx.extractionExecution.create({
+          data: {
+            processingJobId: job.id,
+            meetingId,
+            transcriptRevisionId: revision.id,
+            requestId,
+            contractVersion: "1.0",
+            outputLanguage: "vi",
+            requestedModules: modules,
+            configKey,
+          },
+        });
+      }
+
+      await tx.processingJob.update({
+        where: { id: job.id },
+        data: {
+          transcriptRevisionId: revision.id,
+          status: "running",
+          progress: 60,
+          errorCode: null,
+          version: { increment: 1 },
+        },
+      });
+
+      return {
+        job_id: job.id,
+        status: "running" as const,
+        stage: "extraction" as const,
+        progress: 60,
+        error: null,
+      };
     });
   }
 
