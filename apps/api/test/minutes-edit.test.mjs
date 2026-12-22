@@ -94,3 +94,86 @@ test("review flags remain intact when unchanged owner or deadline is submitted o
     (err) => err?.getStatus?.() === 400,
   );
 });
+
+for (const [status, reason] of [
+  ["unresolved", "temporal_unresolved"],
+  ["date_range", "date_range_needs_confirmation"],
+]) {
+  test(`clearing a manual deadline restores ${status} review and evidence`, () => {
+    const base = sampleMinutes();
+    const item = base.modules.action_items[0];
+    item.due_date = null;
+    const warnings = status === "date_range" ? ["claim_uncertain"] : [];
+    item.review_reasons = [reason, ...warnings];
+    item.needs_review = true;
+    Object.assign(item.due_date_resolution, {
+      status,
+      resolved_date: null,
+      needs_review: true,
+      start_date: status === "date_range" ? "2026-10-06" : null,
+      end_date: status === "date_range" ? "2026-10-08" : null,
+    });
+    const edit = (minutes, due_date) =>
+      applyMinutesEdit(minutes, {
+        base_minutes_id: "min-1",
+        base_version: 0,
+        action_items: [{ id: item.id, due_date }],
+      });
+    const manual = edit(base, "2026-10-15");
+    assert.deepEqual(manual.modules.action_items[0].review_reasons, warnings);
+    assert.equal(
+      manual.modules.action_items[0].needs_review,
+      warnings.length > 0,
+    );
+    const restored = edit(manual, null);
+    const action = restored.modules.action_items[0];
+    assert.equal(action.due_date_source, undefined);
+    assert.deepEqual(action.due_date_resolution, item.due_date_resolution);
+    assert.deepEqual(action.review_reasons, [...warnings, reason]);
+    assert.equal(action.needs_review, true);
+    const md = formatMinutesMarkdown(
+      { title: "Planning", anchor_date: "2026-10-05", participants: [] },
+      {
+        ...restored,
+        minutes_id: "min-1",
+        edit_version: 2,
+        persisted_at: new Date(),
+      },
+    );
+    assert.ok(md.includes("**Rà soát thời hạn:** Cần xác nhận"));
+    assert.ok(
+      md.includes(
+        status === "date_range"
+          ? "Cần xác nhận khoảng ngày"
+          : "Chưa xác định thời hạn",
+      ),
+    );
+  });
+}
+
+test("an absent resolution distinguishes rejected evidence from no deadline", () => {
+  for (const reasons of [[], ["temporal_unresolved"]]) {
+    const base = sampleMinutes();
+    const item = base.modules.action_items[0];
+    Object.assign(item, {
+      due_date: null,
+      raw_due_expression: null,
+      due_date_resolution: null,
+      review_reasons: reasons,
+      needs_review: !!reasons.length,
+    });
+    let minutes = base;
+    for (const due_date of ["2026-10-15", null]) {
+      minutes = applyMinutesEdit(minutes, {
+        base_minutes_id: "min-1",
+        base_version: 0,
+        action_items: [{ id: item.id, due_date }],
+      });
+    }
+    assert.deepEqual(minutes.modules.action_items[0].review_reasons, reasons);
+    assert.equal(
+      minutes.modules.action_items[0].needs_review,
+      !!reasons.length,
+    );
+  }
+});

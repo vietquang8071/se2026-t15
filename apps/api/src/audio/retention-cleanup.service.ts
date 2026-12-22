@@ -119,7 +119,9 @@ export class RetentionCleanupService
         },
       });
       if (job) {
-        const active = ["queued", "running"].includes(job.status);
+        const active = ["queued", "running", "awaiting_review"].includes(
+          job.status,
+        );
         const pinned =
           job.transcriptRevision?.meetingId === meetingId &&
           job.transcriptRevision.sourceAudioId === audioId;

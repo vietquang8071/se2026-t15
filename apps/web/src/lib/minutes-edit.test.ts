@@ -1,7 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Minutes } from "./meeting-api.ts";
-import { buildMinutesPatch, draftFromMinutes } from "./minutes-edit.ts";
+import {
+  buildMinutesPatch,
+  draftFromMinutes,
+  rebaseMinutesDraft,
+} from "./minutes-edit.ts";
 
 const sampleMinutes: Minutes = {
   minutes_id: "min-100",
@@ -132,4 +136,42 @@ test("editing one field on an action item omits untouched owner and due_date", (
       },
     ],
   });
+});
+
+test("recovery only patches local changes against the latest version", () => {
+  const latest = structuredClone(sampleMinutes);
+  latest.edit_version = 3;
+  latest.modules.meeting_summary!.overview = "Remote";
+  latest.modules.meeting_summary!.key_topics[0].topic = "Remote topic";
+  latest.modules.action_items![0].task = "Remote task";
+  latest.modules.open_issues![0].raised_by = "Alex";
+  const draft = draftFromMinutes(sampleMinutes);
+  draft.keyTopics[0].brief_discussion = "New discussion";
+  draft.actionItems[0].owner = "";
+  draft.decisionLog[0].rationale = "New reason";
+  const result = rebaseMinutesDraft(sampleMinutes, draft, latest)!;
+  assert.deepEqual(result.overlaps, []);
+  assert.deepEqual(buildMinutesPatch(latest, result.draft), {
+    base_minutes_id: latest.minutes_id,
+    base_version: 3,
+    meeting_summary: {
+      key_topics: [{ index: 0, brief_discussion: "New discussion" }],
+    },
+    action_items: [{ id: "ACT-001", owner: null }],
+    decision_log: [{ id: "DEC-001", rationale: "New reason" }],
+  });
+});
+
+test("recovery flags divergent fields only and rejects replacement minutes", () => {
+  const latest = structuredClone(sampleMinutes);
+  latest.modules.action_items![0].owner = "Remote";
+  latest.modules.meeting_summary!.overview = "Same";
+  const draft = draftFromMinutes(sampleMinutes);
+  draft.overview = "Same";
+  draft.actionItems[0].owner = "Local";
+  const result = rebaseMinutesDraft(sampleMinutes, draft, latest)!;
+  assert.deepEqual(result.overlaps, ["ACT-001 · owner"]);
+  assert.equal(result.draft.actionItems[0].owner, "Local");
+  latest.minutes_id = "replacement";
+  assert.equal(rebaseMinutesDraft(sampleMinutes, draft, latest), null);
 });

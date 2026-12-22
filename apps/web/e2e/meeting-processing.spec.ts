@@ -1344,3 +1344,109 @@ test("exports Markdown and copies the saved Summary, including after purge from 
   expect(sourceRequests).toEqual([]);
   expect((await stats({ meeting: id })).extractions).toBe(1);
 });
+
+test("minutes draft survives source expiry and requires consent for overlapping edits", async ({
+  page,
+}) => {
+  const id = await openMeeting(page);
+  await complete(page);
+  const endpoint = `/api/meetings/${id}/minutes`;
+  await page.getByRole("button", { name: "Chỉnh sửa biên bản" }).click();
+  const overview = page.getByLabel("Tổng quan cuộc họp");
+  await overview.fill("Local summary");
+  const base = await (await page.request.get(endpoint)).json();
+  const remote = await page.request.patch(endpoint, {
+    headers: { Origin: new URL(page.url()).origin },
+    data: {
+      base_minutes_id: base.minutes_id,
+      base_version: base.edit_version,
+      meeting_summary: { overview: "Remote summary" },
+      action_items: [{ id: "ACT-001", owner: "Minh" }],
+    },
+  });
+  expect(remote.ok()).toBe(true);
+  runFixture("expire-source", id);
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await expect(
+    page.getByText("Bản ghi và bản chép lời đã hết hạn."),
+  ).toBeVisible();
+  await expect(overview).toHaveValue("Local summary");
+  const save = page.getByRole("button", { name: "Lưu biên bản" }).first();
+  await save.click();
+  const keep = page.getByRole("button", { name: /Giữ bản nháp/ });
+  page.once("dialog", (dialog) => dialog.dismiss());
+  await keep.click();
+  await expect(save).toBeDisabled();
+  await expect(overview).toHaveValue("Local summary");
+  page.once("dialog", (dialog) => dialog.accept());
+  await keep.click();
+  await expect(page.getByLabel("Người phụ trách")).toHaveValue("Minh");
+  await save.click();
+  await expect(page.getByText("Đã lưu chỉnh sửa biên bản.")).toBeVisible();
+  const saved = await (await page.request.get(endpoint)).json();
+  expect(saved.modules.meeting_summary.overview).toBe("Local summary");
+  expect(saved.modules.action_items[0].owner).toBe("Minh");
+  expect(saved.edit_version).toBe(base.edit_version + 2);
+});
+
+test("active extraction locks minutes and unsaved transcript blocks extraction retry", async ({
+  page,
+}) => {
+  const id = await openMeeting(page);
+  await complete(page);
+  const edit = page.getByRole("button", { name: "Chỉnh sửa biên bản" });
+  await expect(edit).toBeEnabled();
+  let status = "running";
+  await page.route(`**/meetings/${id}/processing`, async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({
+      response,
+      json: {
+        ...(await response.json()),
+        status,
+        progress: 60,
+        error:
+          status === "failed"
+            ? {
+                code: "EXTRACTION_FAILED",
+                message: "Fixture failure",
+                retryable: true,
+              }
+            : null,
+      },
+    });
+  });
+  await page.reload();
+  await expect(page.getByText("Tạo biên bản · Đang xử lý · 60%")).toBeVisible();
+  await expect(edit).toBeDisabled();
+  status = "failed";
+  const retry = page.getByRole("button", { name: "Thử tạo biên bản lại" });
+  await expect(retry).toBeEnabled();
+  await page.getByRole("button", { name: "Chỉnh sửa bản chép lời" }).click();
+  await page.getByLabel("Lời thoại").fill("Unsaved transcript");
+  await expect(retry).toBeDisabled();
+  await page.getByRole("button", { name: "Hủy chỉnh sửa" }).click();
+  await expect(retry).toBeEnabled();
+  expect((await stats({ meeting: id })).extractions).toBe(1);
+
+  await edit.click();
+  const overview = page.getByLabel("Tổng quan cuộc họp");
+  await overview.fill("Draft during retry");
+  status = "running";
+  await page.route(`**/meetings/${id}/minutes/re-extract`, (route) =>
+    route.fulfill({
+      json: {
+        stage: "extraction",
+        status,
+        progress: 60,
+        error: null,
+        job_id: "fixture",
+      },
+    }),
+  );
+  await retry.click();
+  await expect(overview).toBeDisabled();
+  status = "completed";
+  await expect(overview).toBeEnabled();
+  await expect(overview).toHaveValue("Draft during retry");
+});
