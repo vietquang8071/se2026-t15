@@ -13,6 +13,7 @@ export function useProcessing(
   api: ReturnType<typeof meetingApi>,
   unavailable: (error: unknown) => boolean,
   enabled = true,
+  transcriptDirty = false,
 ) {
   const [job, setJob] = useState<Processing | null>(null);
   const [ready, setReady] = useState(false);
@@ -108,7 +109,8 @@ export function useProcessing(
     retry: boolean,
     options?: { pauseBeforeExtraction?: boolean },
   ) {
-    if (mutation.current || Date.now() < cooldown.current) return;
+    if (transcriptDirty || mutation.current || Date.now() < cooldown.current)
+      return;
     const request = new AbortController();
     mutation.current = request;
     read.current?.abort();
@@ -145,7 +147,8 @@ export function useProcessing(
   }
 
   async function reextract(revisionId?: string) {
-    if (mutation.current || Date.now() < cooldown.current) return false;
+    if (transcriptDirty || mutation.current || Date.now() < cooldown.current)
+      return false;
     const request = new AbortController();
     mutation.current = request;
     read.current?.abort();

@@ -132,7 +132,7 @@ function ProcessingPanel({
             type="button"
             variant="primary"
             size="sm"
-            disabled={busy || cooling}
+            disabled={busy || cooling || transcriptDirty}
             onClick={() => state.dispatch(retryAllowed(job))}
           >
             <Icon name="sparkle" size={14} />
@@ -148,7 +148,7 @@ function ProcessingPanel({
             type="button"
             variant="secondary"
             size="sm"
-            disabled={busy || cooling}
+            disabled={busy || cooling || transcriptDirty}
             onClick={() =>
               state.dispatch(false, { pauseBeforeExtraction: true })
             }
@@ -175,7 +175,7 @@ function ProcessingPanel({
               type="button"
               variant="secondary"
               size="sm"
-              disabled={busy || cooling}
+              disabled={busy || cooling || transcriptDirty}
               onClick={onReextract}
             >
               <Icon name="refresh" size={14} /> Thử tạo biên bản lại
@@ -233,13 +233,13 @@ function MinutesPanel({
   const [settled, setSettled] = useState<string>();
   const loading = settled !== trigger;
   useEffect(() => {
+    if (editingMinutes || !loading) return;
     const request = new AbortController();
     api
       .minutes(request.signal)
       .then((data) => {
         if (!request.signal.aborted) {
           setMinutes(data);
-          setEditingMinutes(false);
           setError("");
           setSettled(trigger);
         }
@@ -256,7 +256,7 @@ function MinutesPanel({
         setSettled(trigger);
       });
     return () => request.abort();
-  }, [api, match, trigger]);
+  }, [api, editingMinutes, loading, match, trigger]);
   return (
     <section className="pilot-card studio-minutes-panel">
       <div className="studio-minutes-panel-header">
@@ -270,6 +270,7 @@ function MinutesPanel({
                 type="button"
                 variant="secondary"
                 size="sm"
+                disabled={reextracting || loading}
                 onClick={() => {
                   setSavedNotice("");
                   setEditingMinutes(true);
@@ -294,6 +295,7 @@ function MinutesPanel({
       {minutes ? (
         editingMinutes ? (
           <MinutesEditor
+            reextracting={reextracting}
             api={api}
             minutes={minutes}
             onLatest={setMinutes}
@@ -417,6 +419,7 @@ function SourceWorkspace({
     api,
     onError,
     !waitForTarget || !!verifiedTarget,
+    transcriptDirty,
   );
   const job = processing.job;
   const lastReextract = useRef<number>(0);
@@ -424,7 +427,8 @@ function SourceWorkspace({
   useEffect(() => {
     onReextractBusy(
       processing.busy ||
-        (job?.stage === "extraction" && job.status === "running"),
+        (job?.stage === "extraction" &&
+          (job.status === "running" || job.status === "queued")),
     );
   }, [job?.stage, job?.status, onReextractBusy, processing.busy]);
   useEffect(() => {
@@ -1117,7 +1121,7 @@ export default function MeetingWorkspace({
             match={minutesMatch}
             onReextract={triggerReextract}
             onOpenTranscriptEditor={openTranscriptEditor}
-            reextracting={reextracting}
+            reextracting={!!attached && reextracting}
             transcriptDirty={transcriptDirty}
           />
         </div>
