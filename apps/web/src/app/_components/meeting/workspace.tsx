@@ -45,7 +45,7 @@ function ProcessingPanel({
   const { job, ready, message, busy, paused, cooling } = state;
   const sttStep = !job
     ? ""
-    : job.stage === "extraction"
+    : job.stage === "extraction" || job.status === "awaiting_review"
       ? " is-done"
       : job.status === "failed"
         ? " is-failed"
@@ -56,7 +56,7 @@ function ProcessingPanel({
       ? " is-done"
       : job.stage === "extraction" && job.status === "failed"
         ? " is-failed"
-        : job.stage === "extraction"
+        : job.stage === "extraction" || job.status === "awaiting_review"
           ? " is-active"
           : "";
 
@@ -78,6 +78,7 @@ function ProcessingPanel({
               {
                 queued: "Đang chờ",
                 running: "Đang xử lý",
+                awaiting_review: "Chờ rà soát trước khi tạo biên bản",
                 completed: "Hoàn tất",
                 failed: "Thất bại",
               }[job.status]
@@ -139,6 +140,30 @@ function ProcessingPanel({
                 : "Bắt đầu xử lý"}
           </Button>
         )}
+        {ready && !job && (
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
+            disabled={busy || cooling}
+            onClick={() =>
+              state.dispatch(false, { pauseBeforeExtraction: true })
+            }
+          >
+            <Icon name="edit" size={14} /> Phiên âm trước để sửa người nói
+          </Button>
+        )}
+        {ready && job?.status === "awaiting_review" && onReextract && (
+          <Button
+            type="button"
+            variant="primary"
+            size="sm"
+            disabled={busy || cooling}
+            onClick={onReextract}
+          >
+            <Icon name="sparkle" size={14} /> Tạo biên bản AI ngay
+          </Button>
+        )}
         {ready &&
           job?.stage === "extraction" &&
           job.status === "failed" &&
@@ -175,9 +200,11 @@ function MinutesPanel({
   sourceUnavailable,
   latest,
   available,
+  awaitingReview,
   navigate,
   match,
   onReextract,
+  onOpenTranscriptEditor,
   reextracting,
 }: {
   api: Api;
@@ -186,8 +213,10 @@ function MinutesPanel({
   sourceUnavailable: boolean;
   latest?: string;
   available: boolean;
+  awaitingReview?: boolean;
   navigate: (target: SourceTarget) => void;
-  onReextract?: (revisionId: string) => void;
+  onReextract?: (revisionId?: string) => void;
+  onOpenTranscriptEditor?: () => void;
   reextracting?: boolean;
 }) {
   const [minutes, setMinutes] = useState<Minutes>();
@@ -244,12 +273,49 @@ function MinutesPanel({
           onReextract={onReextract}
           reextracting={reextracting}
         />
+      ) : awaitingReview ? (
+        <div className="studio-review-gate" role="status">
+          <div className="studio-review-gate-badge">
+            <Icon name="check" size={14} /> Phiên âm đã hoàn tất
+          </div>
+          <h3>Rà soát người nói &amp; lời thoại trước khi tạo biên bản AI</h3>
+          <p>
+            Bạn có thể đổi tên <code>speaker_1</code>, <code>speaker_2</code>…
+            hoặc chỉnh sửa lời thoại ở cột bên trái rồi lưu phiên bản mới để AI
+            gán đúng người phụ trách ngay lần đầu — hoặc tạo biên bản ngay nếu
+            không cần chỉnh sửa.
+          </p>
+          <div className="studio-review-gate-actions">
+            {available && onReextract && (
+              <Button
+                type="button"
+                variant="primary"
+                size="sm"
+                disabled={reextracting}
+                onClick={() => onReextract(latest)}
+              >
+                <Icon name="sparkle" size={14} />
+                {reextracting ? "Đang gửi yêu cầu…" : "Tạo biên bản AI ngay"}
+              </Button>
+            )}
+            {onOpenTranscriptEditor && (
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                onClick={onOpenTranscriptEditor}
+              >
+                <Icon name="edit" size={14} /> Sửa người nói &amp; lời thoại
+              </Button>
+            )}
+          </div>
+        </div>
       ) : (
         <p className="studio-empty-state" role="status">
           {error || "Đang tải biên bản…"}
         </p>
       )}
-      {!minutes && error && (
+      {!minutes && !awaitingReview && error && (
         <Button
           type="button"
           variant="secondary"
@@ -269,9 +335,11 @@ function SourceWorkspace({
   meetingId,
   expiresAt,
   reextractSignal,
+  registerOpenEditor,
   onError,
   onLatest,
   onCompletedChange,
+  onAwaitingReviewChange,
   onReextractBusy,
   verifyingSource,
   target,
@@ -281,9 +349,11 @@ function SourceWorkspace({
   meetingId: string;
   expiresAt?: string;
   reextractSignal: { id: number; revisionId?: string } | null;
+  registerOpenEditor: (handler: (() => void) | null) => void;
   onError: (error: unknown) => boolean;
   onLatest: (id: string) => void;
   onCompletedChange: (completed: boolean) => void;
+  onAwaitingReviewChange: (awaiting: boolean) => void;
   onReextractBusy: (busy: boolean) => void;
   verifyingSource: boolean;
   target: SourceTarget | null;
@@ -345,7 +415,18 @@ function SourceWorkspace({
 
   useEffect(() => {
     onCompletedChange(status === "completed");
-  }, [status, onCompletedChange]);
+    onAwaitingReviewChange(status === "awaiting_review");
+  }, [status, onCompletedChange, onAwaitingReviewChange]);
+
+  useEffect(() => {
+    registerOpenEditor(() => {
+      if (latest && !historical) {
+        setEditing((current) => current ?? latest);
+        setTranscriptTab("edit");
+      }
+    });
+    return () => registerOpenEditor(null);
+  }, [registerOpenEditor, latest, historical]);
 
   useEffect(() => {
     if (
@@ -353,7 +434,7 @@ function SourceWorkspace({
       (waitForTarget && !verifiedTarget) ||
       !processing.ready ||
       !status ||
-      (stage !== "extraction" && !noSpeech)
+      (stage !== "extraction" && status !== "awaiting_review" && !noSpeech)
     )
       return;
     const request = new AbortController();
@@ -715,6 +796,14 @@ export default function MeetingWorkspace({
   const [lost, setLost] = useState("");
   const [latest, setLatest] = useState<string>();
   const [completedVersion, setCompletedVersion] = useState(0);
+  const [awaitingReview, setAwaitingReview] = useState(false);
+  const openEditorRef = useRef<(() => void) | null>(null);
+  const registerOpenEditor = useCallback((handler: (() => void) | null) => {
+    openEditorRef.current = handler;
+  }, []);
+  const openTranscriptEditor = useCallback(() => {
+    openEditorRef.current?.();
+  }, []);
   const [reextractSignal, setReextractSignal] = useState<{
     id: number;
     revisionId?: string;
@@ -947,11 +1036,13 @@ export default function MeetingWorkspace({
             meetingId={id}
             expiresAt={expiresAt}
             reextractSignal={reextractSignal}
+            registerOpenEditor={registerOpenEditor}
             target={target}
             waitForTarget={!!match}
             onError={onError}
             onLatest={setLatest}
             onCompletedChange={onCompletedChange}
+            onAwaitingReviewChange={setAwaitingReview}
             onReextractBusy={setReextracting}
             verifyingSource={!available}
           />
@@ -963,9 +1054,11 @@ export default function MeetingWorkspace({
             sourceUnavailable={!!lost || attachment?.status === "expired"}
             latest={latest}
             available={!!available}
+            awaitingReview={awaitingReview}
             navigate={setTarget}
             match={minutesMatch}
             onReextract={triggerReextract}
+            onOpenTranscriptEditor={openTranscriptEditor}
             reextracting={reextracting}
           />
         </div>

@@ -46,6 +46,7 @@ export default function CreateMeeting({
   const [participants, setParticipants] = useState("");
   const [file, setFile] = useState<File | null>(null);
   const [retentionDays, setRetentionDays] = useState<30 | 60>(30);
+  const [pauseBeforeExtraction, setPauseBeforeExtraction] = useState(true);
   const [isDragging, setIsDragging] = useState(false);
   const [fileError, setFileError] = useState("");
   const [errors, setErrors] = useState<MeetingErrors>({});
@@ -138,7 +139,9 @@ export default function CreateMeeting({
       if (controller.signal.aborted) return;
 
       setStage("starting");
-      await api.dispatch(false, controller.signal);
+      await api.dispatch(false, controller.signal, {
+        pauseBeforeExtraction,
+      });
       if (controller.signal.aborted) return;
 
       setTitle("");
@@ -352,6 +355,20 @@ export default function CreateMeeting({
                       <option value={60}>60 ngày</option>
                     </select>
                   </label>
+                  <label className="studio-review-checkbox">
+                    <input
+                      type="checkbox"
+                      checked={pauseBeforeExtraction}
+                      disabled={pending}
+                      onChange={(event) =>
+                        setPauseBeforeExtraction(event.target.checked)
+                      }
+                    />
+                    <span>
+                      Dừng sau khi phiên âm để sửa tên người nói &amp; lời thoại
+                      trước khi gọi AI tạo biên bản
+                    </span>
+                  </label>
                 </div>
               ) : (
                 <button
@@ -385,8 +402,10 @@ export default function CreateMeeting({
           <p className="local-note">
             <Icon name="info" size={14} />
             {file
-              ? "Hệ thống sẽ tạo cuộc họp, tải bản ghi lên và mở ngay không gian xử lý."
-              : "Chọn file ngay tại đây để tạo biên bản tự động, hoặc tạo cuộc họp trước rồi tải file sau."}
+              ? pauseBeforeExtraction
+                ? "Hệ thống sẽ tạo cuộc họp, phiên âm xong và dừng lại để bạn rà soát tên người nói trước khi tạo biên bản AI."
+                : "Hệ thống sẽ tạo cuộc họp, tải bản ghi lên và chạy trọn gói phiên âm + tạo biên bản AI."
+              : "Chọn file ngay tại đây để tải lên và xử lý, hoặc tạo cuộc họp trước rồi tải file sau."}
           </p>
           <Button type="submit" disabled={pending}>
             {submitLabel} <Icon name="chevron-right" size={15} />
