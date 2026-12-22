@@ -6,6 +6,7 @@ import {
   confirmedUploadRejection,
   draftFromEdit,
   formatClock,
+  hasTranscriptDraftChanges,
   moduleState,
   formatTimestamp,
   readProcessing,
@@ -173,6 +174,31 @@ test("edits contain only intended fields against the displayed base", () => {
         segments: { "SEG-0001": { text: "x\ny" } },
       }),
     /một dòng/,
+  );
+  assert.equal(
+    hasTranscriptDraftChanges(transcript, { speakers: {}, segments: {} }),
+    false,
+  );
+  assert.equal(
+    hasTranscriptDraftChanges(transcript, {
+      speakers: { speaker_1: "  Minh  " },
+      segments: {},
+    }),
+    false,
+  );
+  assert.equal(
+    hasTranscriptDraftChanges(transcript, {
+      speakers: { speaker_1: "Sơn" },
+      segments: {},
+    }),
+    true,
+  );
+  assert.equal(
+    hasTranscriptDraftChanges(transcript, {
+      speakers: {},
+      segments: { "SEG-0001": { text: "Nội dung mới" } },
+    }),
+    true,
   );
 });
 

@@ -115,6 +115,7 @@ export function MinutesViewer({
   match,
   onReextract,
   reextracting,
+  transcriptDirty,
 }: {
   minutes: Minutes;
   match?: Exclude<MatchTarget, { source: "transcript" }>;
@@ -123,6 +124,7 @@ export function MinutesViewer({
   navigate: (target: SourceTarget) => void;
   onReextract?: (revisionId: string) => void;
   reextracting?: boolean;
+  transcriptDirty?: boolean;
 }) {
   const { meeting_summary, action_items, decision_log, open_issues } =
     minutes.modules;
@@ -241,7 +243,7 @@ export function MinutesViewer({
               type="button"
               variant="primary"
               size="sm"
-              disabled={reextracting}
+              disabled={reextracting || transcriptDirty}
               onClick={() => onReextract(latest)}
             >
               <Icon name="sparkle" size={14} />
@@ -249,6 +251,12 @@ export function MinutesViewer({
                 ? "Đang gửi yêu cầu…"
                 : "Tạo lại biên bản theo phiên bản mới"}
             </Button>
+          )}
+          {transcriptDirty && (
+            <p className="studio-status-banner is-warning" role="status">
+              Bạn có thay đổi bản chép lời chưa lưu. Hãy lưu phiên bản hoặc hủy
+              chỉnh sửa trước khi tạo lại biên bản.
+            </p>
           )}
         </div>
       )}

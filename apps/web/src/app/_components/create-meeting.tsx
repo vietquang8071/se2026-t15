@@ -53,9 +53,14 @@ export default function CreateMeeting({
   const [message, setMessage] = useState("");
   const [stage, setStage] = useState<SubmitStage>(null);
   const [created, setCreated] = useState<Meeting>();
+  const [recovery, setRecovery] = useState<{
+    meeting: Meeting;
+    uploaded: boolean;
+  } | null>(null);
   const request = useRef<AbortController | null>(null);
 
   const pending = stage !== null;
+  const metadataLocked = pending || recovery !== null;
 
   useLayoutEffect(() => {
     function resetPending() {
@@ -102,41 +107,128 @@ export default function CreateMeeting({
     if (fileInputRef.current) fileInputRef.current.value = "";
   }
 
+  function resetForNewMeeting() {
+    setRecovery(null);
+    setCreated(undefined);
+    setMessage("");
+    setErrors({});
+    setTitle("");
+    setDate("");
+    setParticipants("");
+    clearFile();
+  }
+
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (request.current) return;
-    const parsed = parseMeetingForm(title, date, participants);
-    setErrors(parsed.errors);
-    setMessage("");
-    setCreated(undefined);
-    if (Object.keys(parsed.errors).length || fileError) return;
 
-    const controller = new AbortController();
-    request.current = controller;
-    setStage("creating");
+    let meeting: Meeting | undefined = recovery?.meeting;
+    let uploaded = recovery?.uploaded ?? false;
 
-    let meeting: Meeting | undefined;
-    try {
-      meeting = await requestApp<Meeting>("/api/meetings", {
-        method: "POST",
-        body: parsed.input,
-        signal: controller.signal,
-      });
-      if (controller.signal.aborted) return;
+    if (!meeting) {
+      const parsed = parseMeetingForm(title, date, participants);
+      setErrors(parsed.errors);
+      setMessage("");
+      setCreated(undefined);
+      if (Object.keys(parsed.errors).length || fileError) return;
 
-      if (!file) {
+      const controller = new AbortController();
+      request.current = controller;
+      setStage("creating");
+
+      try {
+        meeting = await requestApp<Meeting>("/api/meetings", {
+          method: "POST",
+          body: parsed.input,
+          signal: controller.signal,
+        });
+        if (controller.signal.aborted) return;
+
+        if (!file) {
+          setTitle("");
+          setDate("");
+          setParticipants("");
+          setCreated(meeting);
+          onCreated();
+          return;
+        }
+
+        const api = meetingApi(meeting.id);
+        setStage("uploading");
+        await api.upload(file, retentionDays, controller.signal);
+        if (controller.signal.aborted) return;
+        uploaded = true;
+
+        setStage("starting");
+        await api.dispatch(false, controller.signal, {
+          pauseBeforeExtraction,
+        });
+        if (controller.signal.aborted) return;
+
         setTitle("");
         setDate("");
         setParticipants("");
+        setFile(null);
+        setRecovery(null);
         setCreated(meeting);
         onCreated();
-        return;
+        router.push(`/meetings/${encodeURIComponent(meeting.id)}`);
+      } catch (error) {
+        if (controller.signal.aborted || redirectIfSignedOut(error)) return;
+        if (meeting) {
+          // Meeting already exists: resume upload/dispatch instead of creating a duplicate.
+          setRecovery({ meeting, uploaded });
+          setCreated(meeting);
+          onCreated();
+          setMessage(
+            workflowMessage(
+              errorCode(error),
+              connectionMessage(
+                error,
+                uploaded
+                  ? "Bản ghi đã được tải lên nhưng chưa thể khởi chạy xử lý. Thử khởi chạy lại hoặc mở chi tiết cuộc họp."
+                  : "Cuộc họp đã được tạo nhưng chưa thể tải tệp lên. Thử tải lại tệp hoặc mở chi tiết cuộc họp.",
+              ),
+            ),
+          );
+        } else if (
+          error instanceof AppApiError &&
+          error.code === "VALIDATION_ERROR"
+        ) {
+          setErrors(meetingFieldErrors(error.fields));
+          setMessage("Kiểm tra thông tin cuộc họp.");
+        } else {
+          setMessage(
+            `${connectionMessage(error, "Không thể xác nhận cuộc họp đã được tạo.")} Kiểm tra lịch sử trước khi gửi lại.`,
+          );
+          // A failed response can arrive after the database write succeeded.
+          onCreated();
+        }
+      } finally {
+        if (!controller.signal.aborted) {
+          setStage(null);
+          request.current = null;
+        }
       }
+      return;
+    }
 
+    if (!uploaded && (!file || fileError)) {
+      setMessage("Chọn tệp audio/video hợp lệ để tiếp tục tải lên.");
+      return;
+    }
+
+    const controller = new AbortController();
+    request.current = controller;
+    setMessage("");
+    try {
       const api = meetingApi(meeting.id);
-      setStage("uploading");
-      await api.upload(file, retentionDays, controller.signal);
-      if (controller.signal.aborted) return;
+      if (!uploaded && file) {
+        setStage("uploading");
+        await api.upload(file, retentionDays, controller.signal);
+        if (controller.signal.aborted) return;
+        uploaded = true;
+      }
 
       setStage("starting");
       await api.dispatch(false, controller.signal, {
@@ -148,37 +240,24 @@ export default function CreateMeeting({
       setDate("");
       setParticipants("");
       setFile(null);
+      setRecovery(null);
       setCreated(meeting);
       onCreated();
       router.push(`/meetings/${encodeURIComponent(meeting.id)}`);
     } catch (error) {
       if (controller.signal.aborted || redirectIfSignedOut(error)) return;
-      if (meeting) {
-        // Meeting exists; expose direct link so user can finish upload/processing there.
-        setCreated(meeting);
-        onCreated();
-        setMessage(
-          workflowMessage(
-            errorCode(error),
-            connectionMessage(
-              error,
-              "Cuộc họp đã được tạo nhưng chưa thể tải hoặc xử lý tệp. Mở chi tiết cuộc họp để thử lại.",
-            ),
+      setRecovery({ meeting, uploaded });
+      setMessage(
+        workflowMessage(
+          errorCode(error),
+          connectionMessage(
+            error,
+            uploaded
+              ? "Bản ghi đã được tải lên nhưng chưa thể khởi chạy xử lý. Thử lại hoặc mở chi tiết cuộc họp."
+              : "Chưa thể tải tệp lên cho cuộc họp đã tạo. Thử lại hoặc mở chi tiết cuộc họp.",
           ),
-        );
-      } else if (
-        error instanceof AppApiError &&
-        error.code === "VALIDATION_ERROR"
-      ) {
-        setErrors(meetingFieldErrors(error.fields));
-        setMessage("Kiểm tra thông tin cuộc họp.");
-      } else {
-        setMessage(
-          `${connectionMessage(error, "Không thể xác nhận cuộc họp đã được tạo.")} Kiểm tra lịch sử trước khi gửi lại.`,
-        );
-        // A failed response can arrive after the database write succeeded.
-        onCreated();
-      }
+        ),
+      );
     } finally {
       if (!controller.signal.aborted) {
         setStage(null);
@@ -194,9 +273,13 @@ export default function CreateMeeting({
         ? "Đang khởi chạy xử lý…"
         : stage === "creating"
           ? "Đang tạo…"
-          : file
-            ? "Tạo & xử lý ngay"
-            : "Tạo cuộc họp";
+          : recovery
+            ? recovery.uploaded
+              ? "Thử khởi chạy xử lý"
+              : "Thử tải lên & xử lý"
+            : file
+              ? "Tạo & xử lý ngay"
+              : "Tạo cuộc họp";
 
   return (
     <section
@@ -231,7 +314,7 @@ export default function CreateMeeting({
             placeholder="Ví dụ: Họp kế hoạch sản phẩm tháng 10"
             value={title}
             required
-            disabled={pending}
+            disabled={metadataLocked}
             error={errors.title}
             onChange={(event) => {
               setTitle(event.target.value);
@@ -247,7 +330,7 @@ export default function CreateMeeting({
             min="0001-01-01"
             max="9999-12-31"
             required
-            disabled={pending}
+            disabled={metadataLocked}
             error={errors.anchor_date}
             onChange={(event) => {
               setDate(event.target.value);
@@ -265,7 +348,7 @@ export default function CreateMeeting({
               rows={2}
               placeholder={"Nguyễn Minh Anh\nTrần Quốc Bảo"}
               value={participants}
-              disabled={pending}
+              disabled={metadataLocked}
               aria-invalid={Boolean(errors.participants)}
               aria-describedby={
                 errors.participants
@@ -401,15 +484,30 @@ export default function CreateMeeting({
         <div className="form-footer">
           <p className="local-note">
             <Icon name="info" size={14} />
-            {file
-              ? pauseBeforeExtraction
-                ? "Hệ thống sẽ tạo cuộc họp, phiên âm xong và dừng lại để bạn rà soát tên người nói trước khi tạo biên bản AI."
-                : "Hệ thống sẽ tạo cuộc họp, tải bản ghi lên và chạy trọn gói phiên âm + tạo biên bản AI."
-              : "Chọn file ngay tại đây để tải lên và xử lý, hoặc tạo cuộc họp trước rồi tải file sau."}
+            {recovery
+              ? "Cuộc họp đã được tạo sẵn. Bấm thử lại để tiếp tục đúng cuộc họp này mà không tạo trùng."
+              : file
+                ? pauseBeforeExtraction
+                  ? "Hệ thống sẽ tạo cuộc họp, phiên âm xong và dừng lại để bạn rà soát tên người nói trước khi tạo biên bản AI."
+                  : "Hệ thống sẽ tạo cuộc họp, tải bản ghi lên và chạy trọn gói phiên âm + tạo biên bản AI."
+                : "Chọn file ngay tại đây để tải lên và xử lý, hoặc tạo cuộc họp trước rồi tải file sau."}
           </p>
-          <Button type="submit" disabled={pending}>
-            {submitLabel} <Icon name="chevron-right" size={15} />
-          </Button>
+          <div className="meeting-search-actions">
+            {recovery && (
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                disabled={pending}
+                onClick={resetForNewMeeting}
+              >
+                Tạo cuộc họp khác
+              </Button>
+            )}
+            <Button type="submit" disabled={pending}>
+              {submitLabel} <Icon name="chevron-right" size={15} />
+            </Button>
+          </div>
         </div>
       </form>
 

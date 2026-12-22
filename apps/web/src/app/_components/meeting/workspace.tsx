@@ -39,9 +39,11 @@ type Api = ReturnType<typeof meetingApi>;
 function ProcessingPanel({
   state,
   onReextract,
+  transcriptDirty,
 }: {
   state: ReturnType<typeof useProcessing>;
   onReextract?: () => void;
+  transcriptDirty?: boolean;
 }) {
   const { job, ready, message, busy, paused, cooling } = state;
   const sttStep = !job
@@ -159,7 +161,7 @@ function ProcessingPanel({
             type="button"
             variant="primary"
             size="sm"
-            disabled={busy || cooling}
+            disabled={busy || cooling || transcriptDirty}
             onClick={onReextract}
           >
             <Icon name="sparkle" size={14} /> Tạo biên bản AI ngay
@@ -207,6 +209,7 @@ function MinutesPanel({
   onReextract,
   onOpenTranscriptEditor,
   reextracting,
+  transcriptDirty,
 }: {
   api: Api;
   completedVersion: number;
@@ -219,6 +222,7 @@ function MinutesPanel({
   onReextract?: (revisionId?: string) => void;
   onOpenTranscriptEditor?: () => void;
   reextracting?: boolean;
+  transcriptDirty?: boolean;
 }) {
   const [minutes, setMinutes] = useState<Minutes>();
   const [editingMinutes, setEditingMinutes] = useState(false);
@@ -309,6 +313,7 @@ function MinutesPanel({
             match={match}
             onReextract={onReextract}
             reextracting={reextracting}
+            transcriptDirty={transcriptDirty}
           />
         )
       ) : awaitingReview ? (
@@ -323,13 +328,19 @@ function MinutesPanel({
             gán đúng người phụ trách ngay lần đầu — hoặc tạo biên bản ngay nếu
             không cần chỉnh sửa.
           </p>
+          {transcriptDirty && (
+            <p className="studio-status-banner is-warning" role="status">
+              Bạn có bản nháp chỉnh sửa bản chép lời chưa lưu. Hãy lưu phiên bản
+              hoặc hủy chỉnh sửa trước khi tạo biên bản AI.
+            </p>
+          )}
           <div className="studio-review-gate-actions">
             {available && onReextract && (
               <Button
                 type="button"
                 variant="primary"
                 size="sm"
-                disabled={reextracting}
+                disabled={reextracting || transcriptDirty}
                 onClick={() => onReextract(latest)}
               >
                 <Icon name="sparkle" size={14} />
@@ -379,6 +390,8 @@ function SourceWorkspace({
   onCompletedChange,
   onAwaitingReviewChange,
   onReextractBusy,
+  onTranscriptDirtyChange,
+  transcriptDirty,
   verifyingSource,
   target,
   waitForTarget,
@@ -393,6 +406,8 @@ function SourceWorkspace({
   onCompletedChange: (completed: boolean) => void;
   onAwaitingReviewChange: (awaiting: boolean) => void;
   onReextractBusy: (busy: boolean) => void;
+  onTranscriptDirtyChange: (dirty: boolean) => void;
+  transcriptDirty: boolean;
   verifyingSource: boolean;
   target: SourceTarget | null;
   waitForTarget: boolean;
@@ -638,6 +653,7 @@ function SourceWorkspace({
           )}
           <ProcessingPanel
             state={processing}
+            transcriptDirty={transcriptDirty}
             onReextract={() => void processing.reextract(latest?.revision_id)}
           />
         </section>
@@ -764,6 +780,7 @@ function SourceWorkspace({
                 <TranscriptEditor
                   api={api}
                   initial={editing}
+                  onDirtyChange={onTranscriptDirtyChange}
                   onClose={() => {
                     setEditing(undefined);
                     setTranscriptTab("view");
@@ -835,6 +852,7 @@ export default function MeetingWorkspace({
   const [latest, setLatest] = useState<string>();
   const [completedVersion, setCompletedVersion] = useState(0);
   const [awaitingReview, setAwaitingReview] = useState(false);
+  const [transcriptDirty, setTranscriptDirty] = useState(false);
   const openEditorRef = useRef<(() => void) | null>(null);
   const registerOpenEditor = useCallback((handler: (() => void) | null) => {
     openEditorRef.current = handler;
@@ -1082,6 +1100,8 @@ export default function MeetingWorkspace({
             onCompletedChange={onCompletedChange}
             onAwaitingReviewChange={setAwaitingReview}
             onReextractBusy={setReextracting}
+            onTranscriptDirtyChange={setTranscriptDirty}
+            transcriptDirty={transcriptDirty}
             verifyingSource={!available}
           />
         )}
@@ -1098,6 +1118,7 @@ export default function MeetingWorkspace({
             onReextract={triggerReextract}
             onOpenTranscriptEditor={openTranscriptEditor}
             reextracting={reextracting}
+            transcriptDirty={transcriptDirty}
           />
         </div>
       </div>

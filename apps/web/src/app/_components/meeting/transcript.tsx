@@ -9,6 +9,7 @@ import {
   draftFromEdit,
   errorCode,
   formatClock,
+  hasTranscriptDraftChanges,
   revisionPayload,
   workflowMessage,
   type Draft,
@@ -154,6 +155,7 @@ export function TranscriptEditor({
   onSaved,
   onLatest,
   onError,
+  onDirtyChange,
 }: {
   api: ReturnType<typeof meetingApi>;
   initial: Transcript;
@@ -161,6 +163,7 @@ export function TranscriptEditor({
   onSaved: (revision: Transcript) => void;
   onLatest: (revision: Transcript) => void;
   onError: (error: unknown) => boolean;
+  onDirtyChange?: (dirty: boolean) => void;
 }) {
   const [base, setBase] = useState(initial);
   const [draft, setDraft] = useState(emptyDraft);
@@ -171,6 +174,11 @@ export function TranscriptEditor({
   const [latest, setLatest] = useState<Transcript>();
   const pending = useRef<AbortController | null>(null);
   useEffect(() => () => pending.current?.abort(), []);
+  const dirty = hasTranscriptDraftChanges(base, draft);
+  useEffect(() => {
+    onDirtyChange?.(dirty);
+  }, [dirty, onDirtyChange]);
+  useEffect(() => () => onDirtyChange?.(false), [onDirtyChange]);
   const segment = base.segments.find(({ id }) => id === selected);
   const edit = draft.segments[selected];
 

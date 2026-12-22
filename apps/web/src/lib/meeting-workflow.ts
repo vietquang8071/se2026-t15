@@ -150,6 +150,22 @@ export function moduleState(items: readonly unknown[] | null) {
   return items.length === 0 ? "empty" : "populated";
 }
 
+export function hasTranscriptDraftChanges(base: Transcript, draft: Draft) {
+  for (const { id, name } of base.speakers) {
+    if (id === "unknown" || !(id in draft.speakers)) continue;
+    if (draft.speakers[id].trim() !== name) return true;
+  }
+  for (const segment of base.segments) {
+    const edit = draft.segments[segment.id];
+    if (!edit) continue;
+    if (edit.text !== undefined && edit.text.trim() !== segment.text)
+      return true;
+    if (edit.speaker !== undefined && edit.speaker !== segment.speaker)
+      return true;
+  }
+  return false;
+}
+
 export function revisionPayload(base: Transcript, draft: Draft): RevisionEdit {
   const clean = (value: string, max: number) => {
     const result = value.trim().normalize("NFC");
