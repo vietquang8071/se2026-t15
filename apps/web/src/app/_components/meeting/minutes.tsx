@@ -27,6 +27,8 @@ const priority: Record<string, string> = {
 type MinutesTab =
   "all" | "summary" | "action_items" | "decision_log" | "open_issues";
 
+type ModuleTone = "summary" | "actions" | "decisions" | "issues";
+
 function priorityClass(level?: string | null) {
   if (level === "High") return " is-high";
   if (level === "Medium") return " is-medium";
@@ -49,12 +51,14 @@ function Review({ value }: { value: Reviewed }) {
 
 function Module({
   number,
+  tone,
   title,
   items,
   children,
   selected,
 }: {
   number: string;
+  tone: ModuleTone;
   title: string;
   selected?: boolean;
   items?: readonly unknown[] | null;
@@ -64,19 +68,19 @@ function Module({
   if (state === "unrequested") return null;
   return (
     <section
-      className="studio-module-card"
+      className={`studio-module-card is-${tone}`}
       aria-current={selected ? "true" : undefined}
       tabIndex={selected ? -1 : undefined}
     >
       <div className="studio-module-header">
-        <span className="section-number">{number}</span>
+        <span className="studio-module-badge">{number}</span>
         <h3>{title}</h3>
         {Array.isArray(items) && (
           <span className="studio-module-count">{items.length}</span>
         )}
       </div>
       {state === "empty" ? (
-        <p className="studio-card-caption">Không có mục nào.</p>
+        <p className="studio-module-empty">Không có mục nào.</p>
       ) : (
         <div className="studio-module-body">{children}</div>
       )}
@@ -255,10 +259,12 @@ export function MinutesViewer({
       {showSummary && meeting_summary && (
         <Module
           number="01"
+          tone="summary"
           title={matchLabels.summary}
           selected={selectedModule === "summary"}
         >
-          <div className="studio-overview-block">
+          <div className="studio-overview-callout">
+            <span className="studio-overview-label">Tổng quan cuộc họp</span>
             <p className="studio-overview-text">{meeting_summary.overview}</p>
             <Review value={meeting_summary} />
             {references(meeting_summary)}
@@ -266,9 +272,19 @@ export function MinutesViewer({
           {meeting_summary.key_topics.length > 0 && (
             <div className="studio-artifact-list">
               {meeting_summary.key_topics.map((topic, index) => (
-                <section className="studio-artifact-row" key={index}>
-                  <h4>{topic.topic}</h4>
-                  <p>{topic.brief_discussion}</p>
+                <section
+                  className="studio-artifact-row studio-topic-row"
+                  key={index}
+                >
+                  <h4>
+                    <span className="studio-topic-index" aria-hidden="true">
+                      {String(index + 1).padStart(2, "0")}
+                    </span>
+                    <span>{topic.topic}</span>
+                  </h4>
+                  <p className="studio-artifact-body">
+                    {topic.brief_discussion}
+                  </p>
                   <Review value={topic} />
                   {references(topic)}
                 </section>
@@ -280,6 +296,7 @@ export function MinutesViewer({
       {showActions && (
         <Module
           number="02"
+          tone="actions"
           title={matchLabels.action_items}
           items={action_items}
           selected={selectedModule === "action_items" && !selectedItem}
@@ -287,7 +304,7 @@ export function MinutesViewer({
           <div className="studio-artifact-list">
             {action_items?.map((item) => (
               <section
-                className="studio-artifact-row"
+                className="studio-artifact-row studio-action-row"
                 key={item.id}
                 aria-current={
                   selectedModule === "action_items" && selectedItem === item.id
@@ -301,21 +318,29 @@ export function MinutesViewer({
                 }
               >
                 <h4>
-                  {item.id} · {item.task}
+                  <span className="studio-item-id is-action">{item.id}</span>
+                  {" · "}
+                  {item.task}
                 </h4>
                 <div className="studio-artifact-meta">
-                  <span className="studio-meta-pill">
+                  <span
+                    className={`studio-meta-pill${item.owner ? " is-owner" : ""}`}
+                  >
                     <Icon name="users" size={12} /> Phụ trách:{" "}
-                    {item.owner ?? "Chưa xác định"}
+                    <strong>{item.owner ?? "Chưa xác định"}</strong>
                   </span>
-                  <span className="studio-meta-pill">
+                  <span
+                    className={`studio-meta-pill${item.due_date ? " is-due" : ""}`}
+                  >
                     <Icon name="calendar" size={12} /> Hạn:{" "}
-                    {item.due_date ??
-                      (item.due_date_resolution?.status === "date_range"
-                        ? `${item.due_date_resolution.start_date} – ${item.due_date_resolution.end_date} (cần xác nhận)`
-                        : item.raw_due_expression
-                          ? "Chưa xác định"
-                          : "Chưa nêu")}
+                    <strong>
+                      {item.due_date ??
+                        (item.due_date_resolution?.status === "date_range"
+                          ? `${item.due_date_resolution.start_date} – ${item.due_date_resolution.end_date} (cần xác nhận)`
+                          : item.raw_due_expression
+                            ? "Chưa xác định"
+                            : "Chưa nêu")}
+                    </strong>
                   </span>
                   {item.priority && (
                     <span
@@ -329,9 +354,13 @@ export function MinutesViewer({
                   </span>
                 </div>
                 {item.raw_due_expression && (
-                  <p>Thời hạn trong bản ghi: {item.raw_due_expression}</p>
+                  <p className="studio-artifact-note">
+                    Thời hạn trong bản ghi: {item.raw_due_expression}
+                  </p>
                 )}
-                {item.context && <p>{item.context}</p>}
+                {item.context && (
+                  <p className="studio-artifact-body">{item.context}</p>
+                )}
                 <Review value={item} />
                 {references(item)}
                 {item.due_date_resolution && (
@@ -348,6 +377,7 @@ export function MinutesViewer({
       {showDecisions && (
         <Module
           number="03"
+          tone="decisions"
           title={matchLabels.decision_log}
           items={decision_log}
           selected={selectedModule === "decision_log" && !selectedItem}
@@ -355,7 +385,7 @@ export function MinutesViewer({
           <div className="studio-artifact-list">
             {decision_log?.map((item) => (
               <section
-                className="studio-artifact-row"
+                className="studio-artifact-row studio-decision-row"
                 key={item.id}
                 aria-current={
                   selectedModule === "decision_log" && selectedItem === item.id
@@ -369,11 +399,20 @@ export function MinutesViewer({
                 }
               >
                 <h4>
-                  {item.id} · {item.decision}
+                  <span className="studio-decision-icon" aria-hidden="true">
+                    <Icon name="check" size={12} />
+                  </span>
+                  <span className="studio-item-id is-decision">{item.id}</span>
+                  {" · "}
+                  {item.decision}
                 </h4>
-                {item.rationale && <p>{item.rationale}</p>}
+                {item.rationale && (
+                  <p className="studio-artifact-body">{item.rationale}</p>
+                )}
                 {item.alternatives_considered && (
-                  <p>Phương án đã cân nhắc: {item.alternatives_considered}</p>
+                  <p className="studio-artifact-note">
+                    Phương án đã cân nhắc: {item.alternatives_considered}
+                  </p>
                 )}
                 <div className="studio-artifact-meta">
                   <span className="studio-time-pill">
@@ -390,6 +429,7 @@ export function MinutesViewer({
       {showIssues && (
         <Module
           number="04"
+          tone="issues"
           title={matchLabels.open_issues}
           items={open_issues}
           selected={selectedModule === "open_issues" && !selectedItem}
@@ -397,7 +437,7 @@ export function MinutesViewer({
           <div className="studio-artifact-list">
             {open_issues?.map((item) => (
               <section
-                className="studio-artifact-row"
+                className={`studio-artifact-row studio-issue-row${item.blocker_severity === "High" ? " is-high" : ""}`}
                 key={item.id}
                 aria-current={
                   selectedModule === "open_issues" && selectedItem === item.id
@@ -411,12 +451,14 @@ export function MinutesViewer({
                 }
               >
                 <h4>
-                  {item.id} · {item.issue_or_question}
+                  <span className="studio-item-id is-issue">{item.id}</span>
+                  {" · "}
+                  {item.issue_or_question}
                 </h4>
                 <div className="studio-artifact-meta">
                   <span className="studio-meta-pill">
                     <Icon name="users" size={12} /> Người nêu:{" "}
-                    {item.raised_by ?? "Chưa xác định"}
+                    <strong>{item.raised_by ?? "Chưa xác định"}</strong>
                   </span>
                   {item.blocker_severity && (
                     <span

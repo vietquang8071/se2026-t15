@@ -221,29 +221,29 @@ function MinutesPanel({
     return () => request.abort();
   }, [api, match, trigger]);
   return (
-    <section className="pilot-card">
-      <div className="studio-card-header">
+    <section className="pilot-card studio-minutes-panel">
+      <div className="studio-minutes-panel-header">
         <h2>
           <Icon name="document" size={16} /> Biên bản
         </h2>
-      </div>
-      {minutes ? (
-        <>
+        {minutes && (
           <MinutesActions
             key={minutes.minutes_id}
             api={api}
             minutes={minutes}
           />
-          <MinutesViewer
-            minutes={minutes}
-            latest={latest}
-            available={available}
-            navigate={navigate}
-            match={match}
-            onReextract={onReextract}
-            reextracting={reextracting}
-          />
-        </>
+        )}
+      </div>
+      {minutes ? (
+        <MinutesViewer
+          minutes={minutes}
+          latest={latest}
+          available={available}
+          navigate={navigate}
+          match={match}
+          onReextract={onReextract}
+          reextracting={reextracting}
+        />
       ) : (
         <p className="studio-empty-state" role="status">
           {error || "Đang tải biên bản…"}
