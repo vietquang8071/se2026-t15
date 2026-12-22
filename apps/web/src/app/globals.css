@@ -30,6 +30,9 @@
   --studio-blue: #2563eb;
   --studio-blue-soft: #eff6ff;
   --studio-blue-border: #bfdbfe;
+  --studio-indigo: #4f46e5;
+  --studio-indigo-soft: #eef2ff;
+  --studio-indigo-border: #c7d2fe;
   --success: #15803d;
   --success-soft: #f0fdf4;
   --warning: #a16207;
@@ -70,6 +73,9 @@
   --studio-blue: #60a5fa;
   --studio-blue-soft: #172554;
   --studio-blue-border: #1e3a8a;
+  --studio-indigo: #818cf8;
+  --studio-indigo-soft: #1e1b4b;
+  --studio-indigo-border: #3730a3;
   --success: #4ade80;
   --success-soft: #052e16;
   --warning: #facc15;
@@ -3078,7 +3084,12 @@ a {
 }
 
 .studio-module-card.is-summary .studio-module-header {
-  border-left: 3px solid var(--foreground);
+  border-left: 3px solid var(--studio-indigo);
+  background: color-mix(in srgb, var(--studio-indigo-soft) 72%, var(--surface));
+}
+
+.studio-module-card.is-summary .studio-module-header h3 {
+  color: var(--studio-indigo);
 }
 
 .studio-module-card.is-actions .studio-module-header {
@@ -3108,6 +3119,11 @@ a {
   font-weight: 700;
   background: var(--foreground);
   color: var(--page);
+}
+
+.studio-module-card.is-summary .studio-module-badge {
+  background: var(--studio-indigo);
+  color: #ffffff;
 }
 
 .studio-module-card.is-actions .studio-module-badge {
@@ -3155,18 +3171,18 @@ a {
   gap: 8px;
   min-width: 0;
   padding: 14px 16px;
-  border: 1px solid var(--border);
-  border-left: 3px solid var(--foreground);
+  border: 1px solid var(--studio-indigo-border);
+  border-left: 3.5px solid var(--studio-indigo);
   border-radius: 10px;
-  background: var(--surface-subtle);
+  background: color-mix(in srgb, var(--studio-indigo-soft) 55%, var(--surface));
 }
 
 .studio-overview-label {
   font-size: 11px;
-  font-weight: 700;
+  font-weight: 750;
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  color: var(--muted);
+  color: var(--studio-indigo);
 }
 
 .studio-overview-text {
@@ -3212,18 +3228,24 @@ a {
   color: var(--foreground);
 }
 
+.studio-topic-row h4 {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--foreground);
+}
+
 .studio-topic-index {
   display: inline-grid;
-  min-width: 22px;
-  padding: 1px 6px;
+  min-width: 24px;
+  padding: 2px 7px;
   place-items: center;
   border-radius: 6px;
-  background: var(--surface-subtle);
-  border: 1px solid var(--border);
-  color: var(--muted);
+  background: var(--studio-indigo-soft);
+  border: 1px solid var(--studio-indigo-border);
+  color: var(--studio-indigo);
   font-family: var(--font-mono), ui-monospace, monospace;
   font-size: 11px;
-  font-weight: 700;
+  font-weight: 750;
 }
 
 .studio-item-id {
