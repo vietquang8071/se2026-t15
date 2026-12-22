@@ -4,6 +4,7 @@ import {
   Get,
   HttpCode,
   Param,
+  Patch,
   Post,
   Req,
   Res,
@@ -97,6 +98,17 @@ export class MeetingsController {
     @Param("id") id: string,
   ): Promise<MinutesView> {
     return this.extraction.getMinutes(user.id, id);
+  }
+
+  @Patch(":id/minutes")
+  updateMinutes(
+    @CurrentUser() user: AuthUser,
+    @Param("id") id: string,
+    @Req() request: Request,
+    @Body() body: unknown,
+  ): Promise<MinutesView> {
+    requireJson(request);
+    return this.extraction.updateMinutes(user.id, id, body);
   }
 
   @Post(":id/minutes/re-extract")

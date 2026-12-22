@@ -601,6 +601,88 @@ test(
 
         const minutes = await (await req("minutes")).json();
         assert.equal(minutes.transcript_revision_id, rev2.revision_id);
+
+        // Edit and persist minutes fields, then verify GET, Markdown export, search, validation, and isolation.
+        const actionId = minutes.modules.action_items[0].id;
+        await expectError(
+          await req("minutes", "PATCH", {
+            action_items: [{ id: actionId, due_date: "2026-02-30" }],
+          }),
+          400,
+          "VALIDATION_ERROR",
+        );
+        await expectError(
+          await fetch(`${api}/api/meetings/${created.id}/minutes`, {
+            method: "PATCH",
+            headers: {
+              Cookie: outsider.cookie,
+              Origin: origin,
+              "Content-Type": "application/json",
+            },
+            body: JSON.stringify({
+              meeting_summary: { overview: "Không được phép" },
+            }),
+          }),
+          404,
+          "MEETING_NOT_FOUND",
+        );
+
+        const patchedRes = await req("minutes", "PATCH", {
+          meeting_summary: {
+            overview: "Tóm tắt đã được biên tập lại cho buổi họp nhóm.",
+          },
+          action_items: [
+            {
+              id: actionId,
+              task: "Hoàn thiện slide báo cáo quý",
+              owner: "Sơn Nguyễn",
+              due_date: "2026-10-15",
+              priority: "High",
+              context: "Đã chốt mốc thời gian mới",
+            },
+          ],
+          decision_log: [
+            {
+              id: "DEC-001",
+              decision: "Chốt mốc báo cáo vào sáng thứ Năm",
+              rationale: "Đủ thời gian tổng hợp dữ liệu",
+            },
+          ],
+        });
+        assert.equal(patchedRes.status, 200);
+        const patched = await patchedRes.json();
+        assert.equal(
+          patched.modules.meeting_summary.overview,
+          "Tóm tắt đã được biên tập lại cho buổi họp nhóm.",
+        );
+        assert.equal(patched.modules.action_items[0].owner, "Sơn Nguyễn");
+        assert.equal(patched.modules.action_items[0].due_date, "2026-10-15");
+        assert.equal(patched.modules.action_items[0].priority, "High");
+        assert.equal(
+          patched.modules.decision_log[0].decision,
+          "Chốt mốc báo cáo vào sáng thứ Năm",
+        );
+        assert.deepEqual(
+          patched.modules.action_items[0].source_segment_ids,
+          minutes.modules.action_items[0].source_segment_ids,
+        );
+
+        const reloaded = await (await req("minutes")).json();
+        assert.equal(reloaded.modules.action_items[0].owner, "Sơn Nguyễn");
+        const exported = await (await req("minutes/export")).text();
+        assert.ok(exported.includes("Sơn Nguyễn"));
+        assert.ok(exported.includes("Chốt mốc báo cáo vào sáng thứ Năm"));
+
+        const searched = await fetch(
+          `${api}/api/meetings?q=${encodeURIComponent("bien tap lai")}`,
+          { headers: { Cookie: owner.cookie } },
+        );
+        assert.equal(searched.status, 200);
+        const searchBody = await searched.json();
+        assert.ok(
+          searchBody.items.some((item) => item.id === created.id),
+          "Edited minutes should be indexed by Vietnamese search",
+        );
       },
     );
 

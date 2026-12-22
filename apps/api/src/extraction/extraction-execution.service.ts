@@ -21,6 +21,10 @@ import {
   InvalidLlmResponse,
   validateExtractionResponse,
 } from "./llm-response.js";
+import {
+  applyMinutesEdit,
+  parseMinutesEditInput,
+} from "./minutes-edit-input.js";
 
 const maxAttempts = 3;
 const recoveryWindowMs = 15 * 60_000;
@@ -513,6 +517,46 @@ export class ExtractionExecutionService {
         stage: "extraction" as const,
         progress: 60,
         error: null,
+      };
+    });
+  }
+
+  async updateMinutes(
+    ownerId: string,
+    meetingId: string,
+    body: unknown,
+  ): Promise<MinutesView> {
+    const edit = parseMinutesEditInput(body);
+    await this.meetings.detail(ownerId, meetingId);
+    return this.prisma.client.$transaction(async (tx) => {
+      const current = await tx.extractionExecution.findFirst({
+        where: { meetingId, status: "completed", meeting: { ownerId } },
+        orderBy: [{ completedAt: "desc" }, { id: "desc" }],
+        select: { id: true, response: true, completedAt: true },
+      });
+      if (!current?.response) {
+        throw new AppError(409, "MINUTES_NOT_READY", "Biên bản chưa sẵn sàng.");
+      }
+      await tx.$queryRaw`SELECT id FROM "ExtractionExecution" WHERE id = ${current.id} FOR UPDATE`;
+      const locked = await tx.extractionExecution.findUniqueOrThrow({
+        where: { id: current.id },
+        select: { id: true, response: true, completedAt: true },
+      });
+      if (!locked.response) {
+        throw new AppError(409, "MINUTES_NOT_READY", "Biên bản chưa sẵn sàng.");
+      }
+      const updated = applyMinutesEdit(
+        locked.response as unknown as ValidatedResponse,
+        edit,
+      );
+      await tx.extractionExecution.update({
+        where: { id: locked.id },
+        data: { response: JSON.parse(JSON.stringify(updated)) },
+      });
+      return {
+        ...updated,
+        minutes_id: locked.id,
+        persisted_at: locked.completedAt,
       };
     });
   }
