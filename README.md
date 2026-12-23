@@ -40,18 +40,33 @@ Web forwards API requests to the App API, which checks sessions and meeting owne
 - FFmpeg and FFprobe on `PATH`, plus curl and OpenSSL for the commands below
 - An AssemblyAI or OpenAI account for transcription and OpenRouter access for extraction
 
+Use Bash with Git installed. For a fresh local checkout run the following once.
+
+```bash
+git clone https://github.com/vietquang8071/se2026-t15.git
+cd se2026-t15
+node --version
+pnpm --version
+docker compose version
+uv --version
+ffmpeg -version
+ffprobe -version
+```
+
 ## Environment Configuration
 
 Run shell commands from the repository root unless a step changes directories. On first setup, create both local files. If they already exist, merge missing settings without overwriting your values.
 
 ```sh
-cp .env.example .env
-cp apps/llm-service/.env.example apps/llm-service/.env
+umask 077
+test -f .env || cp .env.example .env
+test -f apps/llm-service/.env || cp apps/llm-service/.env.example apps/llm-service/.env
+chmod 600 .env apps/llm-service/.env
 openssl rand -hex 32
 openssl rand -hex 32
 ```
 
-Use the first random value for Audio and the second for LLM authentication. Keep both files private. Never use provider keys as internal secrets.
+In a private terminal, edit both files with `${EDITOR:-vi} .env apps/llm-service/.env`. Use the first random value for Audio and the second for LLM authentication. Keep both files private. Never use provider keys as internal secrets.
 
 ### Root `.env`
 
@@ -85,7 +100,7 @@ pnpm install --frozen-lockfile
 docker compose up -d --wait
 docker compose exec -T postgres createdb -U meeting_minutes meeting_minutes_audio
 pnpm db:generate
-pnpm db:migrate
+pnpm --filter @meeting-minutes/database exec prisma migrate deploy --config prisma.config.ts
 pnpm --filter @meeting-minutes/audio db:generate
 pnpm audio:db:deploy
 ```
@@ -125,9 +140,19 @@ curl -fsS http://localhost:3001/health
 curl -fsS -o /dev/null http://localhost:3000/sign-in
 ```
 
+Open [Web](http://localhost:3000/) and use [Sign up](http://localhost:3000/sign-up) with the local Pilot Code from `.env` (default `local-pilot-code`). The App API listens on 3001, Audio on 3002 and LLM on 8000. Keep the development database port off untrusted networks.
+
 Health checks do not verify provider credentials. If processing stalls, check the service logs, matching internal secrets, and service origins. Restart affected processes after editing environment files.
 
-Stop each foreground process with Ctrl+C, then run `docker compose down` to keep the database volume. Adding `-v` deletes both local databases.
+### Shut down localhost
+
+Wait for active jobs to finish. Press Ctrl+C in each service terminal, then run from the checkout root.
+
+```sh
+docker compose down
+```
+
+This keeps both databases in the PostgreSQL volume. Adding `-v` deletes both. Keep local Audio storage too. To resume, run `docker compose up -d --wait` and repeat the three terminal commands.
 
 ## End-to-End Usage
 
@@ -189,6 +214,87 @@ The development Compose file provisions only local PostgreSQL. See the [single-V
 - Apply committed migrations to separate App and Audio databases using the App `prisma migrate deploy` command above with the target `DATABASE_URL` and `pnpm audio:db:deploy` with the target `AUDIO_DATABASE_URL`.
 - For the App API, set `NODE_ENV=production`, a private pilot code, an HTTPS `WEB_ORIGIN`, and `TRUSTED_PROXY_CIDRS`. Sanitize forwarding headers at ingress. See the [pilot configuration](docs/app-pilot-api.md#4-cấu-hình-local-và-staging).
 - Keep Audio and LLM private. Run one Audio instance per database and storage directory. Mount persistent writable storage at `AUDIO_STORAGE_DIR` (local default `data/audio`).
+
+### Quick Tunnel on an Ubuntu host
+
+**Free Quick Tunnel URLs may fail DNS resolution, change after restart and have no guaranteed availability.** Use synthetic demo data. Anyone with the link can reach sign-in and Cloudflare terminates TLS. For a stable hostname use [direct HTTPS](docs/deployment.md#direct-https-startup-and-upgrades).
+
+#### 1. Select a published release
+
+After a successful push CI run on `main`, [Publish production images](.github/workflows/publish-images.yml) builds Web, API, Audio and LLM for linux/amd64, runs both isolated smoke tests and pushes full commit SHA tags to GHCR. A partial publish is possible. Choose a successful publish and record the **source CI commit** and four digests. Reruns can replace tags. Deployment and upgrades are manual.
+
+Use a separate amd64 Ubuntu host with Git, Bash, Python 3, GNU coreutils, curl, OpenSSL, Docker Engine and Compose v2.24.4+. Allow outbound DNS, HTTPS and UDP or TCP 7844. Check [network ranges](docs/deployment.md) first. Quick mode publishes no host ports and needs no domain or Cloudflare account. Start in a clean shell with no exported application settings.
+
+```bash
+set -euo pipefail
+git clone https://github.com/vietquang8071/se2026-t15.git minutes-production
+cd minutes-production
+read -rp 'Published source SHA: ' release
+[[ $release =~ ^[0-9a-f]{40}$ ]]
+git checkout --detach "$release"
+test "$(git rev-parse HEAD)" = "$release"
+test -f deploy/start.sh
+test -f deploy/stop.sh
+```
+
+Use a release that includes both scripts. If either is missing, stop and select a compatible release.
+
+#### 2. Authenticate and configure production
+
+For private packages use an account with access to all four images, a classic PAT with `read:packages` and a Docker credential helper. Skip login if all four are public. Continue in the same shell.
+
+```bash
+read -rp 'GHCR account: ' gh_user
+read -rsp 'GHCR read token: ' gh_pat
+printf '\n'
+printf '%s' "$gh_pat" | docker login ghcr.io -u "$gh_user" --password-stdin
+unset gh_pat
+```
+
+On a fresh checkout only, create a private file and generate independent secrets directly into it.
+
+```bash
+umask 077
+test ! -e .env.production
+cp .env.production.example .env.production
+sed -i "s/^IMAGE_SHA=.*/IMAGE_SHA=$release/;s/^DOMAIN=.*/DOMAIN=pending.invalid/" .env.production
+for key in APP_DB_PASSWORD AUDIO_DB_PASSWORD PILOT_REGISTRATION_CODE AUDIO_API_KEY LLM_SERVICE_TOKEN; do
+  value=$(openssl rand -hex 32)
+  sed -i "s/^$key=.*/$key=$value/" .env.production
+done
+unset value
+${EDITOR:-vi} .env.production
+```
+
+Fill `ASSEMBLYAI_API_KEY`, `OPENROUTER_API_KEY` and `OPENROUTER_MODEL`. Match model parameters and timeouts to the [approved settings](docs/deployment.md#llm-configuration). Keep secrets and rendered Compose output private. Preserve existing credentials on upgrades. Changing database passwords in this file alone cannot update initialized databases.
+
+#### 3. Pull, start and register
+
+```bash
+unset DOMAIN IMAGE_SHA COMPOSE_PROFILES
+dc() { docker compose --env-file .env.production -f compose.production.yaml -f compose.quick.yaml "$@"; }
+quick() { dc --profile quick "$@"; }
+quick config -q
+dc config --format json | python3 deploy/check-llm-timeouts.py
+quick pull
+bash deploy/start.sh
+```
+
+Startup discovers the hostname, updates DOMAIN, runs both migration services and waits for health. Allow up to 600 more seconds for public DNS and HTTPS. Leave the same connector running during retries. For NXDOMAIN or timeout see [DNS troubleshooting](docs/deployment.md#dns-and-startup-failures).
+
+Open the printed **Verified URL**, choose Sign up (`/sign-up`) and enter your name, email, password and the Pilot Code from `PILOT_REGISTRATION_CODE`. Share the code privately with invited users only. Existing users can sign in at `/sign-in`. Processing real recordings may incur provider charges.
+
+#### 4. Stop, restart or move
+
+Drain jobs and run the following from the production checkout.
+
+```bash
+bash deploy/stop.sh
+```
+
+Run `bash deploy/start.sh` to resume after shutdown or reboot. Share the new verified URL and sign in again. Shutdown preserves the databases, media and Caddy volumes. Never run `down -v` on this project.
+
+For upgrades prepare a separate checkout of the next published SHA, reuse protected settings with the new IMAGE_SHA and pull before downtime. Stop ingress, drain work and [back up both databases and media](docs/deployment.md#consistent-backup) before stopping the old stack. Start only the new release. For host migration transfer the backup and protected settings securely, [restore the same release](docs/deployment.md#recovery-and-rollback) into empty volumes with ingress closed, then start a fresh tunnel. Follow the [maintenance sequence](docs/deployment.md#restarts-upgrades-and-moving-hosts) for verification and rollback.
 
 ## Project Structure
 
