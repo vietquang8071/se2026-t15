@@ -55,5 +55,5 @@ jobs:
           for service in web api audio llm; do
             image="ghcr.io/$GITHUB_REPOSITORY-$service:$SHA"
             docker tag "dep01-$service:local" "$image"
-            docker push "$image"
+            docker push --platform linux/amd64 "$image"
           done

@@ -28,6 +28,8 @@ on the default branch. A successful CI push run on main triggers checkout
 of that run's full SHA, four amd64 builds and the isolated smoke test.
 Only then does the job authenticate with GITHUB_TOKEN and push
 ghcr.io/vietquang8071/se2026-t15-{web,api,audio,llm} with the full SHA.
+Each push publishes only the `linux/amd64` manifest. The image index and
+attached provenance attestations are omitted from GHCR.
 There is no automatic deployment. Follow [release rules](../CONTRIBUTING.md).
 Require trusted main changes and allow Actions package writes for this repo.
 New GHCR packages default to private. Before enabling publishing, ensure
