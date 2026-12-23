@@ -32,9 +32,13 @@ Each push publishes only the `linux/amd64` manifest. The image index and
 attached provenance attestations are omitted from GHCR.
 There is no automatic deployment. Follow [release rules](../CONTRIBUTING.md).
 Require trusted main changes and allow Actions package writes for this repo.
-New GHCR packages default to private. Before enabling publishing, ensure
-any existing packages are private and grant this repository Actions write
-access. Verify all four remain private in Packages settings after publishing.
+Existing GHCR packages may be private or public. Grant this repository
+Actions write access to each package. Anyone can pull public images.
+The workflow accepts HTTP 404 for new packages, which default to private.
+It logs each package name, HTTP status and visibility, and stops before
+pushing on unexpected statuses, invalid metadata or unsupported visibility.
+It never changes visibility or deletes packages. Verify the intended
+visibility in Packages settings after publishing.
 A push can fail midway. Deploy only a complete, successful run and record
 the image digests. Tags can be overwritten by reruns.
 

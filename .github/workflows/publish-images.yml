@@ -41,12 +41,23 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           for service in web api audio llm; do
+            package="se2026-t15-$service"
             status=$(curl -sS -o "$RUNNER_TEMP/package.json" -w '%{http_code}' \
               -H "Authorization: Bearer $GH_TOKEN" \
-              "$GITHUB_API_URL/users/$GITHUB_REPOSITORY_OWNER/packages/container/se2026-t15-$service")
+              "$GITHUB_API_URL/users/$GITHUB_REPOSITORY_OWNER/packages/container/$package") || status=000
             case "$status" in
-              404) ;; # A new package starts private.
-              200) jq -e '.visibility == "private"' "$RUNNER_TEMP/package.json" ;;
+              404) visibility=missing ;;
+              200)
+                visibility=$(jq -ser '
+                  select(length == 1) | .[0].visibility |
+                  select(. == "private" or . == "public" or . == "internal")
+                ' "$RUNNER_TEMP/package.json" 2>/dev/null) || visibility=invalid
+                ;;
+              *) visibility=unknown ;;
+            esac
+            echo "$package HTTP $status visibility=$visibility"
+            case "$status:$visibility" in
+              200:private|200:public|404:missing) ;;
               *) exit 1 ;;
             esac
           done
