@@ -183,7 +183,7 @@ service-specific validation.
 
 ## Deployment
 
-The root Compose file provisions only local PostgreSQL. The commands above describe development. A production rollout and live provider availability are unverified.
+The development Compose file provisions only local PostgreSQL. See the [single-VM production runbook](docs/deployment.md) for GHCR images, direct HTTPS or optional Cloudflare Quick Tunnel routing, migrations, backups and rollback. Production rollout and live provider availability remain unverified.
 
 - Build the Node workspaces with `pnpm build`. Configure Web's `API_ORIGIN` at build time. Supply each process only its required secrets in deployment.
 - Apply committed migrations to separate App and Audio databases using the App `prisma migrate deploy` command above with the target `DATABASE_URL` and `pnpm audio:db:deploy` with the target `AUDIO_DATABASE_URL`.
