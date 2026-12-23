@@ -1,7 +1,7 @@
-# DEP-01 · Single Ubuntu host
+# DEP-01–DEP-03 · Single Ubuntu host
 
 Use an amd64 Linux host with Docker Engine, BuildKit, Compose v2.24.4+
-(including override tags), Bash, OpenSSL and curl. Run commands from the
+(including override tags), Bash, Python 3, GNU coreutils (timeout), OpenSSL and curl. Run commands from the
 checkout root as a trusted Docker operator. Choose one ingress mode.
 
 - **Direct HTTPS** uses `compose.production.yaml`. Point DNS at the host,
@@ -116,30 +116,55 @@ The second function explicitly enables the connector.
 ```bash
 dc() { docker compose --env-file .env.production -f compose.production.yaml -f compose.quick.yaml "$@"; }
 quick() { dc --profile quick "$@"; }
-unset DOMAIN
+unset DOMAIN IMAGE_SHA COMPOSE_PROFILES
+test -f deploy/start.sh
+test -f deploy/stop.sh
 quick config -q
 dc config --format json | python3 deploy/check-llm-timeouts.py
 quick pull
-quick up -d --no-deps cloudflared
-quick logs --tail 40 cloudflared
+bash deploy/start.sh
 ```
 
-Starting cloudflared requests a public URL. Wait for the new
-`https://…trycloudflare.com` line. Repeat the logs command if needed.
-A temporary origin error before the app starts is expected. Copy only the
-exact hostname from this run. The following commands validate its format,
-update the env file and start the app with the connector left running.
+Use a release containing both scripts. Keep a regular, private
+`.env.production` with one unquoted `IMAGE_SHA=` line (40 lowercase hex
+digits) and one `DOMAIN=` line. Run one operation at a time. Startup checks
+the configuration and deadlines, creates one fresh connector, then polls
+its logs up to 30 times at two-second intervals. It writes the hostname
+to DOMAIN before Compose applies migrations and waits up to 300 seconds
+for the stack. A brief origin error during this interval is possible.
+
+The **600-second public check** starts after local readiness. It retries
+the same URL after ten seconds on DNS, TLS or HTTP failure. Only a Web
+200 at `/` and an unauthenticated 401 at `/api/meetings` produce
+`Verified URL`. Open that URL in a browser and register at `/sign-up`
+with the private pilot code. Check from the audience network too.
+
+### DNS and startup failures
+
+Cloudflare can issue a URL before its DNS record is visible. NXDOMAIN
+or curl error 6 can persist on a resolver that cached a negative answer.
+Leave startup running. In a second Bash shell define the functions above
+and check the current name without printing secrets.
 
 ```bash
-read -rp 'Current Quick hostname without https://: ' host
-[[ "$host" =~ ^[a-z0-9-]+\.trycloudflare\.com$ ]] || exit 1
-sed -i "s/^DOMAIN=.*/DOMAIN=$host/" .env.production
-grep -Fxq "DOMAIN=$host" .env.production
-dc up -d --no-build --wait --wait-timeout 300
 quick ps -a
-curl -fsS "https://$host/" -o /dev/null
-test "$(curl -sS -o /dev/null -w '%{http_code}' "https://$host/api/meetings")" = 401
+host=$(sed -n 's/^DOMAIN=//p' .env.production)
+getent hosts "$host"
+curl -q -sS --max-time 10 -o /dev/null -w '%{http_code}\n' "https://$host/"
 ```
+
+Compare with another network. Check outbound DNS, HTTPS and port 7844.
+If DNS works, check connector connectivity, Caddy health, the exact
+hostname and migration exits. Inspect logs privately. A redirect or
+unexpected API status also fails verification. Free links can remain
+unresolvable and have no availability guarantee.
+
+Validation errors leave running services alone. From connector startup
+onward a failure or readiness timeout attempts to stop cloudflared.
+Confirm with `quick ps -a` and retry `quick stop cloudflared` if necessary.
+Services, migrations and the last DOMAIN may remain. Fix the cause, then
+run `bash deploy/start.sh` once for a fresh URL. Repeated starts during
+DNS publication discard the pending name.
 
 Caddy accepts only requests from the dedicated connector IP with the
 configured Host, HTTPS forwarding indicator and Cloudflare visitor IP.
@@ -151,24 +176,40 @@ exception is needed. The Web client uses same-origin paths.
 
 ### Restarts, upgrades and moving hosts
 
-- Stop public access with `quick stop cloudflared`. To remove the entire
-  stack while retaining data use `quick down`. Use this before switching
-  back to direct mode, then set the DNS hostname and use the direct commands.
-- The connector deliberately has no automatic restart. After a host reboot,
-  connector exit, or intentional URL rotation, run
-  `quick up -d --no-deps --force-recreate cloudflared` and inspect
-  `quick logs --tail 40 cloudflared`. Repeat the hostname and app startup
-  block above. A new hostname recreates API and Caddy from existing images.
-  A plain restart cannot apply changed environment values. Share the new URL
-  and sign in again. Old hosts and stale write origins are rejected.
-- For application upgrades keep the Quick definition of `dc`, stop the
-  connector and follow the backup and upgrade sequence below. Reconnect
-  only after verification. For another Ubuntu host, take a consistent backup,
-  stop the old stack, securely transfer the dumps, media and settings, and
-  check out the same release. Log in to GHCR on the new host. Set DOMAIN
-  to pending.invalid, define the Quick functions, restore with `dc` into
-  empty volumes, then start the connector and discover the new hostname.
-  No DNS or application image change is required.
+Drain uploads and jobs before maintenance. For normal shutdown run
+`bash deploy/stop.sh`. It stops the connector first, gives the remaining
+services 120 seconds to stop and lists containers even if a stop fails.
+Check any nonzero exit. Containers and named volumes remain. Keep
+`app_db`, `audio_db`, `media`, `caddy_data` and `caddy_config` together
+under the same Compose project. Never use `down -v` or prune these volumes.
+For a planned restart run the following from the release root.
+
+```bash
+bash deploy/stop.sh && bash deploy/start.sh
+```
+
+The connector has no auto-restart. After reboot or connector exit use
+`bash deploy/start.sh`. Each invocation requests a new hostname and
+updates API and Caddy. Share the verified link and sign in again.
+A plain Compose restart cannot apply a changed origin. To switch to
+direct HTTPS use `quick down`, set the permanent DOMAIN and follow the
+direct procedure.
+
+1. For a manual upgrade record the old SHA, digests and protected settings.
+   Prepare the new successful release separately and pull with its matching
+   manifests and env file. Both checkouts target the same project on the
+   same host. Do not start the second stack concurrently.
+2. From the old checkout run `quick stop cloudflared`, drain work, take the
+   [consistent backup](#consistent-backup) while databases are up, then
+   run `bash deploy/stop.sh`. From the new checkout repeat Quick startup.
+   Check ownership and playback. If verification fails, close ingress and
+   follow [recovery and rollback](#recovery-and-rollback) before restarting.
+3. For host migration use the same backup and shutdown sequence. Securely
+   transfer settings, dumps, checksums and media to the replacement host.
+   Use the same SHA, log in, set DOMAIN to pending.invalid, define the
+   Quick functions and restore into empty volumes with `dc`. After internal
+   checks run `bash deploy/start.sh` and distribute the new verified URL.
+   Keep the old host stopped to avoid divergent writes.
 
 ### Edge limits
 
@@ -269,6 +310,9 @@ use a reviewed forward fix or recover the matching backup on a fresh VM.
 
 ## Local verification
 
+Run `bash deploy/test-scripts.sh` for offline script checks with the real
+Compose parser, mocked runtime and a shortened readiness deadline.
+
 Use the build commands in the publish workflow followed by
 `bash deploy/smoke.sh`. Builds require registry access and Google Fonts.
 The smoke test uses disposable volumes, fake keys, localhost TLS on
@@ -276,7 +320,6 @@ The smoke test uses disposable volumes, fake keys, localhost TLS on
 from production because the proxy subnet is fixed. It checks migration
 records, media and database persistence across recreation, service restarts,
 Web, unauthorized API reads, origin rejection and secure cookie issuance.
-
 
 For focused Quick mode verification run `bash deploy/smoke.sh quick` with
 Python 3 and the same local images. This substitutes an HTTP test client
