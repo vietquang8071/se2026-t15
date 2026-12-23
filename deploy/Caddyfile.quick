@@ -1,0 +1,34 @@
+(edge_headers) {
+    header_up X-Forwarded-Proto https
+    header_up X-Forwarded-For {http.request.header.CF-Connecting-IP}
+    header_up -Forwarded
+}
+
+:80 {
+    @edge {
+        remote_ip 172.29.91.18/32
+        host {$DOMAIN}
+        header X-Forwarded-Proto https
+        header CF-Connecting-IP *
+    }
+    handle @edge {
+        handle /api/* {
+            reverse_proxy api:3001 {
+                import edge_headers
+            }
+        }
+        handle {
+            reverse_proxy web:3000 {
+                import edge_headers
+            }
+        }
+    }
+    handle {
+        respond 403
+    }
+}
+
+http://:8080 {
+    bind 127.0.0.1
+    respond /health 200
+}

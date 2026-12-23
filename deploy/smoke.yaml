@@ -1,0 +1,15 @@
+services:
+  api:
+    image: dep01-api:local
+  migrate-api:
+    image: dep01-api:local
+  audio:
+    image: dep01-audio:local
+  migrate-audio:
+    image: dep01-audio:local
+  web:
+    image: dep01-web:local
+  llm:
+    image: dep01-llm:local
+  caddy:
+    ports: !override ["127.0.0.1:18443:443"]
