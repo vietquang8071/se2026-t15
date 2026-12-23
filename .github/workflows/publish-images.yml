@@ -1,0 +1,59 @@
+name: Publish production images
+
+on:
+  workflow_run:
+    workflows: [CI]
+    branches: [main]
+    types: [completed]
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  publish:
+    if: >-
+      github.repository == 'vietquang8071/se2026-t15' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_branch == 'main' &&
+      github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      SHA: ${{ github.event.workflow_run.head_sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          persist-credentials: false
+      - name: Build and smoke test the successful commit
+        run: |
+          test "$(git rev-parse HEAD)" = "$SHA"
+          for service in web api audio; do
+            docker build --platform linux/amd64 -f deploy/Dockerfile --target "$service" -t "dep01-$service:local" .
+          done
+          docker build --platform linux/amd64 -t dep01-llm:local apps/llm-service
+          bash deploy/smoke.sh
+          bash deploy/smoke.sh quick
+      - name: Publish SHA tags to GHCR
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          for service in web api audio llm; do
+            status=$(curl -sS -o "$RUNNER_TEMP/package.json" -w '%{http_code}' \
+              -H "Authorization: Bearer $GH_TOKEN" \
+              "$GITHUB_API_URL/users/$GITHUB_REPOSITORY_OWNER/packages/container/se2026-t15-$service")
+            case "$status" in
+              404) ;; # A new package starts private.
+              200) jq -e '.visibility == "private"' "$RUNNER_TEMP/package.json" ;;
+              *) exit 1 ;;
+            esac
+          done
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          trap 'docker logout ghcr.io' EXIT
+          for service in web api audio llm; do
+            image="ghcr.io/$GITHUB_REPOSITORY-$service:$SHA"
+            docker tag "dep01-$service:local" "$image"
+            docker push "$image"
+          done

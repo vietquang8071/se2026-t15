@@ -1,0 +1,30 @@
+# Layer over compose.production.yaml. Keep the connector independent so its
+# random hostname can be discovered before starting the application.
+services:
+  caddy:
+    ports: !reset []
+    volumes:
+      - ./deploy/Caddyfile.quick:/etc/caddy/Caddyfile:ro
+    networks:
+      tunnel:
+
+  cloudflared:
+    profiles: [quick]
+    image: cloudflare/cloudflared:2026.12.2@sha256:1984c699f48667554b8249e4f4953bf3d217ec20a9f6974a3770fb79712087e4
+    platform: linux/amd64
+    restart: "no"
+    command: ["tunnel", "--no-autoupdate", "--url", "http://caddy:80"]
+    networks:
+      tunnel:
+        ipv4_address: 172.29.91.18
+    logging:
+      options:
+        max-size: 10m
+        max-file: "3"
+
+networks:
+  tunnel:
+    ipam:
+      config:
+        - subnet: 172.29.91.16/28
+          ip_range: 172.29.91.24/29

@@ -1,0 +1,13 @@
+{$DOMAIN} {
+    handle /api/* {
+        reverse_proxy api:3001
+    }
+    handle {
+        reverse_proxy web:3000
+    }
+}
+
+http://:8080 {
+    bind 127.0.0.1
+    respond /health 200
+}

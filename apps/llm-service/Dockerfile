@@ -12,7 +12,7 @@ WORKDIR /app
 COPY --from=uv /uv /uvx /bin/
 COPY pyproject.toml uv.lock ./
 
-RUN uv sync --locked --no-dev --no-install-project \
+RUN uv sync --no-cache --locked --no-dev --no-install-project \
     && addgroup --system --gid 10001 llm-service \
     && adduser --system --uid 10001 --ingroup llm-service --home /home/llm-service llm-service \
     && chown -R llm-service:llm-service /app
