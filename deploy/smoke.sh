@@ -12,6 +12,7 @@ compose() {
 }
 trap 'compose down -v' EXIT
 trap 'compose ps -a; compose logs --tail 15 migrate-api migrate-audio api audio web llm caddy' ERR
+compose config --format json | python3 deploy/check-llm-timeouts.py
 if [[ ${1:-} == quick ]]; then
   overrides=(-f compose.quick.yaml -f deploy/smoke.quick.yaml --profile quick)
   compose config --format json | python3 -c '

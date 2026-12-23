@@ -66,6 +66,36 @@ provider keys with single quotes in Compose env syntax. Only Audio and LLM
 receive their respective provider keys. Keep the pilot code private.
 Never commit the real file or share rendered Compose output.
 
+## LLM configuration
+
+Select the model and settings together in `.env.production`. The template
+leaves the model blank for explicit approval. Its generation settings match
+the [LLM-06.3.3 backend handoff](llm-06/report/llm-06.3.3.md#backend-handoff)
+for `deepseek/deepseek-v4.1-flash-1017` with strict `json_schema`, reasoning
+`none`, temperature 0, required parameters, 32,768 output tokens per group
+and 524,288 context tokens. Confirm upstream routing, fallback and cost
+controls separately. These settings alone do not reproduce the evaluation.
+For a model with no reasoning override or confirmed context size, remove
+the corresponding variable entirely. Empty strings fail validation.
+Existing env files without the new keys retain the service defaults.
+
+The reference allows 180 seconds per provider call within 300 seconds
+shared by both sequential groups. The [API client](../apps/api/src/extraction/llm-client.ts)
+now defaults to 315,000 ms, superseding the report's historical 190 seconds.
+Keep headroom for transport and completion notification. The
+[worker lease](../apps/api/src/extraction/extraction-execution.service.ts)
+adds 30 seconds to the client timeout, giving 345 seconds here. Even the
+600,000 ms client maximum gives a 630-second lease within the 900-second
+recovery window from first claim. Later retries share that window.
+Three full attempts are not guaranteed.
+
+Before each startup or change, use the selected mode's `dc` function and
+pipe the rendered configuration directly to the Python 3 check below.
+Compose alone does not compare deadlines. Drain active extraction jobs
+before changing settings. Apply changes with
+`dc up -d --no-build --wait --wait-timeout 300 api llm` after validation.
+This recreates changed containers using the existing images.
+
 ## Quick Tunnel startup
 
 Use the same protected env file and GHCR login above. Always include the
@@ -82,6 +112,7 @@ dc() { docker compose --env-file .env.production -f compose.production.yaml -f c
 quick() { dc --profile quick "$@"; }
 unset DOMAIN
 quick config -q
+dc config --format json | python3 deploy/check-llm-timeouts.py
 quick pull
 quick up -d --no-deps cloudflared
 quick logs --tail 40 cloudflared
@@ -160,6 +191,7 @@ The following commands are **direct mode only**.
 ```bash
 dc() { docker compose --env-file .env.production -f compose.production.yaml "$@"; }
 dc config -q
+dc config --format json | python3 deploy/check-llm-timeouts.py
 dc pull
 dc up -d --wait --wait-timeout 300
 dc ps -a
