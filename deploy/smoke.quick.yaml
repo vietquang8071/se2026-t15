@@ -1,0 +1,6 @@
+# A local HTTP client takes the connector address. Never run cloudflared here.
+services:
+  cloudflared:
+    image: dep01-web:local
+    entrypoint: ["sleep", "infinity"]
+    command: []
