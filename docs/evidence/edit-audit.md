@@ -1,0 +1,54 @@
+# Evidence: Edit Audit (Kiểm toán chỉnh sửa transcript & biên bản)
+
+Tài liệu này tổng hợp bằng chứng kiểm thử cho tính bất biến lịch sử, kiểm soát đồng thời (optimistic concurrency), bảo toàn nguồn gốc AI (provenance) và kiểm tra quyền sở hữu khi người dùng chỉnh sửa bản chép lời (transcript) hoặc biên bản cuộc họp (minutes) trên nhánh `main` tại commit `bf656ec`.
+
+## 1. Phạm vi và kết quả chạy test trên `bf656ec`
+
+Tất cả các bộ kiểm thử liên quan đã được chạy lại trực tiếp vào ngày **2026-12-24** trên commit `bf656ec`:
+
+| Thành phần                | Lệnh thực thi                                    | Kết quả                           | Thời gian |
+| ------------------------- | ------------------------------------------------ | --------------------------------- | --------: |
+| App API HTTP & unit suite | `pnpm --filter @meeting-minutes/api test:http`   | **90 / 90 pass** (0 fail, 0 skip) |    69.23s |
+| Web unit suite            | `pnpm --filter @meeting-minutes/web test`        | **37 / 37 pass** (0 fail, 0 skip) |     0.54s |
+| Audio HTTP suite          | `pnpm --filter @meeting-minutes/audio test:http` | **23 / 23 pass** (0 fail, 0 skip) |    39.18s |
+
+## 2. Kiểm toán chỉnh sửa Transcript (`TranscriptRevision`)
+
+Cơ chế triển khai tại [`apps/api/src/audio/meeting-transcript.service.ts`](../../apps/api/src/audio/meeting-transcript.service.ts) và [`apps/api/src/audio/transcript-revision-input.ts`](../../apps/api/src/audio/transcript-revision-input.ts) bảo đảm:
+
+1. **Bản gốc bất biến (Immutable Revision History):** Revision 1 được nhập từ Audio Service và không bao giờ bị ghi đè. Mọi lần lưu qua `POST /api/meetings/:id/transcript/revisions` đều sinh bản ghi `TranscriptRevision` mới (`revisionNumber` tăng đơn điệu), giữ nguyên `id` đoạn (`SEG-0001`, ...) và mốc thời gian nguồn (`start`, `end`) để mọi trích dẫn biên bản luôn truy ngược chính xác.
+2. **Tách người nói theo đoạn & ánh xạ tên sang LLM:** Người dùng có thể đổi tên hiển thị của `speaker_1`, `speaker_2`, ... hoặc tách riêng người nói cho từng segment. Khi tạo biên bản hoặc tạo lại (`POST /api/meetings/:id/processing/re-extract`), `ExtractionRequest` gửi danh sách `participants[].speaker_ids` đã ánh xạ tên thật sang LLM Service.
+3. **Chặn ghi đè đồng thời (`409 REVISION_CONFLICT`):** Client bắt buộc gửi `base_revision_id`. Nếu một tab khác đã lưu revision mới hơn, server trả `409 REVISION_CONFLICT` và Web giữ lại bản nháp của người dùng để đối chiếu trước khi lưu lại.
+4. **Rà soát trước lần trích xuất đầu (`pause_before_extraction`):** Khi `pause_before_extraction: true`, job dừng ở trạng thái `awaiting_review` sau khi phiên âm xong để người dùng đổi tên người nói và sửa transcript trước khi gọi LLM lần đầu; UI chặn nhấn tạo biên bản AI khi trình chỉnh sửa còn thay đổi chưa lưu.
+5. **Quyền sở hữu và hết hạn dữ liệu:** Người dùng khác nhận `404`; khi bản ghi nguồn đã hết hạn (`expires_at`), hệ thống chặn đọc/chỉnh sửa với `410 AUDIO_EXPIRED` và khóa hàng `MeetingAudio` ngăn race condition giữa chỉnh sửa đang chờ với tiến trình dọn retention.
+
+### Bằng chứng kiểm thử đã xác minh (Transcript)
+
+- `apps/api/test/audio-logic.test.mjs`: `transcript revision parser and immutable transform support per-segment speaker split and light text edits` — **Pass**
+- `apps/api/test/transcript-revisions.test.mjs`: `immutable transcript revisions support per-segment speaker splitting, text edits, conflict detection, ownership and expiry` — **Pass** (`1.83s`)
+- `apps/api/test/extraction-lifecycle.test.mjs`:
+  - `pause_before_extraction stops for transcript review before first LLM call` — **Pass**
+  - `re-extracts edited transcript revision with mapped speaker names and preserves ownership/expiry` — **Pass**
+- `apps/api/test/retention.http.test.mjs`: `revision edit waiting on the attachment lock cannot write after expiry` — **Pass**
+- `apps/web/src/lib/meeting-workflow.test.ts`:
+  - `edits contain only intended fields against the displayed base` — **Pass**
+  - `conflict reconciliation keeps only submitted intent and requires an explicit new base` — **Pass**
+  - `evidence resolves only against the pinned revision and seeks source seconds unchanged` — **Pass**
+
+## 3. Kiểm toán chỉnh sửa Biên bản (`PATCH /api/meetings/:id/minutes`)
+
+Cơ chế triển khai tại [`apps/api/src/extraction/minutes-edit-input.ts`](../../apps/api/src/extraction/minutes-edit-input.ts), [`apps/api/src/extraction/extraction-execution.service.ts`](../../apps/api/src/extraction/extraction-execution.service.ts) và [`apps/web/src/lib/minutes-edit.ts`](../../apps/web/src/lib/minutes-edit.ts) giải quyết toàn bộ các yêu cầu toàn vẹn dữ liệu:
+
+| Quy tắc kiểm toán                                      | Hành vi đã triển khai & xác minh                                                                                                                                                                                                                                                                                                                                                                                                               | Tệp test chứng minh                                                                                                                                                                                                      |
+| ------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Optimistic Concurrency (`409 MINUTES_CONFLICT`)**    | Mọi request `PATCH /minutes` bắt buộc có `base_minutes_id` và `base_version` (`400` nếu thiếu). Server khóa bản ghi, kiểm tra khớp ID và phiên bản chỉnh sửa (`edit_version`), tăng `edit_version` nguyên tử khi lưu; nếu đã có revision extraction mới hoặc tab khác vừa sửa, trả `409 MINUTES_CONFLICT` thay vì ghi đè nhầm.                                                                                                                 | `apps/api/test/minutes-edit.test.mjs`, `apps/api/test/extraction-lifecycle.test.mjs`, `apps/web/src/lib/minutes-edit.test.ts`                                                                                            |
+| **Phân tách nguồn gốc thời hạn (Temporal Provenance)** | Khi người dùng sửa `due_date` sang giá trị khác AI phân giải, server gán `due_date_source: "manual"` nhưng **giữ nguyên** `raw_due_expression` và `due_date_resolution` gốc của AI. Export Markdown hiển thị tách biệt `"Hạn (đã chỉnh sửa)"` và `"Thời hạn AI trích xuất từ bản ghi"`. Nếu xóa hoặc trả về đúng ngày AI, trạng thái `manual` và cờ review (`temporal_unresolved` / `date_range_needs_confirmation`) được khôi phục chính xác. | `apps/api/test/minutes-edit.test.mjs` (`deadline edit marks manual override...`, `clearing a manual deadline restores...`, `an absent resolution distinguishes...`)                                                      |
+| **Bảo toàn cờ rà soát (`review_reasons`)**             | Web chỉ gửi diff tối thiểu (`buildMinutesPatch` trả `null` nếu không đổi; sửa tóm tắt không đụng tới `action_items`). Backend không tự xóa `owner_unconfirmed`, `speaker_unmapped`, `temporal_unresolved` nếu giá trị trường tương ứng không thực sự thay đổi.                                                                                                                                                                                 | `apps/api/test/minutes-edit.test.mjs` (`review flags remain intact...`), `apps/web/src/lib/minutes-edit.test.ts` (`editing summary sends only meeting_summary...`)                                                       |
+| **Thêm / xóa thủ công an toàn & nguyên tử (CRUD)**     | Hỗ trợ `op: "create"` (`origin: "manual"`, ID định dạng `M-<uuid>`) và `op: "delete"` cho action items, decisions, open issues và key topics; chặn giả mạo `origin: "ai"` hoặc `source_segment_ids` bịa đặt, từ chối thao tác trùng/mơ hồ nguyên tử (`400`, không làm bẩn snapshot gốc).                                                                                                                                                       | `apps/api/test/minutes-edit.test.mjs` (`reject invalid creates, forged metadata...`, `topic indices address the base snapshot...`)                                                                                       |
+| **Đồng bộ Tìm kiếm & Xuất Markdown**                   | Mục thêm thủ công hoặc nội dung đã sửa phản ánh ngay trên `GET /api/meetings` (search tiếng Việt không phân biệt hoa/thường, chuẩn NFC) và `GET /api/meetings/:id/minutes/export?format=md` (thoát HTML/Markdown an toàn); mục bị xóa biến mất khỏi search và export.                                                                                                                                                                          | `apps/api/test/meeting-search.http.test.mjs` (`manual artifacts persist, appear in search and export, and disappear on delete`), `apps/api/test/minutes-export.http.test.mjs`, `apps/api/test/minutes-markdown.test.mjs` |
+| **Chặn re-extract từ revision cũ**                     | `POST /api/meetings/:id/processing/re-extract` chỉ cho phép trích xuất lại trên transcript revision mới nhất, tránh lệch trạng thái giữa `ProcessingJob` và biên bản hiển thị.                                                                                                                                                                                                                                                                 | `apps/api/test/extraction-lifecycle.test.mjs`                                                                                                                                                                            |
+
+## 4. Giới hạn xác minh
+
+- Bằng chứng kiểm toán trên được xác minh tự động qua API HTTP integration tests trên PostgreSQL 17 thật (`90/90`) và Web unit tests (`37/37`), không chạy lại bộ Playwright trình duyệt trong phiên này (bộ Playwright đã chạy trong GitHub Actions `ci-api` trên `main`).
+- Hệ thống hiện lưu một bản ghi `ExtractionExecution` hoàn tất mới nhất được cập nhật in-place kèm bộ đếm `edit_version` cho các lần `PATCH /minutes` (không giữ bảng lịch sử từng phiên bản chỉnh sửa biên bản theo từng người sửa vì mô hình Pilot là single-owner per meeting).
