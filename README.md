@@ -312,6 +312,16 @@ For upgrades prepare a separate checkout of the next published SHA, reuse protec
 - [Standalone Audio setup and file client](apps/audio/README.md) · [Audio ingestion](docs/audio-ingestion.md) · [Audio API](docs/audio-service-api.md) · [Validation results](docs/audio-validation.md)
 - [LLM setup](apps/llm-service/README.md) · [LLM contract](docs/llm/llm-service-contract.md) · [LLM roadmap](docs/llm-06/llm-06-implementation-roadmap.md) · [Integration audit](docs/integration-audit-and-issues.md)
 
+### Verification Evidence
+
+Reproducible test and audit reports verified against `main` (`bf656ec`) ([Evidence index](docs/evidence/README.md)):
+
+- [WER sample](docs/evidence/wer-sample.md) — Vietnamese WER/CER on public MIT-licensed VietMed gold dialogue
+- [Noisy-audio cases](docs/evidence/noisy-audio-cases.md) — live SNR/clipping/narrowband/silence degradation and corrupt-input rejection
+- [Edit audit](docs/evidence/edit-audit.md) — immutable transcript revisions, speaker mapping, minutes optimistic concurrency, temporal provenance, and review-flag preservation
+- [Timeout & retry tests](docs/evidence/timeout-retry-tests.md) — cross-service timeout hierarchy, bounded retries, `Retry-After`, and crash recovery
+- [No secret recording](docs/evidence/no-secret-recording.md) — repository/history secret & media scan, sanitized errors/logs, and retention cleanup
+
 ## Contributors
 
 <!-- prettier-ignore -->
