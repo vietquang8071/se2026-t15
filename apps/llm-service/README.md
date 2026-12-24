@@ -33,28 +33,19 @@ uv sync --locked --extra test
 
 ### Bước 3: Cấu hình môi trường
 
-Sao chép file cấu hình mẫu:
+Dùng chung file `.env` ở thư mục gốc theo [hướng dẫn cấu hình](../../README.md#environment-configuration). Từ `apps/llm-service`, đường dẫn đến file này là `../../.env`.
 
-```bash
-cp .env.example .env
-```
-
-Tạo token để xác thực API nội bộ:
-
-```bash
-openssl rand -hex 32
-```
-
-Cập nhật trong `.env`:
+Nếu đã có file riêng tại `apps/llm-service/.env`, chuyển các biến `LLM_SERVICE_*` và `OPENROUTER_*` sang file chung. Giữ nguyên các giá trị đã cấu hình và tránh khai báo trùng tên. Kiểm tra ba biến sau trong file chung:
 
 ```dotenv
-LLM_SERVICE_TOKEN=<token-vua-tao>
+APP_LLM_SERVICE_TOKEN=<token-noi-bo>
+LLM_SERVICE_TOKEN=<token-noi-bo>
 OPENROUTER_API_KEY=<openrouter-api-key>
 ```
 
-`LLM_SERVICE_TOKEN` là Bearer token nội bộ để xác thực caller của LLM Service và phải được cấu hình trước khi service khởi động. `OPENROUTER_API_KEY` là credential riêng dùng bởi adapter để gọi OpenRouter; không dùng key này làm token nội bộ. Cả hai giá trị đều là bí mật và không được đưa vào README, log hoặc Git.
+Dùng cùng một token cho `APP_LLM_SERVICE_TOKEN` và `LLM_SERVICE_TOKEN`. Giữ riêng khóa OpenRouter và tránh ghi bí mật vào log hoặc Git.
 
-Các tên và giá trị mặc định chính trong `Settings`/`.env.example`:
+Bảng dưới đây liệt kê mặc định trong `Settings`. [File mẫu LLM](.env.example) đặt timeout cho request là 300 giây và cho provider là 180 giây.
 
 | Biến môi trường | Mặc định trong cấu hình | Mục đích |
 |---|---|---|
@@ -68,19 +59,20 @@ Các tên và giá trị mặc định chính trong `Settings`/`.env.example`:
 | `LLM_SERVICE_PROVIDER_TIMEOUT_SECONDS` | `60` | Timeout cho mỗi lần gọi provider |
 | `OPENROUTER_BASE_URL` | `https://openrouter.ai/api/v1` | Base URL của gateway |
 | `OPENROUTER_STRUCTURED_OUTPUT_MODE` | `json_object` | Chế độ output. Hỗ trợ `json_object`, `json_schema` và `text`. |
+| `OPENROUTER_REASONING_EFFORT` | `none` | Giá trị `reasoning.effort` gửi đến OpenRouter |
 | `OPENROUTER_TEMPERATURE` | `0` | Tham số sinh |
 | `OPENROUTER_REQUIRE_PARAMETERS` | `true` | Yêu cầu route hỗ trợ các tham số gửi đi |
 
 Giới hạn context dùng số byte UTF-8 của message đã serialize cộng allowance cho framing làm ước lượng thận trọng cho đầu vào. Ước lượng có thể từ chối sớm hơn tokenizer của model. Khi vượt giới hạn, API trả `413 TRANSCRIPT_TOO_LONG` trước generation.
 
-`.env.example` đặt `LLM_SERVICE_HOST=127.0.0.1`; nếu không đặt biến này, giá trị mặc định trong `Settings` là `0.0.0.0`. Cấu hình benchmark đóng băng, route quan sát, budget và timeout nằm trong [báo cáo cuối V4](../../docs/llm-06/report/llm-06.3.3.md#backend-handoff). Các giá trị trong bảng là mặc định local của repository.
+`.env.example` đặt `LLM_SERVICE_HOST=127.0.0.1`; nếu không đặt biến này, giá trị mặc định trong `Settings` là `0.0.0.0`. Cấu hình benchmark đóng băng, route quan sát, budget và timeout nằm trong [báo cáo cuối V4](../../docs/llm-06/report/llm-06.3.3.md#backend-handoff).
 
 Không commit file `.env` chứa thông tin bí mật lên GitHub.
 
 ### Bước 4: Khởi động service
 
 ```bash
-uv run --locked --env-file .env \
+uv run --locked --env-file ../../.env \
   uvicorn app.main:app \
   --host 127.0.0.1 \
   --port 8000
@@ -176,9 +168,11 @@ docker build \
 
 ### Chạy container
 
+Chỉ truyền các biến của LLM từ `.env` chung để giữ thông tin đăng nhập của các dịch vụ khác ngoài container. Dùng định dạng `TEN_BIEN=gia_tri` trên từng dòng, không thêm dấu nháy quanh giá trị.
+
 ```bash
-docker run --rm \
-  --env-file apps/llm-service/.env \
+grep -E '^(LLM_SERVICE_|OPENROUTER_)[A-Z0-9_]+=' .env | docker run --rm \
+  --env-file /dev/stdin \
   -e LLM_SERVICE_HOST=0.0.0.0 \
   -p 127.0.0.1:8000:8000 \
   se2026-llm-service
