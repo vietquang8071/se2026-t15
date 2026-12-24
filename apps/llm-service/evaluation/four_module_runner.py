@@ -8,7 +8,6 @@ import re
 from dataclasses import asdict
 from decimal import Decimal
 from pathlib import Path
-from typing import Literal
 from tempfile import NamedTemporaryFile
 from time import monotonic
 
@@ -41,7 +40,6 @@ class EvaluationSettings(Settings):
     openrouter_group_b_max_output_tokens: int = Field(default=16384, gt=0)
     llm_service_provider_timeout_seconds: float = Field(default=180, gt=0, allow_inf_nan=False)
     llm_service_request_timeout_seconds: float = Field(default=300, gt=0, allow_inf_nan=False)
-    openrouter_reasoning_effort: Literal["none", "minimal", "low", "medium", "high", "xhigh", "max"] | None = "low"
 
 
 class SafetyStop(Exception):

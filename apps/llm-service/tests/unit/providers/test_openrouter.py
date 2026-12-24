@@ -42,6 +42,7 @@ def invoke(config, handler, provider_request=None):
 
 
 def test_success_request_normalization_and_configuration(monkeypatch):
+    monkeypatch.delenv("OPENROUTER_REASONING_EFFORT", raising=False)
     config = settings(monkeypatch, openrouter_model="custom/model", openrouter_max_output_tokens=300, openrouter_temperature=0.4)
     attempts = []
 
@@ -56,7 +57,7 @@ def test_success_request_normalization_and_configuration(monkeypatch):
         assert body["temperature"] == 0.4
         assert body["response_format"] == {"type": "json_object"}
         assert body["provider"] == {"require_parameters": True, "allow_fallbacks": False}
-        assert "reasoning" not in body
+        assert body["reasoning"] == {"effort": "none"}
         assert "models" not in body
         return httpx.Response(200, json=envelope(usage={"prompt_tokens": 12, "completion_tokens": 4}))
 

@@ -55,18 +55,17 @@ ffprobe -version
 
 ## Environment Configuration
 
-Run shell commands from the repository root unless a step changes directories. On first setup, create both local files. If they already exist, merge missing settings without overwriting your values.
+Run shell commands from the repository root unless a step changes directories. Local services share the root `.env`. If it already exists, add only missing settings. When migrating from `apps/llm-service/.env`, preserve your existing `LLM_SERVICE_*` and `OPENROUTER_*` values.
 
 ```sh
 umask 077
-test -f .env || cp .env.example .env
-test -f apps/llm-service/.env || cp apps/llm-service/.env.example apps/llm-service/.env
-chmod 600 .env apps/llm-service/.env
+test -f .env || cat .env.example apps/llm-service/.env.example > .env
+chmod 600 .env
 openssl rand -hex 32
 openssl rand -hex 32
 ```
 
-In a private terminal, edit both files with `${EDITOR:-vi} .env apps/llm-service/.env`. Use the first random value for Audio and the second for LLM authentication. Keep both files private. Never use provider keys as internal secrets.
+In a private terminal, edit the root file with `${EDITOR:-vi} .env`. Use the first random value for Audio and the second for LLM authentication. Keep this file private. Never use provider keys as internal secrets.
 
 ### Root `.env`
 
@@ -82,9 +81,9 @@ Fill in the blank settings before starting services.
 - For `AUDIO_STT_PROVIDER=assemblyai`, set `ASSEMBLYAI_API_KEY`. To use OpenAI instead, set `AUDIO_STT_PROVIDER=openai` and `OPENAI_API_KEY`. Leave the unused key empty.
 - Set `APP_LLM_ORIGIN=http://127.0.0.1:8000` and `APP_LLM_SERVICE_TOKEN` to the second random value. Leaving both blank disables extraction. Keep `APP_LLM_REQUESTED_MODULES` at its four-module default.
 
-### `apps/llm-service/.env`
+### LLM settings in the root `.env`
 
-Set `LLM_SERVICE_TOKEN` to the same value as `APP_LLM_SERVICE_TOKEN` and supply `OPENROUTER_API_KEY`. Check that your account can access the configured `OPENROUTER_MODEL`. Model availability can change.
+Add missing entries from [the LLM template](apps/llm-service/.env.example). Set `LLM_SERVICE_TOKEN` to the same value as `APP_LLM_SERVICE_TOKEN` and supply `OPENROUTER_API_KEY`. Check that your account can access the configured `OPENROUTER_MODEL`. Model availability can change.
 
 <a id="run-locally"></a>
 
@@ -119,7 +118,7 @@ pnpm audio:dev
 
 ```sh
 cd apps/llm-service
-uv run --locked --env-file .env uvicorn app.main:app --host 127.0.0.1 --port 8000
+uv run --locked --env-file ../../.env uvicorn app.main:app --host 127.0.0.1 --port 8000
 ```
 
 **Terminal 3** starts Web and the App API, including the configured extraction worker.

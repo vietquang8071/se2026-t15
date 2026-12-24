@@ -32,8 +32,10 @@ def script(request):
     })]
 
 
-def test_full_offline_plan(inventory):
+def test_full_offline_plan(inventory, monkeypatch):
+    monkeypatch.delenv("OPENROUTER_REASONING_EFFORT", raising=False)
     settings = EvaluationSettings(_env_file=None)
+    assert settings.openrouter_reasoning_effort == "none"
     plan = preflight(inventory, settings)
     assert len(plan["variants"]) == 21
     assert plan["planned_generations"] == 42
