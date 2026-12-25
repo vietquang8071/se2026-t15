@@ -1,6 +1,6 @@
 # Product Description: Meeting Minutes Assistant (MVP)
 
-> **Cập nhật kiến trúc audio:** Các mô tả Whisper, timestamp theo từ và chia chunk bên dưới là kế hoạch/lịch sử cũ. Pipeline hiện tại dùng một request `gpt-4o-transcribe-diarize`, transcript v2 theo segment; xem [audio service API](audio-service-api.md). Các phần App/LLM vẫn cần tích hợp và kiểm chứng riêng.
+> **Cập nhật kiến trúc audio:** Các mô tả Whisper, timestamp theo từ và chia chunk bên dưới là kế hoạch/lịch sử cũ. Pipeline hiện tại dùng một request `gpt-4o-transcribe-diarize`, transcript v2 theo segment; xem [audio service API](audio/audio-service-api.md). Các phần App/LLM vẫn cần tích hợp và kiểm chứng riêng.
 
 - **Document Version:** 1.3
 - **Status:** Approved / In Progress
@@ -9,7 +9,7 @@
 
 ---
 
-> **Approved LLM-06 scope.** The MVP draft covers Meeting Summary, Action Items, Decision Log and Open Issues / Unresolved Questions. Follow-up Items and Timeline Events are Post-MVP. Contract v1 retains six slots. The current default serves Summary and Actions. Grouped 1+3 and four-module activation are LLM-06 milestones. [LLM-06 decisions](llm-06/llm-06-overview.md)
+> **Approved LLM-06 scope.** The MVP draft covers Meeting Summary, Action Items, Decision Log and Open Issues / Unresolved Questions. Follow-up Items and Timeline Events are Post-MVP. Contract v1 retains six slots. The current default serves Summary and Actions. Grouped 1+3 and four-module activation are LLM-06 milestones. [LLM-06 decisions](llm/report/llm-06/llm-06-overview.md)
 
 ## 1. Product Overview & Vision
 
@@ -217,7 +217,7 @@ The module examples illustrate business content. The complete wire schemas and v
     * *"Tuần sau deploy"* → extract `Tuần sau` → `date_range`, `2026-10-12` through `2026-10-18` inclusive.
     * *"Cuối tháng submit report"* → extract `Cuối tháng` → `date_range`, `2026-10-27` through `2026-10-31` inclusive.
   * The current grammar does not recognize numeric `Thứ 6`. Keep the verbatim expression and use `unresolved` when publication safeguards permit. Do not rewrite it as `Thứ Sáu` to obtain an exact date.
-  * The historical Timeline design kept eligible events with unresolved expressions for review and applied publication safeguards when required event or temporal evidence was missing. [LLM-05 failure policy](llm-05/llm-05-overview.md#d11--failure-policy)
+  * The historical Timeline design kept eligible events with unresolved expressions for review and applied publication safeguards when required event or temporal evidence was missing. [LLM-05 failure policy](llm/report/llm-05/llm-05-overview.md#d11--failure-policy)
 * **Output Format:** Order dated events by exact date or range start, then source time. Show unresolved events after dated events.
 * **Output Example ([Contract v1](llm/llm-service-contract.md#56-timeline--event-extraction)):**
    ```json

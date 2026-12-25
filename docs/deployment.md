@@ -76,7 +76,7 @@ Never commit the real file or share rendered Compose output.
 
 Select the model and settings together in `.env.production`. The template
 leaves the model blank for explicit approval. Its generation settings match
-the [LLM-06.3.3 backend handoff](llm-06/report/llm-06.3.3.md#backend-handoff)
+the [LLM-06.3.3 backend handoff](llm/report/llm-06/report/llm-06.3.3.md#backend-handoff)
 for `deepseek/deepseek-v4.1-flash-1017` with strict `json_schema`, reasoning
 `none`, temperature 0, required parameters, 32,768 output tokens per group
 and 524,288 context tokens. Confirm upstream routing, fallback and cost

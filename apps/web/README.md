@@ -4,7 +4,7 @@ Next.js App Router frontend for the Meeting Minutes Assistant MVP.
 
 ## Run locally
 
-Follow the [repository setup](../../README.md#run-locally) to start
+Follow the [repository setup](../../README.md#quick-start--full-system) to start
 PostgreSQL, apply migrations and run Web with the App API. Open
 `http://localhost:3000/sign-up` and register with the local
 `PILOT_REGISTRATION_CODE` from the root `.env`. Use `/sign-in` to log back in.
@@ -19,7 +19,7 @@ re-run 4-module extraction on the latest revision, filter/collapse/edit and
 save minutes (with `409 MINUTES_CONFLICT` protection), export Markdown, and
 navigate from evidence chips directly to the source recording. Production
 processing uses the internal services configured in the App API. See the
-[APP-10 handoff](../../docs/app-10-handoff.md) and
+[APP-10 handoff](../../docs/app/app-10-handoff.md) and
 [integration audit report](../../docs/integration-audit-and-issues.md) for
 recovery, evidence revision behavior, and retention. The `/demo` route displays
 sample data without requiring sign-in.
@@ -30,7 +30,7 @@ Web sends browser requests to relative `/api/...` URLs. The Next.js server
 rewrites these requests to `API_ORIGIN` and defaults to
 `http://localhost:3001`. Set `WEB_ORIGIN` on the API to the browser-facing
 origin, including the port. See the
-[App pilot API contract](../../docs/app-pilot-api.md#4-cấu-hình-local-và-staging).
+[App pilot API contract](../../docs/app/app-pilot-api.md#4-cấu-hình-local-và-staging).
 
 The dev script loads the root `.env`. For a production build, export
 `API_ORIGIN` in the build environment before running `pnpm build` or

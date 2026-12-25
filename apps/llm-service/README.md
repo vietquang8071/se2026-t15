@@ -6,7 +6,7 @@ LLM Service là dịch vụ Python/FastAPI trong dự án **SE2026-T15 — Meeti
 
 FastAPI dùng Grouped 1+3 trên nhánh này. Group A trích Action Items. Group B trích các module được yêu cầu trong Meeting Summary, Decision Log và Open Issues. Mỗi group nhận transcript đầy đủ và meeting context. Service từ chối yêu cầu Follow-up/Timeline ở preflight. Contract v1 giữ sáu slot.
 
-Python kiểm tra candidate, chuẩn hóa nguồn, loại mục không dùng được và bản trùng chính xác, gắn cảnh báo và tính deadline đủ điều kiện. `completed` là bản nháp hợp lệ và `processing.evidence_prompt_version` là `null`. Người dùng review và hoàn thiện biên bản. Đánh giá V4 đã hoàn tất. Xác minh tích hợp Backend và phê duyệt kích hoạt bốn module vẫn đang chờ. [Roadmap LLM-06](../../docs/llm-06/llm-06-implementation-roadmap.md#tích-hợp-và-production) [Kiến trúc](../../docs/llm/llm-service-architecture.md) · [Contract v1](../../docs/llm/llm-service-contract.md)
+Python kiểm tra candidate, chuẩn hóa nguồn, loại mục không dùng được và bản trùng chính xác, gắn cảnh báo và tính deadline đủ điều kiện. `completed` là bản nháp hợp lệ và `processing.evidence_prompt_version` là `null`. Người dùng review và hoàn thiện biên bản. Đánh giá V4 đã hoàn tất. Xác minh tích hợp Backend và phê duyệt kích hoạt bốn module vẫn đang chờ. [Roadmap LLM-06](../../docs/llm/report/llm-06/llm-06-implementation-roadmap.md#tích-hợp-và-production) [Kiến trúc](../../docs/llm/llm-service-architecture.md) · [Contract v1](../../docs/llm/llm-service-contract.md)
 
 ## 2. Yêu cầu môi trường
 
@@ -65,7 +65,7 @@ Bảng dưới đây liệt kê mặc định trong `Settings`. [File mẫu LLM]
 
 Giới hạn context dùng số byte UTF-8 của message đã serialize cộng allowance cho framing làm ước lượng thận trọng cho đầu vào. Ước lượng có thể từ chối sớm hơn tokenizer của model. Khi vượt giới hạn, API trả `413 TRANSCRIPT_TOO_LONG` trước generation.
 
-`.env.example` đặt `LLM_SERVICE_HOST=127.0.0.1`; nếu không đặt biến này, giá trị mặc định trong `Settings` là `0.0.0.0`. Cấu hình benchmark đóng băng, route quan sát, budget và timeout nằm trong [báo cáo cuối V4](../../docs/llm-06/report/llm-06.3.3.md#backend-handoff).
+`.env.example` đặt `LLM_SERVICE_HOST=127.0.0.1`; nếu không đặt biến này, giá trị mặc định trong `Settings` là `0.0.0.0`. Cấu hình benchmark đóng băng, route quan sát, budget và timeout nằm trong [báo cáo cuối V4](../../docs/llm/report/llm-06/report/llm-06.3.3.md#backend-handoff).
 
 Không commit file `.env` chứa thông tin bí mật lên GitHub.
 
@@ -195,4 +195,4 @@ curl http://127.0.0.1:8000/health
 - [Báo cáo đánh giá LLM-03.7.2](../../docs/llm/report/llm-03/llm-03.7.2-deepseek-smoke-and-development-evaluation-report.md)
 
 
-- [Báo cáo tích hợp LLM-04.3](../../docs/llm-04/llm-04.3-pipeline-integration-report.md)
+- [Báo cáo tích hợp LLM-04.3](../../docs/llm/report/llm-04/llm-04.3-pipeline-integration-report.md)

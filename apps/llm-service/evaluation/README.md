@@ -9,7 +9,7 @@ python -m evaluation.four_module_runner validate-dataset
 
 ## Grouped 1+3 V4 evaluation
 
-The [final LLM-06.3.3 report](../../../docs/llm-06/report/llm-06.3.3.md) records the finalized results, frozen provider configuration and run retention details.
+The [final LLM-06.3.3 report](../../../docs/llm/report/llm-06/report/llm-06.3.3.md) records the finalized results, frozen provider configuration and run retention details.
 
 Run from `apps/llm-service`. Repeat `--case` for multiple variants or omit it for all variants.
 
@@ -26,7 +26,7 @@ Each result contains a JSON string in `content`, a `model_id` and a `finish_reas
 A missing result simulates a provider timeout. Complete `review.json` according to the
 [V4 review rubric](rubrics/llm06-v4-review.md). Use a new directory for each run or
 rescore. The run directory holds the frozen plan, metadata, one JSON record per
-variant and the offline reports. The [readiness report](../../../docs/llm-06/report/llm-06.3.1.md)
+variant and the offline reports. The [readiness report](../../../docs/llm/report/llm-06/report/llm-06.3.1.md)
 documents the separately authorized live procedure.
 
 ## Validate the dataset

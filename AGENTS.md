@@ -27,7 +27,7 @@ trước khi gọi service nội bộ.
 | --- | --- |
 | Yêu cầu nghiệp vụ | [Product Description](docs/product-description.md), [Feature Overview](docs/feature-overview.md) |
 | Phạm vi và kế hoạch | [Implementation Roadmap](docs/implementation-roadmap.md), [Pilot Backlog](docs/pilot-3-week-backlog.md) |
-| Giao tiếp và trách nhiệm tích hợp | [Meeting API](docs/api-contract.md), [Audio API](docs/audio-service-api.md), [Audio ingestion](docs/audio-ingestion.md), [LLM API](docs/llm/llm-service-contract.md), [kiến trúc LLM](docs/llm/llm-service-architecture.md) và integration agreement liên quan |
+| Giao tiếp và trách nhiệm tích hợp | [Meeting API](docs/api-contract.md), [Audio API](docs/audio/audio-service-api.md), [Audio ingestion](docs/audio/audio-ingestion.md), [LLM API](docs/llm/llm-service-contract.md), [kiến trúc LLM](docs/llm/llm-service-architecture.md) và integration agreement liên quan |
 | Git, PR, approval và release | [CONTRIBUTING.md](CONTRIBUTING.md) |
 | Bảo mật và security review | [SECURITY.md](SECURITY.md) |
 | Trạng thái triển khai | Source, cấu hình, migrations và tests ở revision đang xét |

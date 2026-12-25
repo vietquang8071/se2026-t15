@@ -39,14 +39,14 @@ Mẫu lấy 10 phân đoạn liên tiếp đầu tiên (`0.0s – 62.8s`) gồm 
 
 ### 3.2. Đối chiếu trên mẫu gold đầy đủ 5 phút (`short-05`) và 10 phút (`VietMed`)
 
-Bổ sung phân rã `S / D / I` tính bằng cùng script chuẩn hóa trên các kết quả đã ghi nhận trong [báo cáo benchmark 20 file](../benchmarks/audio-youtube-2026-12/final-evaluation-report.md) và [kết quả validation Audio](../audio-validation.md):
+Bổ sung phân rã `S / D / I` tính bằng cùng script chuẩn hóa trên các kết quả đã ghi nhận trong [báo cáo benchmark 20 file](../audio/benchmarks/audio-youtube-2026-12/final-evaluation-report.md) và [kết quả validation Audio](../audio/audio-validation.md):
 
 | Mẫu gold VietMed                                                                               | Thời lượng | Provider / Model                   | `N` (từ chuẩn) |   `C` | `S` | `D` | `I` |    **WER** |    **CER** | Tách speaker    |
 | ---------------------------------------------------------------------------------------------- | ---------- | ---------------------------------- | -------------: | ----: | --: | --: | --: | ---------: | ---------: | --------------- |
 | Đoạn 62,9s (`bf656ec`, đo lại 24/12)                                                           | 62,9s      | AssemblyAI `assemblyai-stt-3-7`    |            288 |   259 |  24 |   5 |   9 | **13.19%** | **10.32%** | 2 / 2           |
-| `short-05` (5 phút, [JSON](../benchmarks/audio-youtube-2026-12/runs/short-05-assemblyai.json)) | 294,1s     | AssemblyAI `assemblyai-stt-3-7`    |          1.238 | 1.125 |  89 |  24 |  46 | **12.84%** |  **9.55%** | 2 / 2           |
-| `short-05` (5 phút, [JSON](../benchmarks/audio-youtube-2026-12/runs/short-05-openai.json))     | 294,1s     | OpenAI `gpt-4o-transcribe-diarize` |          1.238 | 1.080 | 113 |  45 |  55 |     17.21% |     12.69% | 3 / 2 (tách dư) |
-| VietMed ghép 10 phút ([Audio validation](../audio-validation.md))                              | 604,2s     | AssemblyAI `assemblyai-stt-3-7`    |              — |     — |   — |   — |   — | **12.08%** |  **9.01%** | 2 / 2           |
+| `short-05` (5 phút, [JSON](../audio/benchmarks/audio-youtube-2026-12/runs/short-05-assemblyai.json)) | 294,1s     | AssemblyAI `assemblyai-stt-3-7`    |          1.238 | 1.125 |  89 |  24 |  46 | **12.84%** |  **9.55%** | 2 / 2           |
+| `short-05` (5 phút, [JSON](../audio/benchmarks/audio-youtube-2026-12/runs/short-05-openai.json))     | 294,1s     | OpenAI `gpt-4o-transcribe-diarize` |          1.238 | 1.080 | 113 |  45 |  55 |     17.21% |     12.69% | 3 / 2 (tách dư) |
+| VietMed ghép 10 phút ([Audio validation](../audio/audio-validation.md))                              | 604,2s     | AssemblyAI `assemblyai-stt-3-7`    |              — |     — |   — |   — |   — | **12.08%** |  **9.01%** | 2 / 2           |
 
 **Nhận xét nhất quán:** Trên cả ba độ dài (1 phút, 5 phút, 10 phút) của nguồn 8 kHz điện thoại/hội thoại y khoa, AssemblyAI `assemblyai-stt-3-7` đạt WER ổn định quanh **`12.1% – 13.2%`** và CER **`9.0% – 10.3%`**, thấp hơn nhánh fallback OpenAI **4,37 điểm phần trăm** WER đồng thời tách đúng `2/2` người nói.
 

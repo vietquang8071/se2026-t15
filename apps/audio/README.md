@@ -99,7 +99,7 @@ server không xóa các bản download của client. Không commit audio/transcr
 ## API
 
 `GET /health` không cần key; các route `/api/audio` đều cần header `X-API-Key`.
-Xem [contract đầy đủ](../../docs/audio-service-api.md), bao gồm lỗi và timestamp.
+Xem [contract đầy đủ](../../docs/audio/audio-service-api.md), bao gồm lỗi và timestamp.
 
 Upload giới hạn 100.000.000 bytes / 3.600 giây, WAV/MP3/M4A/WebM/MP4. Chỉ upload,
 không thu âm trình duyệt. `retention_days` bắt buộc là 30 hoặc 60. Hạn gốc áp dụng
@@ -140,4 +140,4 @@ bằng fixture trong test code, không có chế độ mock bật qua HTTP/biế
 production. Không dùng số test pass để kết luận chất lượng ASR thật.
 
 Benchmark thật và các giới hạn dữ liệu được ghi riêng tại
-[Audio validation](../../docs/audio-validation.md).
+[Audio validation](../../docs/audio/audio-validation.md).

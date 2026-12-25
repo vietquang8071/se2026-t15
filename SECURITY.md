@@ -21,8 +21,8 @@ datasets, logs và operational metadata.
 | Audio/LLM ↔ provider ngoài | Audio chuyển media sang AssemblyAI theo cấu hình mặc định cho transcription/diarization, hoặc sang OpenAI khi chọn provider đó. LLM gửi dữ liệu cần thiết để extraction và verification qua adapter OpenRouter. Mỗi lượt gửi là một lần chuyển dữ liệu ra ngoài ranh giới service. |
 | CI/CD ↔ repository/secrets/deployment | Workflow và dependency chạy mã từ repository. Tách quyền đọc, build/test và triển khai theo môi trường. |
 
-Đối chiếu giao tiếp với [Meeting API](docs/api-contract.md), [Audio API](docs/audio-service-api.md),
-[Audio ingestion](docs/audio-ingestion.md) và [LLM API](docs/llm/llm-service-contract.md).
+Đối chiếu giao tiếp với [Meeting API](docs/api-contract.md), [Audio API](docs/audio/audio-service-api.md),
+[Audio ingestion](docs/audio/audio-ingestion.md) và [LLM API](docs/llm/llm-service-contract.md).
 
 ### Kiểm soát đã triển khai trong repo
 
@@ -37,7 +37,7 @@ datasets, logs và operational metadata.
   Kiểm tra [source LLM](apps/llm-service/app/) và [tests](apps/llm-service/tests/).
 - **App API.** Phiên lưu token dạng hash, giới hạn đăng ký và đăng nhập, kiểm tra
   Origin khi ghi và áp dụng ownership cho tạo, đọc chi tiết và danh sách meeting.
-  Cookie phiên và các lỗi tuân theo [hợp đồng Pilot](docs/app-pilot-api.md).
+  Cookie phiên và các lỗi tuân theo [hợp đồng Pilot](docs/app/app-pilot-api.md).
 - **Web.** Gọi route phiên và meeting qua rewrite cùng origin, không cache
   phản hồi xác thực hoặc metadata. Ẩn dữ liệu riêng khi phiên cần xác minh lại,
   gồm khi quay lại trang được lưu và khi tab khác đổi phiên.
@@ -97,7 +97,7 @@ và loại stack traces, credentials cùng dữ liệu nhạy cảm khỏi respo
   Bảo toàn trạng thái job khi recovery/retry và ngăn xử lý hoặc ghi đè trùng.
 - Bảo vệ playback và exports bằng kiểm tra quyền, trạng thái và expiration.
   Validate HTTP Range trước khi đọc và giới hạn phạm vi byte. Theo
-  [Audio API](docs/audio-service-api.md) và [roadmap](docs/implementation-roadmap.md)
+  [Audio API](docs/audio/audio-service-api.md) và [roadmap](docs/implementation-roadmap.md)
   về giới hạn upload, provider và retention.
 
 ## 6. AI và LLM security
@@ -136,7 +136,7 @@ quan. Chỉ xóa dữ liệu người dùng hoặc thực hiện destructive mig
   participants, speaker mappings, artifacts và evaluation datasets. Ưu tiên
   dữ liệu synthetic hoặc anonymized. Dùng dữ liệu cuộc họp thật làm fixture hay
   evaluation chỉ khi có quyền sử dụng phù hợp.
-- Theo [Audio API](docs/audio-service-api.md), người dùng chọn 30 hoặc 60 ngày.
+- Theo [Audio API](docs/audio/audio-service-api.md), người dùng chọn 30 hoặc 60 ngày.
   Audio gốc và dẫn xuất có cùng hạn, tính từ `created_at` theo UTC. Audio
   kiểm tra hết hạn và dọn media/transcript. App dùng `expires_at` của Audio
   để chặn đọc và playback, ẩn media/transcript hết hạn và bỏ kết quả search

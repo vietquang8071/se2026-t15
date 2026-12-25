@@ -238,8 +238,8 @@ uv run --locked --extra test --env-file .env \
 ## 13. Tài liệu liên quan
 
 - [Runner và hướng dẫn đánh giá](../../../../apps/llm-service/evaluation/README.md)
-- [Runner DeepSeek](../../../../apps/llm-service/evaluation/deepseek_runner.py)
-- [Regression tests](../../../../apps/llm-service/tests/evaluation/test_deepseek_runner.py)
+- [Runner DeepSeek](https://github.com/vietquang8071/se2026-t15/blob/2549ff911a56667141c30479838b8ae679d97c17/apps/llm-service/evaluation/deepseek_runner.py)
+- [Regression tests](https://github.com/vietquang8071/se2026-t15/blob/2549ff911a56667141c30479838b8ae679d97c17/apps/llm-service/tests/evaluation/test_deepseek_runner.py)
 - [Dataset manifest](../../../../apps/llm-service/evaluation/datasets/llm-03.7-evaluation/dataset-manifest.json)
 - [LLM Contract v1](../../llm-service-contract.md)
 - [Tổng quan LLM-03](llm-03-overview.md)

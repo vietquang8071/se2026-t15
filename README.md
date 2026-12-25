@@ -201,7 +201,7 @@ pnpm --filter @meeting-minutes/web exec playwright install chromium
 APP_E2E_DATABASE_URL="$API_TEST_DATABASE_URL" pnpm --filter @meeting-minutes/web test:e2e
 ```
 
-See [Audio offline checks](docs/app-audio-integration.md#local-verification-and-ci)
+See [Audio offline checks](docs/app/app-audio-integration.md#local-verification-and-ci)
 and the [LLM offline setup](apps/llm-service/README.md#5-chạy-kiểm-thử) for
 service-specific validation.
 
@@ -211,7 +211,7 @@ The development Compose file provisions only local PostgreSQL. See the [single-V
 
 - Build the Node workspaces with `pnpm build`. Configure Web's `API_ORIGIN` at build time. Supply each process only its required secrets in deployment.
 - Apply committed migrations to separate App and Audio databases using the App `prisma migrate deploy` command above with the target `DATABASE_URL` and `pnpm audio:db:deploy` with the target `AUDIO_DATABASE_URL`.
-- For the App API, set `NODE_ENV=production`, a private pilot code, an HTTPS `WEB_ORIGIN`, and `TRUSTED_PROXY_CIDRS`. Sanitize forwarding headers at ingress. See the [pilot configuration](docs/app-pilot-api.md#4-cấu-hình-local-và-staging).
+- For the App API, set `NODE_ENV=production`, a private pilot code, an HTTPS `WEB_ORIGIN`, and `TRUSTED_PROXY_CIDRS`. Sanitize forwarding headers at ingress. See the [pilot configuration](docs/app/app-pilot-api.md#4-cấu-hình-local-và-staging).
 - Keep Audio and LLM private. Run one Audio instance per database and storage directory. Mount persistent writable storage at `AUDIO_STORAGE_DIR` (local default `data/audio`).
 
 ### Quick Tunnel on an Ubuntu host
@@ -307,9 +307,9 @@ For upgrades prepare a separate checkout of the next published SHA, reuse protec
 ## Documentation
 
 - [Product description](docs/product-description.md) · [Features](docs/feature-overview.md) · [Meeting API](docs/api-contract.md)
-- [Frontend](apps/web/README.md) · [App–Audio integration](docs/app-audio-integration.md) · [Transcript handoff](docs/app-07-handoff.md) · [Extraction worker](docs/app-08-handoff.md) · [Processing workspace](docs/app-10-handoff.md) · [Markdown export](docs/app-14-handoff.md)
-- [Standalone Audio setup and file client](apps/audio/README.md) · [Audio ingestion](docs/audio-ingestion.md) · [Audio API](docs/audio-service-api.md) · [Validation results](docs/audio-validation.md)
-- [LLM setup](apps/llm-service/README.md) · [LLM contract](docs/llm/llm-service-contract.md) · [LLM roadmap](docs/llm-06/llm-06-implementation-roadmap.md) · [Integration audit](docs/integration-audit-and-issues.md)
+- [Frontend](apps/web/README.md) · [App–Audio integration](docs/app/app-audio-integration.md) · [Transcript handoff](docs/app/app-07-handoff.md) · [Extraction worker](docs/app/app-08-handoff.md) · [Processing workspace](docs/app/app-10-handoff.md) · [Markdown export](docs/app/app-14-handoff.md)
+- [Standalone Audio setup and file client](apps/audio/README.md) · [Audio ingestion](docs/audio/audio-ingestion.md) · [Audio API](docs/audio/audio-service-api.md) · [Validation results](docs/audio/audio-validation.md)
+- [LLM setup](apps/llm-service/README.md) · [LLM contract](docs/llm/llm-service-contract.md) · [LLM roadmap](docs/llm/report/llm-06/llm-06-implementation-roadmap.md) · [Integration audit](docs/integration-audit-and-issues.md)
 
 ### Verification Evidence
 
