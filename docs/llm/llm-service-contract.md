@@ -20,9 +20,9 @@
 
 Tài liệu này định nghĩa request và response của LLM Service v1 để Web Backend, Audio Processing Service và LLM Service có thể phát triển độc lập. Request nhận transcript đã được chuẩn hóa; service không nhận audio, không chạy ASR/diarization và không truy cập PostgreSQL.
 
-Đây là **Contract v1 của LLM-06**, theo [D01–D07](../llm-06/llm-06-overview.md). Bản sửa đổi có kiểm soát giữ endpoint, `contract_version: "1.0"`, request schema, auth, error envelope và sáu module slots. Semantics của success và danh sách rỗng thay đổi, và `processing.evidence_prompt_version` nhận thêm `null`. Producer, Backend validators và fixtures đã đồng bộ trên nhánh.
+Đây là **Contract v1 của LLM-06**, theo [D01–D07](report/llm-06/llm-06-overview.md). Bản sửa đổi có kiểm soát giữ endpoint, `contract_version: "1.0"`, request schema, auth, error envelope và sáu module slots. Semantics của success và danh sách rỗng thay đổi, và `processing.evidence_prompt_version` nhận thêm `null`. Producer, Backend validators và fixtures đã đồng bộ trên nhánh.
 
-Startup dùng Grouped 1+3. Backend tiếp tục yêu cầu Summary/Actions theo cấu hình mặc định. Xem [kiến trúc và trạng thái](llm-service-architecture.md) và [baseline tích hợp](../app-integration-reconciliation.md#llm-contract-v1).
+Startup dùng Grouped 1+3. Backend tiếp tục yêu cầu Summary/Actions theo cấu hình mặc định. Xem [kiến trúc và trạng thái](llm-service-architecture.md) và [baseline tích hợp](../app/app-integration-reconciliation.md#llm-contract-v1).
 
 | Module | Runtime mặc định hiện tại | Mục tiêu LLM-06 |
 |---|---|---|
@@ -104,7 +104,7 @@ Token phải được cấp từ secret store/environment của deployment, so s
 Web Backend sở hữu lifecycle, retry và deduplication của job. LLM Service không giữ trạng thái giữa các request.
 
 - Deployment phải cấu hình `provider_timeout_seconds` và `request_timeout_seconds`. Request budget bao gồm mọi call của các group được yêu cầu. LLM Service không tự retry, repair hoặc fallback.
-- Mặc định trên nhánh là 60 giây mỗi provider call, 180 giây cho toàn request và 190 giây cho App client. Còn căn chỉnh deadline của các service triển khai, gateway và worker trước nghiệm thu tích hợp. [Cấu hình đánh giá và bàn giao](../llm-06/report/llm-06.3.3.md#backend-handoff)
+- Mặc định trên nhánh là 60 giây mỗi provider call, 180 giây cho toàn request và 190 giây cho App client. Còn căn chỉnh deadline của các service triển khai, gateway và worker trước nghiệm thu tích hợp. [Cấu hình đánh giá và bàn giao](report/llm-06/report/llm-06.3.3.md#backend-handoff)
 - Khi budget hết, trả `504 PROVIDER_TIMEOUT` hoặc `504 REQUEST_TIMEOUT`; không trả extraction một phần dưới dạng thành công.
 - Khi provider rate-limit, ánh xạ thành `503 PROVIDER_RATE_LIMIT`, kèm `Retry-After` nếu provider có thông tin an toàn để chuyển tiếp.
 - Web chỉ retry lỗi transient được đánh dấu `retryable: true`, dùng exponential backoff có jitter, giới hạn theo job policy và tôn trọng `Retry-After`. Không retry lỗi input, version, payload hoặc lỗi output được đánh dấu non-retryable.
@@ -228,7 +228,7 @@ Enum module (public schema, không phải capability): `meeting_summary`, `actio
 
 ## 5. Quy tắc sáu business modules
 
-Mục 5.1–5.4 mô tả bốn module MVP. Mục 5.5–5.6 lưu định nghĩa và schema Post-MVP để tham chiếu. Xem [Product Description](../product-description.md) và [D01](../llm-06/llm-06-overview.md#3-d01--product-scope). Field nullable giữ giá trị `null` khi thông tin tương ứng chưa có căn cứ.
+Mục 5.1–5.4 mô tả bốn module MVP. Mục 5.5–5.6 lưu định nghĩa và schema Post-MVP để tham chiếu. Xem [Product Description](../product-description.md) và [D01](report/llm-06/llm-06-overview.md#3-d01--product-scope). Field nullable giữ giá trị `null` khi thông tin tương ứng chưa có căn cứ.
 
 ### 5.1 Meeting Summary
 
@@ -604,7 +604,7 @@ Mọi lỗi dùng cùng envelope. `request_id` bằng ID đã parse được ho�
 
 ## 9. Contract examples
 
-Các ví dụ synthetic minh họa contract mục tiêu. Ví dụ runtime trước revision có trong [tài liệu baseline LLM-05](../llm-05/llm-05-overview.md) và bản contract tại tag `llm-05-experimental-baseline`.
+Các ví dụ synthetic minh họa contract mục tiêu. Ví dụ runtime trước revision có trong [tài liệu baseline LLM-05](report/llm-05/llm-05-overview.md) và bản contract tại tag `llm-05-experimental-baseline`.
 
 ### 9.1 Request và response bốn module
 
