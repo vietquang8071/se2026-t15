@@ -313,13 +313,13 @@ For upgrades prepare a separate checkout of the next published SHA, reuse protec
 
 ### Verification Evidence
 
-Reproducible test and audit reports verified against `main` (`bf656ec`) ([Evidence index](docs/evidence/README.md)):
+The [evidence index](docs/evidence/README.md) separates the original reports on `main` (`bf656ec`) from the offline recording review on `develop` (`eae3e21`).
 
-- [WER sample](docs/evidence/wer-sample.md) — Vietnamese WER/CER on public MIT-licensed VietMed gold dialogue
-- [Noisy-audio cases](docs/evidence/noisy-audio-cases.md) — live SNR/clipping/narrowband/silence degradation and corrupt-input rejection
-- [Edit audit](docs/evidence/edit-audit.md) — immutable transcript revisions, speaker mapping, minutes optimistic concurrency, temporal provenance, and review-flag preservation
-- [Timeout & retry tests](docs/evidence/timeout-retry-tests.md) — cross-service timeout hierarchy, bounded retries, `Retry-After`, and crash recovery
-- [No secret recording](docs/evidence/no-secret-recording.md) — repository/history secret & media scan, sanitized errors/logs, and retention cleanup
+- [WER sample](docs/evidence/wer-sample.md) — Vietnamese transcription accuracy on VietMed dialogue.
+- [Noisy-audio cases](docs/evidence/noisy-audio-cases.md) — noise, clipping, silence and invalid files.
+- [Edit audit](docs/evidence/edit-audit.md) — transcript revisions and conflicting minutes edits.
+- [Timeout / retry tests](docs/evidence/timeout-retry-tests.md) — timeout limits, bounded retries and recovery.
+- [No Secret Recording](docs/evidence/no-secret-recording.md) — no microphone access, hidden or background recording, or automatic audio collection found in the reviewed Web source. Users submit existing files.
 
 ## Contributors
 

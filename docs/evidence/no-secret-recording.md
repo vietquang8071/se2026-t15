@@ -1,8 +1,31 @@
-# Evidence: No Secret Recording (Kiểm chứng không lộ bí mật & bản ghi riêng tư)
+# No Secret Recording
 
-Tài liệu này tổng hợp bằng chứng kiểm toán rằng repository, lịch sử Git, log vận hành, phản hồi lỗi API và tệp xuất ra không chứa bí mật (API keys, tokens, mật khẩu, private keys) hoặc bản ghi âm thanh cuộc họp riêng tư, phù hợp với chính sách trong [`SECURITY.md`](../../SECURITY.md).
+Theo [mô tả sản phẩm](../product-description.md), người dùng cung cấp bản ghi có sẵn. Khi rà soát mã Web trên `develop` tại `eae3e21` ngày 2026-12-25, nhóm không tìm thấy luồng xin quyền micro, ghi âm bí mật, ghi âm nền hoặc tự động thu thập âm thanh.
 
-## 1. Phạm vi và thời điểm kiểm toán
+## Kiểm tra luồng nhận âm thanh
+
+- **Quyền và thiết bị.** Không thấy lời gọi API thu âm, thu màn hình hay truy vấn quyền micro. Các ô chọn tệp không có thuộc tính `capture`. [Media](../../apps/web/src/app/_components/meeting/media.tsx) dùng thẻ audio/video để phát bản ghi. Quyền cấp trong [test trình duyệt](../../apps/web/e2e/meeting-processing.spec.ts) là đọc và ghi clipboard.
+- **Tạo cuộc họp.** [Biểu mẫu](../../apps/web/src/app/_components/create-meeting.tsx) giữ tệp đã chọn hoặc thả trong state. Khi người dùng gửi biểu mẫu, Web tạo cuộc họp rồi tải tệp và yêu cầu xử lý nếu có tệp. Nếu không có tệp, luồng dừng sau khi tạo cuộc họp.
+- **Cuộc họp đã tạo.** Trong [MediaUpload](../../apps/web/src/app/_components/meeting/media.tsx), chọn hoặc thả tệp chỉ cập nhật lựa chọn. Nút tải lên mới gọi `upload`. [Web client](../../apps/web/src/lib/meeting-api.ts) gửi `file` và `retention_days` bằng multipart POST tới `/api/meetings/{id}/audio`. Việc xử lý nền sau đó dùng bản ghi đã gửi.
+- **Demo.** [Trang minh họa](../../apps/web/src/app/_components/meeting-workspace.tsx) chuyển sang biên bản mẫu bằng state cục bộ, không gọi API tải tệp.
+- **Quyền truy cập.** [Controller](../../apps/api/src/meetings/meetings.controller.ts) yêu cầu phiên đăng nhập. [MeetingAudioService](../../apps/api/src/audio/meeting-audio.service.ts) kiểm tra chủ sở hữu trước khi chuyển tệp sang Audio. [Test upload](../../apps/api/test/audio-upload.test.mjs) yêu cầu trả 401 khi thiếu phiên và 404 khi dùng tài khoản khác. Lần này chỉ đọc test API.
+
+## Kiểm chứng offline tại `eae3e21`
+
+Chạy từ thư mục gốc bằng Bash và Node.js 24.14.0.
+
+```sh
+git grep -inE 'get(User|Display)Media|mediaDevices|MediaRecorder|microphone|permissions\.query|\bcapture\b|speechRecognition|AudioContext|showOpenFilePicker|serviceWorker|captureStream|MediaStream|enumerateDevices|permissions-policy' -- apps/web deploy
+node --experimental-strip-types --test --test-isolation=none apps/web/src/lib/{meeting-workflow,app-api}.test.ts
+```
+
+`git grep` không tìm thấy kết quả (mã thoát 1). **12/12 test Web đạt**, gồm kiểm tra nội dung multipart với tệp giả, hủy yêu cầu và ẩn thông báo lỗi nội bộ. Kết luận về thao tác người dùng dựa trên việc đọc các hàm xử lý sự kiện.
+
+**Giới hạn.** Chưa quan sát hộp thoại cấp quyền hay lưu lượng mạng trên trình duyệt thật. Kết quả không chứng minh trình duyệt hoặc máy chủ chặn quyền micro. Ứng dụng không thể xác minh người tham gia đã đồng ý cho ghi âm bên ngoài hay chia sẻ tệp. Người tải lên cần xác nhận sự đồng ý trước khi gửi.
+
+## 1. Phạm vi kiểm toán quyền riêng tư trước đây
+
+Các mục 1–6 dưới đây lưu bằng chứng bổ trợ theo [chính sách bảo mật](../../SECURITY.md). Lần kiểm tra tại `eae3e21` không chạy lại chiến dịch STT, quét lịch sử hay các bộ kiểm thử bên dưới.
 
 - **Ngày kiểm toán:** 2026-12-24
 - **Commit kiểm chứng:** `bf656ec` (`main`)
@@ -54,7 +77,7 @@ Tất cả các test bảo mật sau đã được chạy lại và đạt **Pas
 
 ## 4. Vòng đời bản ghi âm thanh & Bảo vệ quyền riêng tư
 
-1. **Xóa bản ghi phía provider ngoài sau STT:** `transcribeWithAssemblyAI` gọi `DELETE https://api.assemblyai.com/v2/transcript/{id}` ngay sau khi lấy xong transcript (`apps/audio/test/audio/media-provider.test.mjs` xác minh `deleted === true`).
+1. **Yêu cầu xóa transcript phía provider sau STT:** `transcribeWithAssemblyAI` gọi `DELETE https://api.assemblyai.com/v2/transcript/{id}` ngay sau khi lấy xong transcript (`apps/audio/test/audio/media-provider.test.mjs` xác minh yêu cầu với provider giả, không xác nhận dữ liệu thực đã bị xóa).
 2. **Hạn lưu 30 hoặc 60 ngày theo UTC:** Cả `apps/audio` và `apps/api` lưu `expires_at` theo UTC. Khi hết hạn:
    - `apps/audio` từ chối ngay playback/transcript và xóa tệp media + bản ghi (`expiry refuses transcript/media immediately and cleanup deletes transcript, jobs and files`).
    - `apps/api` chặn đọc/chỉnh sửa (`410 AUDIO_EXPIRED`), xóa `TranscriptRevision` qua `RetentionCleanupService`, ẩn khỏi tìm kiếm transcript nhưng vẫn giữ metadata và biên bản đã hoàn tất cho chủ sở hữu (`apps/api/test/retention.http.test.mjs`, **8/8 ca retention pass**).
