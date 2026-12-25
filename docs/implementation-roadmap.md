@@ -1,6 +1,6 @@
 # SE2026-T15 — Breakdown & Implementation Phases
 
-> **Cập nhật kiến trúc audio:** Các mô tả Whisper, timestamp theo từ và chia chunk bên dưới là kế hoạch/lịch sử cũ. Pipeline hiện tại dùng một request `gpt-4o-transcribe-diarize`, transcript v2 theo segment; xem [audio service API](audio-service-api.md). Các phần App/LLM vẫn cần tích hợp và kiểm chứng riêng.
+> **Cập nhật kiến trúc audio:** Các mô tả Whisper, timestamp theo từ và chia chunk bên dưới là kế hoạch/lịch sử cũ. Pipeline hiện tại dùng một request `gpt-4o-transcribe-diarize`, transcript v2 theo segment; xem [audio service API](audio/audio-service-api.md). Các phần App/LLM vẫn cần tích hợp và kiểm chứng riêng.
 
 - **Dự án:** Meeting Minutes Assistant tiếng Việt (AI-05 — AI / Speech)
 - **Repository:** https://github.com/vietquang8071/se2026-t15
@@ -12,9 +12,9 @@
 
 ## 1. Cách dùng breakdown
 
-Trạng thái hiện hành và thứ tự phần App còn lại nằm trong [đối soát tích hợp](app-integration-reconciliation.md). Các ghi nhận ngày 25/10/2026 bên dưới mô tả baseline lịch sử.
+Trạng thái hiện hành và thứ tự phần App còn lại nằm trong [đối soát tích hợp](app/app-integration-reconciliation.md). Các ghi nhận ngày 25/10/2026 bên dưới mô tả baseline lịch sử.
 
-- Đây là **kế hoạch triển khai**; danh sách task không phải bằng chứng tính năng đã được triển khai. Tại lần rà soát 25/10/2026, repo có bộ khung App và service audio độc lập tại `apps/audio`: upload, normalization, job/checkpoint, OpenAI ASR/diarization, playback/export và cleanup. Kết quả thực tế và giới hạn tại [Audio validation](audio-validation.md); chưa nối App/LLM.
+- Đây là **kế hoạch triển khai**; danh sách task không phải bằng chứng tính năng đã được triển khai. Tại lần rà soát 25/10/2026, repo có bộ khung App và service audio độc lập tại `apps/audio`: upload, normalization, job/checkpoint, OpenAI ASR/diarization, playback/export và cleanup. Kết quả thực tế và giới hạn tại [Audio validation](audio/audio-validation.md); chưa nối App/LLM.
 - Có **12 phase, 72 task gợi ý**. Phase thể hiện thứ tự phụ thuộc, **không mặc định một phase bằng một tuần**. Nhóm chốt deadline và năng lực trước khi gán lịch.
 - Mỗi task hướng đến **một thay đổi có thể review và kiểm tra**, thường tương ứng một commit logic. Có thể gộp task nhỏ hoặc chia task lớn; không tạo commit chỉ để đủ số lượng.
 - Mỗi phase có 2 nhóm việc, đầu vào và đầu ra cụ thể. Kiểm thử liên quan đi cùng chức năng; task test riêng dành cho kịch bản tích hợp hoặc lỗi phức tạp.
@@ -58,7 +58,7 @@ Nguồn đối chiếu: [Product Description](product-description.md) v1.2, [Fea
 | Nghiệp vụ           | Giữ đủ bốn module MVP; thiếu thông tin thì đánh dấu cần xác nhận                                                         |
 | Export/phần mở rộng | MVP: Markdown + copy summary. PDF, audit history đầy đủ và tải thêm định dạng khác để mở rộng                        |
 
-Chi tiết request/response, validation và mã lỗi nằm trong [Meeting API Contract](api-contract.md). Create/Detail hiện chạy qua App API theo quyền sở hữu. Xem [App pilot API](app-pilot-api.md) cho routes và quyền tương ứng.
+Chi tiết request/response, validation và mã lỗi nằm trong [Meeting API Contract](api-contract.md). Create/Detail hiện chạy qua App API theo quyền sở hữu. Xem [App pilot API](app/app-pilot-api.md) cho routes và quyền tương ứng.
 
 ### 2.2. Phạm vi audio đã cập nhật
 
@@ -67,7 +67,7 @@ Chi tiết request/response, validation và mã lỗi nằm trong [Meeting API C
 - Metadata meeting vẫn thuộc App: title và anchor_date bắt buộc (YYYY-MM-DD), participants là danh sách tên có thể bỏ trống. Quyết định upload độc lập không thay đổi contract metadata đã chốt trước đó.
 - ASR và diarization dùng provider ngoài. Xem [cấu hình Audio](../apps/audio/README.md) cho provider mặc định và lựa chọn thay thế.
 - Chọn retention_days **30 hoặc 60** khi upload; audio API trả expires_at UTC. Bản gốc và audio dẫn xuất cùng hạn, App quyết định thời điểm/cách thông báo. Service có cleanup media và transcript; notification vẫn thuộc App.
-- Kế hoạch endpoint độc lập và ranh giới trách nhiệm: [Audio service API plan](audio-service-api.md). Các phase bên dưới giữ mô tả kế hoạch. Xem baseline tích hợp để chọn việc tiếp theo.
+- Kế hoạch endpoint độc lập và ranh giới trách nhiệm: [Audio service API plan](audio/audio-service-api.md). Các phase bên dưới giữ mô tả kế hoạch. Xem baseline tích hợp để chọn việc tiếp theo.
 
 ## 3. Ghi chú triển khai tối thiểu
 
@@ -190,7 +190,7 @@ Luồng chính: **Meeting + audio → kiểm tra/chuẩn hóa → transcription 
 
 ### P07 — Hoàn thiện trích xuất bốn module
 
-**Phụ thuộc:** P03; chạy lại với speaker sau P06. **Nhóm công việc A:** schema/nội dung (01–03). **Nhóm công việc B:** validation/bằng chứng (04–06). LLM-06.2 phụ thuộc bản sửa đổi kiến trúc và Contract v1 ở LLM-06.1. [Roadmap LLM-06](llm-06/llm-06-implementation-roadmap.md)
+**Phụ thuộc:** P03; chạy lại với speaker sau P06. **Nhóm công việc A:** schema/nội dung (01–03). **Nhóm công việc B:** validation/bằng chứng (04–06). LLM-06.2 phụ thuộc bản sửa đổi kiến trúc và Contract v1 ở LLM-06.1. [Roadmap LLM-06](llm/report/llm-06/llm-06-implementation-roadmap.md)
 
 | Task   | Vai trò | Phần việc / đầu ra                                                                            | Commit gợi ý                                              |
 | ------ | ------- | --------------------------------------------------------------------------------------------- | --------------------------------------------------------- |
@@ -199,13 +199,13 @@ Luồng chính: **Meeting + audio → kiểm tra/chuẩn hóa → transcription 
 | P07-03 | AI      | LLM-06.2 chuẩn hóa nguồn, bỏ mục thiếu nội dung hoặc nguồn hợp lệ, loại bản trùng chính xác, gắn cảnh báo review và dựng draft theo Contract v1. | `feat(extraction): build draft from cleaned candidates` |
 | P07-04 | AI      | Deferred — Post-MVP: Follow-ups và Timeline, giữ raw temporal expression và nguồn | `feat(extraction): add followups and timeline events`     |
 | P07-05 | BE      | Backend validate response Contract v1, ràng buộc meeting/revision và evidence refs trước khi lưu, và thực hiện bounded job retry theo error/retryability policy của Contract v1. Backend không tự sửa artifact hoặc tạo dữ liệu thiếu căn cứ. | `feat(minutes): validate extracted artifacts and sources` |
-| P07-06 | AI      | LLM-06.3 đã hoàn tất báo cáo kỹ thuật và chất lượng V4 theo D06. [Báo cáo cuối](llm-06/report/llm-06.3.3.md). Tích hợp staging và phê duyệt kích hoạt còn chờ. | `test(extraction): verify four module business outputs` |
+| P07-06 | AI      | LLM-06.3 đã hoàn tất báo cáo kỹ thuật và chất lượng V4 theo D06. [Báo cáo cuối](llm/report/llm-06/report/llm-06.3.3.md). Tích hợp staging và phê duyệt kích hoạt còn chờ. | `test(extraction): verify four module business outputs` |
 
 **Hoàn thành khi — M2.** API hỗ trợ đủ bốn module MVP theo Contract v1 đã sửa đổi. Slot không được yêu cầu giữ `null`, gồm hai slot Post-MVP. Preflight từ chối capability chưa hỗ trợ. List đã chạy thành công có thể trả `[]` sau cleanup. LLM trích xuất, Python hậu xử lý xác định và dựng bản nháp có nguồn, con người review và hoàn thiện biên bản. Cảnh báo review đi cùng mục còn hợp lệ. Chỉ từ chối request khi lỗi kỹ thuật ngăn dựng response hợp lệ, gồm lỗi group bắt buộc hoặc không dựng được Summary đã yêu cầu. Nghiệm thu LLM-06.3 và phê duyệt riêng là điều kiện kích hoạt bốn module. [Contract v1](llm/llm-service-contract.md)
 
 ### P08 — Chuẩn hóa deadline Action Items
 
-**Phụ thuộc:** P07. **Nhóm A:** quy tắc thời gian (01–03). **Nhóm B:** kiểm tra/tích hợp (04–06). [Temporal Policy v2](llm/spec/temporal-resolution-v1.md) là nguồn quy tắc lịch; tích hợp LLM theo [roadmap LLM-05.3](llm-05/llm-05-implementation-roadmap.md#7-llm-053--complete-group-b--shared-temporal-integration).
+**Phụ thuộc:** P07. **Nhóm A:** quy tắc thời gian (01–03). **Nhóm B:** kiểm tra/tích hợp (04–06). [Temporal Policy v2](llm/spec/temporal-resolution-v1.md) là nguồn quy tắc lịch; tích hợp LLM theo [roadmap LLM-05.3](llm/report/llm-05/llm-05-implementation-roadmap.md#7-llm-053--complete-group-b--shared-temporal-integration).
 
 | Task   | Vai trò | Phần việc / đầu ra                                                                                     | Commit gợi ý                                               |
 | ------ | ------- | ------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------- |
@@ -354,6 +354,6 @@ Squash merge có thể gộp nhiều commit thành một commit trên `develop`;
 
 Trước mỗi đợt làm việc: chọn phase/task sẵn sàng, gán owner và hạn dự kiến, tạo Issues cần thiết. Cuối đợt: ghi task đã xong, link commit/PR, kết quả kiểm tra và blocker; chọn đầu ra tiếp theo. Không đánh dấu task đã xong chỉ vì đã push file hoặc có scaffold.
 
-**Việc tiếp theo của audio:** review kết quả/giới hạn tại [Audio validation](audio-validation.md), bàn giao HTTP contract từ service độc lập `apps/audio` cho App/LLM. Không đánh dấu milestone M1/M3 toàn hệ thống hoàn thành khi chưa tích hợp App/LLM và kiểm tra seek/UI thật.
+**Việc tiếp theo của audio:** review kết quả/giới hạn tại [Audio validation](audio/audio-validation.md), bàn giao HTTP contract từ service độc lập `apps/audio` cho App/LLM. Không đánh dấu milestone M1/M3 toàn hệ thống hoàn thành khi chưa tích hợp App/LLM và kiểm tra seek/UI thật.
 
 **App khi tích hợp:** dùng contract create/detail đã chốt để làm P02-01 sau khi xác minh setup và các phần P01 còn thiếu. Song song hoàn tất deadline/nhân lực, khả năng sử dụng model transcription/diarization và bộ audio kiểm thử của P00. Giữ mục tiêu P03 chạy thật sớm; chưa mở rộng sang list/update/delete meeting, PDF hoặc audit.

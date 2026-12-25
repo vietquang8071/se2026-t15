@@ -169,12 +169,12 @@ Coverage theo assertion trong 100 rows gồm **6 Covered, 16 Partial và 78 Miss
 `apps/llm-service/tests/unit/services/test_temporal_resolver.py` kiểm tra
 absolute dates, bảy weekdays hai ngôn ngữ, week/month rollover, relative
 offset, range, context identity và evidence ordering. `test_case_008_resolver_regression`
-kiểm tra Case-008 ở mức resolver, không phải extraction integration. Mapping từng Test ID và trạng thái hiện tại nằm trong [báo cáo LLM-04.2](../../llm-04/llm-04.2-temporal-resolver-report.md); các cases semantic, integration và evaluation vẫn thuộc các milestone sau.
+kiểm tra Case-008 ở mức resolver, không phải extraction integration. Mapping từng Test ID và trạng thái hiện tại nằm trong [báo cáo LLM-04.2](../report/llm-04/llm-04.2-temporal-resolver-report.md); các cases semantic, integration và evaluation vẫn thuộc các milestone sau.
 
 ## Coverage foundation LLM-04.3A
 
 Các cột coverage lịch sử trong bảng ở trên mô tả baseline LLM-04.1. Mapping
-resolver theo Test ID ở [báo cáo LLM-04.2](../../llm-04/llm-04.2-temporal-resolver-report.md).
+resolver theo Test ID ở [báo cáo LLM-04.2](../report/llm-04/llm-04.2-temporal-resolver-report.md).
 Các tests dưới đây chứng minh **component behavior**, không chứng minh model thật
 hiểu đúng ngữ nghĩa hay xác nhận pipeline đã tích hợp resolver.
 
@@ -187,7 +187,7 @@ hiểu đúng ngữ nghĩa hay xác nhận pipeline đã tích hợp resolver.
 | Verified context và evidence union | `tests/unit/services/test_temporal_context.py` | Component + resolver compatibility; đã có fake-provider HTTP integration trên feature branch. |
 | LLM-03 pipeline / guard v2 | `tests/integration/test_verified_extraction_service.py` | Legacy profile được kiểm thử riêng; default profile v2 được kiểm thử qua HTTP. |
 | Case-008 | `tests/unit/services/test_temporal_resolver.py::test_case_008_resolver_regression` | Resolver và fake-provider HTTP regression đã pass; live date đúng nhưng temporal evidence không khớp frozen expectation, xem báo cáo LLM-04.5. |
-| Live model quality | [Báo cáo LLM-04.5](../../llm-04/llm-04.5-temporal-evaluation-report.md) | 16 cases đã chạy và review; strict D19 chưa đạt. |
+| Live model quality | [Báo cáo LLM-04.5](../report/llm-04/llm-04.5-temporal-evaluation-report.md) | 16 cases đã chạy và review; strict D19 chưa đạt. |
 | Follow-up / Timeline | Chưa tích hợp | Deferred LLM-05. |
 
 
@@ -207,7 +207,7 @@ LLM-04.5B/C.
 ## LLM-04.4 acceptance merged qua PR #41
 
 Mapping của từng 100 canonical Test IDs, actual pytest function/parameter và
-kết quả nằm trong [báo cáo LLM-04.4](../../llm-04/llm-04.4-temporal-acceptance-report.md).
+kết quả nằm trong [báo cáo LLM-04.4](../report/llm-04/llm-04.4-temporal-acceptance-report.md).
 Các cột Existing coverage ở bảng gốc là audit lịch sử LLM-04.1; không dùng
 làm trạng thái hiện tại. Mapping mới ghi 98 Passed và 2 Deferred: N09
 (due-date pass, Follow-up trigger deferred) và X13 (Follow-up LLM-05).

@@ -2,16 +2,16 @@
 
 ## 1. Trạng thái và ranh giới
 
-[D01–D07](../llm-06/llm-06-overview.md) quy định kiến trúc mục tiêu. LLM trích xuất thông tin, Python thực hiện hậu xử lý xác định và con người review, chỉnh sửa, hoàn thiện biên bản. Service chỉ từ chối request khi lỗi đầu vào hoặc lỗi kỹ thuật ngăn việc tạo response hợp lệ.
+[D01–D07](report/llm-06/llm-06-overview.md) quy định kiến trúc mục tiêu. LLM trích xuất thông tin, Python thực hiện hậu xử lý xác định và con người review, chỉnh sửa, hoàn thiện biên bản. Service chỉ từ chối request khi lỗi đầu vào hoặc lỗi kỹ thuật ngăn việc tạo response hợp lệ.
 
 | Thành phần | Hiện trạng trên nhánh | Mục tiêu MVP |
 |---|---|---|
-| Audio Service | Quản lý ingestion, transcription/diarization, transcript và audio nguồn. | App dùng transcript và offsets theo [Audio API](../audio-service-api.md). |
+| Audio Service | Quản lý ingestion, transcription/diarization, transcript và audio nguồn. | App dùng transcript và offsets theo [Audio API](../audio/audio-service-api.md). |
 | App Backend | NestJS quản lý quyền theo meeting, transcript revisions, extraction job, validation và lưu response. Request mặc định là Summary + Actions. | Đồng bộ [Contract v1](llm-service-contract.md), cấu hình bốn module sau acceptance và phê duyệt riêng. |
 | LLM Service | FastAPI khởi động với Grouped 1+3 và trả AI-generated draft trên nhánh LLM-06. | Một runtime Grouped 1+3, bốn module MVP, trả AI-generated draft. |
 | App Web | Lịch sử, meeting metadata và luồng transcript hiện hữu. | Hoàn thiện Human Review Level 2 và export; cần nghiệm thu xuyên service. |
 
-Xem [startup](../../apps/llm-service/app/application.py), [cấu hình request của Backend](../../apps/api/src/extraction/extraction-request.ts) và [APP-08 handoff](../app-08-handoff.md). LLM Service nhận JSON nội bộ qua HTTP, không nhận audio, xử lý ASR, truy cập database hoặc sở hữu job. Contract giữ sáu module slots. Follow-up Items và Timeline Events là Post-MVP; timeline của transcript và audio nguồn vẫn thuộc MVP.
+Xem [startup](../../apps/llm-service/app/application.py), [cấu hình request của Backend](../../apps/api/src/extraction/extraction-request.ts) và [APP-08 handoff](../app/app-08-handoff.md). LLM Service nhận JSON nội bộ qua HTTP, không nhận audio, xử lý ASR, truy cập database hoặc sở hữu job. Contract giữ sáu module slots. Follow-up Items và Timeline Events là Post-MVP; timeline của transcript và audio nguồn vẫn thuộc MVP.
 
 ## 2. Grouped 1+3
 
@@ -69,10 +69,10 @@ Mỗi group xử lý toàn bộ transcript trong giới hạn hỗ trợ. Kiểm
 - Giữ per-stage timeout, overall deadline, bounded capacity, cancellation, error mapping và notification isolation. Khi required group lỗi, kết thúc hoặc hủy công việc còn lại an toàn. Backend sở hữu bounded job retries, dedupe và deadline alignment.
 - Giữ auth nội bộ, quyền ở App, secrets và provider controls. Transcript và provider output là dữ liệu không đáng tin cậy. Không ghi transcript, prompt, credential hoặc raw provider error vào logs. Xác minh data handling trước khi gửi transcript thật.
 - Giữ correlation, processing provenance, per-group/end-to-end latency, token usage và cost khi có dữ liệu. Đo capacity và xác nhận giới hạn với Backend/gateway/job. Advanced observability và capacity tooling thuộc Post-MVP LLM-08.
-- D06 kiểm tra technical invariants và báo cáo chất lượng, completeness và lỗi. [Báo cáo cuối V4](../llm-06/report/llm-06.3.3.md) ghi kết quả trên cấu hình đóng băng. Benchmark real/gold mở rộng thuộc Post-MVP LLM-09.
+- D06 kiểm tra technical invariants và báo cáo chất lượng, completeness và lỗi. [Báo cáo cuối V4](report/llm-06/report/llm-06.3.3.md) ghi kết quả trên cấu hình đóng băng. Benchmark real/gold mở rộng thuộc Post-MVP LLM-09.
 
 <a id="10-implementation-roadmap-cho-llm-service"></a>
 
 ## 8. Implementation roadmap cho LLM Service
 
-[Roadmap LLM-06](../llm-06/llm-06-implementation-roadmap.md) quy định ba task từ documentation, implementation đến acceptance. LLM-01–04 cung cấp nền tảng contract, runtime, provider và temporal. [LLM-05](../llm-05/llm-05-overview.md) và tag `llm-05-experimental-baseline` lưu kiến trúc verifier, evaluation và bằng chứng lịch sử. LLM-06.2 đã kiểm tra replacement offline và gỡ các paths, selectors, verifier và safeguards phụ thuộc verifier. LLM-06.3 giữ acceptance và các release safeguards thiết yếu trong MVP.
+[Roadmap LLM-06](report/llm-06/llm-06-implementation-roadmap.md) quy định ba task từ documentation, implementation đến acceptance. LLM-01–04 cung cấp nền tảng contract, runtime, provider và temporal. [LLM-05](report/llm-05/llm-05-overview.md) và tag `llm-05-experimental-baseline` lưu kiến trúc verifier, evaluation và bằng chứng lịch sử. LLM-06.2 đã kiểm tra replacement offline và gỡ các paths, selectors, verifier và safeguards phụ thuộc verifier. LLM-06.3 giữ acceptance và các release safeguards thiết yếu trong MVP.

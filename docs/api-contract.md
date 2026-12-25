@@ -6,19 +6,19 @@
 
 ## 1. Phạm vi và quy ước
 
-Tài liệu này định nghĩa payload tạo meeting và xem chi tiết. [Hợp đồng Application Pilot](app-pilot-api.md) bổ sung xác thực, quyền sở hữu, danh sách và các giao tiếp dự kiến cho xử lý cuộc họp. MVP tổng thể vẫn giữ đủ sáu module; Markdown + copy summary là đầu ra export đã chốt, PDF/audit history là phần mở rộng.
+Tài liệu này định nghĩa payload tạo meeting và xem chi tiết. [Hợp đồng Application Pilot](app/app-pilot-api.md) bổ sung xác thực, quyền sở hữu, danh sách và các giao tiếp dự kiến cho xử lý cuộc họp. MVP tổng thể vẫn giữ đủ sáu module; Markdown + copy summary là đầu ra export đã chốt, PDF/audit history là phần mở rộng.
 
 | Method | Route | Thành công | Chức năng |
 |---|---|---|---|
 | POST | `/api/meetings` | `201 Created` | Tạo và lưu metadata meeting |
-| GET | `/api/meetings` | `200 OK` | [Lịch sử và tìm kiếm theo chủ sở hữu](app-11-handoff.md#api-contract) |
+| GET | `/api/meetings` | `200 OK` | [Lịch sử và tìm kiếm theo chủ sở hữu](app/app-11-handoff.md#api-contract) |
 | GET | `/api/meetings/{id}` | `200 OK` | Đọc metadata đã lưu |
 
 - API local mặc định: `http://localhost:3001`; web: `http://localhost:3000`. Port API có thể thay bằng `API_PORT` theo [README](../README.md).
 - Request POST dùng `Content-Type: application/json` (có thể kèm `charset=utf-8`); request/response dùng UTF-8. Response trả trực tiếp object, không bọc thêm `data`.
 - Field metadata JSON dùng `snake_case`. NestJS ánh xạ sang tên field Prisma ở mục 5; không trả nguyên object Prisma để tránh đổi tên field hoặc định dạng ngày ngoài ý muốn.
 - `GET /health` hiện có nằm ngoài prefix `/api` và giữ nguyên response hiện tại. Khi thêm meeting, không tự đổi đường dẫn health.
-- Luồng pilot dùng cookie phiên cho cả local và staging. Xem [quyền sở hữu cuộc họp](app-pilot-api.md#3-danh-sách-và-quyền-sở-hữu-cuộc-họp).
+- Luồng pilot dùng cookie phiên cho cả local và staging. Xem [quyền sở hữu cuộc họp](app/app-pilot-api.md#3-danh-sách-và-quyền-sở-hữu-cuộc-họp).
 
 ## 2. POST `/api/meetings`
 
@@ -186,4 +186,4 @@ Dùng các case dưới đây để nghiệm thu API và tích hợp Web của P
 | Database lỗi trong POST/GET | 500 INTERNAL_ERROR; không lộ thông tin kết nối |
 | Form gửi từ Next.js tới NestJS | Kết nối qua rewrite cùng origin; hiển thị lỗi theo field, chặn submit lặp |
 
-Hoàn thành P02-01 khi migration, hai endpoint, validation/error mapping và tests liên quan chạy được. P02-02 hoàn thành khi form tạo và trang chi tiết dùng API thật theo contract. List được định nghĩa trong [hợp đồng Application Pilot](app-pilot-api.md#3-danh-sách-và-quyền-sở-hữu-cuộc-họp).
+Hoàn thành P02-01 khi migration, hai endpoint, validation/error mapping và tests liên quan chạy được. P02-02 hoàn thành khi form tạo và trang chi tiết dùng API thật theo contract. List được định nghĩa trong [hợp đồng Application Pilot](app/app-pilot-api.md#3-danh-sách-và-quyền-sở-hữu-cuộc-họp).

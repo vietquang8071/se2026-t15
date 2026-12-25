@@ -207,11 +207,11 @@ Theo acceptance trong [LLM-03 overview](llm-03-overview.md), milestone LLM-03.7 
 ### Contract, Audio và production integration
 
 - [LLM Service Contract v1](../../llm-service-contract.md)
-- [Audio Service API / Transcript v2](../../../audio-service-api.md)
+- [Audio Service API / Transcript v2](../../../audio/audio-service-api.md)
 - Audio implementation types: [audio-types.ts](../../../../apps/audio/src/audio/audio-types.ts) and [audio-transcript.ts](../../../../apps/audio/src/audio/audio-transcript.ts)
 - [Request schema](../../../../apps/llm-service/app/schemas/request.py), [response schema](../../../../apps/llm-service/app/schemas/response.py), [temporal schema](../../../../apps/llm-service/app/schemas/temporal.py)
 - [FastAPI route](../../../../apps/llm-service/app/api/routes.py), [runtime settings](../../../../apps/llm-service/app/core/config.py), [application factory](../../../../apps/llm-service/app/main.py)
-- [SourceValidator](../../../../apps/llm-service/app/services/source_validation.py), [EvidenceVerifier](../../../../apps/llm-service/app/services/evidence.py), [temporal safeguards](../../../../apps/llm-service/app/services/temporal_safeguards.py), [response builder](../../../../apps/llm-service/app/services/response_builder.py), [verified service](../../../../apps/llm-service/app/services/verified_extraction.py), [OpenRouter adapter](../../../../apps/llm-service/app/providers/openrouter.py)
+- [SourceValidator](https://github.com/vietquang8071/se2026-t15/blob/392eb69aa6ea3c98998a411709fb30483b82a214/apps/llm-service/app/services/source_validation.py), [EvidenceVerifier](https://github.com/vietquang8071/se2026-t15/blob/392eb69aa6ea3c98998a411709fb30483b82a214/apps/llm-service/app/services/evidence.py), [temporal safeguards](https://github.com/vietquang8071/se2026-t15/blob/392eb69aa6ea3c98998a411709fb30483b82a214/apps/llm-service/app/services/temporal_safeguards.py), [response builder](https://github.com/vietquang8071/se2026-t15/blob/392eb69aa6ea3c98998a411709fb30483b82a214/apps/llm-service/app/services/response_builder.py), [verified service](https://github.com/vietquang8071/se2026-t15/blob/392eb69aa6ea3c98998a411709fb30483b82a214/apps/llm-service/app/services/verified_extraction.py), [OpenRouter adapter](../../../../apps/llm-service/app/providers/openrouter.py)
 
 ### Milestone history
 
