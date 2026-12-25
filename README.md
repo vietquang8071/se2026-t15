@@ -324,8 +324,8 @@ The [evidence index](docs/evidence/README.md) separates the original reports on 
 ## Contributors
 
 <!-- prettier-ignore -->
-| Student ID | Full Name | Responsibility |
-|---|---|---|
-| 23001919 | Nguyễn Việt Quang | LLM Service |
-| 23001921 | Nguyễn Hồng Quân | Web App |
-| 23001922 | Nguyễn Huy Sơn | ASR Service |
+| Student ID | Full Name | Primary Responsibility | Key Contributions |
+|---|---|---|---|
+| 23001919 | Nguyễn Việt Quang | LLM architecture and deployment | Designed extraction contracts, implemented evidence and date validation, built offline evaluations, added minutes editing across API and Web, and automated deployment. |
+| 23001921 | Nguyễn Hồng Quân | Web and App API integration | Built authentication and meeting workspaces, integrated protected uploads, playback and extraction jobs, implemented search and retention, and added browser and API tests. |
+| 23001922 | Nguyễn Huy Sơn | Audio Service and transcription | Integrated AssemblyAI and speaker attribution, added transcript revisions, redesigned the Web review and editing flow, benchmarked audio quality and documented verification results. |
